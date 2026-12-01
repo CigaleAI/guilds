@@ -372,6 +372,16 @@ test("the issues part asks for a report only on what the run cannot get past", (
   assert.ok(!standing.includes("a result is truncated"));
 });
 
+test("the group chat part tags an agent only for a specific item and posts nothing when a run changes nothing", () => {
+  const text = readFileSync(path.join(templatesRoot(), "system.md"), "utf8");
+  const standing = standingForCapabilities(text, { scripts: false, notes: true, browser: false });
+  assert.ok(standing.includes("do the part your domain owns. When a specific item\nneeds another agent's action, tag that agent once, naming the item."));
+  assert.ok(standing.includes("Do\nnot tag an agent to acknowledge, confirm, or report that nothing is\nneeded."));
+  assert.ok(standing.includes("When a run changes\nnothing (no record, note, or external change), do not post to the\ngroup chat, whatever your Task says about reporting."));
+  assert.ok(standing.includes("Writing @name anywhere in a message\nwakes that agent"));
+  assert.ok(!standing.includes("owns the rest"));
+});
+
 test("a key agent without group_post, schedules, or report_issue loses only those parts", () => {
   const text = readFileSync(path.join(templatesRoot(), "system.md"), "utf8");
   const caps = { scripts: false, notes: true, browser: false };
