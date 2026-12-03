@@ -22,7 +22,8 @@ import {
   harnessOptions,
   harnessSubscriptionNote,
   isHarness,
-  needsRepository,
+  keepsOwnPrompt,
+  ownPromptText,
 } from "../agent/harness";
 import { setupSearch } from "../instance/instance";
 import { ConnectProviderGuide } from "../models/ConnectProviderGuide";
@@ -41,7 +42,6 @@ import {
 } from "@guildsrun/ui";
 import { ApplyMachinePicker } from "./ApplyMachinePicker";
 import { isRecipeApproved } from "./plan/recipeDraft";
-import type { PlanAgent } from "./plan/planAgents";
 import { planFromRecipe } from "./plan/planModel";
 import { PlanView } from "./plan/PlanView";
 import { filledPlanSections } from "./plan/planSections";
@@ -143,11 +143,6 @@ export function ApplyPreviewPage() {
   const keyed = creates.agents.filter((agent) => !onSubscription(agent.role));
   const noProvider = hasConnectedProvider(orgModels.data) === false && keyed.length > 0;
   const missingModel = keyed.some((agent) => !modelOf(agent.role));
-  // A subscription role that lists no repository runs on no harness that needs one.
-  const harnessChoicesOf = (agent: PlanAgent) =>
-    onSubscription(agent.role) && !agent.repositories.length
-      ? harnessOptions.filter((option) => !needsRepository(catalog.data, option.value))
-      : harnessOptions;
   const harnessOf = (role: string): Harness | "" =>
     harnesses[role] ?? roleHarness(role)?.harness ?? "";
   const missingHarness = data.harnesses.some((item) => !harnessOf(item.role));
@@ -245,7 +240,10 @@ export function ApplyPreviewPage() {
               }
               orgModels={orgModels.data}
               harness={roleHarness(agent.role) ? harnessOf(agent.role) : null}
-              harnessChoices={harnessChoicesOf(agent)}
+              ownPrompt={(() => {
+                const picked = harnessOf(agent.role);
+                return picked !== "" && keepsOwnPrompt(catalog.data, picked);
+              })()}
               onHarness={(value) =>
                 setHarnesses((current) => ({ ...current, [agent.role]: value }))
               }
@@ -380,8 +378,8 @@ type AgentChoicesProps = {
   orgModels: OrgModels | undefined;
   /** Null hides the harness picker: the agent runs on a key. */
   harness: Harness | "" | null;
-  /** The harnesses the picker offers: a subscription agent's only those that run one. */
-  harnessChoices: ReadonlyArray<{ value: Harness; label: string }>;
+  /** Whether the harness picked keeps its own system prompt, which the picker says under it. */
+  ownPrompt: boolean;
   onHarness: (harness: Harness) => void;
   recommendedHarness: Harness | null;
 };
@@ -399,7 +397,7 @@ function AgentChoices({
   recommended,
   orgModels,
   harness,
-  harnessChoices,
+  ownPrompt,
   onHarness,
   recommendedHarness,
 }: AgentChoicesProps) {
@@ -435,12 +433,14 @@ function AgentChoices({
           onValueChange={(value) => {
             if (isHarness(value)) onHarness(value);
           }}
-          options={[...harnessChoices]}
-          hint={
-            recommendedHarness
-              ? `The recipe names ${harnessLabel(recommendedHarness)}. ${harnessSubscriptionNote}`
-              : harnessSubscriptionNote
-          }
+          options={[...harnessOptions]}
+          hint={[
+            recommendedHarness ? `The recipe names ${harnessLabel(recommendedHarness)}.` : "",
+            harnessSubscriptionNote,
+            harness && ownPrompt ? ownPromptText(harness) : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
           {...(harness ? {} : { error: "Choose a harness." })}
         />
       )}

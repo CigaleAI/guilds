@@ -284,10 +284,10 @@ test("a subscription role is refused while the box turns them off, warned on Cur
       "subscription.repository",
       "warning",
       `roles.${role.role}.config.harness`,
-      "Cursor runs a subscription agent only with a repository, since it keeps its own system prompt: pick a repository, or another harness; apply asks for another harness",
+      "Cursor keeps its own system prompt and reads the guild's as rules beside it: use it only for code work, and this role lists no repository",
     ],
   ]);
-  assert.deepEqual(findings({ harness: "antigravity", repositories: ["app"] }), [], "a role that lists a repository runs on it");
+  assert.deepEqual(findings({ harness: "antigravity", repositories: ["app"] }), [], "a role that lists a repository does code work");
   assert.deepEqual(findings({ harness: "codex", temperature: 1, thinking_level: "high" }), [
     [
       "subscription.setting",

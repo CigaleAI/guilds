@@ -398,15 +398,6 @@ describe("a subscription agent's generation runs a turn of its harness", () => {
     assert.equal(errors().at(-1)?.operation, "harness.credential");
     assert.equal(calls().length, 0);
   });
-
-  test("a subscription agent on a harness that needs a repository, whose agent picks none, fails at start, before its machine wakes", async () => {
-    const { loop, db, errors, machines } = await subscriptionLoop(recordedEvents("claude-code"));
-    db.run.config_snapshot = { ...(db.run.config_snapshot as Record<string, unknown>), harness: "cursor" };
-    await loop.generator.generate("r_1", 1);
-    assert.equal(errors().at(-1)?.operation, "coding.repositories_missing");
-    assert.match(String(errors().at(-1)?.message), /^this agent has no repository: pick one in its Settings under Repositories/);
-    assert.equal(machines.length, 0);
-  });
 });
 
 describe("a turn lost with the orchestrator", () => {

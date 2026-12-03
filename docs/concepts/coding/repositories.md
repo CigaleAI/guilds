@@ -70,8 +70,7 @@ subscription, places them on its machine before its first step. The
 run checks the agent's picks first: one it can no longer use fails the
 run with `coding.repositories_gone`, naming it. An agent that picks
 none skips the rest; a subscription agent's turn then starts in its
-home, and on Cursor or Antigravity, which need a repository, the run
-fails instead with `coding.repositories_missing`. Then, once a
+home. Then, once a
 subscription agent's harness check passes, for each repository the
 agent picks:
 
@@ -276,10 +275,7 @@ follow it.
 
 While a subscription agent picks no repository it can use, an ochre
 line says so: "No repository picked, so this agent's turns run in its
-home.", or on Cursor or Antigravity "No repository picked.
-`<Harness>` keeps its own system prompt, so it runs a subscription
-agent only with a repository." An agent on a key needs none, and gets
-no such line.
+home." An agent on a key needs none, and gets no such line.
 
 Then the guild's GitHub login, whose changes are the guild's, saved as
 they are made:
@@ -527,17 +523,12 @@ item that is not a repository name, a name twice, or a name
 `repositories` does not list: "read_only_repositories: `<names>` must
 also be in repositories".
 
-The generation of an agent that picks repositories, or of a
-subscription agent whose harness needs one, fails at start, before the
-machine wakes:
-
-- with `coding.repositories_gone` while the agent picks a repository
-  it can no longer use: "this agent picks `<names>`, which it can no
-  longer use: add it back in the guild's Repositories, or unpick it in
-  the agent's Settings under Repositories, then send again";
-- with `coding.repositories_missing` while it picks none, on Cursor or
-  Antigravity: "this agent has no repository: pick one in its Settings under
-  Repositories, then send again".
+The generation of an agent that picks repositories fails at start,
+before the machine wakes, with `coding.repositories_gone` while the
+agent picks a repository it can no longer use: "this agent picks
+`<names>`, which it can no longer use: add it back in the guild's
+Repositories, or unpick it in the agent's Settings under Repositories,
+then send again".
 
 `GET /api/agents/:id/harness` lists, for any agent, `repositories`,
 the names its generations clone (those the agent picks and can use, in

@@ -81,16 +81,13 @@ test("a subscription agent is created, reconfigured, checked for readiness, and 
     const machines = await app.inject({ method: "GET", url: "/api/orgs/org_home/machines", headers: AUTH });
     const defaultMachineId = String(machines.json().find((item: { name: string }) => item.name === "default").id);
 
-    // An agent without a model runs on its harness; on Cursor or Antigravity only with a repository.
+    // An agent without a model runs on its harness; the catalogue says which keep their own system prompt.
     const catalog = await app.inject({ method: "GET", url: "/api/harnesses", headers: AUTH });
     assert.deepEqual(Object.keys(catalog.json()), ["harnesses"]);
     assert.deepEqual(
-      catalog.json().harnesses.filter((item: { needs_repository: boolean }) => item.needs_repository).map((item: { harness: string }) => item.harness),
+      catalog.json().harnesses.filter((item: { own_prompt: boolean }) => item.own_prompt).map((item: { harness: string }) => item.harness),
       ["cursor", "antigravity"],
     );
-    const cursor = await createAgent("cursor", { model: null, harness: "cursor" });
-    assert.equal(cursor.statusCode, 422, cursor.body);
-    assert.match(cursor.json().detail, /Cursor runs a subscription agent only with a repository, since it keeps its own system prompt/);
     for (const coding of [true, false]) {
       const flagged = await createAgent("flagged", { ...SUBSCRIPTION, coding });
       assert.equal(flagged.statusCode, 422, flagged.body);

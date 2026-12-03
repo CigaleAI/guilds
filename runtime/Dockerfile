@@ -130,10 +130,10 @@ RUN set -eu; \
 # npm package: their release tarballs are pinned and checksum-verified per architecture. The
 # Antigravity binary is started through the agy wrapper, which holds it at the pinned version.
 ARG HARNESSES="claude-code cursor antigravity"
-ARG CODEX_VERSION=0.170.0
-ARG CLAUDE_CODE_VERSION=2.1.327
-ARG CURSOR_VERSION=2026.11.17-f532c45
-ARG ANTIGRAVITY_VERSION=1.5.11-6132547114106880
+ARG CODEX_VERSION=0.173.0
+ARG CLAUDE_CODE_VERSION=2.1.335
+ARG CURSOR_VERSION=2026.12.02-8b70b6c
+ARG ANTIGRAVITY_VERSION=1.5.23-4790387785728000
 COPY agy /usr/local/share/guilds/agy
 RUN set -eu; \
     for harness in $HARNESSES; do \
@@ -150,8 +150,8 @@ RUN set -eu; \
     esac; \
     case " $HARNESSES " in *" cursor "*) \
         case "$(dpkg --print-architecture)" in \
-            amd64) asset=x64; sum=189ed41d8963cd22dcdafbbd62f072cc55ac08374c922dbd04aee525f4018ab6 ;; \
-            arm64) asset=arm64; sum=dff929e5e5ace2ced880290095df5938545267d73fd1d84be669be75dbdc1558 ;; \
+            amd64) asset=x64; sum=bdc477a892e6547e905cf4b3bbaca5fcd2c5883f60bff15af97eeb7a740d3553 ;; \
+            arm64) asset=arm64; sum=716f0f243dc10201a239497494eafbefeabed5b7ec6d78e72235c2bb20a4d933 ;; \
             *) echo "unsupported architecture for the Cursor CLI" >&2; exit 1 ;; \
         esac; \
         curl -fsSL -o /tmp/cursor.tar.gz "https://downloads.cursor.com/lab/${CURSOR_VERSION}/linux/${asset}/agent-cli-package.tar.gz"; \
@@ -165,8 +165,8 @@ RUN set -eu; \
     esac; \
     case " $HARNESSES " in *" antigravity "*) \
         case "$(dpkg --print-architecture)" in \
-            amd64) asset=linux-x64/cli_linux_x64; sum=dad3c015e8964fcdc1639b13b7152f4cb84cb1bde385707e2bcdf095d6f1831f4f6521199aec499cc052f9e99906b7fdbc52c273df064d5cb7c84b068ba3ce50 ;; \
-            arm64) asset=linux-arm/cli_linux_arm64; sum=5f703c88e01851061c87c07b1a4ca54c1f5a6826ffada9fb005974a099e9a552ddb1f9ba2fe1194e2829803482c86084babf8cf91530a528bc7f659613600585 ;; \
+            amd64) asset=linux-x64/cli_linux_x64; sum=cc4e39f1b45ea810ffebb0616d0d411202462429078fc95bd70ca944f6d9845c55b07c2a768107b19460aa8b7cdd83ec6894d050d43eba56dcee36414ca88397 ;; \
+            arm64) asset=linux-arm/cli_linux_arm64; sum=88cae256113f33260a6bff218c23e69724f07d2e62a50637b0195b5082abd73e7d2189fde58ed7ee8d6014b1720e71feab529f9a3579ddc26834c3c9eeeaa4e3 ;; \
             *) echo "unsupported architecture for the Antigravity CLI" >&2; exit 1 ;; \
         esac; \
         curl -fsSL -o /tmp/antigravity.tar.gz "https://storage.googleapis.com/antigravity-public/antigravity-cli/${ANTIGRAVITY_VERSION}/${asset}.tar.gz"; \

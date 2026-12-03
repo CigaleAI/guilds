@@ -106,8 +106,7 @@ It says:
   ([Machine sizing](../machines.md#machine-sizing)).
 - **A harness and a credential** ([Harnesses](harnesses.md)).
 - **Repositories it picks** among the guild's
-  ([Repositories](repositories.md)). Cursor and Antigravity run only
-  with one; Claude Code and Codex run in the agent's home without one.
+  ([Repositories](repositories.md)). Without one, a turn runs in the agent's home.
 - **Room under the organisation's cap** on subscription agents
   ([Policy](#policy)).
 
@@ -250,10 +249,9 @@ At every generation of a subscription agent's run, in this order:
 1. Before the machine is woken: no `harness` in the snapshot fails the
    generation with `harness.missing`, "no harness is picked: choose
    `<the harnesses that are on>` in the agent's Settings".
-2. Before the machine is woken, when the agent picks repositories or
-   its harness needs one: a repository the agent picks but can no
-   longer use fails it with `coding.repositories_gone`, naming it, and
-   no repository picked fails it with `coding.repositories_missing`
+2. Before the machine is woken, when the agent picks repositories: a
+   repository the agent picks but can no longer use fails it with
+   `coding.repositories_gone`, naming it
    ([An agent's picks](repositories.md#an-agents-picks)).
 3. Once the machine is up: a harness the box turns off fails it with
    `harness.off`

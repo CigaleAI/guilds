@@ -948,9 +948,7 @@ and a subscription generation, whose snapshot has none and names a
 harness, runs one turn of that harness (`generation/harness-loop.ts`). The set-up, the cancel
 settlement, the finish, and the events around either loop are shared.
 A subscription generation on no harness fails with `harness.missing`,
-and one whose agent picks repositories, or whose harness needs one
-(`harnessNeedsRepository`, `coding/harnesses.ts`: Cursor and
-Antigravity), with `coding.repositories_missing` or
+and one whose agent picks a repository it can no longer use with
 `coding.repositories_gone`, before the machine is woken. Its tools are
 narrowed as a key generation's are, and no model credential is
 resolved. Once the workspace check passes, `guilds-harness check`

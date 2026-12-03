@@ -32,14 +32,12 @@ test("a pick the config reads only is read-only, and every other one is not", ()
   );
 });
 
-test("a run starts on the agent's picks; a gone name is named first, else no pick is missing", () => {
+test("a run starts on the agent's picks, or on none; a gone name is named", () => {
   assert.equal(agentRepositoriesProblem(pickedRepositories(usable, picks(["shop"]))), null);
   const gone = agentRepositoriesProblem(pickedRepositories(usable, picks(["shop", "billing", "wiki"])));
   assert.equal(gone?.code, "coding.repositories_gone");
   assert.match(String(gone?.message), /this agent picks billing, wiki, which it can no longer use/);
   const allGone = agentRepositoriesProblem(pickedRepositories(usable, picks(["billing"])));
   assert.equal(allGone?.code, "coding.repositories_gone");
-  const missing = agentRepositoriesProblem(pickedRepositories(usable, picks([])));
-  assert.equal(missing?.code, "coding.repositories_missing");
-  assert.match(String(missing?.message), /this agent has no repository: pick one in its Settings under Repositories/);
+  assert.equal(agentRepositoriesProblem(pickedRepositories(usable, picks([]))), null);
 });

@@ -15,8 +15,8 @@ import {
   harnessSubscriptionNote,
   isHarnessEffort,
   listedHarnessModel,
-  missingRepositoryText,
-  needsRepository,
+  keepsOwnPrompt,
+  ownPromptText,
   showsHarnessImageNote,
 } from "../harness";
 import { HarnessLogo } from "../HarnessLogo";
@@ -205,10 +205,9 @@ type HarnessChoiceFieldsProps = {
 
 /**
  * A button with its logo for each harness the box offers and, once one is picked, its model and
- * effort. A harness the machine's image lacks is disabled with a note, and so is one a
- * subscription agent that picks no repository cannot run on, with a line saying why; one the box
- * turns off shows only while the agent is on it. Picking another harness clears the model and
- * effort.
+ * effort. A harness the machine's image lacks is disabled with a note; one the box turns off
+ * shows only while the agent is on it. A picked harness that keeps its own system prompt shows a
+ * line saying what it suits. Picking another harness clears the model and effort.
  */
 export function HarnessChoiceFields({ form, onChange, errors, carried }: HarnessChoiceFieldsProps) {
   const pick = (value: Harness) =>
@@ -220,13 +219,9 @@ export function HarnessChoiceFields({ form, onChange, errors, carried }: Harness
     });
   const catalog = useHarnessCatalog();
   const items = HARNESS_ITEMS.filter((item) => harnessOffered(catalog.data, item.value, form.harness));
-  const lacksRepository = (value: Harness) =>
-    form.model_source === "subscription" && !form.repositories.length && needsRepository(catalog.data, value);
-  const unavailable = (value: Harness) => {
-    if (harnessCarried(carried, value) === false) return "Not on machine";
-    return lacksRepository(value) ? "Needs a repository" : null;
-  };
-  const needing = items.flatMap((item) => (lacksRepository(item.value) ? [item.value] : []));
+  const unavailable = (value: Harness) =>
+    harnessCarried(carried, value) === false ? "Not on machine" : null;
+  const ownPrompt = form.harness !== "" && keepsOwnPrompt(catalog.data, form.harness);
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
@@ -251,8 +246,8 @@ export function HarnessChoiceFields({ form, onChange, errors, carried }: Harness
         </div>
         {errors.harness ? (
           <span className="text-xs text-error">{errors.harness}</span>
-        ) : needing.length ? (
-          <span className="text-xs text-muted">{missingRepositoryText(needing)}</span>
+        ) : form.harness && ownPrompt ? (
+          <span className="text-xs text-muted">{ownPromptText(form.harness)}</span>
         ) : null}
       </div>
       {form.harness ? (

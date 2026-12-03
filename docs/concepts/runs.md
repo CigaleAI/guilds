@@ -433,10 +433,8 @@ A run whose snapshot has no `model` is a subscription agent's
 ([Agents](agents.md#model-source)). Its generation is a turn of its
 harness ([Harness turns](#harness-turns)). Before the machine is
 woken, it fails with `harness.missing` when the snapshot names no
-harness. One whose agent picks repositories, or whose harness is
-Cursor or Antigravity, fails when its agent picks none
-(`coding.repositories_missing`) or one it can no longer use
-(`coding.repositories_gone`).
+harness. One whose agent picks a repository it can no longer use
+fails with `coding.repositories_gone`.
 
 At start, the loop cancels the machine's idle timer, ensures the
 machine is up, and checks the disk caps. A home or machine over its

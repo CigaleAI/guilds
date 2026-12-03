@@ -233,20 +233,6 @@ describe("subscription runs at the start of a generation", () => {
     assert.equal(plain.llm_histories.length, 1);
   });
 
-  test("a subscription agent's run on a harness that needs a repository fails at start without one, before its machine wakes or a model is called", async () => {
-    const config: ResolvedAgentConfig = { ...AGENT_CONFIG, model: null, harness: "antigravity" };
-    const db = new FakeDB(configSnapshot(config, { tools: [], secrets: [], mcp: [] }, "schedule"));
-    db.agent.config = { ...config };
-    live.streamCompletion = scripted(db, []) as typeof live.streamCompletion;
-    const { sandboxes, machines } = codingSandboxes(new HostCodeSandbox());
-    await makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes).generator.generate("r_1", 1);
-    assert.equal(db.llm_histories.length, 0);
-    assert.equal(machines.length, 0, "the machine is not woken");
-    const errors = db.run.errors as Array<Record<string, unknown>>;
-    assert.equal(errors.at(-1)?.operation, "coding.repositories_missing");
-    assert.match(String(errors.at(-1)?.message), /this agent has no repository: pick one in its Settings under Repositories/);
-  });
-
   test("a subscription run of an agent that picks a repository it can no longer use fails at start, naming it", async () => {
     const sandbox = readySandbox();
     const db = withRepositories(new FakeDB(subscriptionSnapshot()), ["shop"]);

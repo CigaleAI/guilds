@@ -12,8 +12,8 @@ import {
   harnessOffered,
   harnessProblems,
   harnessProblemsSentence,
-  missingRepositoryText,
-  needsRepository,
+  keepsOwnPrompt,
+  ownPromptText,
   harnessOptions,
   isHarnessEffort,
   listedHarnessModel,
@@ -183,7 +183,7 @@ const CATALOG: HarnessCatalog[] = [
     harness: "codex",
     label: "Codex",
     enabled: true,
-    needs_repository: false,
+    own_prompt: false,
     models: [
       { id: "gpt-6-luna", label: "GPT-6-Luna", efforts: ["low", "high"], default_effort: "low" },
     ],
@@ -193,7 +193,7 @@ const CATALOG: HarnessCatalog[] = [
     harness: "cursor",
     label: "Cursor",
     enabled: false,
-    needs_repository: true,
+    own_prompt: true,
     models: [{ id: "composer-2.5", label: "Composer 2.5", efforts: [], default_effort: null }],
     unlisted_efforts: [],
   },
@@ -229,20 +229,16 @@ test("leaving the effort unset names the model's default effort, else the harnes
   assert.equal(defaultEffortLabel(undefined), "Harness default");
 });
 
-test("a subscription agent needs a repository on the harnesses the catalogue says, on none before it loads", () => {
-  assert.equal(needsRepository(CATALOG, "codex"), false);
-  assert.equal(needsRepository(CATALOG, "cursor"), true);
-  assert.equal(needsRepository(undefined, "cursor"), false);
+test("a harness keeps its own system prompt where the catalogue says, and none does before it loads", () => {
+  assert.equal(keepsOwnPrompt(CATALOG, "codex"), false);
+  assert.equal(keepsOwnPrompt(CATALOG, "cursor"), true);
+  assert.equal(keepsOwnPrompt(undefined, "cursor"), false);
 });
 
-test("why a subscription agent without a repository cannot run on a harness names each that needs one", () => {
+test("a harness that keeps its own system prompt is named with the work it suits", () => {
   assert.equal(
-    missingRepositoryText(["cursor"]),
-    "Cursor keeps its own system prompt, so it runs a subscription agent only with a repository.",
-  );
-  assert.equal(
-    missingRepositoryText(["cursor", "antigravity"]),
-    "Cursor and Antigravity keep their own system prompt, so they run a subscription agent only with a repository.",
+    ownPromptText("cursor"),
+    "Cursor keeps its own system prompt and reads this agent's as rules beside it. Use it only for coding work.",
   );
 });
 

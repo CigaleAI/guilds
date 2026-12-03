@@ -84,17 +84,17 @@ export function harnessesOn(): Harness[] {
 }
 
 /**
- * Whether a subscription agent on the harness needs a repository: one whose CLI keeps its vendor's
- * own system prompt, under the run's as rules, runs only an agent that does code work.
+ * Whether the harness's CLI keeps its vendor's own system prompt and reads the run's as rules
+ * beside it. Such a harness suits an agent that does code work.
  */
-export function harnessNeedsRepository(harness: Harness): boolean {
+export function harnessKeepsOwnPrompt(harness: Harness): boolean {
   return HARNESS_INFO[harness].prompt === "rules";
 }
 
-/** Why a subscription agent on a harness that needs a repository cannot run, or be saved, without one. */
-export function subscriptionRepositoryMessage(harness: Harness): string {
+/** What a subscription role or agent on a harness that keeps its own system prompt is told. */
+export function ownPromptMessage(harness: Harness): string {
   const label = HARNESS_INFO[harness].label;
-  return `${label} runs a subscription agent only with a repository, since it keeps its own system prompt: pick a repository, or another harness`;
+  return `${label} keeps its own system prompt and reads the guild's as rules beside it: use it only for code work`;
 }
 
 /**

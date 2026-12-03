@@ -19,6 +19,18 @@ on for one is stored with it off. The scripts a subscription agent
 kept stay in the database, unused, and run again if the agent moves to
 a key with scripting on.
 
+**Breaking for a client of `GET /api/harnesses`.** A subscription
+agent on Cursor or Antigravity is created, saved, and run with or
+without a repository; without one its turns run in its home. Settings
+and the apply preview offer both to every subscription agent and say,
+under one that is picked, that it keeps its own system prompt and
+suits only coding work. A recipe role on one of them that lists no
+repository is still the `subscription.repository` warning, and apply
+creates it as written. Each harness of `GET /api/harnesses` carries
+`own_prompt` in place of `needs_repository`, and no run fails with
+`coding.repositories_missing`
+([SEC-67](docs/architecture/security-register.md#sec-67--cursor-and-antigravity-run-a-subscription-agents-turn-under-their-vendors-own-system-prompt)).
+
 **Changed.** An agent tags another agent only when a specific item
 needs that agent's action, naming the item, and never to acknowledge,
 confirm, or say nothing is needed. A run that changes nothing posts
@@ -27,15 +39,16 @@ The prompt tells the agent that any `@name` in a post wakes that
 agent.
 
 **Changed.** The coding harnesses are at their latest releases: Codex
-0.170.0, Claude Code 2.1.327, the Cursor CLI 2026.11.17, and the
-Antigravity CLI 1.5.11. A machine runs them once `./setup.sh` has
+0.173.0, Claude Code 2.1.335, the Cursor CLI 2026.12.02, and the
+Antigravity CLI 1.5.23. A machine runs them once `./setup.sh` has
 rebuilt the agent image and its container is recreated.
 
 **Changed.** Settings lists each harness's current models. Codex:
 GPT-6.2-Sol, GPT-6.2-Astra, GPT-6.1-Terra, and GPT-6-Luna. Cursor
 gains Claude Fable 5.2 and Claude Sonnet 5.5. Antigravity lists models
-for the first time: Gemini 4 Hydrogen, Gemini 4 Argon, Gemini 3.8
-Flash, Claude Opus 5.5, and Claude Sonnet 5.5. GPT-5.6-Terra and
+for the first time: Gemini 4 Neon, Gemini 4 Carbon, Gemini 4 Hydrogen,
+its three Orchestrator models (Neon, Carbon, Argon), Claude Opus 5.5,
+and Claude Sonnet 5.5. GPT-5.6-Terra and
 GPT-5.6-Luna on Codex are no longer listed and keep running as custom
 names. **Breaking for a Cursor agent on Claude Fable 5.1 or Claude
 Fable 5.1 Thinking:** neither is listed, so the agent's model is read

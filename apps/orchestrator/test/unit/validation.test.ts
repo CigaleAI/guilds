@@ -323,7 +323,7 @@ test("an agent without a model is a subscription agent on its harness, any of th
   assert.equal(subscription.harness_effort, "high");
   assert.equal(validateAgentConfig({ model: null, harness: "claude-code" }).harness, "claude-code");
   assert.throws(() => validateAgentConfig({ model: null }), /an agent without a model is a subscription agent: it needs a harness/);
-  assert.equal(validateAgentConfig({ model: null, harness: "cursor" }).harness, "cursor", "a stored agent whose repositories are gone still validates");
+  assert.equal(validateAgentConfig({ model: null, harness: "cursor" }).harness, "cursor");
   assert.equal(validateAgentConfig({ model: null, harness: "antigravity", repositories: ["app"] }).harness, "antigravity");
   assert.throws(() => validateAgentConfig({ model: "  " }), /model must be a non-empty string, or null for a subscription agent/);
   assert.throws(() => validateAgentConfig({ harness: "codex" }), /missing keys: model/);
@@ -371,18 +371,12 @@ test("a subscription agent is created or switched to on a harness the box does n
   }
 });
 
-test("a subscription agent on Cursor or Antigravity is created and updated only with a repository", () => {
-  for (const [harness, label] of [["cursor", "Cursor"], ["antigravity", "Antigravity"]] as const) {
+test("a subscription agent on any harness is created and updated with or without a repository", () => {
+  for (const harness of ["claude-code", "codex", "cursor", "antigravity"] as const) {
     const working = validateAgentConfig({ model: null, harness, repositories: ["app"] });
-    const refusal = new RegExp(
-      `${label} runs a subscription agent only with a repository, since it keeps its own system prompt: pick a repository, or another harness$`,
-    );
     assert.doesNotThrow(() => assertSubscriptionAgent(working));
-    assert.throws(() => assertSubscriptionAgent({ ...working, repositories: [] }), refusal, "a create without one");
-    assert.throws(() => assertSubscriptionAgent({ ...working, repositories: [] }, working), refusal, "an update that removes the last one");
-    const codex = validateAgentConfig({ model: null, harness: "codex" });
-    assert.throws(() => assertSubscriptionAgent({ ...codex, harness }, codex), refusal, "a switch to it without one");
-    assert.doesNotThrow(() => assertSubscriptionAgent(codex), "Claude Code and Codex run without one");
+    assert.doesNotThrow(() => assertSubscriptionAgent({ ...working, repositories: [] }), "a create without one");
+    assert.doesNotThrow(() => assertSubscriptionAgent({ ...working, repositories: [] }, working), "an update that removes the last one");
   }
 });
 

@@ -4,7 +4,7 @@ import { isOptimizedBrowserOn, resolveAgentConfig } from "../agents/config.js";
 import { AgentValidationError, validateAgentConfig } from "../agents/validation.js";
 import { agentActor } from "../artifacts/actors.js";
 import { ArtifactError } from "../artifacts/errors.js";
-import { HARNESS_INFO, HARNESS_MCP_TOOL_PREFIX } from "../coding/harnesses.js";
+import { HARNESS_MCP_TOOL_PREFIX, harnessKeepsOwnPrompt } from "../coding/harnesses.js";
 import { pullRequestToolOf } from "../coding/git.js";
 import { stateRepositories, type PickedRepository } from "../coding/repositories.js";
 import { modelSourceOf, type AgentConfig, type ResolvedAgentConfig, type RunTaskSource } from "../db/schema/index.js";
@@ -160,7 +160,7 @@ function promptCapabilities(config: AgentConfig, offer: RunOffer, repositories: 
     schedules: offers(SCHEDULE_TOOLS),
     issues: tools.includes("report_issue"),
     harness,
-    harnessRules: harness && config.harness !== null && HARNESS_INFO[config.harness].prompt === "rules",
+    harnessRules: harness && config.harness !== null && harnessKeepsOwnPrompt(config.harness),
     repositories: worksInRepositories,
     readOnlyRepositories: worksInRepositories && writable.length < repositories.length,
     writableRepositories: worksInRepositories && writable.length > 0,

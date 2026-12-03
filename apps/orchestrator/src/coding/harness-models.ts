@@ -1,5 +1,5 @@
 import { HARNESSES, type Harness } from "../db/schema/index.js";
-import { HARNESS_INFO, harnessNeedsRepository, isHarnessOff } from "./harnesses.js";
+import { HARNESS_INFO, harnessKeepsOwnPrompt, isHarnessOff } from "./harnesses.js";
 import { EFFORTS, type AgentConfig, type Effort, type RecipeRole } from "../db/schema/index.js";
 
 
@@ -65,9 +65,12 @@ export const HARNESS_MODELS: Readonly<Record<Harness, readonly HarnessModel[]>> 
     model("composer-2.5", "Composer 2.5", [], null),
   ],
   antigravity: [
+    effortNamedModel("gemini-4-neon", "Gemini 4 Neon", LOW_TO_XHIGH, "medium"),
+    effortNamedModel("gemini-4-carbon", "Gemini 4 Carbon", LOW_TO_HIGH, "medium"),
     effortNamedModel("gemini-4-hydrogen", "Gemini 4 Hydrogen", LOW_TO_XHIGH, "medium"),
-    effortNamedModel("gemini-4-argon", "Gemini 4 Argon", LOW_TO_HIGH, "medium"),
-    effortNamedModel("gemini-3.8-flash", "Gemini 3.8 Flash", LOW_TO_HIGH, "medium"),
+    model("gemini-pro-orchestrator-neon", "Orchestrator (Neon)", [], null),
+    model("gemini-pro-orchestrator", "Orchestrator (Carbon)", [], null),
+    model("gemini-pro-orchestrator-argon", "Orchestrator (Argon)", [], null),
     effortNamedModel("claude-opus-5-5", "Claude Opus 5.5", LOW_TO_HIGH, "medium"),
     effortNamedModel("claude-sonnet-5-5", "Claude Sonnet 5.5", LOW_TO_HIGH, "medium"),
   ],
@@ -135,8 +138,8 @@ export type HarnessCatalog = {
   label: string;
   /** False when the box turns the harness off: Settings offers it only to an agent already on it. */
   enabled: boolean;
-  /** Whether a subscription agent on the harness needs a repository. */
-  needs_repository: boolean;
+  /** Whether the harness keeps its vendor's own system prompt and reads the run's as rules beside it. */
+  own_prompt: boolean;
   models: { id: string; label: string; efforts: readonly Effort[]; default_effort: Effort | null }[];
   unlisted_efforts: readonly Effort[];
 };
@@ -147,7 +150,7 @@ export function harnessCatalog(): HarnessCatalog[] {
     harness,
     label: HARNESS_INFO[harness].label,
     enabled: !isHarnessOff(harness),
-    needs_repository: harnessNeedsRepository(harness),
+    own_prompt: harnessKeepsOwnPrompt(harness),
     models: HARNESS_MODELS[harness].map(({ id, label, efforts, default_effort }) => ({ id, label, efforts, default_effort })),
     unlisted_efforts: UNLISTED_EFFORTS[harness],
   }));

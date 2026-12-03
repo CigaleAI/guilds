@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { useCreateAgent, useHarnessCatalog, useOrgMachines } from "../../api/queries/agents";
+import { useCreateAgent, useOrgMachines } from "../../api/queries/agents";
 import { useGuildRepositories } from "../../api/queries/guilds";
 import { useOrgModels } from "../../api/queries/models";
 import { hasConnectedProvider } from "../../api/types/models";
@@ -42,7 +42,6 @@ export function StandardAgentForm({ guild, onClose }: StandardAgentFormProps) {
   const { org } = useIdentity();
   const models = useOrgModels(org.id);
   const machines = useOrgMachines(org.id);
-  const catalog = useHarnessCatalog();
   const repositories = useGuildRepositories(guild.id);
   const create = useCreateAgent(guild.id);
   const identity = useIdentityDraft();
@@ -57,7 +56,7 @@ export function StandardAgentForm({ guild, onClose }: StandardAgentFormProps) {
     );
   const machine = chosenMachine(machines.data, base.machine_id);
   const form = disk.seed(base, machine);
-  const errors = configErrors(form, { models: models.data, machines: machines.data, harnesses: catalog.data });
+  const errors = configErrors(form, { models: models.data, machines: machines.data });
   const noProvider = hasConnectedProvider(models.data) === false;
   const ready = [
     identityComplete(identity.draft),
@@ -128,7 +127,7 @@ export function StandardAgentForm({ guild, onClose }: StandardAgentFormProps) {
       usable={repositories.data?.usable}
       picks={form}
       onPick={(picks) => setConfig({ ...form, ...picks })}
-      missingNote={missingRepositoriesNote(form, catalog.data)}
+      missingNote={missingRepositoriesNote(form)}
     />,
   ];
 

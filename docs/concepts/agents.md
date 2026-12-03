@@ -74,8 +74,8 @@ model when it has one, otherwise the operator picks one.
 On a subscription, the agent names a harness, its model, and its
 effort ([Harnesses](coding/harnesses.md#subscription-agents)), and
 the harness runs on the operator's own subscription. Cursor and
-Antigravity keep their own system prompt, so they run a subscription
-agent only with a repository: an agent that does code work.
+Antigravity keep their own system prompt and read the agent's as rules
+beside it, so they suit only an agent that does code work.
 The settings of the orchestrator's model loop do not apply to it:
 temperature, thinking level, max output tokens, max input tokens, and
 keep tool results stay at their defaults.
@@ -392,14 +392,6 @@ The model source is checked on every create and update, each a 422:
 
 A switch from a subscription to a model on a key, and back, is one
 update of `model` and `harness`.
-
-A subscription agent on Cursor or Antigravity needs a repository: a
-create, and an update that removes its last repository or switches it
-to one of them, without one is 422 "`<Harness>` runs a subscription
-agent only with a repository, since it keeps its own system prompt:
-pick a repository, or another harness". A stored agent whose
-repositories are all gone still loads; its runs fail at start with
-`coding.repositories_missing` ([Runs](runs.md#harness-turns)).
 
 Validation errors are 422 with the message, for example
 `name must match ^[a-z][a-z0-9-]{0,62}$`, `max_steps must be a

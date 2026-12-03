@@ -479,9 +479,8 @@ and Antigravity.
 **Where:** the Cursor and Antigravity drivers in
 `runtime/guilds-harness`, which write the run's system prompt to
 `~/.cursor/rules/guilds.mdc` and `~/.gemini/GEMINI.md` in the agent's
-home; `harnessNeedsRepository` and `assertSubscriptionAgent` in
-`apps/orchestrator/src/coding/harnesses.ts` and
-`apps/orchestrator/src/agents/validation.ts`; and the `harness_rules`
+home; `harnessKeepsOwnPrompt` in
+`apps/orchestrator/src/coding/harnesses.ts`; and the `harness_rules`
 part of `apps/orchestrator/src/prompts/system.md`.
 
 **Exposure:** neither CLI takes a system prompt in place of its own.
@@ -503,10 +502,13 @@ configuration; Cursor loads a repository's server only on an approval
 the driver never gives, so the turn then has no Guilds tool. Claude
 Code and Codex are not exposed: the run's prompt replaces theirs.
 
-**Control in place:** a Cursor or Antigravity subscription agent is
-created, and saved, only with a repository: one that does code work,
-whose turns the run checkpoints and records. A run of one whose
-repositories are all gone fails at start. The rule tells the model
+**Control in place:** none keeps such an agent to code work. Settings
+and the apply preview say, under a picked Cursor or Antigravity, that
+it keeps its own system prompt and suits only coding work; a recipe
+role on one that lists no repository is the `subscription.repository`
+warning; and Builder sets one only for a role that does code work.
+The agent is created and runs with or without a repository; without
+one its turns run in its home. The rule tells the model
 that the vendor's prompt stays in force and that the guild's rules
 govern the guild's work. The rules file is mode 0600, outside every
 repository's working tree, removed when the turn ends, and the place

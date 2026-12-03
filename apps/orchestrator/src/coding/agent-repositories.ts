@@ -16,10 +16,10 @@ import {
   type PickedRepositories,
 } from "./repositories.js";
 
-/** Why a subscription turn of an agent cannot start on its repositories: it picks none, or picks one it can no longer use. */
+/** Why a turn of an agent cannot start on its repositories: it picks one it can no longer use. */
 export class AgentRepositoriesError extends Error {
   constructor(
-    readonly code: "coding.repositories_missing" | "coding.repositories_gone",
+    readonly code: "coding.repositories_gone",
     message: string,
   ) {
     super(message);
@@ -85,20 +85,14 @@ export async function loadAgentRepositories(
 }
 
 /**
- * What stops a subscription turn from starting on the repositories its agent picks: a name it can no
- * longer use, named, else no repository at all; null when nothing does.
+ * What stops a turn from starting on the repositories its agent picks: a name it can no longer
+ * use, named; null when nothing does.
  */
 export function agentRepositoriesProblem(picked: PickedRepositories): AgentRepositoriesError | null {
   if (picked.gone.length) {
     return new AgentRepositoriesError(
       "coding.repositories_gone",
       `this agent picks ${picked.gone.join(", ")}, which it can no longer use: add it back in the guild's Repositories, or unpick it in the agent's Settings under Repositories, then send again`,
-    );
-  }
-  if (!picked.repositories.length) {
-    return new AgentRepositoriesError(
-      "coding.repositories_missing",
-      "this agent has no repository: pick one in its Settings under Repositories, then send again",
     );
   }
   return null;

@@ -13,10 +13,10 @@ import {
   credentialFix,
   HARNESS_INFO,
   harnessModelOf,
-  harnessNeedsRepository,
+  harnessKeepsOwnPrompt,
   isHarness,
   isHarnessOff,
-  subscriptionRepositoryMessage,
+  ownPromptMessage,
 } from "../coding/harnesses.js";
 import { harnessEffortsFor, isEffort } from "../coding/harness-models.js";
 import { validateTiming } from "../schedules/timing.js";
@@ -51,13 +51,13 @@ function harnessChoiceFinding(role: RecipeRole): RecipeFinding | null {
   return isHarness(harness) ? subscriptionRepositoryFinding(role, harness) : null;
 }
 
-/** A subscription role on a harness that needs a repository, which lists none; null for any other role. */
+/** A subscription role on a harness that keeps its own system prompt, which lists no repository; null for any other role. */
 function subscriptionRepositoryFinding(role: RecipeRole, harness: Harness): RecipeFinding | null {
-  if (!roleRunsOnSubscription(role) || !harnessNeedsRepository(harness) || roleRepositories(role).length) {
+  if (!roleRunsOnSubscription(role) || !harnessKeepsOwnPrompt(harness) || roleRepositories(role).length) {
     return null;
   }
   const path = `roles.${role.role}.config.harness`;
-  return finding("subscription.repository", "warning", path, `${subscriptionRepositoryMessage(harness)}; apply asks for another harness`);
+  return finding("subscription.repository", "warning", path, `${ownPromptMessage(harness)}, and this role lists no repository`);
 }
 
 /** The model-loop settings a subscription role sets, which apply leaves out. */
