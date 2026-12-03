@@ -10,7 +10,6 @@ import {
   defaultAgentConfig,
   withHarnessModel,
   limitFieldsFor,
-  missesRepository,
 } from "./configForm";
 
 test("a new agent's form starts with scripts and Memory on, no browser, and the default limits", () => {
@@ -305,7 +304,7 @@ const CODEX_CATALOG: HarnessCatalog[] = [
     harness: "codex",
     label: "Codex",
     enabled: true,
-    needs_repository: false,
+    own_prompt: false,
     models: [
       { id: "gpt-6-luna", label: "GPT-6-Luna", efforts: ["low", "high"], default_effort: "low" },
       {
@@ -382,16 +381,11 @@ test("an agent's repositories reach the form and back, and stay across a switch 
   assert.notEqual(form.repositories, stored.repositories, "the form holds its own copy");
   assert.notEqual(form.read_only_repositories, stored.read_only_repositories);
   assert.deepEqual(configOf(form, undefined).repositories, ["site", "shop"]);
-  const onKey = withModelSource(form, "key", undefined);
+  const onKey = withModelSource(form, "key");
   assert.deepEqual(configOf(onKey, undefined).repositories, ["site", "shop"]);
   assert.deepEqual(configOf(onKey, undefined).read_only_repositories, ["shop"]);
   assert.deepEqual(configFormOf(defaultAgentConfig, "key").repositories, []);
 });
-
-const SUBSCRIPTION_CATALOG: HarnessCatalog[] = [
-  { harness: "codex", label: "Codex", enabled: true, needs_repository: false, models: [], unlisted_efforts: [] },
-  { harness: "cursor", label: "Cursor", enabled: true, needs_repository: true, models: [], unlisted_efforts: [] },
-];
 
 test("a stored subscription agent opens on its harness with no model", () => {
   const form = configFormOf({ ...defaultAgentConfig, model: null, harness: "codex" }, "subscription");
@@ -439,32 +433,20 @@ test("a subscription needs a harness and no model", () => {
 
 test("switching the model source keeps a harness only for a subscription that runs on it", () => {
   const keyed = { ...configFormOf(defaultAgentConfig, "key"), model: "openai/gpt-5" };
-  const onCodex = withModelSource({ ...keyed, harness: "codex" }, "subscription", SUBSCRIPTION_CATALOG);
+  const onCodex = withModelSource({ ...keyed, harness: "codex" }, "subscription");
   assert.equal(onCodex.model_source, "subscription");
   assert.equal(onCodex.harness, "codex");
   assert.equal(onCodex.model, "openai/gpt-5", "the model stays for a switch back");
-  assert.equal(withModelSource({ ...keyed, harness: "cursor" }, "subscription", SUBSCRIPTION_CATALOG).harness, "", "Cursor needs a repository it does not pick");
-  assert.equal(
-    withModelSource({ ...keyed, harness: "cursor", repositories: ["app"] }, "subscription", SUBSCRIPTION_CATALOG).harness,
-    "cursor",
-    "with one it keeps Cursor",
-  );
-  const back = withModelSource({ ...onCodex, harness_model: "gpt-6-luna" }, "key", SUBSCRIPTION_CATALOG);
+  assert.equal(withModelSource({ ...keyed, harness: "cursor" }, "subscription").harness, "cursor", "any harness stays, with or without a repository");
+  const back = withModelSource({ ...onCodex, harness_model: "gpt-6-luna" }, "key");
   assert.equal(back.model_source, "key");
   assert.equal(back.harness, "");
   assert.equal(back.harness_model, "");
 });
 
-test("a subscription agent on a harness that needs a repository is an error until it picks one", () => {
+test("a subscription agent's harness is no error with or without a repository", () => {
   const form = { ...configFormOf({ ...defaultAgentConfig, model: null, harness: "cursor" }, "subscription") };
-  const context = { harnesses: SUBSCRIPTION_CATALOG };
-  assert.equal(
-    configErrors(form, context).harness,
-    "Cursor keeps its own system prompt, so it runs a subscription agent only with a repository.",
-  );
-  assert.equal(missesRepository(form, SUBSCRIPTION_CATALOG), true);
-  assert.equal(configErrors({ ...form, repositories: ["app"] }, context).harness, undefined);
-  assert.equal(configErrors({ ...form, harness: "codex" }, context).harness, undefined, "Codex needs none");
-  assert.equal(configErrors(form).harness, undefined, "the server checks it before the catalogue loads");
-  assert.equal(configErrors({ ...form, model_source: "key", model: "openai/gpt-5" }, context).harness, undefined, "an agent on a key has no harness");
+  assert.equal(configErrors(form).harness, undefined);
+  assert.equal(configErrors({ ...form, repositories: ["app"] }).harness, undefined);
+  assert.equal(configErrors({ ...form, harness: "codex" }).harness, undefined);
 });

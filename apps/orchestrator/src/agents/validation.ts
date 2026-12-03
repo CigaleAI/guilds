@@ -2,11 +2,9 @@ import { normalizeAvatarColor, normalizeAvatarShape } from "../avatars/index.js"
 import { harnessEffortsFor, isEffort } from "../coding/harness-models.js";
 import {
   HARNESS_MODEL_RE,
-  harnessNeedsRepository,
   harnessOffMessage,
   isHarness,
   isHarnessOff,
-  subscriptionRepositoryMessage,
 } from "../coding/harnesses.js";
 import { REPOSITORY_NAME_RE } from "../coding/repositories.js";
 import { SECRET_NAME } from "../credentials/validate.js";
@@ -410,18 +408,13 @@ function assertHarnessPickable(harness: Harness, previous?: AgentConfig): void {
 
 /**
  * A subscription agent needs a harness the box does not turn off: every create, and every switch
- * to that harness, is refused on one it does. An agent already on the harness keeps it. On a
- * harness that needs a repository, every create and update is refused without one. A stored
- * agent whose repositories are all gone still validates; its runs fail at start until it picks one.
+ * to that harness, is refused on one it does. An agent already on the harness keeps it.
  */
 export function assertSubscriptionAgent(config: AgentConfig, previous?: AgentConfig): void {
   if (modelSourceOf(config).kind === "key" || config.harness === null) {
     return;
   }
   assertHarnessPickable(config.harness, previous);
-  if (harnessNeedsRepository(config.harness) && !config.repositories.length) {
-    throw new AgentValidationError(subscriptionRepositoryMessage(config.harness));
-  }
 }
 
 /** A request's or a recipe's config payload as an object; an absent one is empty, anything else is refused. */

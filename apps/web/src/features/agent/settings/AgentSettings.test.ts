@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AgentHarness, HarnessCatalog, Machine } from "../../../api/types/agents";
+import type { AgentHarness, Machine } from "../../../api/types/agents";
 import { handleHint } from "../../../app/names";
 import {
   carriedHarnesses,
@@ -67,16 +67,10 @@ test("a saved subscription agent's readiness is its harness's; an agent on a key
   assert.deepEqual(readinessProblems("subscription", undefined), []);
 });
 
-test("the Repositories section says what picking none does: home turns, or a harness that cannot run, and nothing on a key", () => {
-  const catalog: HarnessCatalog[] = [
-    { harness: "antigravity", label: "Antigravity", enabled: true, needs_repository: true, models: [], unlisted_efforts: [] },
-  ];
+test("the Repositories section says what picking none does: home turns on any harness, and nothing on a key", () => {
   const onCodex = configFormOf({ ...defaultAgentConfig, model: null, harness: "codex" }, "subscription");
   const onAntigravity = { ...onCodex, harness: "antigravity" as const };
-  assert.equal(missingRepositoriesNote(onCodex, catalog), "No repository picked, so this agent's turns run in its home.");
-  assert.equal(
-    missingRepositoriesNote(onAntigravity, catalog),
-    "No repository picked. Antigravity keeps its own system prompt, so it runs a subscription agent only with a repository.",
-  );
-  assert.equal(missingRepositoriesNote(configFormOf(defaultAgentConfig, "key"), catalog), null, "picking is optional on a key");
+  assert.equal(missingRepositoriesNote(onCodex), "No repository picked, so this agent's turns run in its home.");
+  assert.equal(missingRepositoriesNote(onAntigravity), "No repository picked, so this agent's turns run in its home.");
+  assert.equal(missingRepositoriesNote(configFormOf(defaultAgentConfig, "key")), null, "picking is optional on a key");
 });

@@ -1,4 +1,3 @@
-import { useHarnessCatalog } from "../../../api/queries/agents";
 import type { ModelSource } from "../../../api/types/agents";
 import { Segmented, type SegmentedOption } from "@guildsrun/ui";
 import { withModelSource, type ConfigForm } from "./configForm";
@@ -18,13 +17,12 @@ type ModelSourceFieldProps = {
  * operator's own subscription.
  */
 export function ModelSourceField({ form, onChange }: ModelSourceFieldProps) {
-  const catalog = useHarnessCatalog();
   return (
     <div className="flex flex-col gap-1.5">
       <Segmented
         label="Model source"
         value={form.model_source}
-        onValueChange={(source) => onChange(withModelSource(form, source, catalog.data))}
+        onValueChange={(source) => onChange(withModelSource(form, source))}
         options={OPTIONS}
       />
       <p className="text-xs text-muted">

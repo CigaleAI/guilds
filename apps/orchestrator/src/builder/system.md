@@ -244,8 +244,8 @@ login_failure_policy }`. That is what creates the apply take-control login
   subscription role does: its agent has no shell, and works in them with
   scripts. Leave `config.model` out of a subscription role and set
   `config.harness`: the one the operator named, else `claude-code`; apply lets the operator pick another.
-  `cursor` and `antigravity` keep their own system prompt and run only in
-  repositories, so set one of them only for a role that lists repositories.
+  `cursor` and `antigravity` keep their own system prompt and read the guild's
+  as rules beside it, so set one of them only for a role that does code work.
   `harness_model` and `harness_effort` only when the operator named them. The
   harness brings its own shell and file tools and reaches the role's other
   tools as any agent's; leave the model-loop settings (`temperature`,

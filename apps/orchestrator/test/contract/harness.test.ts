@@ -8,7 +8,7 @@ import { RunEventBus } from "../../src/generation/events.js";
 import { HarnessLoop } from "../../src/generation/harness-loop.js";
 import { HarnessMcpServer } from "../../src/generation/harness-mcp.js";
 import { ToolCalls, type GenerationTools } from "../../src/generation/tool-calls.js";
-import { harnessNeedsRepository } from "../../src/coding/harnesses.js";
+import { harnessKeepsOwnPrompt } from "../../src/coding/harnesses.js";
 import { agentHome } from "../../src/lib/agent-file.js";
 import {
   RunSandboxes,
@@ -110,8 +110,8 @@ async function liveSubscriptionTurn(
     const secrets = liveSecrets(CREDENTIALS[harness]);
     const sandbox = agentSandbox(machine, agentHome(agentId), { ...secrets, ...seatEnvironment(seat) });
     await writeLogin(machine, agentId, CREDENTIALS[harness]);
-    // Cursor and Antigravity run a subscription agent only in a repository; its turn starts there.
-    const repositories = harnessNeedsRepository(harness) ? ["live"] : [];
+    // A harness that keeps its own system prompt is for code work; its turn starts in a repository.
+    const repositories = harnessKeepsOwnPrompt(harness) ? ["live"] : [];
     if (repositories.length) {
       const setup = await sandbox.commands.run(
         "mkdir -p repos/live && cd repos/live && git init -q -b main && git -c user.name=t -c user.email=t@t.invalid commit -q --allow-empty -m start && echo ready",

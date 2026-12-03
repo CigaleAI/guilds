@@ -3,13 +3,12 @@ import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   useAgent,
   useAgentHarness,
-  useHarnessCatalog,
   useOrgMachines,
   useSaveAgentSettings,
 } from "../../../api/queries/agents";
 import { useGuild } from "../../../api/queries/guilds";
 import { useOrgModels } from "../../../api/queries/models";
-import type { AgentDetail, AgentHarness, Harness, HarnessCatalog, Machine } from "../../../api/types/agents";
+import type { AgentDetail, AgentHarness, Harness, Machine } from "../../../api/types/agents";
 import { hasConnectedProvider } from "../../../api/types/models";
 import { useIdentity } from "../../../app/identity";
 import {
@@ -26,14 +25,13 @@ import { CodingRepositories } from "../CodingRepositories";
 import {
   harnessProblems,
   harnessProblemsSentence,
-  missingRepositoryText,
   type HarnessProblem,
 } from "../harness";
 import { focusMax } from "../IdentityFields";
 import { chosenMachine } from "../../machines/machines";
 import { agentHandleError, handleHint } from "../../../app/names";
 import { AvatarPicker } from "./AvatarPicker";
-import { configErrors, configFormOf, configOf, missesRepository, type ConfigForm } from "./configForm";
+import { configErrors, configFormOf, configOf, type ConfigForm } from "./configForm";
 import { Group } from "./Group";
 import {
   openSection,
@@ -174,16 +172,10 @@ export function readinessProblems(
 
 /**
  * What the Repositories section says while the agent picks none: a subscription agent's turns run
- * in its home, unless its harness needs a repository; an agent on a key needs none, so nothing.
+ * in its home; an agent on a key needs none, so nothing.
  */
-export function missingRepositoriesNote(
-  form: ConfigForm,
-  catalog: readonly HarnessCatalog[] | undefined,
-): string | null {
+export function missingRepositoriesNote(form: Pick<ConfigForm, "model_source">): string | null {
   if (form.model_source === "key") return null;
-  if (form.harness && missesRepository(form, catalog)) {
-    return `No repository picked. ${missingRepositoryText([form.harness])}`;
-  }
   return "No repository picked, so this agent's turns run in its home.";
 }
 
@@ -247,7 +239,6 @@ export function AgentSettings() {
   const machines = useOrgMachines(org.id);
   const save = useSaveAgentSettings(agentId, guildId);
   const harness = useAgentHarness(agentId);
-  const catalog = useHarnessCatalog();
   const [draft, setDraft] = useState<Form | null>(null);
 
   const saved = useMemo(() => (agent.data ? formOf(agent.data) : null), [agent.data]);
@@ -264,7 +255,7 @@ export function AgentSettings() {
   const dirty = JSON.stringify(form) !== JSON.stringify(saved);
   const set = (patch: Partial<Form>) => setDraft({ ...form, ...patch });
   const setConfig = (next: ConfigForm) => setDraft({ ...form, ...next });
-  const errors = configErrors(form, { models: models.data, machines: machines.data, harnesses: catalog.data });
+  const errors = configErrors(form, { models: models.data, machines: machines.data });
   const machine = chosenMachine(machines.data, form.machine_id);
   const moveTo = machineMove(machine, agent.data.machine_id);
   const nameError = settingsNameError(form.name);
@@ -361,7 +352,7 @@ export function AgentSettings() {
         usable={harness.data?.usable_repositories}
         picks={form}
         onPick={(picks) => set(picks)}
-        missingNote={missingRepositoriesNote(form, catalog.data)}
+        missingNote={missingRepositoriesNote(form)}
       />
     ),
   };

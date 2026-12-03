@@ -157,11 +157,10 @@ model, and its effort in `harness`, `harness_model`, and
 - Claude Code and Codex take the run's system prompt in place of
   their own. Cursor and Antigravity keep their vendor's system prompt,
   which the operator does not control, and read the run's as rules
-  beside it, so they run a subscription agent only with a repository:
-  an agent that does code work
+  beside it, so they suit only an agent that does code work
   ([SEC-67](../../architecture/security-register.md#sec-67--cursor-and-antigravity-run-a-subscription-agents-turn-under-their-vendors-own-system-prompt)).
-  A create or update of such an agent without one is refused, and a
-  run of one whose repositories are all gone fails at start
+  Settings says so under the harness picked; such an agent is created
+  and runs with or without a repository
   ([Agents](../agents.md#configuration-keys)).
 - A harness turned off with `HARNESSES_OFF` is refused as a new pick.
 
@@ -204,13 +203,10 @@ Settings show the same choice:
 - **Harness**: a button with its logo for each harness the box offers,
   **Claude Code** (Anthropic), **Codex** (OpenAI), **Cursor** (Cursor),
   and **Antigravity** (Google). A harness the machine's image lacks is
-  greyed and marked "Not on machine". For a subscription agent that
-  picks no repository, Cursor and Antigravity are greyed and marked
-  "Needs a repository", with a line under the buttons: "Cursor and
-  Antigravity keep their own system prompt, so they run a subscription
-  agent only with a repository." A subscription agent already on one
-  of them that picks none shows that line, for its harness, as the
-  harness's error, and cannot save.
+  greyed and marked "Not on machine". While Cursor or Antigravity is
+  picked, a line under the buttons reads "`<Harness>` keeps its own
+  system prompt and reads this agent's as rules beside it. Use it only
+  for coding work."
 - **Harness model**, once a harness is picked: a select of
   "Subscription default", the harness's listed models by name with
   their id beneath, and "Custom…". Its hint reads "Custom takes any
@@ -285,7 +281,7 @@ machine that has it."
 | --- | --- |
 | Harnesses | `claude-code`, `codex`, `cursor`, `antigravity` |
 | Harness | Only for subscription agents, and required on them |
-| Subscription harness | Any of the four; Cursor and Antigravity only with a repository |
+| Subscription harness | Any of the four; Cursor and Antigravity keep their own system prompt and suit only code work |
 | Subscription agents | Each generation one turn of its harness of at most the agent's `max_turn_minutes`, 30 by default, polled every second |
 | Harness turned off | Not offered, refused as a new pick, and a run on it fails at start |
 | Harness model | Up to 120 characters: letters, digits, and `. _ : / = , [ ] -`, starting with a letter or digit; blank saves as null; needs a harness |
@@ -335,12 +331,13 @@ effort it gets when none is set.
 | | `claude-opus-5-5`, `claude-sonnet-5-5` | `low` to `max`; `medium` without one |
 | | `grok-4.7` | `low` to `xhigh`; `medium` without one |
 | | `composer-2.5` | none |
-| Antigravity | `gemini-4-hydrogen` | `low` to `xhigh`; `medium` without one |
-| | `gemini-4-argon`, `gemini-3.8-flash`, `claude-opus-5-5`, `claude-sonnet-5-5` | `low` to `high`; `medium` without one |
+| Antigravity | `gemini-4-neon`, `gemini-4-hydrogen` | `low` to `xhigh`; `medium` without one |
+| | `gemini-4-carbon`, `claude-opus-5-5`, `claude-sonnet-5-5` | `low` to `high`; `medium` without one |
+| | `gemini-pro-orchestrator-neon`, `gemini-pro-orchestrator`, `gemini-pro-orchestrator-argon` | none |
 
 Claude Code and Codex take the effort apart from the model name.
 Cursor names a model and its effort together, and so does Antigravity
-for the models it lists, so a listed model of either maps each effort
+for the models it lists with efforts, so such a model of either maps each effort
 to the CLI name it starts under (`claude-opus-5-5` at `high` starts as
 `claude-opus-5-5-high`), and without an effort it starts under the
 name for its default effort. Antigravity's default model and a custom
@@ -357,8 +354,8 @@ POST /api/agents/:id/harness/check
 
 `GET /api/harnesses` returns `{ harnesses }` for any signed-in user:
 the catalogue. Each entry holds `harness`, `label`, `enabled`
-(false when the box turns it off), `needs_repository` (whether a
-subscription agent on it needs a repository), `models`, and
+(false when the box turns it off), `own_prompt` (whether it keeps its
+vendor's own system prompt and reads the run's as rules), `models`, and
 `unlisted_efforts`: the
 efforts the default model or a custom name runs at. Each model holds
 `id`, `label`, `efforts`, and `default_effort` (null leaves it to the
@@ -447,10 +444,10 @@ the CLI's version.
 | Build argument | Default | Role |
 | --- | --- | --- |
 | `HARNESSES` | `claude-code cursor antigravity` | The proprietary harnesses to install; any other name fails the build |
-| `CODEX_VERSION` | `0.170.0` | Codex, installed with npm, always |
-| `CLAUDE_CODE_VERSION` | `2.1.327` | Claude Code, installed with npm |
-| `CURSOR_VERSION` | `2026.11.17-f532c45` | The Cursor CLI release tarball, checksum-verified per architecture |
-| `ANTIGRAVITY_VERSION` | `1.5.11-6132547114106880` | The Antigravity CLI release tarball, checksum-verified per architecture |
+| `CODEX_VERSION` | `0.173.0` | Codex, installed with npm, always |
+| `CLAUDE_CODE_VERSION` | `2.1.335` | Claude Code, installed with npm |
+| `CURSOR_VERSION` | `2026.12.02-8b70b6c` | The Cursor CLI release tarball, checksum-verified per architecture |
+| `ANTIGRAVITY_VERSION` | `1.5.23-4790387785728000` | The Antigravity CLI release tarball, checksum-verified per architecture |
 
 `node scripts/update-harnesses.mjs` moves the four versions to each
 vendor's latest release: it rewrites them, and the tarball checksums of
@@ -727,7 +724,7 @@ latest turn reported, and its next turn resumes it
 
 `apps/orchestrator/src/coding/harnesses.ts` (the harnesses, the ones
 the box turns off, how each takes a subscription agent's system
-prompt and whether it therefore needs a repository, its MCP tool
+prompt, its MCP tool
 prefix and turn limit, credential fixes),
 `apps/orchestrator/src/coding/harness-models.ts` (the catalogue),
 `apps/orchestrator/src/config/index.ts` (reading `HARNESSES_OFF`),

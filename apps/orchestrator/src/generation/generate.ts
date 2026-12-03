@@ -1,6 +1,5 @@
 import { isOptimizedBrowserOn } from "../agents/config.js";
 import { agentActor } from "../artifacts/actors.js";
-import { harnessNeedsRepository } from "../coding/harnesses.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import { listBindingsCovering } from "../db/bindings.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
@@ -340,17 +339,12 @@ export class RunGenerator {
     return (await this.isReady(gen, sandboxes.machine, tools)) ? { tools, sandbox: sandboxes.machine } : null;
   }
 
-  /**
-   * A run whose agent picks repositories, or a subscription run whose harness needs one, starts
-   * only when its agent picks one and can use each of them.
-   */
+  /** A run whose agent picks repositories starts only when the agent can use each of them. */
   private async isStartable(gen: Generation): Promise<boolean> {
-    const needsOne = gen.source === "subscription" && harnessNeedsRepository(gen.snapshot.harness);
-    const inRepositories = gen.agent.config.repositories.length > 0 || needsOne;
-    return !inRepositories || this.canUseItsRepositories(gen);
+    return gen.agent.config.repositories.length === 0 || this.canUseItsRepositories(gen);
   }
 
-  /** Whether the agent picks a repository and can use each one it picks; the run says why not. */
+  /** Whether the agent can use each repository it picks; the run says why not. */
   private async canUseItsRepositories(gen: Generation): Promise<boolean> {
     const { db, events } = this.services;
     const problem = agentRepositoriesProblem(await loadAgentRepositories(db, gen.agent));

@@ -27,8 +27,8 @@ import { codeDefaultMachine } from "../helpers/machines.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
 
 // A subscription agent on Cursor or Antigravity, which keep their vendor's own system prompt: it
-// is created and kept only with a repository, and each turn, driven through the run API against
-// the stand-in CLI, runs in that repository with the run's system prompt as a rules file in the
+// is created and kept with or without a repository, and each turn of one that picks a repository,
+// driven through the run API against the stand-in CLI, runs there with the run's system prompt as a rules file in the
 // home, the orchestrator's MCP server in the CLI's own configuration there, both gone when the
 // turn ends, its events kept as the run's rows, and its session resumed.
 
@@ -185,26 +185,40 @@ async function workingAgent(name: string, harness: (typeof HARNESSES)[number], l
   return agentId;
 }
 
-test("a subscription agent on Cursor or Antigravity is created, and kept, only with a repository", async () => {
-  for (const { harness, label } of HARNESSES) {
-    const refusal = new RegExp(`${label} runs a subscription agent only with a repository, since it keeps its own system prompt: pick a repository, or another harness`);
+test("a subscription agent on Cursor or Antigravity is created, and kept, with or without a repository", async () => {
+  for (const { harness } of HARNESSES) {
     const bare = await createAgent(`${harness}-bare`, { harness });
-    assert.equal(bare.statusCode, 422, bare.body);
-    assert.match(bare.json().detail, refusal);
+    assert.equal(bare.statusCode, 201, bare.body);
     const working = await createAgent(`${harness}-working`, { harness, repositories: ["app"] });
     assert.equal(working.statusCode, 201, working.body);
     const emptied = await reconfigure(String(working.json().id), { repositories: [] });
-    assert.equal(emptied.statusCode, 422, emptied.body);
-    assert.match(emptied.json().detail, refusal, "removing its last repository is refused");
+    assert.equal(emptied.statusCode, 200, emptied.body);
     const codex = await createAgent(`${harness}-codex`, { harness: "codex" });
     assert.equal(codex.statusCode, 201, codex.body);
     const switched = await reconfigure(String(codex.json().id), { harness });
-    assert.equal(switched.statusCode, 422, switched.body);
-    assert.match(switched.json().detail, refusal, "switching to it without a repository is refused");
-    const moved = await reconfigure(String(codex.json().id), { harness, repositories: ["app"] });
-    assert.equal(moved.statusCode, 200, moved.body);
+    assert.equal(switched.statusCode, 200, switched.body);
   }
 });
+
+for (const harness of HARNESSES) {
+  test(`a ${harness.label} subscription agent that picks no repository runs its turn in its home, with the run's prompt as a rule`, { timeout: 180_000 }, async () => {
+    const recorded = recordedEvents(harness.recorded);
+    const created = await createAgent(`${harness.harness}-home`, { harness: harness.harness });
+    assert.equal(created.statusCode, 201, created.body);
+    const agentId = String(created.json().id);
+    stub = stubCliSandbox(harness.binary, recorded, {}, agentId);
+    answerOps(stub.sandbox, { check: { installed: true, version: "9.9.9 (stub)", credential: "login" } });
+    const started = await app.inject({ method: "POST", url: `/api/agents/${agentId}/runs`, headers: HEADERS, payload: { message: "Summarise the guild's notes." } });
+    assert.equal(started.statusCode, 202, started.body);
+    const run = await settled(String(started.json().id));
+    assert.deepEqual(run.errors, []);
+    const [call] = stub.calls();
+    assert.ok(call);
+    assert.equal(call.cwd, realpathSync(stub.sandbox.home), "the turn starts in the home");
+    assert.match(String(call.system_prompt), /Your harness's own system prompt stays in force\. These instructions\nreach you as rules beside it/);
+    assert.equal(existsSync(path.join(stub.sandbox.home, ...harness.rules)), false, "the rules file went with the turn");
+  });
+}
 
 for (const harness of HARNESSES) {
   test(`a ${harness.label} subscription agent's turn runs in its repository with the run's prompt as a rule and the MCP server in the CLI's configuration, both gone after it, its events the run's rows, and its session resumed`, { timeout: 180_000 }, async () => {

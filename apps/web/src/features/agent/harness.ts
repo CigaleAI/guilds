@@ -189,22 +189,19 @@ export function harnessOffered(
 }
 
 /**
- * Whether a subscription agent on a harness needs a repository, as the catalogue says; none does
- * before the catalogue loads, and the server still refuses one without.
+ * Whether a harness keeps its vendor's own system prompt and reads the agent's as rules beside
+ * it, as the catalogue says; none does before the catalogue loads.
  */
-export function needsRepository(
+export function keepsOwnPrompt(
   catalog: readonly HarnessCatalog[] | undefined,
   harness: Harness,
 ): boolean {
-  return catalogFor(catalog, harness)?.needs_repository === true;
+  return catalogFor(catalog, harness)?.own_prompt === true;
 }
 
-/** Why a subscription agent cannot run on `harnesses`, which need a repository, while it picks none. */
-export function missingRepositoryText(harnesses: readonly Harness[]): string {
-  const names = harnesses.map((harness) => harnessLabels[harness]).join(" and ");
-  return harnesses.length === 1
-    ? `${names} keeps its own system prompt, so it runs a subscription agent only with a repository.`
-    : `${names} keep their own system prompt, so they run a subscription agent only with a repository.`;
+/** What an operator who picks a harness that keeps its own system prompt reads. */
+export function ownPromptText(harness: Harness): string {
+  return `${harnessLabels[harness]} keeps its own system prompt and reads this agent's as rules beside it. Use it only for coding work.`;
 }
 
 /** The token picker's value for no alias: the variable's own secret, else a login. Not a secret name. */

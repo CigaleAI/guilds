@@ -108,8 +108,8 @@ export type HarnessCatalog = {
   label: string;
   /** False when the box turns the harness off: offered only to an agent already on it. */
   enabled: boolean;
-  /** Whether a subscription agent on the harness needs a repository: Cursor and Antigravity keep their own system prompt. */
-  needs_repository: boolean;
+  /** Whether the harness keeps its vendor's own system prompt and reads the agent's as rules beside it. */
+  own_prompt: boolean;
   models: HarnessCatalogModel[];
   /** The efforts for the subscription's default model or a custom one; empty when the model name carries it. */
   unlisted_efforts: HarnessEffort[];

@@ -10,7 +10,7 @@ import type {
 import type { OrgModels } from "../../../api/types/models";
 import { chosenMachine } from "../../machines/machines";
 import { modelLimits, modelProviderConnected, providerLabel } from "../../models/models";
-import { catalogFor, harnessEffortsFor, isHarness, missingRepositoryText, needsRepository } from "../harness";
+import { catalogFor, harnessEffortsFor, isHarness } from "../harness";
 
 /** A new agent's settings, as the server defaults them; the model is the organisation's default, or the operator's choice. */
 export const defaultAgentConfig: AgentConfig = {
@@ -142,8 +142,6 @@ export type ConfigErrorContext = {
   models?: OrgModels | undefined;
   /** The organisation's machines; machine checks wait until they load. */
   machines?: Machine[] | undefined;
-  /** The harness catalogue; the repository a harness needs is checked once it loads. */
-  harnesses?: readonly HarnessCatalog[] | undefined;
 };
 
 /** A stored config on its model source in the form, on the machine named; empty leaves the machine to pick. */
@@ -210,24 +208,10 @@ export function takesHarness(form: Pick<ConfigForm, "model_source">): boolean {
   return form.model_source === "subscription";
 }
 
-/** Whether the form's subscription agent is on a harness that needs a repository, and picks none. */
-export function missesRepository(form: ConfigForm, catalog: readonly HarnessCatalog[] | undefined): boolean {
-  return (
-    form.model_source === "subscription" &&
-    form.harness !== "" &&
-    needsRepository(catalog, form.harness) &&
-    !form.repositories.length
-  );
-}
-
-/**
- * What is wrong with the harness and its model of a subscription agent, a harness that needs a
- * repository it does not pick included; nothing for any other.
- */
-function harnessErrors(form: ConfigForm, catalog: readonly HarnessCatalog[] | undefined): ConfigErrors {
+/** What is wrong with the harness and its model of a subscription agent; nothing for any other. */
+function harnessErrors(form: ConfigForm): ConfigErrors {
   const errors: ConfigErrors = {};
   if (takesHarness(form) && !form.harness) errors.harness = "Pick a harness.";
-  if (form.harness && missesRepository(form, catalog)) errors.harness = missingRepositoryText([form.harness]);
   if (takesHarness(form) && !harnessModelPattern.test(form.harness_model.trim()))
     errors.harness_model =
       "Up to 120 letters, digits, and . _ : / = , [ ] -, starting with a letter or digit.";
@@ -251,7 +235,7 @@ export function configErrors(form: ConfigForm, context: ConfigErrorContext = {})
   const errors: ConfigErrors = budgetErrors(form);
   if (!form.temperature.trim() || !Number.isFinite(Number(form.temperature)))
     errors.temperature = "A number.";
-  Object.assign(errors, harnessErrors(form, context.harnesses));
+  Object.assign(errors, harnessErrors(form));
   if (context.machines && !chosenMachine(context.machines, form.machine_id)) {
     errors.machine = "Choose a machine.";
   }
@@ -294,19 +278,11 @@ function harnessEffortOf(form: ConfigForm): HarnessEffort | null {
 }
 
 /**
- * The form on another model source. A subscription keeps the harness picked unless that harness
- * needs a repository the form does not pick; a model on a key has no harness.
- * The model stays in the form for a switch back.
+ * The form on another model source. A subscription keeps the harness picked; a model on a key has
+ * no harness. The model stays in the form for a switch back.
  */
-export function withModelSource(
-  form: ConfigForm,
-  source: ModelSource,
-  catalog: readonly HarnessCatalog[] | undefined,
-): ConfigForm {
-  const kept =
-    source === "subscription" &&
-    form.harness !== "" &&
-    !missesRepository({ ...form, model_source: source }, catalog);
+export function withModelSource(form: ConfigForm, source: ModelSource): ConfigForm {
+  const kept = source === "subscription" && form.harness !== "";
   return {
     ...form,
     model_source: source,

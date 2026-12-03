@@ -291,13 +291,12 @@ validate; otherwise apply leaves them out.
 A subscription role ([Recipe format](recipe-format.md)) takes no
 model: the preview lists none for it, and a model chosen for it is
 refused with `models.<role>: a subscription role takes no model`.
-Cursor and Antigravity run it
-only when it lists a repository in `config.repositories`: for a role
-that lists none, a recipe's Cursor or Antigravity is not preselected,
-and a chosen one is refused with `harnesses.<role>: <Harness> runs a
-subscription agent only with a repository, since it keeps its own
-system prompt: pick a repository, or another harness`. Its agent is
-created with no model, its harness, and its repositories.
+Any harness the box offers runs it, whether or not it lists a
+repository in `config.repositories`. Under a picked Cursor or
+Antigravity the picker reads "`<Harness>` keeps its own system prompt
+and reads this agent's as rules beside it. Use it only for coding
+work." Its agent is created with no model, its harness, and its
+repositories.
 
 ### Preview
 

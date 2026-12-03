@@ -50,7 +50,10 @@ test("Antigravity starts a listed model under the CLI name for its effort, and a
     model: "gemini-4-hydrogen-xhigh",
     effort: null,
   });
-  assert.deepEqual(harnessLaunch("antigravity", "gemini-4-argon", null), { model: "gemini-4-argon-medium", effort: null });
+  assert.deepEqual(harnessLaunch("antigravity", "gemini-4-neon", "xhigh"), { model: "gemini-4-neon-xhigh", effort: null });
+  assert.deepEqual(harnessLaunch("antigravity", "gemini-4-carbon", null), { model: "gemini-4-carbon-medium", effort: null });
+  assert.deepEqual(harnessLaunch("antigravity", "gemini-pro-orchestrator", null), { model: "gemini-pro-orchestrator", effort: null });
+  assert.deepEqual(harnessEffortsFor("antigravity", "gemini-pro-orchestrator-neon"), []);
   assert.deepEqual(harnessLaunch("antigravity", "custom-model", "high"), { model: "custom-model", effort: "high" });
   assert.deepEqual(harnessLaunch("antigravity", null, "low"), { model: null, effort: "low" });
 });
@@ -104,9 +107,9 @@ test("the catalogue lists every harness's models without the CLI names they star
   const cursor = catalog.find((item) => item.harness === "cursor")!;
   assert.equal(cursor.label, "Cursor");
   assert.deepEqual(
-    catalog.filter((item) => item.needs_repository).map((item) => item.harness),
+    catalog.filter((item) => item.own_prompt).map((item) => item.harness),
     ["cursor", "antigravity"],
-    "a subscription agent on Cursor or Antigravity needs a repository",
+    "Cursor and Antigravity keep their own system prompt",
   );
   assert.deepEqual(cursor.unlisted_efforts, []);
   assert.ok(cursor.models.every((entry) => !("ids" in entry)));
