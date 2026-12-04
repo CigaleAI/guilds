@@ -234,6 +234,11 @@ tools, so its turn ran without them, and its log is where to look. It
 comes before the error of how the turn ended, if any. Such a run no
 longer ends as completed with no error.
 
+**Fixed.** Switching back to a guild's **Group chat** tab no longer
+parses every message's Markdown again: the console keeps the parsed
+form of up to 1,000 recent chat messages, so the chat shows about
+twice as fast with 200 messages.
+
 ## 0.2.0
 
 **Breaking.** An agent can run on the operator's own Claude Code,
