@@ -275,7 +275,7 @@ function MessageBubble({
       />
     ) : undefined;
   const body = (
-    <Markdown density="compact" mentions={message.tagged}>
+    <Markdown density="compact" mentions={message.tagged} cached>
       {message.content}
     </Markdown>
   );

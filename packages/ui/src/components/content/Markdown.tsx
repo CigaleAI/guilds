@@ -356,20 +356,8 @@ const components: Components = {
   span: Span,
 };
 
-/** How many parsed sources stay cached; the oldest is dropped past it. */
-const markdownTreeLimit = 1000;
-const markdownTrees = new Map<string, ReactElement>();
-
-/**
- * The element tree for a source with its tagged handles (space-separated), parsed once and reused,
- * so a list that mounts again, such as a chat shown after another tab, does not parse every
- * message again. Tone, density and embed callbacks come from context, so the tree holds none.
- */
-export function cachedMarkdownTree(source: string, mentionKey: string): ReactElement {
-  const key = `${mentionKey}\n${source}`;
-  const cached = markdownTrees.get(key);
-  if (cached) return cached;
-  const tree = renderMarkdown({
+function parseMarkdownTree(source: string, mentionKey: string): ReactElement {
+  return renderMarkdown({
     children: source,
     components,
     remarkPlugins: [
@@ -379,12 +367,49 @@ export function cachedMarkdownTree(source: string, mentionKey: string): ReactEle
       [remarkMentions, { names: mentionKey ? mentionKey.split(" ") : [] }],
     ],
   });
-  if (markdownTrees.size >= markdownTreeLimit) {
+}
+
+/** How many parsed sources stay cached; the oldest is dropped past it. */
+const markdownTreeLimit = 1000;
+/** Total source characters the cache retains; the oldest are dropped past it. */
+const markdownSourceBudget = 2_000_000;
+/** A longer source is parsed on each render and never retained. */
+const markdownSourceMax = 50_000;
+const markdownTrees = new Map<string, ReactElement>();
+let markdownSourceTotal = 0;
+
+function markdownTreeKey(source: string, mentionKey: string): string {
+  return `${mentionKey}\n${source}`;
+}
+
+/**
+ * The element tree for a source with its tagged handles (space-separated), parsed once and reused,
+ * so a list that mounts again, such as a chat shown after another tab, does not parse every
+ * message again. Tone, density and embed callbacks come from context, so the tree holds none.
+ */
+export function cachedMarkdownTree(source: string, mentionKey: string): ReactElement {
+  const key = markdownTreeKey(source, mentionKey);
+  const cached = markdownTrees.get(key);
+  if (cached) return cached;
+  const tree = parseMarkdownTree(source, mentionKey);
+  if (key.length > markdownSourceMax) return tree;
+  while (
+    markdownTrees.size >= markdownTreeLimit ||
+    markdownSourceTotal + key.length > markdownSourceBudget
+  ) {
     const oldest = markdownTrees.keys().next().value;
-    if (oldest !== undefined) markdownTrees.delete(oldest);
+    if (oldest === undefined) break;
+    markdownTrees.delete(oldest);
+    markdownSourceTotal -= oldest.length;
   }
   markdownTrees.set(key, tree);
+  markdownSourceTotal += key.length;
   return tree;
+}
+
+/** Whether a source with its tagged handles (space-separated) holds a cached tree. */
+export function hasCachedMarkdownTree(source: string, mentionKey: string): boolean {
+  return markdownTrees.has(markdownTreeKey(source, mentionKey));
 }
 
 export type MarkdownProps = Omit<ComponentProps<"div">, "children"> & {
@@ -400,6 +425,8 @@ export type MarkdownProps = Omit<ComponentProps<"div">, "children"> & {
   isBrokenEmbed?: (path: string) => boolean;
   /** Handles the message tagged; their `@handle` shows as a mention chip. */
   mentions?: readonly string[];
+  /** Reuses the parsed tree across mounts; only for stored sources that are shown again, such as chat messages. */
+  cached?: boolean;
 };
 
 /** Agent- or operator-written Markdown: notes, messages, Task previews. A single line break stays a break; `![[path]]` embeds, `[[path]]` references and tagged `@handles` show as chips. */
@@ -410,6 +437,7 @@ export function Markdown({
   onOpenEmbed,
   isBrokenEmbed,
   mentions,
+  cached = false,
   className,
   ...props
 }: MarkdownProps) {
@@ -422,7 +450,7 @@ export function Markdown({
   return (
     <div className={cn(root({ density, tone }), className)} {...props}>
       <Settings.Provider value={settings}>
-        {cachedMarkdownTree(children, mentions?.join(" ") ?? "")}
+        {(cached ? cachedMarkdownTree : parseMarkdownTree)(children, mentions?.join(" ") ?? "")}
       </Settings.Provider>
     </div>
   );
