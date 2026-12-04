@@ -6,9 +6,10 @@ import {
   useMemo,
   type ComponentProps,
   type JSX,
+  type ReactElement,
 } from "react";
 import type { Element, ElementContent } from "hast";
-import ReactMarkdown, { type Components, type ExtraProps, type Options } from "react-markdown";
+import renderMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { cn } from "../../cn";
@@ -355,6 +356,37 @@ const components: Components = {
   span: Span,
 };
 
+/** How many parsed sources stay cached; the oldest is dropped past it. */
+const markdownTreeLimit = 1000;
+const markdownTrees = new Map<string, ReactElement>();
+
+/**
+ * The element tree for a source with its tagged handles (space-separated), parsed once and reused,
+ * so a list that mounts again, such as a chat shown after another tab, does not parse every
+ * message again. Tone, density and embed callbacks come from context, so the tree holds none.
+ */
+export function cachedMarkdownTree(source: string, mentionKey: string): ReactElement {
+  const key = `${mentionKey}\n${source}`;
+  const cached = markdownTrees.get(key);
+  if (cached) return cached;
+  const tree = renderMarkdown({
+    children: source,
+    components,
+    remarkPlugins: [
+      remarkGfm,
+      remarkBreaks,
+      remarkEmbeds,
+      [remarkMentions, { names: mentionKey ? mentionKey.split(" ") : [] }],
+    ],
+  });
+  if (markdownTrees.size >= markdownTreeLimit) {
+    const oldest = markdownTrees.keys().next().value;
+    if (oldest !== undefined) markdownTrees.delete(oldest);
+  }
+  markdownTrees.set(key, tree);
+  return tree;
+}
+
 export type MarkdownProps = Omit<ComponentProps<"div">, "children"> & {
   /** Markdown source. Raw HTML shows as text; it is never rendered. */
   children: string;
@@ -383,16 +415,6 @@ export function Markdown({
 }: MarkdownProps) {
   const inheritedTone = useContext(MarkdownToneContext);
   const tone = toneProp ?? inheritedTone;
-  const mentionKey = mentions?.join(" ") ?? "";
-  const remarkPlugins = useMemo<NonNullable<Options["remarkPlugins"]>>(
-    () => [
-      remarkGfm,
-      remarkBreaks,
-      remarkEmbeds,
-      [remarkMentions, { names: mentionKey ? mentionKey.split(" ") : [] }],
-    ],
-    [mentionKey],
-  );
   const settings = useMemo(
     () => ({ density, tone, onOpenEmbed, isBrokenEmbed }),
     [density, tone, onOpenEmbed, isBrokenEmbed],
@@ -400,9 +422,7 @@ export function Markdown({
   return (
     <div className={cn(root({ density, tone }), className)} {...props}>
       <Settings.Provider value={settings}>
-        <ReactMarkdown remarkPlugins={remarkPlugins} components={components}>
-          {children}
-        </ReactMarkdown>
+        {cachedMarkdownTree(children, mentions?.join(" ") ?? "")}
       </Settings.Provider>
     </div>
   );
