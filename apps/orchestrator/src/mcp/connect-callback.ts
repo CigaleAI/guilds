@@ -63,6 +63,15 @@ const EXPIRED: CallbackPage = {
     "This authorization request has expired or was already completed. Please try connecting again.",
 };
 
+/** GitHub coming back from a change to an installation's repositories, outside any sign-in. */
+const ACCESS_UPDATED: CallbackPage = {
+  status: 200,
+  success: true,
+  title: "Repository access updated",
+  message:
+    "GitHub saved the repositories the App reaches. You can close this window now and return to guilds.run.",
+};
+
 function cancelled(callback: OAuthCallback): CallbackPage {
   return {
     status: 400,
@@ -330,6 +339,9 @@ export async function completeOAuthCallback(
     };
   }
   const row = await pendingRow(services, callback, state, request);
+  if (row === null && callback.setupAction === "update") {
+    return { page: ACCESS_UPDATED, clearsGithubCookie: false };
+  }
   if (row === null) {
     return { page: await unmatchedCallback(services, callback, state), clearsGithubCookie: false };
   }

@@ -281,6 +281,7 @@ test("guild repositories, the GitHub connection, and its repository picker", { t
       headers: OWNER,
     });
     assert.equal(picker.statusCode, 200, picker.body);
+    assert.equal(picker.json().access_url, "https://github.com/apps/guilds-run-test/installations/new");
     assert.deepEqual(
       picker.json().repositories.map((row: { full_name: string; url: string }) => [row.full_name, row.url]),
       [

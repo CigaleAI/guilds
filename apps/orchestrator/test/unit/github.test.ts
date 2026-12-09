@@ -20,6 +20,7 @@ import {
   githubAppConfig,
   GithubError,
   GithubInstallationGoneError,
+  installationAccessUrl,
   installationForUser,
   installationToken,
   installUrl,
@@ -214,6 +215,10 @@ test("the App token is an RS256 JWT issued by the App, valid under ten minutes",
   const verifier = createVerify("RSA-SHA256");
   verifier.update(`${header}.${payload}`);
   assert.ok(verifier.verify(publicKey, Buffer.from(signature!, "base64url")));
+});
+
+test("the App's repository access page is its install page without a sign-in", () => {
+  assert.equal(installationAccessUrl(APP), "https://github.com/apps/guilds-run-test/installations/new");
 });
 
 test("the App's install page carries the state", () => {

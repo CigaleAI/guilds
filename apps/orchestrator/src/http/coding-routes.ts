@@ -17,6 +17,7 @@ import {
   turnDiff,
   type RunReviewServices,
 } from "../generation/run-review.js";
+import { installationAccessUrl, requireGithubApp } from "../github/index.js";
 import { requireVisibleGuild } from "../guilds/access.js";
 import { requireVisibleGithubConnection } from "../mcp/connections.js";
 import type { RouteApp, RouteDeps } from "./deps.js";
@@ -89,7 +90,10 @@ export async function registerCodingRoutes(app: RouteApp, deps: RouteDeps): Prom
       const user = await currentUser(db, request, deps);
       const connectionId = request.params.connection_id;
       const connection = await requireVisibleGithubConnection(db, connectionId, user.id);
-      return { repositories: await reachableRepositories(repositories, connection) };
+      return {
+        repositories: await reachableRepositories(repositories, connection),
+        access_url: installationAccessUrl(requireGithubApp()),
+      };
     },
   );
 

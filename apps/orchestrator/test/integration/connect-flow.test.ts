@@ -181,6 +181,14 @@ test(
         await completeOAuthCallback(services, { ...NO_CALLBACK, code: "c" }, REQUEST),
       );
       assert.match(unmatched.message, /could not be matched/);
+      const updated = pageOf(
+        await completeOAuthCallback(
+          services,
+          { ...NO_CALLBACK, setupAction: "update", installationId: "77" },
+          REQUEST,
+        ),
+      );
+      assert.deepEqual([updated.status, updated.title], [200, "Repository access updated"]);
       const incomplete = pageOf(await completeOAuthCallback(services, NO_CALLBACK, REQUEST));
       assert.equal(incomplete.title, "Authorization Cancelled");
       const expired = pageOf(

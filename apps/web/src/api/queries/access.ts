@@ -21,7 +21,7 @@ import type {
   BindingSwitch,
   BindingTarget,
   GithubSelectedRepository,
-  GithubRepository,
+  GithubReachableRepositories,
   McpConnection,
   McpConnectionInput,
   McpServerAccess,
@@ -219,17 +219,20 @@ export function useSetGithubRepositories(connectionId: string) {
   });
 }
 
-/** The repositories a connected GitHub login's installation reaches; idle without a login. */
+/**
+ * The repositories a connected GitHub login's installation reaches, and the GitHub page that
+ * changes them; idle without a login. Always stale: the list changes on GitHub, so it is read
+ * again whenever the window regains focus.
+ */
 export function useGithubRepositories(connectionId: string | null) {
   return useQuery({
     queryKey: accessKeys.githubRepositories(connectionId ?? ""),
     enabled: Boolean(connectionId),
-    queryFn: async () =>
-      (
-        await api<{ repositories: GithubRepository[] }>(
-          `/api/mcp/connections/${encodeURIComponent(connectionId ?? "")}/github/repositories`,
-        )
-      ).repositories,
+    staleTime: 0,
+    queryFn: () =>
+      api<GithubReachableRepositories>(
+        `/api/mcp/connections/${encodeURIComponent(connectionId ?? "")}/github/repositories`,
+      ),
   });
 }
 

@@ -234,6 +234,13 @@ tools, so its turn ran without them, and its log is where to look. It
 comes before the error of how the turn ended, if any. Such a run no
 longer ends as completed with no error.
 
+**Added.** A connected GitHub card links to the page on GitHub that
+changes which repositories the App's installation reaches, and reads
+the list again when you come back to the box. GitHub's return from
+that page shows **Repository access updated**.
+`GET /api/mcp/connections/:id/github/repositories` carries
+`access_url` beside `repositories`.
+
 **Fixed.** Switching back to a guild's **Group chat** tab no longer
 parses every message's Markdown again: the console keeps the parsed
 form of up to 1,000 recent chat messages, so the chat shows about

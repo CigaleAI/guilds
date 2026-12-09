@@ -98,9 +98,17 @@ export function appJwt(config: GithubAppConfig, now = new Date()): string {
   return `${header}.${payload}.${signer.sign(config.privateKey).toString("base64url")}`;
 }
 
+/**
+ * The App's page on GitHub where an account installs it or changes the repositories its
+ * installation reaches.
+ */
+export function installationAccessUrl(config: GithubAppConfig): string {
+  return `${GITHUB_WEB}/apps/${encodeURIComponent(config.slug)}/installations/new`;
+}
+
 /** The App's install page, for a user who reaches no installation yet; it returns `state` to the callback. */
 export function installUrl(config: GithubAppConfig, state: string): string {
-  return `${GITHUB_WEB}/apps/${encodeURIComponent(config.slug)}/installations/new?state=${encodeURIComponent(state)}`;
+  return `${installationAccessUrl(config)}?state=${encodeURIComponent(state)}`;
 }
 
 /**

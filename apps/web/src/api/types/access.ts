@@ -15,6 +15,12 @@ export type GithubRepository = {
   url: string;
 };
 
+/** What a GitHub connection's installation reaches, and the GitHub page that changes it. */
+export type GithubReachableRepositories = {
+  repositories: GithubRepository[];
+  access_url: string;
+};
+
 /** A repository this GitHub login's coding agents clone. */
 export type GithubSelectedRepository = {
   name: string;

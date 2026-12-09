@@ -1,12 +1,13 @@
-import { Trash2 } from "lucide-react";
+import { ExternalLink, Trash2 } from "lucide-react";
 import { useGithubRepositories, useSetGithubRepositories } from "../../api/queries/access";
 import type {
+  GithubReachableRepositories,
   GithubRepository,
   GithubSelectedRepository,
   McpServerAccess,
 } from "../../api/types/access";
 import { repositoryNameFrom } from "../../app/names";
-import { IconButton, Select, Tag, toast } from "@guildsrun/ui";
+import { Icon, IconButton, Select, Tag, toast } from "@guildsrun/ui";
 import { selectedRepositories } from "./githubSettings";
 
 type GithubSettingsProps = {
@@ -24,8 +25,6 @@ export function GithubSettings({ server, owned }: GithubSettingsProps) {
   const reachable = useGithubRepositories(connectionId || null);
   const selected =
     (save.isPending ? save.variables : undefined) ?? selectedRepositories(server.settings);
-  const added = new Set(selected.map((item) => item.url.toLowerCase()));
-  const pickable = (reachable.data ?? []).filter((item) => !added.has(item.url.toLowerCase()));
 
   const persist = (next: GithubSelectedRepository[]) => {
     if (!owned) return;
@@ -76,7 +75,8 @@ export function GithubSettings({ server, owned }: GithubSettingsProps) {
       {owned ? (
         <RepositoryPicker
           accountHint={server.account_hint}
-          pickable={pickable}
+          reached={reachable.data}
+          selected={selected}
           loading={reachable.isLoading}
           error={reachable.isError ? reachable.error.message : null}
           busy={save.isPending}
@@ -103,8 +103,10 @@ export function GithubSettings({ server, owned }: GithubSettingsProps) {
 type RepositoryPickerProps = {
   /** The GitHub account the login reaches, for the picker's label. */
   accountHint: string;
-  /** The repositories the login reaches that are not picked yet. */
-  pickable: GithubRepository[];
+  /** What the login reaches and the GitHub page that changes it; undefined until it is listed. */
+  reached: GithubReachableRepositories | undefined;
+  /** The repositories already picked, which the picker leaves out. */
+  selected: GithubSelectedRepository[];
   loading: boolean;
   /** Why the reachable repositories could not be listed; null when they were. */
   error: string | null;
@@ -112,32 +114,50 @@ type RepositoryPickerProps = {
   onPick: (repository: GithubRepository) => void;
 };
 
-/** Adds one of the repositories the scope's own GitHub login reaches. */
+/** Adds one of the repositories the scope's own GitHub login reaches, and links to where GitHub changes them. */
 function RepositoryPicker({
   accountHint,
-  pickable,
+  reached,
+  selected,
   loading,
   error,
   busy,
   onPick,
 }: RepositoryPickerProps) {
+  const added = new Set(selected.map((item) => item.url.toLowerCase()));
+  const pickable = (reached?.repositories ?? []).filter(
+    (item) => !added.has(item.url.toLowerCase()),
+  );
   return (
-    <Select
-      tone="paper"
-      label={`From GitHub · ${accountHint || "GitHub"}`}
-      placeholder={loading ? "Loading repositories…" : "Pick a repository"}
-      value=""
-      disabled={busy || !pickable.length}
-      onValueChange={(value) => {
-        const picked = pickable.find((item) => item.full_name === value);
-        if (picked) onPick(picked);
-      }}
-      options={pickable.map((item) => ({
-        value: item.full_name,
-        label: item.full_name,
-        description: item.private ? "private" : "public",
-      }))}
-      {...(error ? { error } : {})}
-    />
+    <div className="flex flex-col gap-1.5">
+      <Select
+        tone="paper"
+        label={`From GitHub · ${accountHint || "GitHub"}`}
+        placeholder={loading ? "Loading repositories…" : "Pick a repository"}
+        value=""
+        disabled={busy || !pickable.length}
+        onValueChange={(value) => {
+          const picked = pickable.find((item) => item.full_name === value);
+          if (picked) onPick(picked);
+        }}
+        options={pickable.map((item) => ({
+          value: item.full_name,
+          label: item.full_name,
+          description: item.private ? "private" : "public",
+        }))}
+        {...(error ? { error } : {})}
+      />
+      {reached ? (
+        <a
+          href={reached.access_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex w-fit items-center gap-1 text-xs underline"
+        >
+          Change repository access on GitHub
+          <Icon icon={ExternalLink} size={14} />
+        </a>
+      ) : null}
+    </div>
   );
 }

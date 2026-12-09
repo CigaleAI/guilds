@@ -59,7 +59,12 @@ click **Connect** again once they have.
 
 On the **GitHub** card, pick each repository from **From GitHub ·
 `<account>`**. The list holds the repositories the installation
-reaches. To see another one, give the App access to it on GitHub.
+reaches.
+
+To change which repositories the installation reaches, click **Change
+repository access on GitHub** under the list. GitHub opens the
+installation in a new tab: pick the account, choose the repositories,
+and save. Back on the card, the list holds the new set.
 
 A guild or agent without its own login uses its organisation's
 repositories, and an agent its guild's. Connecting a login at the
@@ -199,6 +204,10 @@ guild, or an agent; any other scope is a 422.
    login as `account_hint`, becomes `connected`, and writes its
    enabled binding.
 
+A setup redirect with `setup_action=update` that matches no pending
+login comes from a change to an installation's repositories. It
+shows **Repository access updated** and stores nothing.
+
 An install awaiting an organisation admin returns
 `setup_action=request`. The box then shows **Approval Required**,
 deletes a new pending login, and asks to connect again once the admin
@@ -242,9 +251,12 @@ take. A login with none picked adds no key.
 
 ### Repositories
 
-`GET /api/mcp/connections/:id/github/repositories` lists what the
+`GET /api/mcp/connections/:id/github/repositories` answers
+`{ repositories, access_url }`. `repositories` lists what the
 installation reaches: `id`, `name`, `full_name`, `owner`, `private`,
-`default_branch`, `url`.
+`default_branch`, `url`. `access_url` is the App's page on GitHub
+that changes what an installation reaches,
+`https://github.com/apps/<slug>/installations/new`.
 
 `PUT /api/mcp/connections/:id/github/selected` stores
 `{ repositories: [{ name, url, default_branch }] }` in the login's
