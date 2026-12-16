@@ -88,21 +88,39 @@ same repositories with `git` ([GitHub](github.md)).
 
 ## Cigale
 
-Endpoint `https://api.cigale.ai/api/v1/public/mcp`. The manifest names
-ten tools, and a login lists them from the session:
+Endpoint `https://api.cigale.ai/api/v1/public/mcp`. The login is a
+Cigale public API key, which covers one account or every account of
+its organisation; with several, a tool takes an `accountHandle` from
+`list_accounts`. A login lists its tools from the session, and Cigale
+lists a key only the tools its plan includes. The manifest names
+23 tools; `set_breakout_state` and `publish_post` are mutating and
+start Off:
 
 | Tool | Does |
 | --- | --- |
-| `search_knowledge_base` | Best posts on up to 5 topics over the last five months |
-| `get_recent_documents` | Semantic search over posts in a window of at most 24 hours |
-| `generate_reply_options` | Reply drafts in a Cigale agent's voice, optionally for one campaign. Spends one reply generation; nothing is posted |
-| `get_top_reply_opportunities` | Posts worth replying to across tracked feeds |
-| `get_campaign_top_reply_opportunities` | Posts worth replying to for one campaign |
-| `get_reports_list` | Recent trend reports |
-| `get_reports_by_string` | Trend reports by free-text query |
-| `get_full_report_by_label` | One full trend report |
-| `get_report_categories_list` | The report categories |
+| `list_accounts` | The accounts the key covers, with the handle or selector other tools take as `accountHandle` |
+| `get_account` | The selected account: its voice, languages, handles, feeds, and guardrails |
+| `list_categories` | The categories narratives are tagged with |
+| `list_top_narratives` | The top narratives over a window of up to 30 days |
+| `search_narratives` | Narratives by free-text query, over up to 7 days |
+| `get_narrative` | One narrative in full, with its posts |
+| `search_tweets` | Posts of the last 6, 24, 96, or 168 hours, by meaning or literal match |
+| `search_knowledge_base` | Posts in a range that opens more than 7 days back, up to two years |
+| `search_breakouts` | Conversations of the last 30 hours related to up to 5 queries |
+| `get_hot_breakouts` | Posts worth replying to now, across the corpus |
+| `get_feed_breakouts` | Posts worth replying to now that match one of the account's feeds |
 | `get_predicted_views` | Stored view forecasts for posts |
+| `suggest_reply` | Reply drafts in the account's voice, to a post or to what a prompt describes. Spends AI credits; nothing is posted |
+| `suggest_replies` | Reply drafts for up to 10 posts with one prompt. Spends AI credits; nothing is posted |
+| `get_reply_batch` | A reply batch's drafts, by batch id |
+| `set_breakout_state` | Marks a post responded or ignored for the account |
+| `find_post_examples` | Example posts from the inspiration library |
+| `find_reply_examples` | Example replies from the inspiration library, each with the post it answered |
+| `search_images` | The inspiration library's images, by what they show |
+| `search_gifs` | The inspiration library's GIFs, by what they show |
+| `make_meme` | Two memes from a prompt or as an answer to a post. Spends AI credits |
+| `get_meme` | A meme run's status and memes, by run id |
+| `publish_post` | Publishes a post, reply, or quote to X or LinkedIn. Needs a key with publishing enabled |
 
 ## OpenSea
 

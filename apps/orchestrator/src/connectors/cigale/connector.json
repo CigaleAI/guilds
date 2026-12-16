@@ -7,245 +7,769 @@
   "auth": {
     "kind": "token"
   },
-  "description": "Social research and reply drafting from Cigale's tweet index. Search a topic's best posts over recent months, semantically find X posts from the last 24 hours, pull trend reports, and draft a reply to any tweet in a Cigale agent's or campaign's voice.",
-  "limitations": "Does not post to X or create live guilds. Reply drafts spend the Cigale agent's plan quota and need a Cigale agent id. Historical tweet search covers about five months; recent semantic search is a 24-hour window. Not a general web browser.",
-  "setup_hint": "Connect with a Cigale public API token. Agent and campaign ids come from the operator's Cigale project.",
+  "description": "Social research, reply drafting, and publishing from Cigale's index of X posts. Follow the top narratives, search posts from the last week or up to two years back, find the posts worth replying to now, draft replies in an account's voice, pull example posts and pictures, make memes, and publish to X or LinkedIn.",
+  "limitations": "A key lists only the tools its Cigale plan includes. Reply drafts and memes spend the plan's AI credits; searches, document reads, and feed refreshes count against its daily and monthly limits. Publishing needs a key with publishing enabled and a connected channel. Not a general web browser.",
+  "setup_hint": "Connect with a Cigale public API key, created by an organisation admin in Cigale. A key covers one account or every account of the organisation; with several, tools take an accountHandle from list_accounts.",
   "tools": [
     {
-      "name": "search_knowledge_base",
-      "description": "Search the tweet knowledge base for the best posts about up to 5 topics over the last five months. Use for deep social research on a token, person, or theme.",
+      "name": "list_accounts",
+      "description": "List the accounts the key covers: their voices, handles, selectors, and connected channels. A handle or selector is the accountHandle other tools take.",
       "input_schema": {
-        "type": "object",
-        "properties": {
-          "queries": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Free-text topic queries. Max 5."
-          },
-          "noControversial": {
-            "type": "boolean",
-            "description": "Drop documents classified as controversial."
-          },
-          "onlyEnglish": {
-            "type": "boolean",
-            "description": "Restrict to English-language documents."
-          }
-        },
-        "required": [
-          "queries"
-        ]
+        "type": "object"
       }
     },
     {
-      "name": "get_recent_documents",
-      "description": "Semantic search over tweets posted in an explicit window of at most 24 hours. Pass topic queries plus a from timestamp.",
+      "name": "get_account",
+      "description": "The selected account: who it is, its voice and languages, its declared handles, its feeds with their ids, and its guardrails.",
       "input_schema": {
         "type": "object",
         "properties": {
-          "queries": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Free-text topic queries. Max 10."
-          },
-          "from": {
+          "accountHandle": {
             "type": "string",
-            "description": "Window start, ISO 8601."
-          },
-          "to": {
-            "type": "string",
-            "description": "Window end, ISO 8601. Defaults to now."
-          },
-          "limit": {
-            "type": "integer",
-            "description": "Max documents to return. Max 100."
-          },
-          "noControversial": {
-            "type": "boolean"
-          },
-          "onlyEnglish": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "queries",
-          "from"
-        ]
-      }
-    },
-    {
-      "name": "generate_reply_options",
-      "description": "Draft reply options to a tweet in a Cigale agent's voice, optionally for one of its campaigns. Pass tweet id plus agent id. Spends one reply generation; nothing is posted.",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "tweetId": {
-            "type": "string",
-            "description": "Tweet to reply to: opportunity id (tweet_<id>) or the bare tweet id."
-          },
-          "agentId": {
-            "type": "string",
-            "description": "Cigale agent id (UUID). Replies are written in this agent's voice."
-          },
-          "campaignId": {
-            "type": "string",
-            "description": "Optional Cigale campaign id (UUID). Layers that campaign's positioning over the agent's voice."
-          },
-          "prompt": {
-            "type": "string",
-            "description": "Instruction to the reply strategist. Defaults to Reply."
-          }
-        },
-        "required": [
-          "tweetId",
-          "agentId"
-        ]
-      }
-    },
-    {
-      "name": "get_top_reply_opportunities",
-      "description": "Tweets currently worth replying to across tracked feeds, ranked by opportunity score. Optional agent id scopes the feed to what that agent sees.",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "agentId": {
-            "type": "string",
-            "description": "Optional Cigale agent id (UUID)."
-          },
-          "limit": {
-            "type": "integer"
-          },
-          "noControversial": {
-            "type": "boolean"
-          },
-          "onlyEnglish": {
-            "type": "boolean"
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "X handle or selector from list_accounts. Needed when the key covers several accounts and no other input names the account."
           }
         }
       }
     },
     {
-      "name": "get_campaign_top_reply_opportunities",
-      "description": "Tweets worth replying to for one of an agent's campaigns. Pass agent id; campaign id defaults to that agent's default campaign.",
+      "name": "list_categories",
+      "description": "The taxonomy narratives are tagged with: top-level categories and their sub-categories.",
       "input_schema": {
-        "type": "object",
-        "properties": {
-          "agentId": {
-            "type": "string",
-            "description": "Cigale agent id (UUID)."
-          },
-          "campaignId": {
-            "type": "string",
-            "description": "Optional Cigale campaign id (UUID)."
-          },
-          "limit": {
-            "type": "integer"
-          },
-          "noControversial": {
-            "type": "boolean"
-          },
-          "onlyEnglish": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "agentId"
-        ]
+        "type": "object"
       }
     },
     {
-      "name": "get_reports_list",
-      "description": "List recent trend reports, optionally filtered by category or sub-category.",
+      "name": "list_top_narratives",
+      "description": "The top narratives over a lookback window of up to 30 days (36 hours by default), ranked by importance, recency, or live signal. Filter by category or minimum importance.",
       "input_schema": {
         "type": "object",
         "properties": {
           "categories": {
             "type": "array",
             "items": {
-              "type": "string"
-            }
-          },
-          "subCategories": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Top-level category names (e.g. \"Technology & Computing\"): keep the narratives whose `category` or `secondaryCategory` is one of them."
           },
           "hoursBack": {
-            "type": "integer"
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 720,
+            "description": "Lookback window in hours (default 36, max 720 / 30 days)."
+          },
+          "sort": {
+            "type": "string",
+            "enum": ["importance", "recent", "signal"],
+            "description": "Order by durable `importance` (default), newest first by creation date (`recent`), or live `signal`."
+          },
+          "minImportance": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Optional minimum `importanceScore` (0–100) to filter out low-signal stories."
           },
           "limit": {
-            "type": "integer"
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 100,
+            "description": "Max narratives to return, at most 100. Absent: every narrative of the list."
+          },
+          "accountHandle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "X handle or selector from list_accounts. Needed when the key covers several accounts and no other input names the account."
           }
         }
       }
     },
     {
-      "name": "get_reports_by_string",
-      "description": "Search trend reports by free-text query, ranked by relevance.",
+      "name": "search_narratives",
+      "description": "Search narratives by a short free-text query describing the kind of story, over up to 7 days. Filter by category, minimum importance, or today in a time zone.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sort": {
+            "type": "string",
+            "enum": ["hybrid", "importance", "signal", "recent", "relevance"],
+            "description": "Order: hybrid (default, relevance with importance), importance, signal, recent, or relevance."
+          },
+          "minImportance": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Minimum importance score, 0 to 100."
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "maxItems": 100,
+            "description": "Top-level category names from list_categories."
+          },
+          "today": {
+            "type": "boolean",
+            "description": "From local midnight, overriding hoursBack."
+          },
+          "timeZone": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "IANA time zone for today. Default UTC."
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Free-text query describing the narrative topic."
+          },
+          "hoursBack": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 168,
+            "default": 24,
+            "description": "How many hours back to look. Defaults to 24. Max 168 (7 days)."
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 100,
+            "default": 50,
+            "description": "Max items to return. Defaults to 50. Max 100."
+          }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "get_narrative",
+      "description": "One narrative in full by id: sentiment, introduction, talking points, updates, images, lineage, and its posts. The posts count against the daily document reads.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The narrative id, as the list capabilities return it."
+          }
+        },
+        "required": ["id"]
+      }
+    },
+    {
+      "name": "search_tweets",
+      "description": "Search the posts of the last 6, 24, 96, or 168 hours by meaning or literal match, by relevance or reply opportunity. Leaves out posts the account marked responded or ignored.",
       "input_schema": {
         "type": "object",
         "properties": {
           "query": {
             "type": "string",
-            "description": "Free-text query describing the report topic."
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "What to look for: matched by meaning, and literally (a handle, a cashtag, a phrase)."
           },
-          "hoursBack": {
-            "type": "integer"
+          "sort": {
+            "type": "string",
+            "enum": ["relevance", "opportunity"],
+            "default": "relevance",
+            "description": "`relevance` (the default): closest first, newest on a tie. `opportunity`: best opportunity score first."
           },
           "limit": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20,
+            "description": "Max tweets to return, 1 to 50. Defaults to 20."
+          },
+          "hours": {
+            "type": "number",
+            "enum": [6, 24, 96, 168],
+            "default": 24,
+            "description": "The window, back from now: 6, 24, 96 or 168 hours. Defaults to 24."
+          },
+          "accountHandle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "X handle or selector from list_accounts. Needed when the key covers several accounts and no other input names the account."
           }
         },
-        "required": [
-          "query"
-        ]
+        "required": ["query"]
       }
     },
     {
-      "name": "get_full_report_by_label",
-      "description": "Full trend report by label: headline, tldr, talking points, and supporting tweet ids.",
+      "name": "search_knowledge_base",
+      "description": "Search posts in a from/to range that opens more than 7 days back, up to two years, by meaning or literal match. For the last 7 days use search_tweets.",
       "input_schema": {
         "type": "object",
         "properties": {
-          "label": {
+          "query": {
             "type": "string",
-            "description": "Trend report label from the list or search tools."
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "What to look for: matched by meaning, and literally (a handle, a cashtag, a phrase)."
+          },
+          "sort": {
+            "type": "string",
+            "enum": ["relevance", "opportunity"],
+            "default": "relevance",
+            "description": "`relevance` (the default): closest first, newest on a tie. `opportunity`: best opportunity score first."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20,
+            "description": "Max tweets to return, 1 to 50. Defaults to 20."
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Range start, ISO 8601. More than 7 days ago (a later start is `search_tweets`); held to two years back."
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Range end, ISO 8601, after `from`."
+          },
+          "accountHandle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "X handle or selector from list_accounts. Needed when the key covers several accounts and no other input names the account."
           }
         },
-        "required": [
-          "label"
-        ]
+        "required": ["query", "from", "to"]
       }
     },
     {
-      "name": "get_report_categories_list",
-      "description": "List the report category taxonomy (top-level categories and sub-categories).",
+      "name": "search_breakouts",
+      "description": "Conversations of the last 30 hours related to up to 5 short queries, best reply opportunity first.",
       "input_schema": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+          "queries": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "Free-text queries, each searched on its own. Max 5."
+          }
+        },
+        "required": ["queries"]
+      }
+    },
+    {
+      "name": "get_hot_breakouts",
+      "description": "Posts currently worth replying to across the corpus, under the account's languages, networks, and excluded topics. Ranked hot, best to reply, or most remaining views. A fresh page can spend one of the plan's daily refreshes.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ranking": {
+            "type": "string",
+            "enum": ["hot", "best_to_reply", "most_remaining_views"],
+            "description": "A corpus-wide ranking under the account filters. Defaults to `hot`."
+          },
+          "language": {
+            "type": "string",
+            "enum": ["all", "en", "fr", "ja", "pt", "zh"],
+            "description": "A corpus language code, or `all`. Absent: the account's languages."
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 10,
+            "default": [],
+            "description": "Up to 10 category ids: keep the tweets about at least one of them."
+          },
+          "noControversialTopics": {
+            "type": "boolean",
+            "default": false,
+            "description": "Drop the tweets classified as controversial."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Posts to return, 1 to 50 (default 20), under the plan's cap."
+          },
+          "refresh": {
+            "type": "boolean",
+            "default": false,
+            "description": "A fresh page: spends one refresh of the account's day on a metered plan."
+          },
+          "accountHandle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "X handle or selector from list_accounts. Needed when the key covers several accounts and no other input names the account."
+          }
+        }
+      }
+    },
+    {
+      "name": "get_feed_breakouts",
+      "description": "Posts currently worth replying to that match one of the account's feeds. Pass a feed id from get_account. A fresh page can spend one of the plan's daily refreshes.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "feedId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "One of the account's feeds (UUID). The items match its interests."
+          },
+          "language": {
+            "type": "string",
+            "enum": ["all", "en", "fr", "ja", "pt", "zh"],
+            "description": "A corpus language code, or `all`. Absent: the account's languages."
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 10,
+            "default": [],
+            "description": "Up to 10 category ids: keep the tweets about at least one of them."
+          },
+          "noControversialTopics": {
+            "type": "boolean",
+            "default": false,
+            "description": "Drop the tweets classified as controversial."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Posts to return, 1 to 50 (default 20), under the plan's cap."
+          },
+          "refresh": {
+            "type": "boolean",
+            "default": false,
+            "description": "A fresh page: spends one refresh of the account's day on a metered plan."
+          },
+          "accountHandle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "X handle or selector from list_accounts. Needed when the key covers several accounts and no other input names the account."
+          }
+        },
+        "required": ["feedId"]
       }
     },
     {
       "name": "get_predicted_views",
-      "description": "Look up stored view forecasts for tweets: predicted lifetime views, author-baseline divergence, and momentum.",
+      "description": "Stored view forecasts for up to 100 posts: predicted lifetime views, divergence from the author's baseline, and momentum. Each id counts as one document read.",
       "input_schema": {
         "type": "object",
         "properties": {
           "tweetIds": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
-            "description": "Tweet ids: snowflake, tweet_…, or status URL. Max 100."
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Tweet ids to look up. Snowflake, tweet_…, or status URL. Max 100."
           }
         },
-        "required": [
-          "tweetIds"
-        ]
+        "required": ["tweetIds"]
       }
+    },
+    {
+      "name": "suggest_reply",
+      "description": "Draft reply options in the account's voice, to a post or to what a prompt describes. Pass generationId to refine an earlier draft. Spends AI credits and takes 20 to 50 seconds; nothing is posted.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "tweetId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The tweet to reply to: an opportunity id (`tweet_<id>`), the bare tweet id or the post URL. Absent: `prompt` describes the target."
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "At most 2000 characters. With a tweet, or with `generationId`: the instruction (absent or blank: \"Reply\"). Starting without a tweet: what to reply to, required."
+          },
+          "generationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A reply session of this account to continue (from an earlier answer), on the same `tweetId` or none. Spends nothing."
+          },
+          "accountHandle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "X handle or selector from list_accounts. Needed when the key covers several accounts and no other input names the account."
+          }
+        }
+      }
+    },
+    {
+      "name": "suggest_replies",
+      "description": "Draft replies to 1 to 10 posts with one prompt. Each new session spends AI credits; a batch still running is read with get_reply_batch. Nothing is posted.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "tweetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "description": "The posts to reply to: opportunity ids (tweet_<id>), bare ids, or post URLs. 1 to 10, each once."
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "The instruction every draft follows. At most 2000 characters."
+          },
+          "waitSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 45,
+            "default": 30,
+            "description": "How long the call waits for the drafts, 0 to 45 seconds. 0 answers the batch id at once."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "A key that makes a retry answer the same batch."
+          },
+          "accountHandle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "X handle or selector from list_accounts. Needed when the key covers several accounts and no other input names the account."
+          }
+        },
+        "required": ["tweetIds", "prompt"]
+      }
+    },
+    {
+      "name": "get_reply_batch",
+      "description": "Read a reply batch by id: per post its status, reply options, and the generationId that refines them.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The batch, from suggest_replies."
+          },
+          "accountHandle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "X handle or selector from list_accounts. Needed when the key covers several accounts and no other input names the account."
+          }
+        },
+        "required": ["batchId"]
+      }
+    },
+    {
+      "name": "set_breakout_state",
+      "description": "Mark a post responded or ignored for the account. The post leaves the account's feeds and rankings for good.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "tweetId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The tweet: an opportunity id (`tweet_<id>`), the bare tweet id or the post URL."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["responded", "ignored"],
+            "description": "`responded` or `ignored`."
+          },
+          "generationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The reply session whose draft was used, when one was."
+          },
+          "accountHandle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "X handle or selector from list_accounts. Needed when the key covers several accounts and no other input names the account."
+          }
+        },
+        "required": ["tweetId", "state"]
+      },
+      "mutating": true
+    },
+    {
+      "name": "find_post_examples",
+      "description": "Search the curated inspiration library for example posts by domain or intent, at or below a length class. Each call spends one example search.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "string",
+            "enum": ["one_liner", "short", "medium", "long_form"],
+            "description": "Largest length class to include. Search covers this class and every shorter class."
+          },
+          "queries": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 1,
+            "maxItems": 3,
+            "description": "1 to 3 short domain or intent queries. Not a brief and not a named story."
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 20,
+            "default": 5,
+            "description": "Max examples to return. Defaults to 5. Max 20."
+          }
+        },
+        "required": ["size", "queries"]
+      }
+    },
+    {
+      "name": "find_reply_examples",
+      "description": "Search the curated inspiration library for example replies, each with the post it answered. Each call spends one example search.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "string",
+            "enum": ["one_liner", "short", "medium", "long_form"],
+            "description": "Largest length class to include. Search covers this class and every shorter class."
+          },
+          "queries": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 1,
+            "maxItems": 3,
+            "description": "1 to 3 short domain or intent queries. Not a brief and not a named story."
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 20,
+            "default": 5,
+            "description": "Max examples to return. Defaults to 5. Max 20."
+          }
+        },
+        "required": ["size", "queries"]
+      }
+    },
+    {
+      "name": "search_images",
+      "description": "Search the inspiration library's images by what they show, 24 a page. The first page spends one example search.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200,
+            "description": "What the pictures show, in a few words (2 to 200 characters)."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 500,
+            "default": 0,
+            "description": "Results to skip, at most 500; a page is 24. Only the first page (0) spends a library search; a later page continues it."
+          },
+          "ranker": {
+            "type": "string",
+            "enum": ["hybrid", "visual", "caption"],
+            "default": "hybrid",
+            "description": "What to rank on: `hybrid` (the default: the visual and the caption embeddings fused), `visual` or `caption`."
+          }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "search_gifs",
+      "description": "Search the inspiration library's GIFs by what they show, 24 a page. The first page spends one example search.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200,
+            "description": "What the pictures show, in a few words (2 to 200 characters)."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 500,
+            "default": 0,
+            "description": "Results to skip, at most 500; a page is 24. Only the first page (0) spends a library search; a later page continues it."
+          },
+          "ranker": {
+            "type": "string",
+            "enum": ["hybrid", "visual", "caption"],
+            "default": "hybrid",
+            "description": "What to rank on: `hybrid` (the default: the visual and the caption embeddings fused), `visual` or `caption`."
+          }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "make_meme",
+      "description": "Make two memes, as images or GIFs, from a prompt or as an answer to a post. Spends AI credits; waits up to 45 seconds, and a run still going is read with get_meme.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "Up to 4,000 characters. Without `replyTo`: what the meme says, required. With it: the words the meme goes with (your reply), optional."
+          },
+          "output": {
+            "type": "string",
+            "enum": ["image", "gif"],
+            "description": "`image` (stills) or `gif`. Absent: `image`, or the format of the `baseDocumentId` picture, which a different one contradicts (400)."
+          },
+          "replyTo": {
+            "type": "string",
+            "pattern": "^(tweet_)?\\d+$",
+            "description": "A tweet the meme answers: its id, `tweet_<id>` or the post URL. The brief is written from the post."
+          },
+          "previousRunId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A run of this account to continue: another try, with other pictures and jokes."
+          },
+          "baseDocumentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "A picture's `documentId` from `search_images` or `search_gifs`: one meme made from it, in its format."
+          },
+          "waitSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 45,
+            "default": 45,
+            "description": "How long the call waits for the memes, 0 to 45 seconds; a run still going is answered `open`."
+          },
+          "accountHandle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "X handle or selector from list_accounts. Needed when the key covers several accounts and no other input names the account."
+          }
+        }
+      }
+    },
+    {
+      "name": "get_meme",
+      "description": "Read a meme run by id: its status and, once done, each meme's URL, format, joke, and attribution.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The run, from `make_meme`."
+          },
+          "accountHandle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "X handle or selector from list_accounts. Needed when the key covers several accounts and no other input names the account."
+          }
+        },
+        "required": ["runId"]
+      }
+    },
+    {
+      "name": "publish_post",
+      "description": "Publish a post, reply, or quote to X or LinkedIn through the account's connected channel, at once. Needs a key with publishing enabled.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string",
+            "enum": ["x", "twitter", "linkedin"],
+            "description": "Where to publish: x (twitter is the same channel) or linkedin."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 30000,
+            "description": "The post's text."
+          },
+          "mediaIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 4,
+            "description": "Up to four media ids the account owns, such as a meme's mediaId. A GIF goes alone."
+          },
+          "mediaUrls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "maxItems": 4,
+            "description": "Up to four direct HTTPS image URLs. A GIF goes alone."
+          },
+          "quoteTweetId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A post to quote, on X."
+          },
+          "replyToTweetId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A post to reply to, on X. The post is then marked responded."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "A key that makes this request distinct from an identical earlier one, which otherwise answers the same receipt."
+          },
+          "accountHandle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "X handle or selector from list_accounts. Needed when the key covers several accounts and no other input names the account."
+          }
+        },
+        "required": ["channel"]
+      },
+      "mutating": true
     }
   ]
 }

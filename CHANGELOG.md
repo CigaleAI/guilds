@@ -8,6 +8,13 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Changed.** The Cigale connector names the tools Cigale's server
+lists today: accounts, narratives, post searches over the last week and
+up to two years back, breakouts, reply drafts for one post or a batch,
+the inspiration library's examples and pictures, memes, and publishing
+to X or LinkedIn. `set_breakout_state` and `publish_post` are mutating
+and start Off.
+
 **Breaking for a subscription agent that keeps scripts.** A
 subscription agent has no scripting: its harness runs commands and
 code with its own tools. Its runs offer no script tool, its prompt
