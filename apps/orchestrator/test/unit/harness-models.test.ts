@@ -43,6 +43,8 @@ test("Cursor starts a listed model under the CLI name for its effort, with no ef
   assert.deepEqual(harnessLaunch("cursor", "claude-opus-5-5", "high"), { model: "claude-opus-5-5-high", effort: null });
   assert.deepEqual(harnessLaunch("cursor", "gpt-5.6-sol", "none"), { model: "gpt-5.6-sol-none", effort: null });
   assert.deepEqual(harnessLaunch("cursor", "claude-fable-5-2", "max"), { model: "claude-fable-5-2-max", effort: null });
+  assert.deepEqual(harnessLaunch("cursor", "gpt-6.3-astra", "xhigh"), { model: "gpt-6.3-astra-xhigh", effort: null });
+  assert.deepEqual(harnessLaunch("cursor", "gpt-6-luna", null), { model: "gpt-6-luna-medium", effort: null });
 });
 
 test("Antigravity starts a listed model under the CLI name for its effort, and any other by its name with the effort apart", () => {
@@ -79,6 +81,7 @@ test("Claude Code and Codex start the model by its name, with the effort apart",
 test("a harness runs a listed model at its efforts, and any other at the efforts the harness takes", () => {
   assert.deepEqual(harnessEffortsFor("codex", "gpt-6-luna"), ["low", "medium", "high", "xhigh", "max"]);
   assert.ok(harnessEffortsFor("codex", "gpt-6.1-terra").includes("ultra"));
+  assert.equal(findHarnessModel("codex", "gpt-6.3-astra")?.default_effort, "medium");
   assert.deepEqual(harnessEffortsFor("claude-code", null), ["low", "medium", "high", "xhigh", "max"]);
   assert.deepEqual(harnessEffortsFor("codex", "custom-model"), [...EFFORTS]);
   assert.deepEqual(harnessEffortsFor("cursor", "composer-2.5"), []);

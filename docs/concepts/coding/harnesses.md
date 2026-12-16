@@ -324,11 +324,12 @@ effort it gets when none is set.
 | Harness | Listed models | Efforts |
 | --- | --- | --- |
 | Claude Code | `fable`, `opus`, `sonnet`, `haiku` | `low` to `max`; the harness's default without one |
-| Codex | `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra` | `low` to `max`, and `ultra`; `low` without one |
+| Codex | `gpt-6.3-astra` | `low` to `max`, and `ultra`; `medium` without one |
+| | `gpt-6.2-sol`, `gpt-6.1-terra` | `low` to `max`, and `ultra`; `low` without one |
 | | `gpt-6-luna` | `low` to `max`; `medium` without one |
-| Cursor | `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | `none`, then `low` to `max`; `medium` without one |
+| Cursor | `gpt-6.1-terra`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | `none`, then `low` to `max`; `medium` without one |
 | | `claude-fable-5-2` | `low` to `max`; `high` without one |
-| | `claude-opus-5-5`, `claude-sonnet-5-5` | `low` to `max`; `medium` without one |
+| | `gpt-6.3-astra`, `gpt-6.2-sol`, `claude-opus-5-5`, `claude-sonnet-5-5` | `low` to `max`; `medium` without one |
 | | `grok-4.7` | `low` to `xhigh`; `medium` without one |
 | | `composer-2.5` | none |
 | Antigravity | `gemini-4-neon`, `gemini-4-hydrogen` | `low` to `xhigh`; `medium` without one |
@@ -444,10 +445,10 @@ the CLI's version.
 | Build argument | Default | Role |
 | --- | --- | --- |
 | `HARNESSES` | `claude-code cursor antigravity` | The proprietary harnesses to install; any other name fails the build |
-| `CODEX_VERSION` | `0.173.0` | Codex, installed with npm, always |
-| `CLAUDE_CODE_VERSION` | `2.1.335` | Claude Code, installed with npm |
-| `CURSOR_VERSION` | `2026.12.02-8b70b6c` | The Cursor CLI release tarball, checksum-verified per architecture |
-| `ANTIGRAVITY_VERSION` | `1.5.23-4790387785728000` | The Antigravity CLI release tarball, checksum-verified per architecture |
+| `CODEX_VERSION` | `0.178.0` | Codex, installed with npm, always |
+| `CLAUDE_CODE_VERSION` | `2.1.350` | Claude Code, installed with npm |
+| `CURSOR_VERSION` | `2026.12.15-99da7c2` | The Cursor CLI release tarball, checksum-verified per architecture |
+| `ANTIGRAVITY_VERSION` | `1.5.32-6473668667244544` | The Antigravity CLI release tarball, checksum-verified per architecture |
 
 `node scripts/update-harnesses.mjs` moves the four versions to each
 vendor's latest release: it rewrites them, and the tarball checksums of

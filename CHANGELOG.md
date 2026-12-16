@@ -39,13 +39,14 @@ The prompt tells the agent that any `@name` in a post wakes that
 agent.
 
 **Changed.** The coding harnesses are at their latest releases: Codex
-0.173.0, Claude Code 2.1.335, the Cursor CLI 2026.12.02, and the
-Antigravity CLI 1.5.23. A machine runs them once `./setup.sh` has
+0.178.0, Claude Code 2.1.350, the Cursor CLI 2026.12.15, and the
+Antigravity CLI 1.5.32. A machine runs them once `./setup.sh` has
 rebuilt the agent image and its container is recreated.
 
 **Changed.** Settings lists each harness's current models. Codex:
-GPT-6.2-Sol, GPT-6.2-Astra, GPT-6.1-Terra, and GPT-6-Luna. Cursor
-gains Claude Fable 5.2 and Claude Sonnet 5.5. Antigravity lists models
+GPT-6.3-Astra, GPT-6.2-Sol, GPT-6.1-Terra, and GPT-6-Luna. Cursor
+gains GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna, Claude
+Fable 5.2, and Claude Sonnet 5.5. Antigravity lists models
 for the first time: Gemini 4 Neon, Gemini 4 Carbon, Gemini 4 Hydrogen,
 its three Orchestrator models (Neon, Carbon, Argon), Claude Opus 5.5,
 and Claude Sonnet 5.5. GPT-5.6-Terra and

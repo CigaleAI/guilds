@@ -49,12 +49,16 @@ export const HARNESS_MODELS: Readonly<Record<Harness, readonly HarnessModel[]>> 
     model("haiku", "Haiku", LOW_TO_MAX, null),
   ],
   codex: [
+    model("gpt-6.3-astra", "GPT-6.3-Astra", LOW_TO_ULTRA, "medium"),
     model("gpt-6.2-sol", "GPT-6.2-Sol", LOW_TO_ULTRA, "low"),
-    model("gpt-6.2-astra", "GPT-6.2-Astra", LOW_TO_ULTRA, "low"),
     model("gpt-6.1-terra", "GPT-6.1-Terra", LOW_TO_ULTRA, "low"),
     model("gpt-6-luna", "GPT-6-Luna", LOW_TO_MAX, "medium"),
   ],
   cursor: [
+    effortNamedModel("gpt-6.3-astra", "GPT-6.3 Astra", LOW_TO_MAX, "medium"),
+    effortNamedModel("gpt-6.2-sol", "GPT-6.2 Sol", LOW_TO_MAX, "medium"),
+    effortNamedModel("gpt-6.1-terra", "GPT-6.1 Terra", NONE_TO_MAX, "medium"),
+    effortNamedModel("gpt-6-luna", "GPT-6 Luna", NONE_TO_MAX, "medium"),
     effortNamedModel("gpt-5.6-sol", "GPT-5.6 Sol", NONE_TO_MAX, "medium"),
     effortNamedModel("gpt-5.6-terra", "GPT-5.6 Terra", NONE_TO_MAX, "medium"),
     effortNamedModel("gpt-5.6-luna", "GPT-5.6 Luna", NONE_TO_MAX, "medium"),
