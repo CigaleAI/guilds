@@ -125,9 +125,13 @@ export function extensionOrgCreated(extensions: readonly ServerExtension[]): Org
     return undefined;
   }
   return async (client, org, now) => {
+    let initial: "defer-machine" | undefined;
     for (const hook of hooks) {
-      await hook(client, org, now);
+      if ((await hook(client, org, now)) === "defer-machine") {
+        initial = "defer-machine";
+      }
     }
+    return initial;
   };
 }
 

@@ -41,10 +41,10 @@ test("every extension's hook for a new organisation runs, in order", async () =>
   const calls: string[] = [];
   const hook = extensionOrgCreated([
     { name: "a", orgCreated: async (_client, org) => void calls.push(`a:${org.id}`) },
-    { name: "b" },
+    { name: "b", orgCreated: async () => "defer-machine" },
     { name: "c", orgCreated: async (_client, org) => void calls.push(`c:${org.id}`) },
   ]);
-  await hook?.(client, { id: "org_1" }, new Date());
+  assert.equal(await hook?.(client, { id: "org_1" }, new Date()), "defer-machine");
   assert.deepEqual(calls, ["a:org_1", "c:org_1"]);
 });
 

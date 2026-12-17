@@ -2,8 +2,7 @@ import type { InferSelectModel } from "drizzle-orm";
 import { newId } from "../lib/ids.js";
 import { tableColumns } from "./columns.js";
 import { GuildNameTaken, LastOrgOwner, RowMissing } from "./errors.js";
-import { insertDefaultMachine } from "./machines.js";
-import { lockOwners, type OrgCreatedHook } from "./orgs.js";
+import { initialiseOrg, lockOwners, type OrgCreatedHook } from "./orgs.js";
 import { type Queryable, stamp, withTransaction } from "./pg.js";
 import { users } from "./schema/index.js";
 
@@ -159,12 +158,11 @@ export async function insertUser(
       `INSERT INTO orgs (id, name, slug, created_at, updated_at) VALUES ($1, $2, $3, $4, $4)`,
       [orgId, user.name, user.name, stamp(now)],
     );
-    await insertDefaultMachine(client, orgId, now);
     await client.query(
       `INSERT INTO org_members (org_id, user_id, role, created_at) VALUES ($1, $2, 'owner', $3)`,
       [orgId, user.userId, stamp(now)],
     );
-    await orgCreated?.(client, { id: orgId }, now);
+    await initialiseOrg(client, orgId, now, orgCreated);
     return row;
   });
 }

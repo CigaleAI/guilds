@@ -52,7 +52,7 @@ Every machine runs the same runtime image. It carries Chromium and
 the coding toolchains. A machine also has a disk cap: the most its
 agents' homes may hold together, 10240 MiB by default.
 
-Every new organisation starts with one Standard machine named
+By default a new organisation starts with one Standard machine named
 `default`. An organisation that needs more room resizes a machine or
 adds another one.
 
@@ -237,7 +237,7 @@ The recipe apply preview has the same picker, and warns the same way
 
 | Rule | Value or behaviour |
 | --- | --- |
-| Machines in a new organisation | one Standard machine named `default` |
+| Machines in a new organisation | one Standard machine named `default`, unless deferred |
 | Machine name | lowercase letter first, then lowercase letters, digits, `-`; up to 63 characters; unique in the organisation |
 | Custom size | 0.5 to 8 CPUs in steps of 0.25; 512 to 8192 MiB |
 | Machine disk cap | 10240 MiB by default |
@@ -271,9 +271,10 @@ A machine is a row in `machines`:
   container and stores it when it changes. It is null until the
   container first started ([Harnesses](coding/harnesses.md))
 
-Every path that creates an organisation (user creation,
-`POST /api/orgs`, the boot seed) creates one `standard` machine named
-`default` with it.
+The boot seed includes a `standard` machine named `default`. Personal
+organisations and organisations created through `POST /api/orgs` get
+the same initial machine unless a creation hook defers it. Placing an
+agent requires a machine.
 
 Every machine runs the one runtime image (`SANDBOX_IMAGE`), an
 OpenSandbox container at its tier's size, with memory in `Mi`: CPU

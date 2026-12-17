@@ -10,7 +10,15 @@ export type OrgCreatedHook = (
   client: pg.PoolClient,
   org: { id: string },
   now: Date,
-) => Promise<void>;
+) => Promise<void | "defer-machine">;
+
+/** Initialise the owner's organisation in its creation transaction. */
+export async function initialiseOrg(client: pg.PoolClient, orgId: string, now: Date, hook?: OrgCreatedHook): Promise<void> {
+  const initial = await hook?.(client, { id: orgId }, now);
+  if (initial !== "defer-machine") {
+    await insertDefaultMachine(client, orgId, now);
+  }
+}
 
 type Org = InferSelectModel<typeof orgs>;
 
@@ -156,12 +164,11 @@ export async function insertOrg(
     if (!row) {
       throw new RowMissing("org insert failed");
     }
-    await insertDefaultMachine(client, org.orgId, now);
     await client.query(
       `INSERT INTO org_members (org_id, user_id, role, created_at) VALUES ($1, $2, 'owner', $3)`,
       [org.orgId, org.userId, stamp(now)],
     );
-    await orgCreated?.(client, { id: org.orgId }, now);
+    await initialiseOrg(client, org.orgId, now, orgCreated);
     return row;
   });
 }

@@ -79,7 +79,7 @@ const MACHINES_WITH_AGENTS = `
            WHERE a.machine_id = m.id) AS agents
     FROM machines m`;
 
-/** The machine every organisation starts with, created in the transaction that creates it. */
+/** The default initial machine, created in the transaction that creates it. */
 export async function insertDefaultMachine(
   client: Queryable,
   orgId: string,

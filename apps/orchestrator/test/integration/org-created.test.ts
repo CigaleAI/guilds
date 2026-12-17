@@ -31,6 +31,18 @@ test("a new organisation is handed to the extension's hook inside its transactio
     );
     assert.equal(await count("org_members", String(plain.id)), 1);
 
+    assert.equal(await count("machines", plain.id), 1);
+    const deferred: OrgCreatedHook = async () => "defer-machine";
+    const empty = await insertOrg(
+      db, { orgId: newId("org"), name: "empty", slug: "empty", userId: "user_operator" }, new Date(), deferred,
+    );
+    assert.equal(await count("machines", empty.id), 0);
+    assert.equal(await count("org_members", empty.id), 1);
+    const owner = await insertUser(db, { userId: newId("user"), name: "waiting" }, new Date(), deferred);
+    const [waiting] = await listOrgsForUser(db, owner.id);
+    assert.ok(waiting);
+    assert.equal(await count("machines", waiting.id), 0);
+
     // The hook sees the organisation it was called for, before anyone else can.
     const seen: Array<{ id: string; visibleInside: boolean; visibleOutside: boolean }> = [];
     const hook: OrgCreatedHook = async (client, org) => {
@@ -57,6 +69,7 @@ test("a new organisation is handed to the extension's hook inside its transactio
     );
     const personal = (await listOrgsForUser(db, String(user.id)))[0];
     assert.equal(seen.at(-1)?.id, String(personal?.id));
+    assert.equal(await count("machines", String(personal?.id)), 1);
 
     // A hook that fails takes the organisation with it.
     const failing: OrgCreatedHook = async () => {
