@@ -1,5 +1,5 @@
 import type { Queryable } from "../db/pg.js";
-import { PolicyError } from "../policy/index.js";
+import { PolicyError } from "./index.js";
 
 /** A provider's stable placement identity and the machines eligible there. */
 export type ExecutionTarget = { orgId: string; id: string; machineIds: readonly string[] };

@@ -1,4 +1,4 @@
-import { resolveTarget } from "./targets.js";
+import { resolveTarget } from "../policy/targets.js";
 import {
   countOrgMachines,
   deleteMachine,

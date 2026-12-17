@@ -1,4 +1,4 @@
-import { eligibleMachines, resolveTarget, type ExecutionTargets, type ExecutionTarget } from "./targets.js";
+import { eligibleMachines, resolveTarget, type ExecutionTargets, type ExecutionTarget } from "../policy/targets.js";
 import { listMachineSlots, lockAgentPlacement, lockOrgMachines, setAgentMachine } from "../db/machines.js";
 import { type Queryable, withTransaction } from "../db/pg.js";
 import { assertCanPlaceAgents, type OrgPolicy } from "../policy/index.js";

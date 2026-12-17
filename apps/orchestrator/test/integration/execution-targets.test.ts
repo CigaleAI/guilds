@@ -4,7 +4,7 @@ import { buildApp } from "../../src/app.js";
 import { artifactStore } from "../../src/artifacts/store.js";
 import { listAgents } from "../../src/db/agents.js";
 import { moveAgent } from "../../src/machines/placement.js";
-import type { ExecutionTargets } from "../../src/machines/targets.js";
+import type { ExecutionTargets } from "../../src/policy/targets.js";
 import { NotesStore } from "../../src/notes/store.js";
 import { OPEN_POLICY, PolicyError } from "../../src/policy/index.js";
 import { recipeApply } from "../../src/recipes/apply.js";

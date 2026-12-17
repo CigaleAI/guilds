@@ -125,7 +125,7 @@ and `trusted-header`. Paths below are under
   WebSockets recheck standing every 30 seconds. A refusal or a failed
   check requests cancellation of the generation or closes the socket.
 - **Execution targets.** An organisation policy can supply `targets`
-  (`machines/targets.ts`). An execution target groups the machines
+  (`policy/targets.ts`). An execution target groups the machines
   eligible for a guild. Core treats its ID as opaque. An installation
   without a provider uses organisation-wide placement and rejects
   explicit targets with 422.

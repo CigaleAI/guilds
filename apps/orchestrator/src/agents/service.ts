@@ -1,4 +1,4 @@
-import { resolveTarget } from "../machines/targets.js";
+import { resolveTarget } from "../policy/targets.js";
 import { lockAgentPlacement } from "../db/machines.js";
 import type { DatabaseError } from "pg";
 import type { ArtifactActor } from "../artifacts/types.js";

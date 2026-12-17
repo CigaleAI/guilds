@@ -1,4 +1,4 @@
-import type { ExecutionTargets } from "../machines/targets.js";
+import type { ExecutionTargets } from "./targets.js";
 import {
   countOrgAgents,
   countOrgBrowserAgents,

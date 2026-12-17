@@ -1,4 +1,4 @@
-import { resolveTarget } from "../machines/targets.js";
+import { resolveTarget } from "../policy/targets.js";
 import { listAgents } from "../db/agents.js";
 import { recordChangeIfAny, type ConfigChange } from "../db/config-changes.js";
 import {

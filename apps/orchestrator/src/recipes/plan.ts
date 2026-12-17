@@ -1,4 +1,4 @@
-import { eligibleMachines, resolveTarget, type ExecutionTarget } from "../machines/targets.js";
+import { eligibleMachines, resolveTarget, type ExecutionTarget } from "../policy/targets.js";
 import { operatorActor } from "../artifacts/actors.js";
 import { listCollections } from "../artifacts/collections.js";
 import type { ArtifactActor } from "../artifacts/types.js";
