@@ -1,3 +1,4 @@
+import type { WorkspaceDir } from "../lib/agent-file.js";
 import type { Static, TObject } from "typebox";
 import { DEFAULT_MAX_SCRIPTS, DEFAULT_MAX_WAKE_UPS } from "../agents/config.js";
 import type { Harness, Effort, ReportedToolMetadata } from "../db/schema/index.js";
@@ -103,7 +104,7 @@ export type ToolRun = {
   /** Who the run is in the artifact store; null when its agent has no organisation. */
   artifact_actor: ArtifactActor | null;
   /** The agent's home on the orchestrator's host, where the file tools read and write. */
-  workspace_dir: string | null;
+  workspace_dir: WorkspaceDir | null;
   /** The agent's home in its machine, where its commands run: `/home/<agent id>`. */
   agent_home: string;
   /** Chrome's DevTools port for the agent's browser, from its slot; null without one. */

@@ -1,3 +1,4 @@
+import type { WorkspaceDir } from "../lib/agent-file.js";
 import path from "node:path";
 import { Type } from "typebox";
 import { ArtifactError } from "../artifacts/errors.js";
@@ -28,7 +29,7 @@ function actor(run: ToolRun, call: ToolInvocation): ArtifactActor {
   return made;
 }
 
-function workspace(run: ToolRun): string {
+function workspace(run: ToolRun): WorkspaceDir {
   if (!run.workspace_dir) {
     throw new ArtifactError("the agent's home is not available", 500);
   }

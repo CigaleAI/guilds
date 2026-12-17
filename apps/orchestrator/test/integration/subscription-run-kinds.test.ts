@@ -182,6 +182,7 @@ test("an image attached to a message reaches the harness as a file in the agent'
   assert.equal(stub.calls()[before]?.stdin, `What does this screenshot show?\nAttached image: /home/${agentId}/${relative}`);
   const agent = await getAgent(database.pool, agentId);
   const home = await loop.machines.agentWorkspace(agent);
+  assert.ok(typeof home === "string");
   assert.deepEqual(readFileSync(path.join(home, ...relative.split("/"))), PNG, "the image's bytes are in the agent's home");
 });
 

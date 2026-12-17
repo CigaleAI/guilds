@@ -1,3 +1,4 @@
+import type { WorkspaceDir } from "../lib/agent-file.js";
 import { unlink } from "node:fs/promises";
 import { SecretNameTaken } from "../db/errors.js";
 import { type AgentFile, AgentFileError, homeOfDirectory, readAgentFile } from "../lib/agent-file.js";
@@ -56,7 +57,7 @@ export type StoredSecret = {
  * `readAgentFile`), at most 16 KiB of UTF-8 with no NUL byte. The whitespace around the value is
  * stripped; a value of only whitespace is refused.
  */
-export async function readSecretFile(workspaceDir: string, file: string): Promise<{ value: string; path: string }> {
+export async function readSecretFile(workspaceDir: WorkspaceDir, file: string): Promise<{ value: string; path: string }> {
   let read: AgentFile;
   try {
     read = await readAgentFile(workspaceDir, file, SECRET_FILE_MAX_BYTES);

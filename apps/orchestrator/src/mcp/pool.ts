@@ -1,3 +1,4 @@
+import type { WorkspaceDir } from "../lib/agent-file.js";
 import { instanceCredentials } from "../connectors/instance.js";
 import {
   connectorCode,
@@ -79,7 +80,7 @@ export type ConnectorLogin = { connection: McpConnectionRow; server: LoadedConne
  * Who makes a tool call: the organisation a call on a platform login counts against, and the
  * agent workspace an adapter reads and writes files in. An operator's call has neither.
  */
-export type McpCaller = { orgId: string | null; workspaceDir: string | null };
+export type McpCaller = { orgId: string | null; workspaceDir: WorkspaceDir | null };
 
 /** The caller of a call no agent makes: it counts against no organisation and has no workspace. */
 export const OPERATOR_CALLER: McpCaller = { orgId: null, workspaceDir: null };

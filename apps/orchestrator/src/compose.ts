@@ -1,3 +1,4 @@
+import { SandboxError } from "./sandbox/sdk.js";
 import type { FastifyInstance } from "fastify";
 import { buildApp, buildHarnessMcpApp } from "./app.js";
 import { ArtifactFiles } from "./artifacts/files.js";
@@ -116,14 +117,7 @@ export async function createServer(
       workspaceRoot: config.workspaceRoot,
     });
   await sandboxes.start();
-  // A home left at the workspace root moves into its machine's directory before a generation
-  // can start.
-  await layOutAgentHomes({
-    placements: () => listMachinePlacements(db),
-    workspaceRootFor: async (machineId) =>
-      (await sandboxes.machineHost?.(machineId))?.workspaceRoot ?? config.workspaceRoot,
-    destroyAgentSandboxes: sandboxes.destroyAgentSandboxes?.bind(sandboxes),
-  });
+  await prepareMountedHomes(db, sandboxes, config.workspaceRoot);
   // Files when this box has a root for them, memory when it does not. An extension's store
   // replaces either.
   const blobs =
@@ -274,4 +268,21 @@ export async function createServer(
       await database.close();
     },
   };
+}
+
+async function prepareMountedHomes(db: Parameters<typeof listMachinePlacements>[0], sandboxes: SandboxProvider, root: string): Promise<void> {
+  // A home left at the workspace root moves into its machine's directory before a generation
+  // can start.
+  if (!sandboxes.workspace) {
+    await layOutAgentHomes({
+      placements: () => listMachinePlacements(db),
+      workspaceRootFor: async (machineId) => {
+        if (!sandboxes.machineHost) return root;
+        const host = await sandboxes.machineHost(machineId);
+        if (!host) throw new SandboxError("machine host is unavailable");
+        return host.workspaceRoot;
+      },
+      destroyAgentSandboxes: sandboxes.destroyAgentSandboxes?.bind(sandboxes),
+    });
+  }
 }

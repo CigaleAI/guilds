@@ -1,3 +1,4 @@
+import type { WorkspaceDir } from "../../lib/agent-file.js";
 import path from "node:path";
 import { AgentFileError, readAgentFile } from "../../lib/agent-file.js";
 import { DRIVE_FOLDER_MIME, DriveFolderError, driveJson, mcpFile, type DriveClientOptions, type DriveRequestInit } from "./folder.js";
@@ -43,7 +44,7 @@ export type DriveUpload = {
 };
 
 /** The workspace file a create names, read: its bytes, and the path they were read from. */
-async function workspaceFile(filePath: string, workspaceDir?: string) {
+async function workspaceFile(filePath: string, workspaceDir?: WorkspaceDir) {
   if (!workspaceDir) {
     throw new DriveFolderError("file_path is only available during an agent run");
   }
@@ -66,7 +67,7 @@ async function workspaceFile(filePath: string, workspaceDir?: string) {
  */
 export async function attachDriveCreateFile(
   arguments_: CreateFileArguments,
-  workspaceDir?: string,
+  workspaceDir?: WorkspaceDir,
 ): Promise<DriveUpload> {
   const upload = {
     parentId: given(arguments_.parentId),
@@ -134,7 +135,7 @@ export async function createDriveFile(
   accessToken: string,
   arguments_: CreateFileArguments,
   options: DriveClientOptions = {},
-  workspaceDir?: string,
+  workspaceDir?: WorkspaceDir,
 ): Promise<string> {
   const upload = await attachDriveCreateFile(arguments_, workspaceDir);
   if (!upload.title) {

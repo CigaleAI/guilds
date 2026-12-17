@@ -1,3 +1,4 @@
+import type { WorkspaceDir } from "../../lib/agent-file.js";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Static, TSchema } from "typebox";
@@ -46,7 +47,7 @@ export type QontoOptions = {
   secretKey: string;
   client?: FetchFn;
   proxyUrl?: string;
-  workspaceDir?: string;
+  workspaceDir?: WorkspaceDir;
   sleep?: (ms: number) => Promise<void>;
   now?: () => Date;
 };
@@ -362,7 +363,7 @@ function idempotencyKey(transactionId: string, filePath: string): string {
  * not empty and within Qonto's size limit.
  */
 export async function readInvoiceFile(
-  workspaceDir: string,
+  workspaceDir: WorkspaceDir,
   filePath: string,
 ): Promise<{ path: string; name: string; mime: string; content: Buffer }> {
   let read: AgentFile;

@@ -1,3 +1,4 @@
+import type { WorkspaceDir } from "../../lib/agent-file.js";
 import path from "node:path";
 import { AgentFileError, agentDisplayPath, writeAgentFile } from "../../lib/agent-file.js";
 import { jsonPost, MAX_DRIVE_UPLOAD_BYTES, type DriveFileWrite } from "./upload.js";
@@ -211,7 +212,7 @@ export async function downloadDriveFileContent(
   accessToken: string,
   arguments_: DownloadFileArguments,
   options: DriveClientOptions,
-  workspaceDir?: string,
+  workspaceDir?: WorkspaceDir,
 ): Promise<string> {
   if (!workspaceDir) {
     throw new DriveFolderError("download_file_content is only available during an agent run");

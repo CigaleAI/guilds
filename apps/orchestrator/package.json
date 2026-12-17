@@ -72,6 +72,7 @@
     "./sandbox/index.js": "./src/sandbox/index.ts",
     "./sandbox/sdk.js": "./src/sandbox/sdk.ts",
     "./sandbox/sweep.js": "./src/sandbox/sweep.ts",
+    "./sandbox/workspace.js": "./src/sandbox/workspace.ts",
     "./schedules/service.js": "./src/schedules/service.ts",
     "./scripts/build-connector.js": "./scripts/build-connector.ts",
     "./scripts/catalog.js": "./src/scripts/catalog.ts",

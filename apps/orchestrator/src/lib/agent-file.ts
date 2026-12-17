@@ -2,13 +2,27 @@ import { constants, type Stats } from "node:fs";
 import { lstat, mkdir, open, readdir, realpath, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 
+/** An opaque home on a worker. Returned paths are in the agent's namespace. */
+export type FileOperations = {
+  read(file: string, limit: number): Promise<AgentFile>;
+  folder(folder: string, count: number, limit: number): Promise<AgentFolder>;
+  write(file: string, bytes: Uint8Array): Promise<string>;
+};
+
+export class AgentFiles {
+  constructor(readonly agentId: string, readonly operations: FileOperations) {}
+}
+
+export type WorkspaceDir = string | AgentFiles;
+
 /** An agent's home inside its machine, where its host directory is mounted. */
 export function agentHome(agentId: string): string {
   return `/home/${agentId}`;
 }
 
 /** The home of the agent whose host directory this is: the directory is named after the agent. */
-export function homeOfDirectory(workspaceDir: string): string {
+export function homeOfDirectory(workspaceDir: WorkspaceDir): string {
+  if (workspaceDir instanceof AgentFiles) return agentHome(workspaceDir.agentId);
   return agentHome(path.basename(path.resolve(workspaceDir)));
 }
 
@@ -57,7 +71,8 @@ export function resolveAgentFilePath(workspaceDir: string, filePath: string): st
 }
 
 /** A host path in the agent's directory as the agent sees it, under its home. */
-export function agentDisplayPath(workspaceDir: string, resolved: string): string {
+export function agentDisplayPath(workspaceDir: WorkspaceDir, resolved: string): string {
+  if (workspaceDir instanceof AgentFiles) return resolved;
   const home = homeOfDirectory(workspaceDir);
   const root = path.resolve(workspaceDir);
   const rel = path.relative(root, resolved);
@@ -146,10 +161,11 @@ export type AgentFile = { path: string; bytes: Buffer };
  * following a link and without blocking, and must still be the file that was checked.
  */
 export async function readAgentFile(
-  workspaceDir: string,
+  workspaceDir: WorkspaceDir,
   filePath: string,
   maxBytes: number,
 ): Promise<AgentFile> {
+  if (workspaceDir instanceof AgentFiles) return workspaceDir.operations.read(filePath, maxBytes);
   const resolved = resolveAgentFilePath(workspaceDir, filePath);
   const real = await followAgentPath(resolved, "file_path");
   if (!inside(await realpath(workspaceDir), real)) {
@@ -254,11 +270,12 @@ async function readFolderFile(
  * folder holding more than `maxFiles` files or more than `maxBytes` bytes in all.
  */
 export async function readAgentFolder(
-  workspaceDir: string,
+  workspaceDir: WorkspaceDir,
   folderPath: string,
   maxFiles: number,
   maxBytes: number,
 ): Promise<AgentFolder> {
+  if (workspaceDir instanceof AgentFiles) return workspaceDir.operations.folder(folderPath, maxFiles, maxBytes);
   const resolved = resolveAgentFilePath(workspaceDir, folderPath);
   const root = await realpath(workspaceDir);
   const real = await followAgentPath(resolved, "folder_path");
@@ -288,7 +305,8 @@ export async function readAgentFolder(
  * created or replaced without following a link at its name, so a planted link cannot turn the
  * write onto the orchestrator's own files. Returns the resolved path.
  */
-export async function writeAgentFile(workspaceDir: string, filePath: string, bytes: Uint8Array): Promise<string> {
+export async function writeAgentFile(workspaceDir: WorkspaceDir, filePath: string, bytes: Uint8Array): Promise<string> {
+  if (workspaceDir instanceof AgentFiles) return workspaceDir.operations.write(filePath, bytes);
   const resolved = resolveAgentFilePath(workspaceDir, filePath);
   const parts = path.relative(path.resolve(workspaceDir), resolved).split(path.sep).filter(Boolean);
   const name = parts.pop();

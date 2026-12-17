@@ -1,3 +1,4 @@
+import type { WorkspaceDir } from "../../lib/agent-file.js";
 import type { Static, TSchema } from "typebox";
 import { AgentFileError, agentDisplayPath, writeAgentFile } from "../../lib/agent-file.js";
 import type { JsonObject } from "../../lib/json.js";
@@ -43,7 +44,7 @@ export type GmailOptions = {
   client?: FetchFn;
   proxyUrl?: string;
   /** The agent's workspace when the call comes from a run. */
-  workspaceDir?: string;
+  workspaceDir?: WorkspaceDir;
 };
 
 /**
@@ -337,7 +338,7 @@ export function attachmentFileName(attachment: MessageAttachment): string {
   return (name || `attachment-${attachment.partId}`).slice(0, 200);
 }
 
-async function saveAttachment(workspaceDir: string, filePath: string, bytes: Buffer): Promise<string> {
+async function saveAttachment(workspaceDir: WorkspaceDir, filePath: string, bytes: Buffer): Promise<string> {
   try {
     return await writeAgentFile(workspaceDir, filePath, bytes);
   } catch (error) {

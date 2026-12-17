@@ -1,17 +1,15 @@
-import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import type { WorkspaceDir } from "../lib/agent-file.js";
+import { MountedWorkspace, sameWorker, type MachineWorkspace } from "../sandbox/workspace.js";
 import path from "node:path";
 import { AgentValidationError, validateAgentConfig } from "../agents/validation.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import { setMachineHarnesses } from "../db/machines.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import type { AgentConfig } from "../db/schema/index.js";
-import { agentDirectory, machineDirectory } from "../machines/index.js";
 import { moveAgent, type AgentMoveLimits } from "../machines/placement.js";
 import { errorMessage, errorName, writeLog } from "../observability/log.js";
 import {
   machineSpec,
-  prepareBrowserWorkspace,
-  prepareWorkspace,
   type AgentSeat,
   type MachineSpec,
 } from "../sandbox/index.js";
@@ -31,6 +29,8 @@ import { IdleTimers } from "./idle.js";
  * there, and each agent's browser and terminal on the ports of its slot.
  */
 export type GenerationSandboxes = {
+  /** Remote workers own their filesystem. A missing workspace is a refusal. */
+  workspace?(machineId: string): Promise<MachineWorkspace>;
   /** The machine's running container, created when there is none or replaced when its size changed. */
   ensure(machine: MachineSpec): Promise<SandboxHandle>;
   connectRunning(machineId: string): Promise<SandboxHandle | null>;
@@ -275,10 +275,7 @@ export class AgentMachines {
       logOperationFailure(failure);
       this.armIdle(machineId);
     }
-    const directory = machineDirectory(await this.workspaceRootFor(machineId), machineId);
-    if (existsSync(directory)) {
-      rmSync(directory, { recursive: true, force: true });
-    }
+    await (await this.workspace(machineId)).removeMachine();
   }
 
   /**
@@ -359,12 +356,7 @@ export class AgentMachines {
     const config = this.validConfig(agent);
     const machine = agentMachine(agent);
     try {
-      const root = await this.workspaceRootFor(machine.id);
-      if (config.browser) {
-        prepareBrowserWorkspace(root, machine.id, agentId);
-      } else {
-        prepareWorkspace(root, machine.id, agentId);
-      }
+      await (await this.workspace(machine.id)).prepare(agentId, config.browser);
     } catch (error) {
       throw new RunRequestError(503, errorMessage(error));
     }
@@ -472,10 +464,7 @@ export class AgentMachines {
     this.cancelBrowserIdle(agentId);
     this.touched.delete(agentId);
     const failure = await this.purgeAgentProcesses(agent);
-    const workspace = agentDirectory(await this.workspaceRootFor(machineId), machineId, agentId);
-    if (existsSync(workspace)) {
-      rmSync(workspace, { recursive: true, force: true });
-    }
+    await (await this.workspace(machineId)).remove(agentId);
     return failure;
   }
 
@@ -528,18 +517,14 @@ export class AgentMachines {
       if (sandbox !== null) {
         await this.sandboxes.purgeAgent(sandbox, agentSeat(agent));
       }
-      const homeMoved = existsSync(source);
-      if (homeMoved) {
-        mkdirSync(path.dirname(target), { recursive: true });
-        renameSync(source, target);
-      }
+      const homeMoved = await source.move(agentId, machineId);
       try {
         if ((await this.db.moveAgent(agentId, machineId, limits)) === null) {
           throw new RunRequestError(404, "agent not found");
         }
       } catch (error) {
         if (homeMoved) {
-          renameSync(target, source);
+          await target.move(agentId, from);
         }
         throw error;
       }
@@ -548,11 +533,15 @@ export class AgentMachines {
     }
   }
 
-  private async moveHost(machineId: string): Promise<{ hostId: string; workspaceRoot: string }> {
-    if (!this.sandboxes.machineHost) return { hostId: "local", workspaceRoot: this.workspaceRoot };
+  /** A provider with its own storage never falls back to this process's filesystem. */
+  async workspace(machineId: string): Promise<MachineWorkspace> {
+    if (this.sandboxes.workspace) return this.sandboxes.workspace(machineId);
+    if (!this.sandboxes.machineHost) return new MountedWorkspace(this.workspaceRoot, machineId);
     const host = await this.sandboxes.machineHost(machineId);
     if (!host?.hostId || !host.workspaceRoot) throw new RunRequestError(409, "machine host is unavailable");
-    return host;
+    return new MountedWorkspace(host.workspaceRoot, machineId, {
+      hostId: host.hostId, generation: "mounted", volume: path.resolve(host.workspaceRoot),
+    });
   }
 
   /** Refuses a move of a busy agent, across hosts, or onto a home already there. */
@@ -560,42 +549,24 @@ export class AgentMachines {
     agentId: string,
     from: string,
     to: string,
-  ): Promise<{ source: string; target: string }> {
+  ): Promise<{ source: MachineWorkspace; target: MachineWorkspace }> {
     if (this.generations.isAgentBusy(agentId)) {
       throw new RunRequestError(409, "agent is already generating");
     }
-    const sourceHost = await this.moveHost(from);
-    const targetHost = await this.moveHost(to);
-    const sourceRoot = sourceHost.workspaceRoot;
-    const targetRoot = targetHost.workspaceRoot;
-    if (sourceHost.hostId !== targetHost.hostId || path.resolve(sourceRoot) !== path.resolve(targetRoot)) {
+    const source = await this.workspace(from);
+    const target = await this.workspace(to);
+    if (!sameWorker(source.identity, target.identity)) {
       throw new RunRequestError(409, "the machines keep their homes on different hosts");
     }
-    const target = agentDirectory(targetRoot, to, agentId);
-    if (existsSync(target)) {
+    if (await target.hasHome(agentId)) {
       throw new RunRequestError(409, "the target machine already holds a home for this agent");
     }
-    return { source: agentDirectory(sourceRoot, from, agentId), target };
+    return { source, target };
   }
 
   /** The agent's home on the host: its folder in its machine's directory; refused for an agent that is gone. */
-  async agentWorkspace(agent: AgentRow | null): Promise<string> {
-    if (agent === null) {
-      throw new AgentGoneError();
-    }
-    const machineId = agent.machine_id;
-    return agentDirectory(await this.workspaceRootFor(machineId), machineId, agent.id);
-  }
-
-  /** Where the machine's directory is kept: its host's workspace root, or core's one root. */
-  async workspaceRootFor(machineId: string): Promise<string> {
-    if (!this.sandboxes.machineHost) {
-      return this.workspaceRoot;
-    }
-    const host = await this.sandboxes.machineHost(machineId);
-    if (!host) {
-      return this.workspaceRoot;
-    }
-    return host.workspaceRoot;
+  async agentWorkspace(agent: AgentRow | null): Promise<WorkspaceDir> {
+    if (agent === null) throw new AgentGoneError();
+    return (await this.workspace(agent.machine_id)).files(agent.id);
   }
 }

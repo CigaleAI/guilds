@@ -29,7 +29,6 @@ import {
   standingForCapabilities,
   type ToolNaming,
 } from "../prompts/index.js";
-import { prepareBrowserWorkspace, prepareWorkspace } from "../sandbox/index.js";
 import type { Scripts } from "../scripts/catalog.js";
 import { collectRunState, type RunState, type RunStateInputs } from "../state/index.js";
 import { SCRIPT_TOOLS } from "../toolbox/script.js";
@@ -313,12 +312,8 @@ export class RunPreparation {
 
   /** The agent's home on its machine, created when it is missing. */
   private async prepareHome(agent: AgentRow): Promise<void> {
-    const root = await this.services.machines.workspaceRootFor(agent.machine_id);
-    if (agent.config.browser) {
-      prepareBrowserWorkspace(root, agent.machine_id, agent.id);
-    } else {
-      prepareWorkspace(root, agent.machine_id, agent.id);
-    }
+    const workspace = await this.services.machines.workspace(agent.machine_id);
+    await workspace.prepare(agent.id, agent.config.browser);
   }
 
   /** The collections the agent can read; none when the box keeps no artifacts or the store refuses. */

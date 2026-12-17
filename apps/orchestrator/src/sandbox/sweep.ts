@@ -91,6 +91,7 @@ function orphanedFolders(workspaceRoot: string, machines: Map<string, Set<string
   const liveAgents = new Set([...machines.values()].flatMap((agents) => [...agents]));
   const folders: OrphanedFolder[] = [];
   for (const machineId of readdirSync(workspaceRoot)) {
+    if (machineId === ".snapshots") continue;
     const machineDir = path.join(workspaceRoot, machineId);
     const agents = machines.get(machineId);
     if (agents === undefined) {

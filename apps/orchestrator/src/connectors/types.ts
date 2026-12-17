@@ -1,3 +1,4 @@
+import type { WorkspaceDir } from "../lib/agent-file.js";
 import type { TObject, TSchema } from "typebox";
 import type { ConnectionSettings, ToolInputSchema } from "../db/schema/index.js";
 import type { JsonObject } from "../lib/json.js";
@@ -47,7 +48,7 @@ export type ConnectorContext = {
   /** The login's settings. */
   settings: Readonly<ConnectionSettings>;
   /** The agent's workspace when the call comes from a run. */
-  workspace_dir?: string;
+  workspace_dir?: WorkspaceDir;
 };
 
 /**

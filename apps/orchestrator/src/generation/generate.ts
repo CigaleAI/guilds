@@ -9,7 +9,7 @@ import { isJsonObject } from "../lib/json.js";
 import { INPUT_TOKEN_LIMIT_MESSAGE } from "../llm/tokens.js";
 import { slotPorts } from "../machines/index.js";
 import { writeLog } from "../observability/log.js";
-import { agentSandbox, applyRunScripts, prepareBrowserWorkspace, prepareWorkspace, seatEnvironment } from "../sandbox/index.js";
+import { agentSandbox, applyRunScripts, seatEnvironment } from "../sandbox/index.js";
 import type { SandboxHandle } from "../sandbox/sdk.js";
 import type { Scripts } from "../scripts/catalog.js";
 import { modelSourceOf, type RunConfigSnapshot, type RunScriptSnapshot, type ToolCall } from "../db/schema/index.js";
@@ -360,16 +360,11 @@ export class RunGenerator {
     const { db, events, machines } = this.services;
     const machineId = gen.agent.machine_id;
     try {
-      const root = await machines.workspaceRootFor(machineId);
-      const host = await machines.sandboxes.machineHost?.(machineId);
-      if (host) {
-        gen.log.host_id = host.hostId;
-        await db.mergeRunMetadata(gen.runId, { host_id: host.hostId }, new Date());
-      }
-      if (gen.snapshot.browser) {
-        prepareBrowserWorkspace(root, machineId, gen.agent.id);
-      } else {
-        prepareWorkspace(root, machineId, gen.agent.id);
+      const workspace = await machines.workspace(machineId);
+      await workspace.prepare(gen.agent.id, gen.snapshot.browser);
+      if (machines.sandboxes.workspace || machines.sandboxes.machineHost) {
+        gen.log.host_id = workspace.identity.hostId;
+        await db.mergeRunMetadata(gen.runId, { host_id: workspace.identity.hostId }, new Date());
       }
       return true;
     } catch (error) {
