@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { after, test } from "node:test";
+import { limitedPolicy } from "../helpers/policy.js";
+import { PolicyError } from "../../src/policy/index.js";
 import { buildApp } from "../../src/app.js";
 import { decodeMasterKey } from "../../src/config/index.js";
 import { connect } from "../../src/seed/connect.js";
@@ -42,7 +44,7 @@ async function refusedCloseCode(
 test(
   "the CLI tab starts the terminal daemon and proxies it under its secret path",
   { timeout: 60_000 },
-  async () => {
+  async (t) => {
     const databaseUrl = await createIsolatedDatabase(dbName);
     const env = testEnv(databaseUrl);
     Object.assign(process.env, env);
@@ -57,9 +59,11 @@ test(
     const upstream = await startSandboxUpstream({ subprotocol: "tty" });
     sandboxes.cliBase = upstream.base;
     const secret = `/t/${sandboxes.cliToken}`;
+    const policy = limitedPolicy({});
     const generation = generationLoop(
       db,
       {
+        policy,
         notes,
         workspaceRoot: env.WORKSPACE_ROOT ?? "",
         harnessMcpUrl: "http://127.0.0.1:8090",
@@ -78,6 +82,7 @@ test(
       masterKey: decodeMasterKey(HEX_MASTER_KEY),
       mcp: mcpPool(db),
       generation,
+      policy,
     });
     try {
       const guild = await app.inject({
@@ -140,6 +145,7 @@ test(
       const address = app.server.address();
       const port = typeof address === "object" && address ? address.port : 0;
       const armed = generation.machines.idle.get(machineId);
+      t.mock.timers.enable({ apis: ["setTimeout"] });
       const socket = await openWs(
         `ws://127.0.0.1:${port}/api/agents/${agentId}/cli/tty/ws`,
         AUTH,
@@ -150,13 +156,16 @@ test(
         socket.send('{"AuthToken":"x","columns":80,"rows":24}');
         const echoed = await wsRecv(socket);
         assert.equal(echoed.text, 'echo-text:{"AuthToken":"x","columns":80,"rows":24}');
-        for (let tries = 0; tries < 100 && generation.machines.idle.get(machineId) === armed; tries += 1) {
-          await new Promise((resolve) => setTimeout(resolve, 10));
-        }
         const restarted = generation.machines.idle.get(machineId);
         assert.ok(restarted);
         assert.notEqual(restarted, armed, "operator input restarts the idle timer");
+        policy.standing = limitedPolicy({}, new PolicyError(402, "suspended")).standing;
+        const closed = once(socket, "close");
+        t.mock.timers.tick(30_000);
+        assert.equal((await closed)[0], 1008);
       } finally {
+        policy.standing = limitedPolicy({}).standing;
+        t.mock.timers.reset();
         socket.close();
       }
 

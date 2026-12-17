@@ -47,7 +47,19 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
     target: SandboxTarget,
     agentId: string,
   ): void {
-    let touchedAt: number | null = null;
+    let admitted = false;
+    let pendingInput = false;
+    let touchedAt = 0;
+    function touch(): void {
+      if (!admitted) {
+        pendingInput = true;
+        return;
+      }
+      const now = Date.now();
+      if (now - touchedAt < SANDBOX_TOUCH_INTERVAL_MS) return;
+      touchedAt = now;
+      loop().machines.touchSandbox(agentId);
+    }
     startSandboxWsProxy(
       socket,
       request,
@@ -55,19 +67,13 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
         const agent = await admittedAgent(request, agentId);
         const [base, extraHeaders] = await target(agent.id);
         if (socket.readyState !== socket.OPEN) throw new RunRequestError(409, "socket closed");
-        touchedAt = 0;
+        admitted = true;
+        if (pendingInput) touch();
         socket.once("close", watchExecution(policy, agent.org_id, () => socket.close(1008)));
         return { base, extraHeaders, pathPart: filePathParam(request) };
       },
       sandboxRefusalCloseCode,
-      () => {
-        const now = Date.now();
-        if (touchedAt === null || now - touchedAt < SANDBOX_TOUCH_INTERVAL_MS) {
-          return;
-        }
-        touchedAt = now;
-        loop().machines.touchSandbox(agentId);
-      },
+      touch,
     );
   }
 
