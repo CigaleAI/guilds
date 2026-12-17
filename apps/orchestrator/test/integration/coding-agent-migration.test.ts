@@ -48,9 +48,10 @@ function subscriptionOnlyStamp(): number {
 
 /**
  * Puts the database back as it stood before the subscription-only migration: the wake-up's chain
- * column and its index, and no record of it or of a later migration, so the next boot applies them.
+ * column and index, with later schema additions and migration records removed.
  */
 async function rewindSubscriptionOnlyMigration(pool: Parameters<typeof applyMigrations>[0]): Promise<void> {
+  await pool.query("DROP TABLE public.machine_cleanup");
   await pool.query("DROP INDEX public.run_wakes_by_run");
   await pool.query("ALTER TABLE public.run_wakes ADD COLUMN root_run_id text");
   await pool.query("CREATE INDEX run_wakes_by_root ON public.run_wakes USING btree (root_run_id, state)");
