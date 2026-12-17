@@ -119,6 +119,11 @@ and `trusted-header`. Paths below are under
   under the instance's own ceiling (`MAX_CONCURRENT_GENERATIONS`).
   Core checks every cap against the policy it is given. A refusal
   names the limits' `source` (`<source> limit reached: agents`).
+  A blocked standing refuses run preparation and admission, browser and
+  terminal access, machine creation and resizing, guild creation, agent
+  placement and coach claims. Active agent generations and proxied
+  WebSockets recheck standing every 30 seconds. A refusal or a failed
+  check requests cancellation of the generation or closes the socket.
 - **Model credentials.** `modelCredentials(orgId, provider)` returns
   the `apiKey`, an optional `baseURL`, and an optional `onUsage`
   callback core calls once per completion with the run id, model,
@@ -135,7 +140,9 @@ and `trusted-header`. Paths below are under
   order. `insertOrg` and `insertUser` (`db/orgs.ts`, `db/users.ts`)
   run the hook they are passed. The routes pass `AppDeps.orgCreated`,
   which is the extensions' hooks unless the caller of `buildApp`
-  gives its own.
+  gives its own. Hooks run after owner membership and before the
+  initial machine. When any hook returns `defer-machine`, the organisation
+  starts empty. All hooks still run and share the transaction.
 - **Sandbox provider.** `GenerationSandboxes`
   (`generation/machines.ts`), keyed by machine: `ensure(machine)`,
   `connectRunning`, `destroy`, `listRunningMachineIds`, and an

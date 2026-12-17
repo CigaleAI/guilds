@@ -15,6 +15,7 @@ import {
   countsAsSubscriptionAgent,
   machineCap,
   remaining,
+  watchExecution,
   type OrgCounts,
   type OrgLimits,
   type OrgPolicy,
@@ -105,7 +106,7 @@ test("enabling a browser on an agent, or moving it onto a subscription, takes on
   await assert.rejects(() => assertCanAddSubscriptionAgentThrough(policy, countsOf({ subscribers: 1 }), "org_1"), limitOn("subscription agents"));
 });
 
-test("a barred organisation is refused before any cap, except for guilds and coach runs", async () => {
+test("a barred organisation is refused before any cap", async () => {
   const barred = new PolicyError(402, "subscription required: the trial has ended");
   const policy = policyOf({ maxAgents: 0, maxGuilds: 5, monthlyCoachRuns: null }, barred);
   const counts = countsOf({ guilds: 1 });
@@ -116,8 +117,13 @@ test("a barred organisation is refused before any cap, except for guilds and coa
   );
   await assert.rejects(() => assertCanEnableBrowserThrough(policy, counts, "org_1", false), isBarred);
   await assert.rejects(() => assertCanAddSubscriptionAgentThrough(policy, counts, "org_1"), isBarred);
-  await assertCanCreateGuildThrough(policy, counts, "org_1");
-  await claimCoachRunThrough(policy, { claimMonthlyStudioBuilderRun: async () => 1 }, "org_1");
+  await assert.rejects(() => assertCanCreateGuildThrough(policy, counts, "org_1"), isBarred);
+  await assert.rejects(() => machineCap(policy, "org_1"), isBarred);
+  await assert.rejects(() => assertCanPlaceAgentsThrough(policy, { countMachineAgents: async () => 0 },
+    "org_1", { machineId: "m", agents: 1 }), isBarred);
+  await assert.rejects(() => claimCoachRunThrough(policy, {
+    claimMonthlyStudioBuilderRun: async () => assert.fail("barred work cannot consume quota"),
+  }, "org_1"), isBarred);
 });
 
 test("the guild cap counts live guilds", async () => {
@@ -182,4 +188,23 @@ test("the machine cap is null when uncapped, else the cap and the refusal a crea
   const refusal = held.refuse();
   assert.ok(limitOn("machines")(refusal));
   assert.notEqual(held.refuse(), refusal, "each refusal is a fresh error");
+});
+
+test("an outstanding policy check cannot revoke a session that already ended", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pending = Promise.withResolvers<never>();
+  let checks = 0;
+  let revoked = false;
+  const stop = watchExecution({
+    standing: () => {
+      checks++;
+      return pending.promise;
+    },
+  }, "org", () => { revoked = true; });
+  t.mock.timers.tick(90_000);
+  assert.equal(checks, 1);
+  stop();
+  pending.reject(new Error("offline"));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(revoked, false);
 });

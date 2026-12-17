@@ -1,5 +1,6 @@
 import type { FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
+import { executionLimits, OPEN_POLICY, watchExecution } from "../policy/index.js";
 import { requireVisibleAgent } from "../agents/access.js";
 import { RunRequestError, SandboxStoppedError } from "../generation/errors.js";
 import { generationLoopOf } from "../generation/operator.js";
@@ -32,9 +33,12 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
   const { db } = deps;
   const loop = () => generationLoopOf({ loop: deps.generation ?? null });
 
-  async function visibleAgentId(request: FastifyRequest, agentId: string): Promise<string> {
+  const policy = deps.policy ?? OPEN_POLICY;
+  async function admittedAgent(request: FastifyRequest, agentId: string) {
     const user = await currentUser(db, request, deps);
-    return (await requireVisibleAgent(db, agentId, user.id)).id;
+    const agent = await requireVisibleAgent(db, agentId, user.id);
+    await executionLimits(policy, agent.org_id);
+    return agent;
   }
 
   function proxySandboxWs(
@@ -43,18 +47,22 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
     target: SandboxTarget,
     agentId: string,
   ): void {
-    let touchedAt = 0;
+    let touchedAt: number | null = null;
     startSandboxWsProxy(
       socket,
       request,
       async () => {
-        const [base, extraHeaders] = await target(await visibleAgentId(request, agentId));
+        const agent = await admittedAgent(request, agentId);
+        const [base, extraHeaders] = await target(agent.id);
+        if (socket.readyState !== socket.OPEN) throw new RunRequestError(409, "socket closed");
+        touchedAt = 0;
+        socket.once("close", watchExecution(policy, agent.org_id, () => socket.close(1008)));
         return { base, extraHeaders, pathPart: filePathParam(request) };
       },
       sandboxRefusalCloseCode,
       () => {
         const now = Date.now();
-        if (now - touchedAt < SANDBOX_TOUCH_INTERVAL_MS) {
+        if (touchedAt === null || now - touchedAt < SANDBOX_TOUCH_INTERVAL_MS) {
           return;
         }
         touchedAt = now;
@@ -74,7 +82,7 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
         exposeHeadRoute: false,
         schema: { params: AgentParams },
         handler: async (request, reply) => {
-          const agentId = await visibleAgentId(request, request.params.agent_id);
+          const agentId = (await admittedAgent(request, request.params.agent_id)).id;
           const [base, headers] = await target(agentId);
           await proxyHttp(request, reply, base, headers, pathOf(request));
         },
@@ -87,7 +95,7 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
         url,
         schema: { params: AgentParams },
         handler: async (request, reply) => {
-          const agentId = await visibleAgentId(request, request.params.agent_id);
+          const agentId = (await admittedAgent(request, request.params.agent_id)).id;
           const [base, headers] = await target(agentId);
           await proxyHttp(request, reply, base, headers, pathOf(request));
         },
@@ -96,7 +104,8 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
   }
 
   app.get("/api/agents/:agent_id/browser", { schema: { params: AgentParams } }, async (request) => {
-    await loop().machines.ensureBrowser(await visibleAgentId(request, request.params.agent_id));
+    const agent = await admittedAgent(request, request.params.agent_id);
+    await loop().machines.ensureBrowser(agent.id);
     return { status: "ready" };
   });
 
@@ -105,7 +114,8 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
   );
 
   app.post("/api/agents/:agent_id/cli", { schema: { params: AgentParams } }, async (request) => {
-    await loop().machines.ensureCli(await visibleAgentId(request, request.params.agent_id));
+    const agent = await admittedAgent(request, request.params.agent_id);
+    await loop().machines.ensureCli(agent.id);
     return { status: "ready" };
   });
 

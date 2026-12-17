@@ -1,3 +1,4 @@
+import { PolicyError } from "../policy/index.js";
 import type { AttachmentRef } from "../attachments/index.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import {
@@ -313,6 +314,9 @@ export class Runs {
     try {
       prepared = await this.preparation.prepare(agentId, throughSeq, deliveredThrough);
     } catch (error) {
+      if (error instanceof PolicyError) {
+        throw new DeliveryDisabledError(error.message);
+      }
       if (error instanceof RunRequestError) {
         throw new DeliveryCreateError(error.detail);
       }
@@ -335,7 +339,7 @@ export class Runs {
       if (error instanceof ConflictError) {
         throw new DeliveryBusyError();
       }
-      if (error instanceof AgentDisabledError) {
+      if (error instanceof AgentDisabledError || error instanceof PolicyError) {
         throw new DeliveryDisabledError(error.message);
       }
       throw error;

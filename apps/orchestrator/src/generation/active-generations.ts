@@ -3,7 +3,7 @@ import { getAgent, type AgentRow } from "../db/agents.js";
 import { getOpenBlockingIssue } from "../db/blocking-issues.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { AsyncEvent } from "../lib/event.js";
-import type { OrgPolicy } from "../policy/index.js";
+import { executionLimits, type OrgPolicy } from "../policy/index.js";
 import type { SandboxHandle } from "../sandbox/sdk.js";
 import { CancelEvent } from "../toolbox/index.js";
 import { AgentDisabledError, ConflictError, RunRequestError } from "./errors.js";
@@ -80,6 +80,7 @@ export class ActiveGenerations {
     if (this.deletingGuilds.has(agent.guild_id)) {
       throw new RunRequestError(409, "guild is being deleted");
     }
+    await executionLimits(this.policy, agent.org_id);
     return agent;
   }
 
@@ -166,8 +167,9 @@ export class ActiveGenerations {
         throw new AgentDisabledError(blocking.summary);
       }
       const agent = await this.db.getAgent(agentId);
-      await this.admit(agentId, agent?.org_id ?? "");
-      const machineId = agent?.machine_id ?? null;
+      if (!agent?.org_id) throw new RunRequestError(404, "agent not found");
+      await this.admit(agentId, agent.org_id);
+      const machineId = agent.machine_id;
       if (machineId !== null) {
         this.agentMachines.set(agentId, machineId);
       }
@@ -187,9 +189,7 @@ export class ActiveGenerations {
 
   /** Takes the agent's admission slot, under its organisation's limit on concurrent runs. */
   private async admit(agentId: string, orgId: string): Promise<void> {
-    const max = orgId
-      ? ((await this.policy.standing(orgId)).limits.maxConcurrentRuns ?? undefined)
-      : undefined;
+    const max = (await executionLimits(this.policy, orgId)).maxConcurrentRuns ?? undefined;
     try {
       await this.admission.acquire("agent", agentId, orgId, max);
     } catch (error) {

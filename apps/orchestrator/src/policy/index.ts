@@ -94,6 +94,32 @@ export const OPEN_POLICY: OrgPolicy = {
   },
 };
 
+/** Admission checks the refusal even when every individual cap is unlimited. */
+export async function executionLimits(policy: OrgPolicy, orgId: string, now?: Date): Promise<OrgLimits> {
+  const { limits, blocked } = await policy.standing(orgId, now);
+  if (blocked) throw blocked;
+  return limits;
+}
+
+/** Recheck long-lived access without overlapping reads or revoking a later session. */
+export function watchExecution(policy: OrgPolicy, orgId: string, revoke: () => void): () => void {
+  if (policy === OPEN_POLICY) return () => undefined;
+  let closed = false;
+  function refused(): void {
+    if (!closed) revoke();
+  }
+  function check(): void {
+    void executionLimits(policy, orgId).then(() => {
+      if (!closed) timer = setTimeout(check, 30_000).unref();
+    }, refused);
+  }
+  let timer = setTimeout(check, 30_000).unref();
+  return () => {
+    closed = true;
+    clearTimeout(timer);
+  };
+}
+
 /** Whether an agent counts against `maxSubscriptionAgents`: a subscription agent, which holds a harness, does. */
 export function countsAsSubscriptionAgent(config: Pick<AgentConfig, "model">): boolean {
   return modelSourceOf(config).kind === "subscription";
@@ -147,10 +173,7 @@ export async function assertCanCreateAgentsThrough(
   orgId: string,
   adding: AddedAgents,
 ): Promise<void> {
-  const { limits, blocked } = await policy.standing(orgId);
-  if (blocked) {
-    throw blocked;
-  }
+  const limits = await executionLimits(policy, orgId);
   if (limits.maxAgents !== null && (await counts.countOrgAgents(orgId)) + adding.agents > limits.maxAgents) {
     throw new LimitError(limits.source, "agents");
   }
@@ -201,7 +224,7 @@ export type HeldCap = { max: number; refuse: () => Error };
  * organisation's lock, so concurrent creates cannot pass it; null leaves them uncapped.
  */
 export async function machineCap(policy: OrgPolicy, orgId: string): Promise<HeldCap | null> {
-  const { limits } = await policy.standing(orgId);
+  const limits = await executionLimits(policy, orgId);
   if (limits.maxMachines === null) {
     return null;
   }
@@ -231,7 +254,7 @@ export async function assertCanPlaceAgentsThrough(
   orgId: string,
   placed: PlacedAgents,
 ): Promise<number | null> {
-  const { limits } = await policy.standing(orgId);
+  const limits = await executionLimits(policy, orgId);
   if (
     limits.maxAgentsPerMachine !== null
     && (await counts.countMachineAgents(placed.machineId)) + placed.agents > limits.maxAgentsPerMachine
@@ -248,7 +271,7 @@ export async function assertCanCreateGuild(policy: OrgPolicy, db: Queryable, org
 
 /** `assertCanCreateGuild` through `counts`, the dependencies object a unit test fakes. */
 export async function assertCanCreateGuildThrough(policy: OrgPolicy, counts: OrgCounts, orgId: string): Promise<void> {
-  const { limits } = await policy.standing(orgId);
+  const limits = await executionLimits(policy, orgId);
   if (limits.maxGuilds !== null && (await counts.countOrgGuilds(orgId)) >= limits.maxGuilds) {
     throw new LimitError(limits.source, "guilds");
   }
@@ -273,10 +296,7 @@ export async function assertCanEnableBrowserThrough(
   if (alreadyBrowser) {
     return;
   }
-  const { limits, blocked } = await policy.standing(orgId);
-  if (blocked) {
-    throw blocked;
-  }
+  const limits = await executionLimits(policy, orgId);
   if (limits.maxBrowserAgents !== null && (await counts.countOrgBrowserAgents(orgId)) >= limits.maxBrowserAgents) {
     throw new LimitError(limits.source, "browser-enabled agents");
   }
@@ -289,10 +309,7 @@ export async function assertCanAddSubscriptionAgent(policy: OrgPolicy, db: Query
 
 /** `assertCanAddSubscriptionAgent` through `counts`, the dependencies object a unit test fakes. */
 export async function assertCanAddSubscriptionAgentThrough(policy: OrgPolicy, counts: OrgCounts, orgId: string): Promise<void> {
-  const { limits, blocked } = await policy.standing(orgId);
-  if (blocked) {
-    throw blocked;
-  }
+  const limits = await executionLimits(policy, orgId);
   if (limits.maxSubscriptionAgents !== null && (await counts.countOrgSubscriptionAgents(orgId)) >= limits.maxSubscriptionAgents) {
     throw new LimitError(limits.source, "subscription agents");
   }
@@ -325,7 +342,7 @@ export async function claimCoachRunThrough(
   orgId: string,
   now = new Date(),
 ): Promise<void> {
-  const { limits } = await policy.standing(orgId, now);
+  const limits = await executionLimits(policy, orgId, now);
   const claimed = await claims.claimMonthlyStudioBuilderRun(orgId, now, limits.monthlyCoachRuns);
   if (limits.monthlyCoachRuns !== null && claimed === null) {
     throw new LimitError(limits.source, "studio and builder runs");

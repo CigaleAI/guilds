@@ -613,11 +613,12 @@ describe("generation", { concurrency: 1 }, () => {
 
   test("agent_lock_serializes_generations", async () => {
     const loop = makeLoop(
-      { getAgent: async () => null, getOpenBlockingIssue: async () => null },
+      guildDb(["a_1", "a_2"]),
       {},
       tempDir("guilds-gen-"),
       {},
     );
+    await assert.rejects(loop.beginGeneration("r_1", "missing"), RunRequestError);
     await loop.beginGeneration("r_1", "a_1");
     await assert.rejects(() => loop.beginGeneration("r_2", "a_1"), (error: unknown) => {
       assert.ok(error instanceof ConflictError);
@@ -756,14 +757,7 @@ describe("generation", { concurrency: 1 }, () => {
   });
 
   test("delete_agent_conflicts_while_generating", async () => {
-    const db = {
-      async getAgent(agentId: string) {
-        return { id: agentId, name: "researcher", guild_name: "research", org_slug: "acme" };
-      },
-      async getOpenBlockingIssue() {
-        return null;
-      },
-    };
+    const db = guildDb(["a_1"]);
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), new FakeSandboxes());
     await loop.beginGeneration("r_1", "a_1");
     await assert.rejects(() => loop.deleteAgent("a_1"), (error: unknown) => {
@@ -2394,12 +2388,27 @@ describe("generation", { concurrency: 1 }, () => {
     restoreBindings();
   });
 
+  test("revoking execution cancels active work and refuses preparation and admission", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const policy = limitedPolicy({});
+    const loop = makeLoop(new FakeDB({}), {}, tempDir("guilds-gen-"), {}, { policy });
+    await loop.beginGeneration("r_1", "a_1");
+    policy.standing = limitedPolicy({}, new PolicyError(402, "suspended")).standing;
+    t.mock.timers.tick(30_000);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(loop.generations.isCancelled("r_1"), true);
+    loop.endGeneration("r_1");
+    await assert.rejects(loop.generations.runnableAgent("a_1"), PolicyError);
+    await assert.rejects(loop.beginGeneration("r_2", "a_1"), PolicyError);
+    assert.equal(loop.isAgentBusy("a_1"), false);
+  });
+
   test("an organisation the policy bars fails the model call before streaming", async () => {
     const db = new FakeDB({});
-    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), {}, {
-      policy: limitedPolicy({}, new PolicyError(402, "subscription required: the trial has ended")),
-    });
+    const policy = limitedPolicy({});
+    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), {}, { policy });
     await loop.beginGeneration("r_1", "a_1");
+    policy.standing = limitedPolicy({}, new PolicyError(402, "subscription required: the trial has ended")).standing;
     await assert.rejects(
       () =>
         loop.completion.complete("r_1", {

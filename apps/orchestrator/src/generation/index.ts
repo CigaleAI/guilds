@@ -27,7 +27,7 @@ import { sleep } from "../lib/event.js";
 import { coreModelCredentials, type ModelCredentialsProvider } from "../llm/credentials.js";
 import type { NotesStore } from "../notes/store.js";
 import { errorMessage, errorName, writeLog } from "../observability/log.js";
-import { OPEN_POLICY, type OrgPolicy } from "../policy/index.js";
+import { OPEN_POLICY, watchExecution, type OrgPolicy } from "../policy/index.js";
 import { agentSchedules, type Schedules } from "../schedules/service.js";
 import { agentScripts, type Scripts } from "../scripts/catalog.js";
 import { defaultGroupRouter } from "../typesafe/group.js";
@@ -167,6 +167,7 @@ export type GenerationLoopDeps = Omit<GenerationLoopServices, "artifacts"> & {
  * and machines are deleted or moved without a generation under way on them.
  */
 export class GenerationLoop implements GroupRunner {
+  private readonly accessWatches = new Map<string, () => void>();
   db: GenerationDatabase;
   notes: NotesStore;
   mcp: ConnectorPool;
@@ -307,6 +308,8 @@ export class GenerationLoop implements GroupRunner {
   }
 
   async close(): Promise<void> {
+    for (const stop of this.accessWatches.values()) stop();
+    this.accessWatches.clear();
     const scheduler = this.runs.stopScheduler();
     this.machines.cancelTimers();
     await scheduler;
@@ -589,6 +592,13 @@ export class GenerationLoop implements GroupRunner {
   /** Admits a generation of the run on its agent; the agent's machine stops counting down to its idle stop. */
   async beginGeneration(runId: string, agentId: string): Promise<void> {
     const machineId = await this.generations.begin(runId, agentId);
+    const orgId = this.generations.orgOf(runId);
+    if (orgId && this.policy !== OPEN_POLICY) {
+      this.accessWatches.set(runId, watchExecution(this.policy, orgId, () => {
+        this.generations.cancelEvent(runId)?.set();
+        void this.interruptCommand(runId).then(logOperationFailure);
+      }));
+    }
     if (machineId !== null) {
       this.machines.cancelIdle(machineId);
     }
@@ -599,6 +609,8 @@ export class GenerationLoop implements GroupRunner {
    * it changed meanwhile and otherwise counts down to its idle stop.
    */
   endGeneration(runId: string): void {
+    this.accessWatches.get(runId)?.();
+    this.accessWatches.delete(runId);
     const machineId = this.generations.end(runId);
     if (machineId !== null && !this.generations.isMachineBusy(machineId)) {
       this.machines.releaseMachine(machineId);

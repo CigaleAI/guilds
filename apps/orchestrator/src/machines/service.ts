@@ -16,7 +16,7 @@ import { isUniqueViolation, type Queryable, withTransaction } from "../db/pg.js"
 import { modelSourceOf, type ModelSource } from "../db/schema/index.js";
 import type { AgentMachines } from "../generation/machines.js";
 import { canManageSettings } from "../organisations/index.js";
-import { machineCap, type HeldCap, type OrgPolicy } from "../policy/index.js";
+import { executionLimits, machineCap, type HeldCap, type OrgPolicy } from "../policy/index.js";
 import { visibleGuildIds } from "./access.js";
 import {
   agentNeedsOf,
@@ -249,6 +249,7 @@ export async function changeMachine(
   if (current === null) {
     throw new MachineError(404, "machine not found");
   }
+  await executionLimits(services.policy, orgId);
   const changed = await resizeMachine(
     services.db,
     orgId,

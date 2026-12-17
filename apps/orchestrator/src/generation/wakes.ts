@@ -1,3 +1,4 @@
+import { PolicyError } from "../policy/index.js";
 import {
   bindQuery,
   bindTransaction,
@@ -142,7 +143,7 @@ export class RunWakes {
     try {
       await starter.beginGeneration(run.id, run.agent_id);
     } catch (error) {
-      if (error instanceof ConflictError || error instanceof AgentDisabledError) {
+      if (error instanceof ConflictError || error instanceof AgentDisabledError || error instanceof PolicyError) {
         return;
       }
       throw error;
