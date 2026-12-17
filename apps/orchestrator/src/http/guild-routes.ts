@@ -22,6 +22,7 @@ const VisibilityField = Type.Optional(Type.Union([Type.String(), Type.Null()]));
 
 /** A new guild: its name, what it is about, and who sees it. */
 const GuildDraftSchema = Type.Object({
+  execution_target: Type.Optional(Type.String({ minLength: 1 })),
   name: Type.String(),
   about: Type.Optional(Type.String()),
   description: Type.Optional(Type.String()),
@@ -73,6 +74,7 @@ export async function registerGuildRoutes(app: RouteApp, deps: AppDeps): Promise
     const body = request.body;
     const draft = {
       name: body.name,
+      executionTarget: body.execution_target,
       about: body.about ?? "",
       description: body.description ?? "",
       visibility: body.visibility,

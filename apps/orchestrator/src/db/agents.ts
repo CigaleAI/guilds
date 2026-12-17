@@ -141,6 +141,7 @@ export type NewAgent = {
 
 /** Where a new agent goes: a named machine, and the most agents a machine may hold. */
 export type AgentPlacement = {
+  executionTarget?: string | undefined;
   machineId?: string | null | undefined;
   maxAgentsPerMachine?: number | null | undefined;
 };

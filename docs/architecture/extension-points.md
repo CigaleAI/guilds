@@ -124,6 +124,27 @@ and `trusted-header`. Paths below are under
   placement and coach claims. Active agent generations and proxied
   WebSockets recheck standing every 30 seconds. A refusal or a failed
   check requests cancellation of the generation or closes the socket.
+- **Execution targets.** An organisation policy can supply `targets`
+  (`machines/targets.ts`). An execution target groups the machines
+  eligible for a guild. Core treats its ID as opaque. An installation
+  without a provider uses organisation-wide placement and rejects
+  explicit targets with 422.
+
+  `resolve(db, scope, mode)` returns the target's ID, organisation ID
+  and eligible machine IDs, or null to refuse placement. Resolve an
+  existing guild from its stored placement. For a new resource, accept
+  an eligible `execution_target` or select the sole eligible target.
+  Refuse an ambiguous choice. Core verifies the organisation, explicit
+  target and named machines, then applies its visibility, resource
+  and slot checks. A mismatch returns 409.
+
+  Preview reads are advisory. In write mode, lock the placement records
+  on the supplied transaction until commit. Machine and guild creation
+  call `bind(db, target, resource)` there after inserting the resource.
+  A failure rolls back both rows. Keep placement records tied to their
+  resource on deletion, including when a recipe undoes its work.
+  Agent creation, config edits, moves and machine resizing recheck the
+  target on the connection writing the change.
 - **Model credentials.** `modelCredentials(orgId, provider)` returns
   the `apiKey`, an optional `baseURL`, and an optional `onUsage`
   callback core calls once per completion with the run id, model,

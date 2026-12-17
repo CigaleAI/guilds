@@ -1,3 +1,4 @@
+import { resolveTarget } from "../machines/targets.js";
 import { listAgents } from "../db/agents.js";
 import { recordChangeIfAny, type ConfigChange } from "../db/config-changes.js";
 import {
@@ -48,6 +49,7 @@ export type GuildServices = {
 
 /** A new guild as it is asked for, before validation. */
 export type GuildRequest = {
+  executionTarget?: string | undefined;
   name: string;
   about: string;
   description: string;
@@ -55,7 +57,12 @@ export type GuildRequest = {
 };
 
 /** A new guild as it is written: its row, and the slug of the organisation its notes folder goes under. */
-export type GuildDraft = { guild: NewGuild; orgSlug: string };
+export type GuildDraft = {
+  guild: NewGuild;
+  orgSlug: string;
+  executionTarget?: string | undefined;
+  machineId?: string;
+};
 
 /** A guild's settings as a patch asks for them, before validation; an absent field stays as it is. */
 export type GuildSettingsPatch = {
@@ -122,14 +129,21 @@ export async function listUserGuilds(
 
 /** Adds a guild with its notes folder; a folder that cannot be made takes the guild back out. */
 export async function addGuild(
-  services: Pick<GuildServices, "db" | "notes">,
+  services: Pick<GuildServices, "db" | "notes"> & Partial<Pick<GuildServices, "policy">>,
   draft: GuildDraft,
   actor: ChangeActor,
   now: Date,
 ): Promise<GuildRow> {
   const { db, notes } = services;
   const { guild } = draft;
-  await insertGuild(db, guild, now);
+  const provider = services.policy?.targets;
+  await withTransaction(db, async (client) => {
+    const target = await resolveTarget(client, provider, {
+      orgId: guild.orgId, requested: draft.executionTarget, machineId: draft.machineId,
+    }, "write");
+    await insertGuild(client, guild, now);
+    if (target) await provider?.bind(client, target, { kind: "guild", id: guild.guildId });
+  });
   try {
     await notes.createGuild(draft.orgSlug, guild.name);
   } catch (error) {
@@ -166,7 +180,7 @@ export async function createGuild(
     creatorUserId: creator.id,
   };
   try {
-    return await addGuild(services, { guild, orgSlug: org.slug }, userActor(creator), new Date());
+    return await addGuild(services, { guild, orgSlug: org.slug, executionTarget: request.executionTarget }, userActor(creator), new Date());
   } catch (error) {
     throw nameConflict(error);
   }

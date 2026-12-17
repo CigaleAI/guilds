@@ -54,7 +54,7 @@ export type MachineKey = Pick<Machine, "org_id" | "id">;
 /** The settings of an agent on a machine that say what it needs of the machine. */
 export type HostedAgentConfig = Pick<AgentConfig, "browser" | "model" | "harness">;
 
-const AGENT_PLACEMENT_KEYS = ["org_id", "config", "machine_id", "machine_slot"] as const;
+const AGENT_PLACEMENT_KEYS = ["org_id", "guild_id", "config", "machine_id", "machine_slot"] as const;
 
 /** Where an agent sits, with its organisation and config, locked for the rest of the transaction. */
 export type AgentPlacementRow = Pick<

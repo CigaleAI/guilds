@@ -47,6 +47,7 @@
     "./lib/lock.js": "./src/lib/lock.ts",
     "./lib/names.js": "./src/lib/names.ts",
     "./machines/index.js": "./src/machines/index.ts",
+    "./machines/targets.js": "./src/machines/targets.ts",
     "./mcp/connect-token.js": "./src/mcp/connect-token.ts",
     "./mcp/database.js": "./src/mcp/database.ts",
     "./mcp/errors.js": "./src/mcp/errors.ts",

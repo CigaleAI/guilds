@@ -52,6 +52,7 @@ type Skeleton = {
   source: SkeletonSource;
   guildId: string;
   guildName: string;
+  executionTarget: string | undefined;
   machineId: string;
   maxAgentsPerMachine: number | null;
   now: Date;
@@ -182,7 +183,9 @@ async function createGuild(skeleton: Skeleton, recipe: RecipeDocument): Promise<
     agentMessageLimit: recipe.guild.group_agent_message_limit,
     creatorUserId: user.id,
   };
-  await addGuild(skeleton.apply, { guild, orgSlug: org.slug }, skeleton.actor, skeleton.now);
+  await addGuild(skeleton.apply, {
+    guild, orgSlug: org.slug, executionTarget: skeleton.executionTarget, machineId: skeleton.machineId,
+  }, skeleton.actor, skeleton.now);
   skeleton.created.guild = true;
 }
 
@@ -204,7 +207,11 @@ async function createAgent(skeleton: Skeleton, role: RecipeRole, recipe: RecipeD
     {
       agent,
       task: withTrailingNewline(rewriteRolesToNames(roleTaskText(role, recipe), skeleton.names)),
-      placement: { machineId: skeleton.machineId, maxAgentsPerMachine: skeleton.maxAgentsPerMachine },
+      placement: {
+        machineId: skeleton.machineId,
+        executionTarget: skeleton.executionTarget,
+        maxAgentsPerMachine: skeleton.maxAgentsPerMachine,
+      },
     },
     skeleton.actor,
     skeleton.now,
@@ -430,6 +437,7 @@ export async function createSkeleton(
     source,
     guildId,
     guildName: preview.guild_name,
+    executionTarget: preview.execution_target,
     machineId,
     maxAgentsPerMachine,
     now: new Date(),

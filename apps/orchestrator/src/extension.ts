@@ -36,7 +36,7 @@ export type ServerExtension = {
   connectors?: readonly ConnectorEntry[];
   /** Runs for every new organisation, inside the transaction that creates it. */
   orgCreated?: OrgCreatedHook;
-  /** The organisation policy that replaces core's open one. */
+  /** Organisation admission and optional execution targets for placement. */
   policy?(services: { db: Queryable }): OrgPolicy;
   /** The credentials a model provider is called with for an organisation, in place of core's own rows. */
   modelCredentials?(services: { db: Queryable }): ModelCredentialsProvider;

@@ -1,3 +1,4 @@
+import { eligibleMachines, resolveTarget, type ExecutionTarget } from "../machines/targets.js";
 import { operatorActor } from "../artifacts/actors.js";
 import { listCollections } from "../artifacts/collections.js";
 import type { ArtifactActor } from "../artifacts/types.js";
@@ -180,11 +181,11 @@ type MachinePlan = {
  */
 async function planMachine(
   apply: RecipeApply,
-  target: { orgId: string; user: UserRow | undefined },
+  target: { orgId: string; user: UserRow | undefined; execution: ExecutionTarget | undefined },
   recipe: RecipeDocument,
   chosen: string | undefined,
 ): Promise<MachinePlan> {
-  const rows = (await listMachines(apply.db, target.orgId)).map(machineWithAgentsFromRow);
+  const rows = eligibleMachines(await listMachines(apply.db, target.orgId), target.execution).map(machineWithAgentsFromRow);
   const needs = rolesNeeds(recipe);
   const minimum = agentsMinimum(needs);
   const adds = plannedLoad(needs);
@@ -592,7 +593,10 @@ export async function previewApply(
   const guildId = await destinationGuild(apply, source, choices.guild_id);
   const connections = await planConnections(apply, org.id, recipe, choices.connections ?? []);
   const secrets = await planSecrets(apply, org.id, recipe, choices.secrets ?? []);
-  const placement = await planMachine(apply, { orgId: org.id, user }, recipe, choices.machine_id);
+  const execution = await resolveTarget(apply.db, apply.policy.targets, {
+    orgId: org.id, guildId, machineId: choices.machine_id, requested: choices.execution_target,
+  }, "preview");
+  const placement = await planMachine(apply, { orgId: org.id, user, execution }, recipe, choices.machine_id);
   findings.push(...placement.findings);
   errors.push(...applyBlockingErrors(placement.findings));
   return {
@@ -604,6 +608,7 @@ export async function previewApply(
     models,
     harnesses,
     machines: placement.machines,
+    ...(execution ? { execution_target: execution.id } : {}),
     machine_id: placement.machineId,
     minimum_cpu: placement.minimum.cpu,
     minimum_mib: placement.minimum.memory_mib,

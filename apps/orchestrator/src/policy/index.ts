@@ -1,3 +1,4 @@
+import type { ExecutionTargets } from "../machines/targets.js";
 import {
   countOrgAgents,
   countOrgBrowserAgents,
@@ -69,6 +70,7 @@ export type OrgStanding = {
 };
 
 export type OrgPolicy = {
+  targets?: ExecutionTargets;
   standing(orgId: string, now?: Date): Promise<OrgStanding>;
 };
 

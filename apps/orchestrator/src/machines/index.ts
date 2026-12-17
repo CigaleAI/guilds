@@ -280,6 +280,7 @@ function validateCustomMemory(value: number | null | undefined): number {
 
 /** A machine's fields as a create or update request sends them; an update leaves out what it keeps. */
 export const MachineBodySchema = Type.Object({
+  execution_target: Type.Optional(Type.String({ minLength: 1 })),
   name: Type.Optional(Type.String()),
   box: Type.Optional(Type.String()),
   cpu: Type.Optional(Type.Number()),
@@ -297,7 +298,7 @@ export type MachineInput = {
   max_workspace_mib: number;
 };
 
-const MACHINE_INPUT_KEYS = new Set(["name", "box", "cpu", "memory_mib", "max_workspace_mib"]);
+const MACHINE_INPUT_KEYS = new Set(["execution_target", "name", "box", "cpu", "memory_mib", "max_workspace_mib"]);
 
 function rejectUnknownKeys(body: MachineBody): void {
   const unknown = Object.keys(body).filter((key) => !MACHINE_INPUT_KEYS.has(key)).sort();

@@ -5,8 +5,8 @@ import { getAgent, type AgentRow } from "../db/agents.js";
 import { setMachineHarnesses } from "../db/machines.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import type { AgentConfig } from "../db/schema/index.js";
-import { agentDirectory, machineDirectory, type AgentNeeds } from "../machines/index.js";
-import { moveAgent } from "../machines/placement.js";
+import { agentDirectory, machineDirectory } from "../machines/index.js";
+import { moveAgent, type AgentMoveLimits } from "../machines/placement.js";
 import { errorMessage, errorName, writeLog } from "../observability/log.js";
 import {
   machineSpec,
@@ -96,12 +96,6 @@ export function agentMachinesDatabase(db: Queryable): AgentMachinesDatabase {
     moveAgent: bindQuery(db, moveAgent),
   };
 }
-
-/**
- * What a move of an agent is held to: its organisation's cap on agents per machine, and what the
- * agent needs of the machine it moves to.
- */
-export type AgentMoveLimits = { maxAgentsPerMachine?: number | null; needs?: AgentNeeds };
 
 /** What the machines are run with, built once by the loop. */
 export type AgentMachinesServices = {
@@ -554,6 +548,13 @@ export class AgentMachines {
     }
   }
 
+  private async moveHost(machineId: string): Promise<{ hostId: string; workspaceRoot: string }> {
+    if (!this.sandboxes.machineHost) return { hostId: "local", workspaceRoot: this.workspaceRoot };
+    const host = await this.sandboxes.machineHost(machineId);
+    if (!host?.hostId || !host.workspaceRoot) throw new RunRequestError(409, "machine host is unavailable");
+    return host;
+  }
+
   /** Refuses a move of a busy agent, across hosts, or onto a home already there. */
   private async assertMovable(
     agentId: string,
@@ -563,9 +564,11 @@ export class AgentMachines {
     if (this.generations.isAgentBusy(agentId)) {
       throw new RunRequestError(409, "agent is already generating");
     }
-    const sourceRoot = await this.workspaceRootFor(from);
-    const targetRoot = await this.workspaceRootFor(to);
-    if (path.resolve(sourceRoot) !== path.resolve(targetRoot)) {
+    const sourceHost = await this.moveHost(from);
+    const targetHost = await this.moveHost(to);
+    const sourceRoot = sourceHost.workspaceRoot;
+    const targetRoot = targetHost.workspaceRoot;
+    if (sourceHost.hostId !== targetHost.hostId || path.resolve(sourceRoot) !== path.resolve(targetRoot)) {
       throw new RunRequestError(409, "the machines keep their homes on different hosts");
     }
     const target = agentDirectory(targetRoot, to, agentId);

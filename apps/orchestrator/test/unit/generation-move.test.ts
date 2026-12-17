@@ -70,6 +70,20 @@ test("a move is refused for an unknown agent and a busy one", async () => {
   assert.deepEqual(db.moves, []);
 });
 
+test("a move needs the same known host even when workspace paths match", async () => {
+  const root = tempDir("guilds-move-");
+  home(root, "mach_1");
+  const db = movableDb();
+  const sandboxes = new FakeSandboxes() as FakeSandboxes & { machineHost?: unknown };
+  sandboxes.machineHost = async (id: string) =>
+    id === "missing" ? null : { hostId: id, workspaceRoot: root, proxyUrl: "" };
+  const loop = makeLoop(db, {}, root, sandboxes);
+  await assert.rejects(loop.machines.moveAgent("a_1", "mach_2"), refusal(409, /different hosts/));
+  await assert.rejects(loop.machines.moveAgent("a_1", "missing"), refusal(409, /unavailable/));
+  assert.deepEqual(db.moves, []);
+  assert.ok(existsSync(path.join(root, "mach_1", "a_1", "notes.txt")));
+});
+
 test("a move is refused across workspace roots and onto a home already on the target", async () => {
   const root = tempDir("guilds-move-");
   home(root, "mach_1");

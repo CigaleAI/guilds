@@ -1,3 +1,4 @@
+import { resolveTarget } from "./targets.js";
 import {
   countOrgMachines,
   deleteMachine,
@@ -16,7 +17,7 @@ import { isUniqueViolation, type Queryable, withTransaction } from "../db/pg.js"
 import { modelSourceOf, type ModelSource } from "../db/schema/index.js";
 import type { AgentMachines } from "../generation/machines.js";
 import { canManageSettings } from "../organisations/index.js";
-import { executionLimits, machineCap, type HeldCap, type OrgPolicy } from "../policy/index.js";
+import { executionLimits, machineCap, type OrgPolicy } from "../policy/index.js";
 import { visibleGuildIds } from "./access.js";
 import {
   agentNeedsOf,
@@ -142,18 +143,23 @@ function nameConflict(machine: MachineInput): MachineError {
  * organisation's lock and a full organisation is refused with the cap's error.
  */
 async function addMachine(
-  db: Queryable,
+  services: MachineServices,
   orgId: string,
   machine: MachineInput,
-  cap: HeldCap | null,
+  requested: string | undefined,
 ): Promise<MachineRow> {
+  const { db, policy } = services;
+  const cap = await machineCap(policy, orgId);
   try {
     return await withTransaction(db, async (client) => {
       await lockOrg(client, orgId);
       if (cap !== null && (await countOrgMachines(client, orgId)) >= cap.max) {
         throw cap.refuse();
       }
-      return machineFromRow(await insertMachine(client, orgId, machine, new Date()));
+      const target = await resolveTarget(client, policy.targets, { orgId, requested }, "write");
+      const row = await insertMachine(client, orgId, machine, new Date());
+      if (target) await policy.targets?.bind(client, target, { kind: "machine", id: row.id });
+      return machineFromRow(row);
     });
   } catch (error) {
     throw isUniqueViolation(error) ? nameConflict(machine) : error;
@@ -165,7 +171,7 @@ async function addMachine(
  * machine is refused. Returns the machine before and after the change, or null when there is none.
  */
 async function resizeMachine(
-  db: Queryable,
+  { db, policy }: MachineServices,
   orgId: string,
   machineId: string,
   machine: MachineInput,
@@ -176,6 +182,7 @@ async function resizeMachine(
       if (current === null) {
         return null;
       }
+      await resolveTarget(client, policy.targets, { orgId, machineId }, "write");
       const hosted = await listHostedAgentConfigs(client, machineId);
       const minimum = agentsMinimum(hosted.map(agentNeedsOf));
       if (hosted.length && !sizeMeets(machineSize(machine), minimum)) {
@@ -228,10 +235,10 @@ export async function createMachine(
   assertManagesMachines(member);
   const orgId = member.membership.id;
   const machine = await addMachine(
-    services.db,
+    services,
     orgId,
     validateMachineInput(input),
-    await machineCap(services.policy, orgId),
+    input.execution_target,
   );
   return viewMachine(services.db, member, machine.id);
 }
@@ -250,8 +257,9 @@ export async function changeMachine(
     throw new MachineError(404, "machine not found");
   }
   await executionLimits(services.policy, orgId);
+  if (input.execution_target !== undefined) throw new MachineError(422, "a machine cannot change execution target");
   const changed = await resizeMachine(
-    services.db,
+    services,
     orgId,
     machineId,
     validateMachineInput(input, machineFromRow(current)),

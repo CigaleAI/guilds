@@ -248,6 +248,7 @@ The preview and apply requests take the same body:
   names?:       [{ role, name }],
   models?:      [{ role, model }],
   harnesses?:   [{ role, harness }],
+  execution_target?,
   machine_id?,
   connections?: [{ server, action: "reuse" | "create", scope: "guild" | "agent", role?, connection_id? }],
   secrets?:     [{ name, action: "reuse" | "rename" | "skip", dest_name? }],
@@ -318,8 +319,11 @@ repositories.
   The preview's `remaining` carries `agents`, `browser_agents`, and
   `subscription_agents`
 - the machine every role goes on: the operator's choice
-  (`machine_id`), else the organisation's only machine, else null
-  until the operator picks one. A recipe does not name a machine. It
+  (`machine_id`), else the only eligible machine, else null
+  until the operator picks one. With an execution target provider the
+  preview returns `execution_target` and lists machines on that target.
+  An existing guild keeps its target. Apply checks the choice again.
+  A recipe does not name a machine. It
   needs one of at least its agents' largest
   [minimum](machines.md), which the preview returns as `minimum_cpu`
   and `minimum_mib`. The preview's `machines` lists each machine with

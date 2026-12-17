@@ -288,8 +288,8 @@ the machine's `cpu` and `memory_mib` for `custom`. Its directory on the host is
 | Route | Who | Body or result |
 | --- | --- | --- |
 | `GET /api/orgs/:id/machines` | members | each machine with `cpu`, `memory_mib`, `max_workspace_mib`, `workspace_mib`, `allocated_workspace_mib`, `harnesses`, `planned_cpu` and `planned_mib` (its planned load), `agents` (`id`, `name`, `guild_id`, `guild_name`, `browser`, `model_source`), and `hidden_agents`, the number of agents of guilds the caller cannot see, which `agents` leaves out |
-| `POST /api/orgs/:id/machines` | owners, admins | `name`, `box`, `cpu`?, `memory_mib`?, `max_workspace_mib`?; 201 with the machine |
-| `PATCH /api/orgs/:id/machines/:machine_id` | owners, admins | the same fields; the body fills in what it leaves out from the machine |
+| `POST /api/orgs/:id/machines` | owners, admins | `name`, `box`, `cpu`?, `memory_mib`?, `max_workspace_mib`?, `execution_target`?; 201 with the machine |
+| `PATCH /api/orgs/:id/machines/:machine_id` | owners, admins | the same fields except `execution_target`; omitted fields retain their values |
 | `DELETE /api/orgs/:id/machines/:machine_id` | owners, admins | 204 |
 | `PUT /api/agents/:id/machine` | anyone who sees the guild | `machine_id`; moves the agent and returns it |
 
@@ -297,8 +297,9 @@ the machine's `cpu` and `memory_mib` for `custom`. Its directory on the host is
 - A write by a member who is neither owner nor admin is 403.
 - `name` and `box` are strings; `cpu`, `memory_mib` and
   `max_workspace_mib` are numbers. A field of another type is 422.
-- A key other than `name`, `box`, `cpu`, `memory_mib`, and
-  `max_workspace_mib` is 422. A create without `name` is 422. A
+- An unknown key is 422. With an [execution target provider](../architecture/extension-points.md),
+  machine and guild creation accept an opaque `execution_target` string.
+  A machine keeps that target through resizes. A create without `name` is 422. A
   create without `box` makes a `standard` machine.
 - `cpu` or `memory_mib` on a tier other than `custom` is 422. A
   custom machine needs both; an update that keeps it custom keeps the
@@ -338,8 +339,8 @@ page.
 
 ### Placement
 
-Agent create takes `machine_id`. With one machine in the
-organisation the agent goes on it, and the field may be left out.
+Agent create takes `machine_id`. With one eligible machine for the
+guild the agent goes on it, and the field may be left out.
 With more, it is required (422 without it). `PUT
 /api/agents/:id/config` takes `machine_id` too, and moves the agent
 when it names another machine. Agent payloads carry `machine_id` and
@@ -386,9 +387,8 @@ The move is refused in these cases:
 
 - The body has no `machine_id` (422).
 - The agent is generating (409).
-- The two machines keep their directories under different
-  workspace roots (409, `the machines keep their homes on different
-  hosts`).
+- The provider cannot resolve either host, the host IDs differ, or
+  the machines use different workspace roots (409).
 - The target machine already holds a home for the agent (409).
 - The target machine hosts an agent of a guild the caller cannot
   see (403).

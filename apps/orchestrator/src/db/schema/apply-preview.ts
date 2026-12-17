@@ -89,6 +89,7 @@ export type ApplyInventory = {
 };
 
 export type ApplyPreview = {
+  execution_target?: string;
   recipe_id: string;
   recipe_name: string;
   guild_name: string;

@@ -1,3 +1,4 @@
+import { eligibleMachines, resolveTarget, type ExecutionTargets, type ExecutionTarget } from "./targets.js";
 import { listMachineSlots, lockAgentPlacement, lockOrgMachines, setAgentMachine } from "../db/machines.js";
 import { type Queryable, withTransaction } from "../db/pg.js";
 import { assertCanPlaceAgents, type OrgPolicy } from "../policy/index.js";
@@ -17,6 +18,14 @@ import {
   type MachineRow,
 } from "./index.js";
 
+/** The target policy, slot cap and effective agent requirements checked on a move. */
+export type AgentMoveLimits = {
+  targets?: ExecutionTargets | undefined;
+  executionTarget?: string | undefined;
+  maxAgentsPerMachine?: number | null;
+  needs?: AgentNeeds;
+};
+
 /** Where an agent was and where it is, after a move. */
 export type MoveAgentResult = {
   from: { machineId: string; slot: number };
@@ -31,33 +40,29 @@ function needsLabel(needs: AgentNeeds): string {
   return needs.browser ? "a browser agent" : "an agent";
 }
 
+function machineChoiceError(machineId: string | null | undefined, count: number, target?: ExecutionTarget): MachineError {
+  if (machineId) return new MachineError(422, "machine_id names no machine of this organisation");
+  if (target) return new MachineError(422, count ? "choose an eligible machine" : "no eligible machine");
+  return new MachineError(
+    422,
+    count ? "machine_id is required: the organisation has more than one machine" : "the organisation has no machine",
+  );
+}
+
 /**
  * The machine an agent goes on, locked with the organisation's other machines: the one named, or
- * the organisation's only machine when none is. Refuses a machine below the agent's minimum, and
+ * the only eligible machine when none is. Refuses a machine below the agent's minimum, and
  * one whose image lacks the harness its turns run on.
  */
 export async function placementMachine(
   db: Queryable,
-  orgId: string,
+  { orgId, target }: { orgId: string; target: ExecutionTarget | undefined },
   machineId: string | null | undefined,
   needs: AgentNeeds,
 ): Promise<MachineRow> {
-  const rows = await lockOrgMachines(db, orgId);
-  let row = rows.length === 1 && !machineId ? rows[0] : undefined;
-  if (machineId) {
-    row = rows.find((item) => item.id === machineId);
-    if (!row) {
-      throw new MachineError(422, "machine_id names no machine of this organisation");
-    }
-  }
-  if (!row) {
-    throw new MachineError(
-      422,
-      rows.length
-        ? "machine_id is required: the organisation has more than one machine"
-        : "the organisation has no machine",
-    );
-  }
+  const rows = eligibleMachines(await lockOrgMachines(db, orgId), target);
+  const row = machineId ? rows.find((item) => item.id === machineId) : rows.length === 1 ? rows[0] : undefined;
+  if (!row) throw machineChoiceError(machineId, rows.length, target);
   const machine = machineFromRow(row);
   if (!sizeMeets(machineSize(machine), agentMinimum(needs))) {
     throw new MachineError(
@@ -96,19 +101,25 @@ export async function moveAgent(
   db: Queryable,
   agentId: string,
   machineId: string,
-  options: { maxAgentsPerMachine?: number | null; needs?: AgentNeeds } = {},
+  options: AgentMoveLimits = {},
 ): Promise<MoveAgentResult | null> {
   return withTransaction(db, async (client) => {
     const agent = await lockAgentPlacement(client, agentId);
     if (!agent) {
       return null;
     }
+    const target = await resolveTarget(client, options.targets, {
+      orgId: agent.org_id, guildId: agent.guild_id, machineId, requested: options.executionTarget,
+    }, "write");
+    if (target && !target.machineIds.includes(agent.machine_id)) {
+      throw new MachineError(409, "source machine is outside the guild's execution target");
+    }
     const from = { machineId: agent.machine_id, slot: agent.machine_slot };
     if (from.machineId === machineId) {
       return { from, to: from };
     }
     const needs = options.needs ?? agentNeedsOf(agent.config);
-    const machine = await placementMachine(client, agent.org_id, machineId, needs);
+    const machine = await placementMachine(client, { orgId: agent.org_id, target }, machineId, needs);
     const slot = await freeSlot(client, machine, options.maxAgentsPerMachine ?? undefined);
     await setAgentMachine(client, agentId, machine.id, slot);
     return { from, to: { machineId: machine.id, slot } };
@@ -119,10 +130,15 @@ export async function moveAgent(
 export type PlacementServices = { db: Queryable; policy: OrgPolicy };
 
 /** What an agent's placement is decided over: the `machine_id` a request names, the agent's needs, and its machine now. */
-export type PlacementRequest = { requested: string | null | undefined; needs: AgentNeeds; machineId?: string };
+export type PlacementRequest = { guildId: string; requested: string | null | undefined; needs: AgentNeeds; machineId?: string };
 
 /** The machine an agent goes on, the policy's cap on agents there, and whether it changes machine. */
-export type Placement = { machine: MachineRow; maxAgentsPerMachine: number | null; moves: boolean };
+export type Placement = {
+  executionTarget: string | undefined;
+  machine: MachineRow;
+  maxAgentsPerMachine: number | null;
+  moves: boolean;
+};
 
 /** A request's `machine_id`: a machine id, or null when the request names none. */
 export function validateMachineId(value: string | null | undefined): string | null {
@@ -137,7 +153,7 @@ export function validateMachineId(value: string | null | undefined): string | nu
 
 /**
  * The machine an agent goes on, with the policy's per-machine cap: the one named, else the agent's
- * current one, else the organisation's only one. A machine other than the current one must take
+ * current one, else the only eligible one. A machine other than the current one must take
  * one more agent and host no agent of a guild the user cannot see.
  */
 export async function placeAgent(
@@ -148,11 +164,17 @@ export async function placeAgent(
 ): Promise<Placement> {
   const { db, policy } = services;
   const named = validateMachineId(request.requested) ?? request.machineId;
-  const machine = await placementMachine(db, orgId, named, request.needs);
+  const target = await resolveTarget(db, policy.targets, {
+    orgId, guildId: request.guildId, machineId: named,
+  }, "preview");
+  if (target && request.machineId && !target.machineIds.includes(request.machineId)) {
+    throw new MachineError(409, "source machine is outside the guild's execution target");
+  }
+  const machine = await placementMachine(db, { orgId, target }, named, request.needs);
   if (machine.id === request.machineId) {
-    return { machine, maxAgentsPerMachine: null, moves: false };
+    return { executionTarget: target?.id, machine, maxAgentsPerMachine: null, moves: false };
   }
   await assertCanPlaceOn(db, orgId, machine.id, userId);
   const maxAgentsPerMachine = await assertCanPlaceAgents(policy, db, orgId, { machineId: machine.id, agents: 1 });
-  return { machine, maxAgentsPerMachine, moves: true };
+  return { executionTarget: target?.id, machine, maxAgentsPerMachine, moves: true };
 }

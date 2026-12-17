@@ -87,6 +87,7 @@ export type HarnessDecision = Static<typeof HarnessDecisionSchema>;
 
 /** What the operator decided on the apply preview; a choice left out takes the preview's default. */
 export const ApplyChoicesSchema = Type.Object({
+  execution_target: Type.Optional(Type.String({ minLength: 1 })),
   guild_name: Type.Optional(Type.String()),
   guild_id: Type.Optional(Type.String()),
   /** The name of each role's agent. */

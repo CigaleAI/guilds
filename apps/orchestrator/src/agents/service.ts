@@ -1,3 +1,5 @@
+import { resolveTarget } from "../machines/targets.js";
+import { lockAgentPlacement } from "../db/machines.js";
 import type { DatabaseError } from "pg";
 import type { ArtifactActor } from "../artifacts/types.js";
 import type { ArtifactStore } from "../artifacts/store.js";
@@ -224,7 +226,7 @@ export async function listBrokenTaskEmbeds(
  * fails, the agent goes again.
  */
 export async function addAgent(
-  services: Pick<AgentServices, "db" | "notes" | "artifacts">,
+  services: Pick<AgentServices, "db" | "notes" | "artifacts"> & Partial<Pick<AgentServices, "policy">>,
   draft: AgentDraft,
   actor: ArtifactActor,
   now: Date,
@@ -240,7 +242,10 @@ export async function addAgent(
     if (!row) {
       throw new RowMissing("agent insert failed: guild not found");
     }
-    const machine = await placementMachine(client, row.org_id, placement.machineId, agentNeedsOf(agent.config));
+    const target = await resolveTarget(client, services.policy?.targets, {
+      orgId: row.org_id, guildId: row.id, machineId: placement.machineId, requested: placement.executionTarget,
+    }, "write");
+    const machine = await placementMachine(client, { orgId: row.org_id, target }, placement.machineId, agentNeedsOf(agent.config));
     const slot = await freeSlot(client, machine, placement.maxAgentsPerMachine ?? undefined);
     const inserted = await insertAgent(
       client,
@@ -311,11 +316,12 @@ export async function createAgent(
   await assertCanCreateAgent(policy, db, guild.org_id, config);
   const needs = agentNeedsOf(config);
   await assertGuildAgentRoom(db, guild.id, 1);
-  const { machine, maxAgentsPerMachine } = await placeAgent(
+  const { machine, maxAgentsPerMachine, executionTarget } = await placeAgent(
     services,
     guild.org_id,
     operator.actorId,
     {
+      guildId: guild.id,
       requested: request.machineId,
       needs,
     },
@@ -324,7 +330,7 @@ export async function createAgent(
   const draft: AgentDraft = {
     agent: { agentId, guildId: guild.id, name, config, focus, wakeTriggers, avatarShape, avatarColor },
     task: focus,
-    placement: { machineId: machine.id, maxAgentsPerMachine },
+    placement: { machineId: machine.id, maxAgentsPerMachine, executionTarget },
   };
   try {
     return await addAgent(services, draft, { ...operator, guildId: guild.id, agentId }, new Date());
@@ -384,22 +390,29 @@ async function writeAgentSettings(
   placement: Placement,
   change: AgentSettings,
 ): Promise<void> {
-  const { machine, maxAgentsPerMachine, moves } = placement;
+  const { machine, maxAgentsPerMachine, moves, executionTarget } = placement;
   const needs = agentNeedsOf(change.config);
   if (moves) {
-    await generationOf(services).machines.moveAgent(agent.id, machine.id, { maxAgentsPerMachine, needs });
+    await generationOf(services).machines.moveAgent(agent.id, machine.id, {
+      maxAgentsPerMachine, needs, executionTarget, targets: services.policy.targets,
+    });
   }
   let row;
   try {
-    row = await updateAgentConfig(
-      services.db,
-      agent.id,
-      { config: change.config, ...change.profile },
-      new Date(),
-    );
+    row = await withTransaction(services.db, async (client) => {
+      const current = await lockAgentPlacement(client, agent.id);
+      if (!current) return null;
+      if (current.machine_id !== machine.id) throw new AgentError(409, "agent placement changed");
+      await resolveTarget(client, services.policy.targets, {
+        orgId: current.org_id, guildId: current.guild_id, machineId: current.machine_id, requested: executionTarget,
+      }, "write");
+      return updateAgentConfig(client, agent.id, { config: change.config, ...change.profile }, new Date());
+    });
   } catch (error) {
     if (moves) {
       await generationOf(services).machines.moveAgent(agent.id, agent.machine_id, {
+        targets: services.policy.targets,
+        executionTarget,
         needs: agentNeedsOf(agent.config),
       });
     }
@@ -454,6 +467,7 @@ export async function reconfigureAgent(
   const placement = await placeAgent(services, agent.org_id, userId, {
     requested: patch.machineId,
     needs,
+    guildId: agent.guild_id,
     machineId: agent.machine_id,
   });
   await assertCanEnable(services, agent, config, previous);
@@ -493,13 +507,16 @@ export async function moveAgentToMachine(
   if (machineId === undefined || machineId === null) {
     throw new AgentError(422, "machine_id is required");
   }
-  const { machine, maxAgentsPerMachine, moves } = await placeAgent(services, agent.org_id, userId, {
+  const { machine, maxAgentsPerMachine, moves, executionTarget } = await placeAgent(services, agent.org_id, userId, {
     requested: machineId,
     needs: agentNeedsOf(agent.config),
+    guildId: agent.guild_id,
     machineId: agent.machine_id,
   });
   if (moves) {
-    await generationOf(services).machines.moveAgent(agent.id, machine.id, { maxAgentsPerMachine });
+    await generationOf(services).machines.moveAgent(agent.id, machine.id, {
+      maxAgentsPerMachine, executionTarget, targets: services.policy.targets,
+    });
   }
   return reloadAgent(services.db, agent.id);
 }
