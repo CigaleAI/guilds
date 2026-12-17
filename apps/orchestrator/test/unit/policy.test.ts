@@ -208,3 +208,13 @@ test("an outstanding policy check cannot revoke a session that already ended", a
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(revoked, false);
 });
+
+test("a worker replacement revokes a live proxy even with open policy", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let revoked = false;
+  const stop = watchExecution(OPEN_POLICY, "org", () => { revoked = true; }, async () => false);
+  t.mock.timers.tick(30_000);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(revoked, true);
+  stop();
+});

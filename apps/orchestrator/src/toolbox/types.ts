@@ -72,7 +72,7 @@ export class CancelEvent {
 }
 
 /** The sandbox a run's commands go to, as the tools reach it: its commands and its files. */
-export type RunSandbox = Pick<SandboxHandle, "commands" | "files"> & Partial<Pick<SandboxHandle, "id">>;
+export type RunSandbox = Pick<SandboxHandle, "commands" | "files" | "control"> & Partial<Pick<SandboxHandle, "id">>;
 
 /** Saves values the agent produced as secrets of its organisation, granted to the agent. */
 export type AgentSecretStore = {

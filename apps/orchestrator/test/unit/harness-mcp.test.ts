@@ -90,6 +90,22 @@ function request(method: string, params?: Record<string, unknown>, id: string | 
   return params ? { jsonrpc: "2.0", id, method, params: params as JsonObject } : { jsonrpc: "2.0", id, method };
 }
 
+test("a worker supplies its own MCP route and loses access on replacement", async () => {
+  const { server, gen, tools } = fixture();
+  let active = true;
+  tools.run.sandbox = {
+    commands: { run: async () => ({ exitCode: 0 }) },
+    control: { harnessMcpUrl: "https://10.1.2.3:8443", current: async () => active },
+  };
+  const { grant, access } = server.open(gen, tools);
+  assert.equal(access.url, "https://10.1.2.3:8443/mcp/a_1");
+  const bearer = `Bearer ${access.token}`;
+  assert.ok(await server.answer("a_1", bearer, request("ping")));
+  active = false;
+  await assert.rejects(server.answer("a_1", bearer, request("tools/list")), HarnessMcpRefused);
+  await server.close(grant);
+});
+
 test("a grant's token is 256 random bits, and its URL names the agent's path under the base", () => {
   const { server, gen, tools } = fixture();
   const first = server.open(gen, tools);

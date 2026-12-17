@@ -296,7 +296,7 @@ describe("generation failures carried on past", { concurrency: 1 }, () => {
     assert.equal(lineFor(lines, "sandbox.refresh").machine_id, "mach_2");
   });
 
-  test("a_deleted_machine_whose_container_does_not_go_is_logged_and_left_to_its_idle_stop", async () => {
+  test("failed container cleanup keeps the home for the durable retry", async () => {
     const root = tempDir("guilds-gen-");
     mkdirSync(path.join(root, "mach_2"), { recursive: true });
     const sandboxes = new FakeSandboxes();
@@ -304,10 +304,10 @@ describe("generation failures carried on past", { concurrency: 1 }, () => {
       throw new SandboxError("provider unavailable");
     };
     const loop = makeLoop(new FakeDB({}), {}, root, sandboxes, { idleTimeoutMs: 60_000 });
-    const lines = await loggedLines(() => loop.machines.deleteMachine("mach_2"));
-    assert.ok(loop.machines.idle.has("mach_2"));
-    assert.ok(!existsSync(path.join(root, "mach_2")), "its directory goes");
-    assert.equal(lineFor(lines, "machine.delete").machine_id, "mach_2");
+    const target = { hostId: "local", generation: "local", volume: root, machineId: "mach_2", orgId: "org_1" };
+    await assert.rejects(loop.machines.deleteMachine(target), /provider unavailable/);
+    assert.ok(!loop.machines.idle.has("mach_2"));
+    assert.ok(existsSync(path.join(root, "mach_2")));
     loop.machines.cancelTimers();
   });
 

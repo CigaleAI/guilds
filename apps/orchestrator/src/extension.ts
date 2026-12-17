@@ -19,6 +19,7 @@ export type SandboxProvider = GenerationSandboxes & {
   close(): Promise<void>;
   /** Destroys every sandbox that runs one agent alone, labelled with `agent_id`; returns how many. */
   destroyAgentSandboxes?(): Promise<number>;
+  mountedRoot?(machineId: string): Promise<string | null>;
 };
 
 /** What an extension adds on top of core (docs/architecture/extension-points.md). Core runs with none. */

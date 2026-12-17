@@ -176,8 +176,19 @@ and `trusted-header`. Paths below are under
   proxy URL a machine runs with. `SandboxProvider` adds `start`,
   `close`, and an optional `destroyAgentSandboxes` the boot layout
   step calls. Core's `RunSandboxes` runs on `OPENSANDBOX_URL` and
-  `WORKSPACE_ROOT`, every machine on this host. Moving an agent
-  between machines whose workspace roots differ is refused.
+  `WORKSPACE_ROOT`, every machine on this host. A provider can supply
+  `workspace(machineId)` for asynchronous preparation, file access,
+  profile storage, moves, snapshots and removal. Return an opaque
+  `AgentFiles` for remote homes. Scripts and disk measurements run
+  through the sandbox. A move requires the same host, generation and
+  volume. Only mounted roots participate in legacy layout migration.
+  Providers with placement must supply `cleanup.capture` inside the
+  deletion transaction and an idempotent `cleanup.destroy` for the
+  recorded target. The `machine_cleanup` queue survives deletion and
+  retries on startup and during service. A sandbox handle's optional
+  `control` supplies its harness MCP origin and a live allocation check.
+  MCP grants recheck it on requests and queued calls. Browser and CLI
+  WebSockets recheck it alongside organisation standing every 30 seconds.
 - **Blob store.** `ATTACHMENTS_ROOT` is `STATE_ROOT/attachments` on
   the Compose stack. Without it, core uses `MemoryBlobStore`, which
   the tests use.

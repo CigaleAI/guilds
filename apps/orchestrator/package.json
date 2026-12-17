@@ -21,6 +21,7 @@
     "./connectors/servers.js": "./src/connectors/servers.ts",
     "./connectors/types.js": "./src/connectors/types.ts",
     "./credentials/crypto.js": "./src/credentials/crypto.ts",
+    "./db/machine-cleanup.js": "./src/db/machine-cleanup.ts",
     "./db/client.js": "./src/db/client.ts",
     "./db/columns.js": "./src/db/columns.ts",
     "./db/connectors.js": "./src/db/connectors.ts",

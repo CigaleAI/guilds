@@ -1,3 +1,5 @@
+import { startCleanup } from "./machines/cleanup.js";
+import type { Queryable } from "./db/pg.js";
 import { SandboxError } from "./sandbox/sdk.js";
 import type { FastifyInstance } from "fastify";
 import { buildApp, buildHarnessMcpApp } from "./app.js";
@@ -143,6 +145,7 @@ export async function createServer(
   // Runs the restart cut off are settled before the scheduler can fire.
   await generation.reconcile();
   generation.runs.startScheduler();
+  const stopCleanup = startCleanup(db, generation.machines);
   // A routine an operator writes, through the API or a Studio edit, is published on its guild's
   // group chat.
   const publishRoutinesChanged = async (guildId: string, change: RoutineChange): Promise<void> => {
@@ -261,6 +264,7 @@ export async function createServer(
     async close() {
       await app.close();
       await harnessMcp.close();
+      await stopCleanup();
       await generation.close();
       await closeTokenCounter();
       await sandboxes.close();
@@ -270,13 +274,14 @@ export async function createServer(
   };
 }
 
-async function prepareMountedHomes(db: Parameters<typeof listMachinePlacements>[0], sandboxes: SandboxProvider, root: string): Promise<void> {
+async function prepareMountedHomes(db: Queryable, sandboxes: SandboxProvider, root: string): Promise<void> {
   // A home left at the workspace root moves into its machine's directory before a generation
   // can start.
-  if (!sandboxes.workspace) {
+  if (!sandboxes.workspace || sandboxes.mountedRoot) {
     await layOutAgentHomes({
       placements: () => listMachinePlacements(db),
       workspaceRootFor: async (machineId) => {
+        if (sandboxes.mountedRoot) return sandboxes.mountedRoot(machineId);
         if (!sandboxes.machineHost) return root;
         const host = await sandboxes.machineHost(machineId);
         if (!host) throw new SandboxError("machine host is unavailable");

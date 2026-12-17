@@ -465,6 +465,25 @@ test("ensure runs one container per machine, at its size, with its directory at 
   await sandboxes.ensure({ ...STANDARD, box: "code", cpu: 2, memoryMib: 4096 });
   assert.deepEqual(killed, ["sbx_live"]);
   assert.equal(created.length, 3);
+  const remoteRoot = path.join(root, "unmounted");
+  const worker = new RunSandboxes({
+    url: "https://10.0.0.4", apiKey: "worker", image: "agent-runtime:0.4",
+    workspaceRoot: remoteRoot, generation: "g2", hostId: "west",
+  }, { sdk: wrapped });
+  await worker.start();
+  listed = [];
+  await worker.ensure(STANDARD);
+  assert.equal(existsSync(remoteRoot), false);
+  const labels = created.at(-1)?.metadata as Record<string, string>;
+  assert.equal(labels.worker_generation, "g2");
+  assert.equal(labels.host_id, "west");
+  listed = [{ id: "other", metadata: { ...labels, worker_generation: "g1" } }];
+  await assert.rejects(worker.ensure(STANDARD), /stale worker/);
+  await assert.rejects(worker.connectRunning(STANDARD.id), /stale worker/);
+  await assert.rejects(worker.destroy(STANDARD.id), /stale worker/);
+  assert.deepEqual(killed, ["sbx_live"]);
+  assert.deepEqual(await worker.listRunningMachineIds(), new Set());
+  await worker.close();
   await sandboxes.close();
 });
 

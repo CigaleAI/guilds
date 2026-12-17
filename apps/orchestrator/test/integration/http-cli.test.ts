@@ -144,8 +144,10 @@ test(
       await app.listen({ host: "127.0.0.1", port: 0 });
       const address = app.server.address();
       const port = typeof address === "object" && address ? address.port : 0;
-      const armed = generation.machines.idle.get(machineId);
+      generation.machines.cancelIdle(machineId);
       t.mock.timers.enable({ apis: ["setTimeout"] });
+      generation.machines.armIdle(machineId);
+      const armed = generation.machines.idle.get(machineId);
       const socket = await openWs(
         `ws://127.0.0.1:${port}/api/agents/${agentId}/cli/tty/ws`,
         AUTH,

@@ -111,12 +111,13 @@ export class RunSecrets {
   secretStore(agent: AgentRow): AgentSecretStore {
     return {
       store: async (input) => {
-        const file = await readSecretFile(await this.machines.agentWorkspace(agent), input.file);
+        const home = await this.machines.agentWorkspace(agent);
+        const file = await readSecretFile(home, input.file);
         const stored = await this.db.storeAgentSecret(
           { id: agent.id, orgId: agent.org_id },
           { name: input.name, description: input.description, value: file.value },
         );
-        await removeSecretFile(file.path);
+        await removeSecretFile(home, file.path);
         if (stored.rotated) {
           await this.secretChanged(stored.secretId);
         } else {

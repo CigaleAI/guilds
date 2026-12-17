@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { agentDisplayPath, readAgentFile, readAgentFolder, writeAgentFile } from "../../src/lib/agent-file.js";
 import { MountedWorkspace, workerFiles } from "../../src/sandbox/workspace.js";
-import { readSecretFile } from "../../src/secrets/agent.js";
+import { readSecretFile, removeSecretFile } from "../../src/secrets/agent.js";
 import { tempDir } from "../helpers/env.js";
 import { agentRow, FakeDB, FakeSandboxes, makeLoop } from "../helpers/generation.js";
 
@@ -24,7 +24,7 @@ for (const remote of [false, true]) {
       workspace: async (id: string) => new Worker(id),
     } : {});
     const db = new FakeDB({});
-    const loop = makeLoop(db, {}, local, sandboxes);
+    const loop = makeLoop(db, {}, local, sandboxes, { idleTimeoutMs: 20 });
     const workspace = await loop.machines.workspace("mach_1");
     await workspace.prepare("a_1", true);
     const files = await loop.machines.agentWorkspace(agentRow());
@@ -34,7 +34,16 @@ for (const remote of [false, true]) {
     assert.equal((await readAgentFolder(files, "scripts", 1, 6)).files.length, 1);
     await assert.rejects(readAgentFile(files, "scripts/test.py", 5));
     await assert.rejects(writeAgentFile(files, "../outside", Buffer.from("x")));
+    await loop.machines.ensureCli("a_1");
+    await loop.machines.idle.get("mach_1")?.promise;
+    assert.deepEqual(sandboxes.destroyed, ["mach_1"]);
+    await loop.machines.wakeSandbox("a_1");
+    loop.machines.cancelIdle("mach_1");
+    assert.equal(sandboxes.created.length, 2);
+    assert.equal((await readAgentFile(files, "scripts/test.py", 6)).bytes.toString(), "sample");
     await workspace.snapshot("first");
+    await removeSecretFile(files, file);
+    await assert.rejects(readAgentFile(files, "scripts/test.py", 10));
     await workspace.move("a_1", "mach_2");
     assert.ok(existsSync(path.join(root, "mach_2/a_1/.browser")));
     const other = await loop.machines.workspace("mach_2");

@@ -2,8 +2,14 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { inflateSync, gunzipSync } from "node:zlib";
 import { request as undiciRequest } from "undici";
 import WebSocket from "ws";
-import { filterHeaders, HOP_REQ, HOP_RESP, wsUrl } from "../lib/forwarding.js";
+import { filterHeaders, HOP_RESP, wsUrl } from "../lib/forwarding.js";
 import { isJsonObject } from "../lib/json.js";
+
+const CLIENT_HEADERS = new Set([
+  "accept", "accept-encoding", "accept-language", "cache-control", "content-type", "content-encoding",
+  "if-modified-since", "if-none-match", "range",
+]);
+const DAEMON_EXCLUDED = new Set([...HOP_RESP, "set-cookie"]);
 
 /**
  * A request the sandbox proxy refuses, with the status it answers: a path outside the daemon's
@@ -122,7 +128,8 @@ export async function proxyHttp(
   pathPart: string,
 ): Promise<void> {
   const url = joinUpstream(base, pathPart, rawQuery(request));
-  const outgoing = filterHeaders(request.headers, HOP_REQ);
+  const outgoing = Object.fromEntries(Object.entries(request.headers)
+    .filter(([name]) => CLIENT_HEADERS.has(name) && request.headers[name] !== undefined));
   Object.assign(outgoing, extraHeaders);
   const body = await requestBody(request);
   const method = request.method.toUpperCase();
@@ -134,7 +141,7 @@ export async function proxyHttp(
   const encoding = Array.isArray(upstream.headers["content-encoding"])
     ? upstream.headers["content-encoding"][0]
     : upstream.headers["content-encoding"];
-  const headers = filterHeaders(upstream.headers, HOP_RESP);
+  const headers = filterHeaders(upstream.headers, DAEMON_EXCLUDED);
   reply.code(upstream.statusCode);
   for (const [key, value] of Object.entries(headers)) {
     reply.header(key, value);

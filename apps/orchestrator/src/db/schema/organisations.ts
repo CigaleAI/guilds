@@ -205,3 +205,15 @@ export const machines = pgTable(
     }).onDelete("cascade"),
   ],
 );
+
+/** Cleanup outlives the machine and its organisation. */
+export const machineCleanup = pgTable("machine_cleanup", {
+  machine_id: text("machine_id").primaryKey(),
+  org_id: text("org_id").notNull(),
+  host_id: text("host_id").notNull(),
+  generation: text("generation").notNull(),
+  volume: text("volume").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  retry_at: timestamptz("retry_at").notNull().defaultNow(),
+  created_at: timestamptz("created_at").notNull().defaultNow(),
+}, (table) => [index("machine_cleanup_due").on(table.retry_at)]);

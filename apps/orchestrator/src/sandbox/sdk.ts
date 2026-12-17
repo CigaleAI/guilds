@@ -105,7 +105,14 @@ type RawSandboxCommands = Omit<SandboxCommands, "createSession"> & {
   createSession?(options?: SessionOptions): Promise<string>;
 };
 
+/** Control access is pinned to the worker allocation that returned the handle. */
+export type SandboxControl = {
+  harnessMcpUrl: string;
+  current(): Promise<boolean>;
+};
+
 export type SandboxHandle = {
+  control?: SandboxControl;
   id: string;
   commands: SandboxCommands;
   files?: SandboxFiles;

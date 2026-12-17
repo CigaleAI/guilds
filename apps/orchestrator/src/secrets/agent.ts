@@ -1,4 +1,4 @@
-import type { WorkspaceDir } from "../lib/agent-file.js";
+import { AgentFiles, type WorkspaceDir } from "../lib/agent-file.js";
 import { unlink } from "node:fs/promises";
 import { SecretNameTaken } from "../db/errors.js";
 import { type AgentFile, AgentFileError, homeOfDirectory, readAgentFile } from "../lib/agent-file.js";
@@ -174,6 +174,7 @@ function ownsAlone(row: SecretRow, agentId: string): boolean {
 }
 
 /** Removes the value file once its secret is saved. */
-export async function removeSecretFile(resolved: string): Promise<void> {
+export async function removeSecretFile(home: WorkspaceDir, resolved: string): Promise<void> {
+  if (home instanceof AgentFiles) return home.operations.remove(resolved, SECRET_FILE_MAX_BYTES);
   await unlink(resolved).catch(() => undefined);
 }

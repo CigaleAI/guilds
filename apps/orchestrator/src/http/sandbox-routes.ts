@@ -26,7 +26,7 @@ export function sandboxRefusalCloseCode(error: Error): number {
 }
 
 /** The daemon an agent's sandbox view is served by: its base URL and the headers it takes. */
-type SandboxTarget = (agentId: string) => Promise<[string, Record<string, string>]>;
+type SandboxTarget = (agentId: string) => Promise<[string, Record<string, string>, (() => Promise<boolean>)?]>;
 
 /** An agent's browser and terminal: started on request, then proxied over HTTP and WebSocket. */
 export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promise<void> {
@@ -65,11 +65,11 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
       request,
       async () => {
         const agent = await admittedAgent(request, agentId);
-        const [base, extraHeaders] = await target(agent.id);
+        const [base, extraHeaders, current] = await target(agent.id);
         if (socket.readyState !== socket.OPEN) throw new RunRequestError(409, "socket closed");
         admitted = true;
         if (pendingInput) touch();
-        socket.once("close", watchExecution(policy, agent.org_id, () => socket.close(1008)));
+        socket.once("close", watchExecution(policy, agent.org_id, () => socket.close(1008), current));
         return { base, extraHeaders, pathPart: filePathParam(request) };
       },
       sandboxRefusalCloseCode,

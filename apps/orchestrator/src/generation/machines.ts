@@ -1,5 +1,6 @@
+import type { CleanupTarget } from "../db/machine-cleanup.js";
 import type { WorkspaceDir } from "../lib/agent-file.js";
-import { MountedWorkspace, sameWorker, type MachineWorkspace } from "../sandbox/workspace.js";
+import { MountedWorkspace, sameWorker, type WorkerCleanup, type MachineWorkspace } from "../sandbox/workspace.js";
 import path from "node:path";
 import { AgentValidationError, validateAgentConfig } from "../agents/validation.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
@@ -31,6 +32,7 @@ import { IdleTimers } from "./idle.js";
 export type GenerationSandboxes = {
   /** Remote workers own their filesystem. A missing workspace is a refusal. */
   workspace?(machineId: string): Promise<MachineWorkspace>;
+  cleanup?: WorkerCleanup;
   /** The machine's running container, created when there is none or replaced when its size changed. */
   ensure(machine: MachineSpec): Promise<SandboxHandle>;
   connectRunning(machineId: string): Promise<SandboxHandle | null>;
@@ -263,19 +265,29 @@ export class AgentMachines {
     logOperationFailure(await this.destroyContainer(machineId, "sandbox.refresh"));
   }
 
-  /**
-   * A deleted machine: its container goes, and its directory with it. A container that fails to
-   * go is logged and retried by the machine's idle stop.
-   */
-  async deleteMachine(machineId: string): Promise<void> {
+  /** Capture the worker before a machine or its placement disappears. */
+  async cleanupTarget(db: Queryable, orgId: string, machineId: string): Promise<CleanupTarget> {
+    const { cleanup, workspace, machineHost } = this.sandboxes;
+    if (!cleanup && (workspace || machineHost)) throw new SandboxError("worker cleanup is unavailable");
+    const identity = cleanup
+      ? await cleanup.capture(db, orgId, machineId)
+      : new MountedWorkspace(this.workspaceRoot, machineId).identity;
+    if (!identity.hostId || !identity.generation || !identity.volume) throw new SandboxError("incomplete cleanup identity");
+    return { ...identity, machineId, orgId };
+  }
+
+  /** Never resolve a deleted machine by its former organisation's current placement. */
+  async deleteMachine(target: CleanupTarget): Promise<void> {
+    const { machineId } = target;
     this.cancelIdle(machineId);
     this.stale.delete(machineId);
-    const failure = await this.destroyContainer(machineId, "machine.delete");
-    if (failure !== null) {
-      logOperationFailure(failure);
-      this.armIdle(machineId);
+    if (this.sandboxes.cleanup) return this.sandboxes.cleanup.destroy(target);
+    const workspace = new MountedWorkspace(this.workspaceRoot, machineId);
+    if (this.sandboxes.workspace || this.sandboxes.machineHost || !sameWorker(workspace.identity, target)) {
+      throw new SandboxError("cleanup target changed");
     }
-    await (await this.workspace(machineId)).removeMachine();
+    await this.sandboxes.destroy(machineId);
+    await workspace.removeMachine();
   }
 
   /**
@@ -313,14 +325,14 @@ export class AgentMachines {
     this.armBrowserIdle(agentId);
   }
 
-  async browserProxyTarget(agentId: string): Promise<[string, Record<string, string>]> {
+  async browserProxyTarget(agentId: string): Promise<ProxyTarget> {
     const agent = await this.generations.runnableAgent(agentId);
     const sandbox = await this.sandboxes.connectRunning(agent.machine_id);
     if (sandbox === null) {
       throw new RunRequestError(503, "sandbox is not running");
     }
     try {
-      return await this.sandboxes.novncTarget(sandbox, agentSeat(agent));
+      return proxyTarget(sandbox, await this.sandboxes.novncTarget(sandbox, agentSeat(agent)));
     } catch {
       throw new RunRequestError(503, "browser view is unavailable");
     }
@@ -397,7 +409,7 @@ export class AgentMachines {
     });
   }
 
-  async cliProxyTarget(agentId: string): Promise<[string, Record<string, string>]> {
+  async cliProxyTarget(agentId: string): Promise<ProxyTarget> {
     const agent = await this.generations.runnableAgent(agentId);
     const sandbox = await this.sandboxes.connectRunning(agent.machine_id);
     if (sandbox === null) {
@@ -405,7 +417,7 @@ export class AgentMachines {
     }
     const token = await this.startCliOn(sandbox, agent);
     try {
-      return await this.sandboxes.cliTarget(sandbox, agentSeat(agent), token);
+      return proxyTarget(sandbox, await this.sandboxes.cliTarget(sandbox, agentSeat(agent), token));
     } catch {
       throw new RunRequestError(503, "terminal is unavailable");
     }
@@ -569,4 +581,10 @@ export class AgentMachines {
     if (agent === null) throw new AgentGoneError();
     return (await this.workspace(agent.machine_id)).files(agent.id);
   }
+}
+
+type ProxyTarget = [string, Record<string, string>, (() => Promise<boolean>)?];
+
+function proxyTarget(sandbox: SandboxHandle, target: [string, Record<string, string>]): ProxyTarget {
+  return sandbox.control ? [...target, sandbox.control.current] : target;
 }

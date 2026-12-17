@@ -1,3 +1,5 @@
+import type { CleanupTarget } from "../db/machine-cleanup.js";
+import type { Queryable } from "../db/pg.js";
 import { SandboxError } from "./sdk.js";
 import { cp, lstat, mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
@@ -10,6 +12,11 @@ import { BROWSER_PROFILE } from "./index.js";
 
 /** A volume is stable across worker restarts. A replacement gets a new generation. */
 export type WorkerIdentity = { hostId: string; generation: string; volume: string };
+
+export type WorkerCleanup = {
+  capture(db: Queryable, orgId: string, machineId: string): Promise<WorkerIdentity>;
+  destroy(target: CleanupTarget): Promise<void>;
+};
 
 export function sameWorker(a: WorkerIdentity, b: WorkerIdentity): boolean {
   return a.hostId === b.hostId && a.generation === b.generation && a.volume === b.volume;
@@ -56,6 +63,10 @@ export function workerFiles(home: string, agentId: string): AgentFiles {
     async folder(folder, count, limit) {
       const row = await readAgentFolder(home, folder, count, limit);
       return { ...row, path: agentDisplayPath(home, row.path) };
+    },
+    async remove(file, limit) {
+      const row = await readAgentFile(home, file, limit);
+      await rm(row.path, { force: true });
     },
     async write(file, bytes) {
       return agentDisplayPath(home, await writeAgentFile(home, file, bytes));

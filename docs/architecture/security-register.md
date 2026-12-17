@@ -10,6 +10,8 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-79](#sec-79--sandbox-http-forwarded-platform-credentials) | Sandbox HTTP forwarded platform credentials | Fixed 2026-12-17 |
+| [SEC-78](#sec-78--machine-deletion-lost-the-worker-identity) | Machine deletion lost the worker identity | Fixed 2026-12-17 |
 | [SEC-77](#sec-77--a-cursor-turn-loads-the-plugins-of-the-account-it-runs-on) | A Cursor turn loads the plugins of the account it runs on | Open |
 | [SEC-76](#sec-76--cursor-loaded-a-repositorys-mcp-server-on-an-approval-stored-in-the-agents-home) | Cursor loaded a repository's MCP server on an approval stored in the agent's home | Fixed 2026-11-17 |
 | [SEC-75](#sec-75--work-a-harness-turn-started-went-on-after-the-turn-ended-and-could-push-with-a-credential-it-had-already-read) | Work a harness turn started went on after the turn ended, and could push with a credential it had already read | Fixed 2026-11-17 |
@@ -87,6 +89,28 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-79 — Sandbox HTTP forwarded platform credentials
+
+**Status** Fixed 2026-12-17.
+
+The browser and terminal HTTP proxy passed client headers including
+cookies and authorization to the sandbox daemon. A daemon could also
+set cookies on the application origin. The proxy now forwards only
+content negotiation, caching and body headers from the client, adds
+worker credentials on the server and drops upstream Set-Cookie.
+The daemon still serves active content on the application origin.
+
+## SEC-78 — Machine deletion lost the worker identity
+
+**Status** Fixed 2026-12-17.
+
+Hosted could try every manager after a machine row disappeared. A
+matching container on a different worker could be stopped, and an
+offline worker could retain data with no pending cleanup. Deletion now
+records the original host, generation and volume transactionally.
+A retry requires that identity. Operators must retain access to old
+volumes until pending jobs finish or arrange their separate disposal.
 
 ## SEC-77 — A Cursor turn loads the plugins of the account it runs on
 

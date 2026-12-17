@@ -7,6 +7,7 @@ export type FileOperations = {
   read(file: string, limit: number): Promise<AgentFile>;
   folder(folder: string, count: number, limit: number): Promise<AgentFolder>;
   write(file: string, bytes: Uint8Array): Promise<string>;
+  remove(file: string, limit: number): Promise<void>;
 };
 
 export class AgentFiles {

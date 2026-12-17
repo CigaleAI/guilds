@@ -10,7 +10,7 @@ import { agentDirectory } from "./index.js";
  */
 export async function layOutAgentHomes(services: {
   placements: () => Promise<Array<{ machineId: string; agentId: string }>>;
-  workspaceRootFor: (machineId: string) => Promise<string>;
+  workspaceRootFor: (machineId: string) => Promise<string | null>;
   destroyAgentSandboxes?: (() => Promise<number>) | undefined;
 }): Promise<void> {
   if (services.destroyAgentSandboxes) {
@@ -21,6 +21,7 @@ export async function layOutAgentHomes(services: {
   }
   for (const { machineId, agentId } of await services.placements()) {
     const root = await services.workspaceRootFor(machineId);
+    if (root === null) continue;
     const source = path.join(root, agentId);
     const target = agentDirectory(root, machineId, agentId);
     if (!existsSync(source) || existsSync(target)) {

@@ -188,6 +188,7 @@ export function agentSandbox(sandbox: SandboxHandle, home: string, envs: Record<
     commands.getCommandStatus = sandbox.commands.getCommandStatus.bind(sandbox.commands);
   }
   const view: SandboxHandle = { id: sandbox.id, commands };
+  if (sandbox.control) view.control = sandbox.control;
   if (sandbox.files) {
     view.files = sandbox.files;
   }
@@ -279,10 +280,10 @@ export function machineMatches(metadata: SandboxLabels | undefined, machine: Mac
   return metadata.kind === machine.box && metadata.cpu === resource.cpu && metadata.memory === resource.memory;
 }
 
-export function endpointUrl(endpoint: Pick<SandboxEndpoint, "endpoint">): string {
+export function endpointUrl(endpoint: Pick<SandboxEndpoint, "endpoint">, protocol = "http"): string {
   let raw = endpoint.endpoint.trim();
   if (!raw.includes("://")) {
-    raw = `http://${raw}`;
+    raw = `${protocol}://${raw}`;
   }
   return raw.replace(/\/+$/, "");
 }
@@ -317,6 +318,8 @@ export type SandboxHostSettings = {
   workspaceRoot: string;
   hostId?: string | undefined;
   readySeconds?: number | undefined;
+  /** A remote worker creates its own directories and serves only containers bearing this generation. */
+  generation?: string | undefined;
 };
 
 /** What a manager calls: the SDK, loaded on first use when absent, and the wait between browser probes. */
@@ -331,6 +334,7 @@ export class RunSandboxes {
   workspaceRoot: string;
   hostId: string | undefined;
   private config: ConnectionConfig;
+  private readonly generation: string | undefined;
   private manager: SandboxManagerHandle | null = null;
   private sdk: OpenSandboxModule | null;
   private sleep: (ms: number) => Promise<void>;
@@ -342,6 +346,8 @@ export class RunSandboxes {
     this.image = settings.image;
     this.workspaceRoot = settings.workspaceRoot;
     this.hostId = settings.hostId;
+    this.generation = settings.generation;
+    if (this.generation && !this.hostId) throw new SandboxError("remote worker needs a host id");
     this.config = connectionConfig(settings.url, settings.apiKey);
     this.readySeconds = settings.readySeconds ?? BROWSER_READY_SECONDS;
     this.sdk = dependencies.sdk ?? null;
@@ -375,6 +381,19 @@ export class RunSandboxes {
     return this.manager;
   }
 
+  private labels(machineId: string): SandboxLabels {
+    if (!this.generation) return { machine_id: machineId };
+    return { machine_id: machineId, host_id: this.hostId!, worker_generation: this.generation };
+  }
+
+  private assertAllocation(matches: SandboxInfo[], machineId: string): void {
+    if (!this.generation) return;
+    for (const info of matches) {
+      if (info.metadata?.host_id !== this.hostId || info.metadata?.worker_generation !== this.generation ||
+          info.metadata?.machine_id !== machineId) throw new SandboxError("stale worker allocation");
+    }
+  }
+
   private async connect(id: string): Promise<SandboxHandle> {
     const sdk = await this.module();
     return sdk.Sandbox.connect(id, { connectionConfig: this.config });
@@ -389,9 +408,10 @@ export class RunSandboxes {
     const sdk = await this.module();
     const matches = await listSandboxes(manager, {
       states: ["Running"],
-      metadata: { machine_id: machine.id },
+      metadata: this.labels(machine.id),
       pageSize: 100,
     });
+    this.assertAllocation(matches, machine.id);
     const [first, extras] = splitRunning(matches);
     let keeper = first;
     for (const extra of extras) {
@@ -405,10 +425,10 @@ export class RunSandboxes {
       return this.connect(keeper.id);
     }
     const directory = machineDirectory(this.workspaceRoot, machine.id);
-    mkdirSync(directory, { recursive: true });
+    if (!this.generation) mkdirSync(directory, { recursive: true });
     const created = await sdk.Sandbox.create(this.image, {
       timeoutSeconds: null,
-      metadata: machineMetadata(machine, { hostId: this.hostId, image: this.image }),
+      metadata: { ...machineMetadata(machine, { hostId: this.hostId, image: this.image }), ...this.labels(machine.id) },
       resource: machineResource(machine),
       volumes: [
         {
@@ -449,9 +469,10 @@ export class RunSandboxes {
     const manager = this.requireManager();
     const matches = await listSandboxes(manager, {
       states: ["Running"],
-      metadata: { machine_id: machineId },
+      metadata: this.labels(machineId),
       pageSize: 100,
     });
+    this.assertAllocation(matches, machineId);
     const [keeper] = splitRunning(matches);
     return keeper === null ? null : this.connect(keeper.id);
   }
@@ -497,7 +518,7 @@ export class RunSandboxes {
       throw new SandboxError("sandbox cannot resolve endpoints");
     }
     const endpoint = await sandbox.getEndpoint(seatPorts(seat).novnc);
-    return [endpointUrl(endpoint), requestHeaders(endpoint, this.config)];
+    return [endpointUrl(endpoint, this.config.protocol), requestHeaders(endpoint, this.config)];
   }
 
   /**
@@ -509,7 +530,7 @@ export class RunSandboxes {
       throw new SandboxError("sandbox cannot resolve endpoints");
     }
     const endpoint = await sandbox.getEndpoint(seatPorts(seat).cdpRelay);
-    return [endpointUrl(endpoint), requestHeaders(endpoint, this.config)];
+    return [endpointUrl(endpoint, this.config.protocol), requestHeaders(endpoint, this.config)];
   }
 
   /**
@@ -547,7 +568,7 @@ export class RunSandboxes {
       throw new SandboxError("sandbox cannot resolve endpoints");
     }
     const endpoint = await sandbox.getEndpoint(seatPorts(seat).ttyd);
-    return [`${endpointUrl(endpoint)}/t/${token}`, requestHeaders(endpoint, this.config)];
+    return [`${endpointUrl(endpoint, this.config.protocol)}/t/${token}`, requestHeaders(endpoint, this.config)];
   }
 
   async waitForBrowser(sandbox: SandboxHandle, seat: AgentSeat): Promise<void> {
@@ -612,6 +633,7 @@ export class RunSandboxes {
     const matches = await listSandboxes(manager, { states: ["Running"], pageSize: 100 });
     const machineIds = new Set<string>();
     for (const { metadata } of matches) {
+      if (this.generation && (metadata?.host_id !== this.hostId || metadata?.worker_generation !== this.generation)) continue;
       const machineId = metadata?.machine_id;
       if (machineId !== undefined) {
         machineIds.add(machineId);
@@ -622,7 +644,8 @@ export class RunSandboxes {
 
   async destroy(machineId: string): Promise<void> {
     const manager = this.requireManager();
-    const matches = await listSandboxes(manager, { metadata: { machine_id: machineId }, pageSize: 100 });
+    const matches = await listSandboxes(manager, { metadata: this.labels(machineId), pageSize: 100 });
+    this.assertAllocation(matches, machineId);
     for (const info of matches) {
       await killSandbox(manager, info.id);
     }
@@ -630,6 +653,7 @@ export class RunSandboxes {
 
   /** Destroys every sandbox that runs one agent alone, labelled with `agent_id`. */
   async destroyAgentSandboxes(): Promise<number> {
+    if (this.generation) return 0;
     const manager = this.requireManager();
     let count = 0;
     for (const info of await listSandboxes(manager, { pageSize: 100 })) {

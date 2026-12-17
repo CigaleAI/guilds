@@ -38,6 +38,8 @@ before(async () => {
       request.on("end", () => {
         response.writeHead(200, {
           "x-method": request.method ?? "",
+          "x-client-auth": String(request.headers.cookie ?? request.headers.authorization ?? request.headers["open-sandbox-api-key"] ?? "none"),
+          "set-cookie": "daemon=value",
           "x-forward": String(request.headers["x-forward"]),
         });
         response.end(Buffer.concat(chunks));
@@ -101,12 +103,14 @@ test("the proxy forwards the method, the body, and its own headers to the daemon
     const posted = await app.inject({
       method: "POST",
       url: "/vnc/echo",
-      headers: { "content-type": "application/octet-stream" },
+      headers: { "content-type": "application/octet-stream", cookie: "session=value", authorization: "Bearer client", "open-sandbox-api-key": "client" },
       payload: Buffer.from("typed"),
     });
     assert.equal(posted.statusCode, 200);
     assert.equal(posted.headers["x-method"], "POST");
     assert.equal(posted.headers["x-forward"], "daemon");
+    assert.equal(posted.headers["x-client-auth"], "none");
+    assert.equal(posted.headers["set-cookie"], undefined);
     assert.equal(posted.body, "typed");
     const head = await app.inject({ method: "HEAD", url: "/vnc/echo" });
     assert.equal(head.statusCode, 200);

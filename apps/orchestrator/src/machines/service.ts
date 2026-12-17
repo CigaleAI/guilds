@@ -1,3 +1,5 @@
+import { enqueueCleanup } from "../db/machine-cleanup.js";
+import { processCleanup } from "./cleanup.js";
 import { resolveTarget } from "../policy/targets.js";
 import {
   countOrgMachines,
@@ -45,7 +47,7 @@ export type MachineServices = {
   db: Queryable;
   policy: OrgPolicy;
   /** The containers the machines run in; absent on a box without a generation loop. */
-  containers: Pick<AgentMachines, "machineChanged" | "deleteMachine"> | null;
+  containers: Pick<AgentMachines, "machineChanged" | "deleteMachine" | "cleanupTarget"> | null;
 };
 
 /** A member of the organisation acting on its machines: their membership, and who they are. */
@@ -208,7 +210,7 @@ async function resizeMachine(
  * Deletes a machine no agent sits on. One that still hosts agents is refused, and so is the
  * organisation's last machine. Null when there is no such machine.
  */
-async function dropMachine(db: Queryable, orgId: string, machineId: string): Promise<MachineRow | null> {
+async function dropMachine({ db, containers }: MachineServices, orgId: string, machineId: string): Promise<MachineRow | null> {
   return withTransaction(db, async (client) => {
     await lockOrg(client, orgId);
     const current = await lockMachine(client, orgId, machineId);
@@ -221,6 +223,7 @@ async function dropMachine(db: Queryable, orgId: string, machineId: string): Pro
     if (!(await orgHasOtherMachines(client, orgId, machineId))) {
       throw new MachineError(409, "an organisation keeps at least one machine");
     }
+    if (containers) await enqueueCleanup(client, await containers.cleanupTarget(client, orgId, machineId));
     await deleteMachine(client, machineId);
     return machineFromRow(current);
   });
@@ -280,8 +283,8 @@ export async function removeMachine(
   machineId: string,
 ): Promise<void> {
   assertManagesMachines(member);
-  if ((await dropMachine(services.db, member.membership.id, machineId)) === null) {
+  if ((await dropMachine(services, member.membership.id, machineId)) === null) {
     throw new MachineError(404, "machine not found");
   }
-  await services.containers?.deleteMachine(machineId);
+  if (services.containers) await processCleanup(services.db, services.containers, machineId);
 }

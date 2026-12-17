@@ -104,14 +104,15 @@ export async function executionLimits(policy: OrgPolicy, orgId: string, now?: Da
 }
 
 /** Recheck long-lived access without overlapping reads or revoking a later session. */
-export function watchExecution(policy: OrgPolicy, orgId: string, revoke: () => void): () => void {
-  if (policy === OPEN_POLICY) return () => undefined;
+export function watchExecution(policy: OrgPolicy, orgId: string, revoke: () => void, current?: () => Promise<boolean>): () => void {
+  if (policy === OPEN_POLICY && !current) return () => undefined;
   let closed = false;
   function refused(): void {
     if (!closed) revoke();
   }
   function check(): void {
-    void executionLimits(policy, orgId).then(() => {
+    void Promise.all([executionLimits(policy, orgId), current?.()]).then(([, valid]) => {
+      if (valid === false) return refused();
       if (!closed) timer = setTimeout(check, 30_000).unref();
     }, refused);
   }

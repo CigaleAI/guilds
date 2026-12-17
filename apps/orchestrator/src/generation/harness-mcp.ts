@@ -197,12 +197,14 @@ export class HarnessMcpServer {
    * until `close`, and that the run's rows are redacted of. An agent's earlier grant is revoked.
    */
   open(gen: SubscriptionGeneration, tools: GenerationTools): HarnessMcpOpening {
+    const base = tools.run.sandbox?.control?.harnessMcpUrl ?? this.baseUrl;
+    if (!base) throw new HarnessMcpRefused();
     const token = randomBytes(TOKEN_BYTES).toString("base64url");
     const secrets = { ...tools.secrets, [HARNESS_MCP_TOKEN_SECRET]: token };
     const redacting: GenerationTools = { ...tools, secrets, run: { ...tools.run, secrets: { ...tools.run.secrets, [HARNESS_MCP_TOKEN_SECRET]: token } } };
     const grant: HarnessGrant = { gen, tools: redacting, digest: tokenDigest(token), calls: new AsyncLock(), stop: null, connected: false };
     this.grants.set(gen.agent.id, grant);
-    return { grant, access: { url: `${this.baseUrl}/mcp/${encodeURIComponent(gen.agent.id)}`, token } };
+    return { grant, access: { url: `${base}/mcp/${encodeURIComponent(gen.agent.id)}`, token } };
   }
 
   /** Revokes the grant, then waits for the call it is running; a call still waiting is refused. */
@@ -214,6 +216,12 @@ export class HarnessMcpServer {
   }
 
   /** Whether the grant is still the one its agent holds. */
+  private async checkGrant(grant: HarnessGrant): Promise<void> {
+    const control = grant.tools.run.sandbox?.control;
+    if (control && !(await control.current())) throw new HarnessMcpRefused();
+    if (!this.isOpen(grant)) throw new HarnessMcpRefused();
+  }
+
   private isOpen(grant: HarnessGrant): boolean {
     return this.grants.get(grant.gen.agent.id) === grant;
   }
@@ -238,6 +246,7 @@ export class HarnessMcpServer {
    */
   async answer(agentId: string, authorization: string | undefined, message: HarnessMcpMessage): Promise<HarnessMcpResponse | null> {
     const grant = this.grantOf(agentId, authorization);
+    await this.checkGrant(grant);
     if (message.id === undefined) {
       return null;
     }
@@ -288,9 +297,7 @@ export class HarnessMcpServer {
    * the one that reaches the limit, or that files a blocking issue, asks the turn to stop.
    */
   private async runCall(grant: HarnessGrant, params: CallToolParams): Promise<ServedCallResult | null> {
-    if (!this.isOpen(grant)) {
-      throw new HarnessMcpRefused();
-    }
+    await this.checkGrant(grant);
     if (grant.stop !== null) {
       return refusedCall(stopText(grant.stop));
     }

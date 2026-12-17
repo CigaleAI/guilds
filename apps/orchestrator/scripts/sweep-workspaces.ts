@@ -1,3 +1,4 @@
+import { pendingCleanupIds } from "../src/db/machine-cleanup.js";
 import { loadToolConfig } from "../src/config/index.js";
 import { startErrorReporting } from "../src/error-reporting.js";
 import { connect } from "../src/seed/connect.js";
@@ -17,7 +18,8 @@ try {
   for (const { machineId, agentId } of await listMachinePlacements(db)) {
     machines.get(machineId)?.add(agentId);
   }
-  const planned = planWorkspaceSweep(config.workspaceRoot, machines, args.ageDays);
+  const pending = await pendingCleanupIds(db);
+  const planned = planWorkspaceSweep(config.workspaceRoot, machines, args.ageDays).filter((entry) => !pending.has(entry.machineId));
   if (!planned.length) {
     process.stdout.write("sweep-workspaces: no orphans\n");
   } else {
