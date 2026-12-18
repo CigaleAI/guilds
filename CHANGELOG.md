@@ -8,6 +8,20 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** An agent makes videos. **Video model** in an agent's
+Settings picks a model among those OpenRouter's Videos API lists, and
+**Longest video** caps the seconds one video may run (8 by default).
+An agent with a video model is offered `video_generate`, which starts
+a video from a prompt and, optionally, a first frame, a last frame, or
+reference images of the agent's home. The orchestrator follows the job
+at the provider, lands the video in the agent's home, and gives the
+run one more turn that opens with where the video is and what it cost,
+or why it failed. Each video counts in Usage as one model call with
+the cost OpenRouter reports. A run has one video being made at a time
+and starts at most 10. `GET /api/orgs/:id/video-models` lists the
+models. A migration gives every agent config `video_model: null` and
+`max_video_seconds: 8`, and creates `video_jobs`.
+
 **Added.** An agent makes images. **Image model** in an agent's
 Settings picks a model among those OpenRouter's Images API lists, once
 the organisation has connected OpenRouter. An agent with one is offered

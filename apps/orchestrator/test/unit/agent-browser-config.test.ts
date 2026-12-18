@@ -135,6 +135,17 @@ test("an agent's image model is refused while its provider is not connected, on 
   await assert.rejects(reconfigureAgent(withoutOpenRouter, agent, "user_1", patch(config)), ModelNotConnectedError);
 });
 
+test("an agent's video model is refused while its provider is not connected, and one it already holds stays", async () => {
+  const unconnected: ModelCredentialsProvider = { modelCredentials: async (_orgId, provider) => (provider === "deepinfra" ? { apiKey: "k" } : null) };
+  const withoutOpenRouter = { ...services(), modelCredentials: unconnected };
+  const config = { model: UNCONNECTED_MODEL, video_model: "openrouter/google/veo-3.1" };
+  await assert.rejects(createAgent(withoutOpenRouter, GUILD, OPERATOR, request(config)), ModelNotConnectedError);
+  const agent = agentRow({ config: { ...agentRow().config, model: UNCONNECTED_MODEL } });
+  await assert.rejects(reconfigureAgent(withoutOpenRouter, agent, "user_1", patch(config)), ModelNotConnectedError);
+  const holding = agentRow({ config: { ...agent.config, video_model: config.video_model } });
+  await assert.rejects(reconfigureAgent(withoutOpenRouter, holding, "user_1", patch({ ...config, temperature: 0.5 })), ReachedDatabase);
+});
+
 test("an agent's image model saves once its provider is connected, and an edit that leaves it alone saves whatever the provider has become", async () => {
   await assert.rejects(createAgent(services(), GUILD, OPERATOR, request({ model: MODEL, image_model: IMAGE_MODEL })), ReachedDatabase);
   await assert.rejects(reconfigureAgent(services(), agentRow(), "user_1", patch({ model: MODEL, image_model: IMAGE_MODEL })), ReachedDatabase);

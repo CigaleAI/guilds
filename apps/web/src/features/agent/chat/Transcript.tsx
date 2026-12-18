@@ -1,4 +1,4 @@
-import { AlarmClock, Clock, MessageSquare } from "lucide-react";
+import { AlarmClock, Clapperboard, Clock, MessageSquare } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { attachmentBlobUrl } from "../../../api/attachments";
 import { liveTurnActive, type LiveTurn } from "../../../api/liveTurn";
@@ -39,6 +39,7 @@ import { FlowView, type RevealStep } from "./FlowView";
 import { Reasoning } from "./Reasoning";
 import { offeredToolGroups, promptSectionsOf } from "./runContext";
 import { SecretRequestCard } from "./SecretRequestCard";
+import { parseVideoNote, videoNoteTitle } from "./videoNote";
 import { firedWakeTitle } from "./wakeUp";
 
 type TranscriptProps = {
@@ -176,6 +177,9 @@ function UserTurn({ message }: UserTurnProps) {
   }
   if (meta.source === "wake") {
     return <FiredWake message={message} />;
+  }
+  if (meta.source === "video") {
+    return <WakeNote icon={Clapperboard}>{videoNoteTitle(parseVideoNote(turnText(message)))}</WakeNote>;
   }
   const text = turnText(message);
   return (

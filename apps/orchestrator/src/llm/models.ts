@@ -13,13 +13,15 @@ import {
   type ProviderAccess,
   type ProviderSecret,
 } from "./credentials.js";
-import { ImageError, listImageModels, type ImageModel } from "./images.js";
+import { listMediaModels, MediaError, type MediaModel } from "./media.js";
 import { defaultEntry, entryPayload, type CatalogEntry, type CatalogEntryPayload } from "./entries.js";
 import {
   PROVIDERS,
+  generatesMedia,
   parseModelId,
   providerById,
   providerLabel,
+  type MediaKind,
   type ProviderDef,
 } from "./providers.js";
 import {
@@ -267,24 +269,24 @@ export class ModelsService {
   }
 
   /**
-   * The image models the organisation's agents may make images with: those each connected
-   * provider that generates images lists. A listing that cannot be read is a 502.
+   * The models the organisation's agents may make media of `kind` with: those each connected
+   * provider that generates that kind lists. A listing that cannot be read is a 502.
    */
-  async imageModels(orgId: string): Promise<ImageModel[]> {
-    const models: ImageModel[] = [];
-    for (const provider of PROVIDERS.filter((candidate) => candidate.images)) {
+  async mediaModels(orgId: string, kind: MediaKind): Promise<MediaModel[]> {
+    const models: MediaModel[] = [];
+    for (const provider of PROVIDERS.filter((candidate) => generatesMedia(candidate, kind))) {
       if ((await this.connected(orgId, provider)).connected) {
-        models.push(...(await this.listedImageModels(provider)));
+        models.push(...(await this.listedMediaModels(provider, kind)));
       }
     }
     return models;
   }
 
-  private async listedImageModels(provider: ProviderDef): Promise<ImageModel[]> {
+  private async listedMediaModels(provider: ProviderDef, kind: MediaKind): Promise<MediaModel[]> {
     try {
-      return await listImageModels(provider, this.deps.fetch);
+      return await listMediaModels(provider, kind, this.deps.fetch);
     } catch (error) {
-      if (error instanceof ImageError) {
+      if (error instanceof MediaError) {
         throw new ModelsError(502, error.message);
       }
       throw error;

@@ -572,6 +572,7 @@ Core's tables:
 - runs
 - messages
 - run_wakes
+- video_jobs
 - group_messages
 - group_chat_reads
 - schedules
@@ -948,6 +949,22 @@ callback. The tool then writes the bytes into the home and answers the
 path; a write that fails keeps the `image_usage` of the image already
 paid for. A provider generates images when its row in
 `llm/providers.ts` says so.
+
+A `video_generate` call starts a job and does not wait for it
+(`toolbox/video.ts`, `videos/service.ts`, `llm/videos.ts`). The
+service checks the agent's `video_model` and `max_video_seconds` and
+the run's jobs, posts the request to the provider's Videos API,
+`{base}/videos`, and records the job the provider started in
+`video_jobs` with the address the provider answers for it at. The
+scheduler's tick then follows the jobs (`generation/videos.ts`,
+[Video jobs](../concepts/runs.md#video-jobs)): it polls each pending
+job, downloads a made video into the agent's home, and opens the run's
+next generation with the Video message, whose `video_usage`
+`incrementUsage` counts as one model call. The pass runs beside the
+tick, so a download does not hold wake-ups and routines back. An
+address the provider names for a job or its video is used only on the
+origin of its Videos API, so the organisation's key is sent nowhere
+else.
 
 Control-plane tools run in Node (notes, records, memory, schedules,
 scripts, secrets, remote MCP servers, adapters). Sandbox tools

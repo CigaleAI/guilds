@@ -74,6 +74,8 @@ export const AGENT_CONFIG: ResolvedAgentConfig = {
   browser_optimized: false,
   browser_model: null,
   image_model: null,
+  video_model: null,
+  max_video_seconds: 8,
   harness: null,
   harness_model: null,
   harness_effort: null,
@@ -1114,6 +1116,7 @@ export function makeLoop(
     events,
     browse: null,
     images: null,
+    videos: null,
     wakes,
   };
   const loop: GenerationLoop = new GenerationLoop(

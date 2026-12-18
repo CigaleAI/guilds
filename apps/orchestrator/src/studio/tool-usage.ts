@@ -75,6 +75,7 @@ function nativeEntries(agent: Pick<AgentRow, "id" | "config">, access: AgentAcce
     browser: config.browser,
     browserOptimized: isOptimizedBrowserOn(config),
     imageModel: config.image_model !== null,
+    videoModel: config.video_model !== null,
     scripting: config.scripting,
     memory: config.memory,
     schedules: true,

@@ -1,7 +1,7 @@
 // The model providers core speaks to. One row is the whole definition of a provider: its id is
 // the prefix of every stored model id (`{provider}/{model}`), and the row says whether a cost is
 // computed for its calls, which API it speaks and where, which models.dev provider lists its
-// catalog, and whether it generates images.
+// catalog, and which media it generates.
 
 export const PROVIDER_IDS = ["openai", "anthropic", "openrouter", "xai", "deepinfra", "local"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
@@ -22,6 +22,8 @@ export type ProviderDef = {
   modelsDev: string | null;
   /** Whether the provider generates images: an Images API under its base URL, at `/images`, listing its models at `/images/models`. */
   images: boolean;
+  /** Whether the provider generates videos: a Videos API under its base URL, at `/videos`, listing its models at `/videos/models`. */
+  videos: boolean;
 };
 
 export const PROVIDERS: readonly ProviderDef[] = [
@@ -33,6 +35,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
     baseURL: "https://api.openai.com/v1",
     modelsDev: "openai",
     images: false,
+    videos: false,
   },
   {
     id: "anthropic",
@@ -42,6 +45,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
     baseURL: "https://api.anthropic.com",
     modelsDev: "anthropic",
     images: false,
+    videos: false,
   },
   {
     id: "openrouter",
@@ -51,6 +55,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
     baseURL: "https://openrouter.ai/api/v1",
     modelsDev: "openrouter",
     images: true,
+    videos: true,
   },
   {
     id: "xai",
@@ -60,6 +65,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
     baseURL: "https://api.x.ai/v1",
     modelsDev: "xai",
     images: false,
+    videos: false,
   },
   {
     id: "deepinfra",
@@ -69,6 +75,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
     baseURL: "https://api.deepinfra.com/v1/openai",
     modelsDev: "deepinfra",
     images: false,
+    videos: false,
   },
   {
     id: "local",
@@ -78,6 +85,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
     baseURL: null,
     modelsDev: null,
     images: false,
+    videos: false,
   },
 ];
 
@@ -116,10 +124,18 @@ export function parseModelId(model: string): ProviderModel | null {
   return { provider, model: rest };
 }
 
-/** The provider of a stored model id when it generates images; null for any other id. */
-export function imageProviderOf(model: string): ProviderDef | null {
+/** A kind of media a provider generates. */
+export type MediaKind = "image" | "video";
+
+/** Whether the provider generates media of `kind`. */
+export function generatesMedia(provider: ProviderDef, kind: MediaKind): boolean {
+  return kind === "image" ? provider.images : provider.videos;
+}
+
+/** The provider of a stored model id when it generates media of `kind`; null for any other id. */
+export function mediaProviderOf(model: string, kind: MediaKind): ProviderDef | null {
   const provider = parseModelId(model)?.provider ?? null;
-  return provider?.images ? provider : null;
+  return provider !== null && generatesMedia(provider, kind) ? provider : null;
 }
 
 export function providerOf(model: string): ProviderDef | null {

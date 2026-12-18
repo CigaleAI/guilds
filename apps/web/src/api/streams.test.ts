@@ -28,6 +28,8 @@ const run: Run = {
     browser_optimized: false,
     browser_model: null,
     image_model: null,
+    video_model: null,
+    max_video_seconds: 8,
     harness: null,
     harness_model: null,
     harness_effort: null,

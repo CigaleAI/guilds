@@ -38,6 +38,7 @@ const subscriptionOnlyDb = uniqueDbName("agent_platform_migrate_subscription_onl
 const kimiDb = uniqueDbName("agent_platform_migrate_kimi");
 const readOnlyRepositoriesDb = uniqueDbName("agent_platform_migrate_read_only_repositories");
 const imageModelDb = uniqueDbName("agent_platform_migrate_image_model");
+const videoJobsDb = uniqueDbName("agent_platform_migrate_video_jobs");
 
 after(async () => {
   await dropIsolatedDatabase(freshDb);
@@ -352,6 +353,41 @@ test("the agent image model migration gives a config no image model, keeping the
     const byId = new Map(rows.rows.map((row) => [row.id, row.config]));
     assert.deepEqual(byId.get("old"), agentConfig({ model: MODEL }));
     assert.deepEqual(byId.get("drawing"), drawing);
+  } finally {
+    await pool.end();
+  }
+});
+
+test("the video jobs migration gives a config no video model and the default longest video, keeping the ones it has, and creates the jobs table", async () => {
+  const pool = await createPool(await createIsolatedDatabase(videoJobsDb), reportPoolError);
+  try {
+    const folder = chainBefore("0038_video_jobs");
+    await migrate(drizzle(pool), { migrationsFolder: folder, migrationsSchema: "public", migrationsTable: "__drizzle_migrations" });
+    const now = new Date().toISOString();
+    await pool.query("INSERT INTO public.orgs (id, name, slug, created_at, updated_at) VALUES ('org_1', 'Org', 'org', $1, $1)", [now]);
+    await pool.query("INSERT INTO public.guilds (id, name, org_id, created_at, updated_at) VALUES ('guild_1', 'g', 'org_1', $1, $1)", [now]);
+    await pool.query(
+      "INSERT INTO public.machines (id, org_id, name, box, created_at, updated_at) VALUES ('mach_1', 'org_1', 'default', 'standard', $1, $1)",
+      [now],
+    );
+    const MODEL = "openrouter/openai/gpt-5.6-luna";
+    const agent = (id: string, slot: number, config: Record<string, unknown>) =>
+      pool.query(
+        `INSERT INTO public.agents (id, guild_id, name, config, created_at, updated_at, org_id, task, task_hash, task_updated_at, machine_id, machine_slot)
+         VALUES ($1, 'guild_1', $1, $2, $3, $3, 'org_1', '', '', $3, 'mach_1', $4)`,
+        [id, JSON.stringify(config), now, slot],
+      );
+    const { video_model: _video, max_video_seconds: _seconds, ...older } = agentConfig({ model: MODEL });
+    await agent("old", 0, older);
+    const filming = agentConfig({ model: MODEL, video_model: "openrouter/google/veo-3.1", max_video_seconds: 20 });
+    await agent("filming", 1, filming);
+
+    await applyMigrations(pool);
+    const rows = await pool.query<{ id: string; config: Record<string, unknown> }>("SELECT id, config FROM public.agents ORDER BY id");
+    const byId = new Map(rows.rows.map((row) => [row.id, row.config]));
+    assert.deepEqual(byId.get("old"), agentConfig({ model: MODEL }));
+    assert.deepEqual(byId.get("filming"), filming);
+    assert.equal((await pool.query("SELECT id FROM public.video_jobs")).rowCount, 0);
   } finally {
     await pool.end();
   }

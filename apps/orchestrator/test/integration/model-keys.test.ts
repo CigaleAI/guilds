@@ -86,7 +86,10 @@ test("an organisation connects providers, chooses models, and names a default", 
     const noImages = await app.inject({ method: "GET", url: `${base}/image-models`, headers: MEMBER });
     assert.equal(noImages.statusCode, 200, noImages.body);
     assert.deepEqual(noImages.json(), { models: [] });
-    assert.deepEqual(probed, [], "no provider that generates images is connected yet");
+    const noVideos = await app.inject({ method: "GET", url: `${base}/video-models`, headers: MEMBER });
+    assert.equal(noVideos.statusCode, 200, noVideos.body);
+    assert.deepEqual(noVideos.json(), { models: [] });
+    assert.deepEqual(probed, [], "no provider that generates images or videos is connected yet");
 
     const rejected = await put(OWNER, "/model-providers/deepinfra", { api_key: "sk-rejected", models: [] });
     assert.equal(rejected.statusCode, 422, rejected.body);

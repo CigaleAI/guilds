@@ -150,18 +150,29 @@ test("the image models are those of each connected provider that generates image
     "https://api.openai.com/v1/models": ["gpt-5"],
   });
   await models.connect("org_1", "openai", { api_key: "sk-openai", models: [] });
-  assert.deepEqual(await models.imageModels("org_1"), []);
+  assert.deepEqual(await models.mediaModels("org_1", "image"), []);
   assert.deepEqual(requests, ["https://api.openai.com/v1/models sk-openai"], "a provider that generates no images is not asked");
   await models.connect("org_1", "openrouter", { api_key: "sk-or", models: [] });
-  assert.deepEqual(await models.imageModels("org_1"), [{ id: "openrouter/google/banana", label: "google/banana" }]);
+  assert.deepEqual(await models.mediaModels("org_1", "image"), [{ id: "openrouter/google/banana", label: "google/banana" }]);
   assert.equal(requests.at(-1), "https://openrouter.ai/api/v1/images/models ", "the listing is read without the key");
+});
+
+test("video models are those the connected providers that generate videos list", async () => {
+  const { models, requests } = service({
+    "https://openrouter.ai/api/v1/models": [],
+    "https://openrouter.ai/api/v1/videos/models": ["google/veo"],
+  });
+  assert.deepEqual(await models.mediaModels("org_1", "video"), [], "not connected");
+  await models.connect("org_1", "openrouter", { api_key: "sk-or", models: [] });
+  assert.deepEqual(await models.mediaModels("org_1", "video"), [{ id: "openrouter/google/veo", label: "google/veo" }]);
+  assert.equal(requests.at(-1), "https://openrouter.ai/api/v1/videos/models ", "the listing is read without the key");
 });
 
 test("image models a provider does not list are a 502", async () => {
   const { models } = service({ "https://openrouter.ai/api/v1/models": [], "https://openrouter.ai/api/v1/images/models": 503 });
   await models.connect("org_1", "openrouter", { api_key: "sk-or", models: [] });
   await assert.rejects(
-    () => models.imageModels("org_1"),
+    () => models.mediaModels("org_1", "image"),
     (error: unknown) => error instanceof ModelsError && error.status === 502 && /OpenRouter did not list its image models \(503\)/.test(error.message),
   );
 });

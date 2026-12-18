@@ -56,6 +56,7 @@ export type OfferedToolSettings = {
    */
   browserOptimized: boolean;
   imageModel: boolean;
+  videoModel: boolean;
   scripting: boolean;
   memory: boolean;
   schedules: boolean;
@@ -68,6 +69,7 @@ export function offeredToolSettings(config: AgentConfig, kind: RunRow["kind"]): 
     browser: config.browser,
     browserOptimized: config.browser_optimized === true,
     imageModel: config.image_model !== null,
+    videoModel: config.video_model !== null,
     scripting: config.scripting,
     memory: config.memory,
     schedules: kind !== "schedule",
@@ -80,7 +82,7 @@ export function offeredToolSettings(config: AgentConfig, kind: RunRow["kind"]): 
  * `settings`; connection tools and names no native tool owns stay offered. While the browser is
  * on, the step-by-step browser tools a snapshot froze stay offered whatever the browser's mode;
  * `browse` stays offered only while the agent's config keeps the agent-optimized browser on, and
- * `image_generate` only while it keeps an image model.
+ * `image_generate` and `video_generate` only while it keeps an image model and a video model.
  */
 export function liveOfferedNames(
   snapshotNames: Set<string>,

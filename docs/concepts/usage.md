@@ -1,10 +1,10 @@
 # Usage
 
-Usage is what the model calls, harness turns, image calls, and browse
+Usage is what the model calls, harness turns, image calls, videos, and browse
 calls of a guild's agents have consumed: tokens, cost in US dollars,
 and the number of calls. Every model reply in a [run](runs.md) records
 its own tokens and cost, every subscription agent's turn its tokens on
-its reply, and every image call and browse call its own. Those numbers are
+its reply, and every image call, video, and browse call its own. Those numbers are
 also added to running totals for the [agent](agents.md), its
 [guild](guilds.md), its [organisation](organisations.md), and the
 whole instance.
@@ -49,7 +49,7 @@ called.
 
 ### Running totals
 
-Each reply with usage, each image call, and each browse call adds to five totals at
+Each reply with usage, each image call, each video, and each browse call adds to five totals at
 once:
 
 ```mermaid
@@ -81,6 +81,19 @@ cost. A provider that reports no cost records a cost of 0, marked
 unavailable: the catalog's prices are per text token and are not
 applied to an image. A call that made no image records nothing. The
 usage callback is called for each image, as for a model reply.
+
+### Video calls
+
+A `video_generate` call starts a job on the agent's video model
+([Videos](../tools-and-connectors/native.md#videos)). The provider
+reports the video's cost when the job completes, and no tokens. The
+video counts in the totals as one model call with that cost when its
+run is told of it: on the Video message that opens the run's next
+turn, or, for a run that takes no more turns, when the job is closed.
+A job that ended without a video counts nothing unless the provider
+reported a cost for it. A provider that reports no cost records a cost
+of 0, marked unavailable. The usage callback is called when the video
+lands in the agent's home.
 
 ### Browse calls
 
@@ -169,8 +182,10 @@ Each tool row of an image call that made an image stores
 `metadata.image_usage`: `model`, `input_tokens`, `output_tokens`,
 `cost_usd`, which is also its `messages.cost_usd`, and `cost_source`
 (`provider` or `unavailable`).
-`messages.cost_usd` is NULL on system and user rows and on every
-other tool row.
+Each Video message of a job the provider reported a cost for stores
+`metadata.video_usage`, with the same fields, its token counts 0.
+`messages.cost_usd` is NULL on system rows, on every other user row,
+and on every other tool row.
 
 ### Counters
 

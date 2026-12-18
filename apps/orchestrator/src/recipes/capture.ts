@@ -122,7 +122,8 @@ function clippedHint(value: string | null | undefined): string {
  * a recipe carries none of, leave their key out; apply settles them. The agent-optimized
  * browser stays behind: it needs the applying instance's System One key and a model of the
  * applying organisation, so a role browses with the step-by-step browser tools. The image
- * model stays behind as well: it is a model of the applying organisation's to pick.
+ * model and the video model stay behind as well: each is a model of the applying organisation's
+ * to pick.
  */
 export function portableRoleConfig(config: AgentConfig): RecipeRole["config"] {
   const aliases = portableSecretAliases(config);
@@ -142,6 +143,7 @@ export function portableRoleConfig(config: AgentConfig): RecipeRole["config"] {
     max_workspace_mib: config.max_workspace_mib,
     browser: config.browser,
     browser_language: config.browser_language,
+    max_video_seconds: config.max_video_seconds,
     ...(config.harness === null ? {} : { harness: config.harness }),
     ...(config.harness_model === null ? {} : { harness_model: config.harness_model }),
     ...(config.harness_effort === null ? {} : { harness_effort: config.harness_effort }),

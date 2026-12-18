@@ -6,7 +6,7 @@ import type { guildIssues } from "./schema/index.js";
 export type BlockingIssueRow = Pick<InferSelectModel<typeof guildIssues>, "id" | "summary">;
 
 /** A column that holds an agent's id, as the queries that pick the agents to start name it. */
-export type AgentIdColumn = "a.id" | "agents.id" | "run_wakes.agent_id";
+export type AgentIdColumn = "a.id" | "agents.id" | "run_wakes.agent_id" | "video_jobs.agent_id";
 
 /**
  * The SQL condition that the agent whose id is `agentIdColumn` has no open blocking issue, for

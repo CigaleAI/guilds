@@ -11,6 +11,7 @@ import { logWriter } from "../../src/observability/log.js";
 import { assertAvailableScriptName } from "../../src/scripts/validation.js";
 import { BROWSE_TOOL, BROWSER_TOOLS, OPTIMIZED_BROWSER_TOOLS } from "../../src/toolbox/browser.js";
 import { IMAGE_TOOL } from "../../src/toolbox/image.js";
+import { VIDEO_TOOL } from "../../src/videos/rules.js";
 import { offeredToolNames } from "../../src/toolbox/offered.js";
 import { clearInstanceKeys, storeKeys, tempDir } from "../helpers/env.js";
 import { AGENT_CONFIG, FakeDB, FakeSandboxes, fakeStream, makeLoop, seededLoop } from "../helpers/generation.js";
@@ -28,6 +29,7 @@ const SETTINGS: OfferedToolSettings = {
   browser: true,
   browserOptimized: false,
   imageModel: false,
+  videoModel: false,
   scripting: true,
   memory: true,
   schedules: true,
@@ -144,6 +146,18 @@ test("an image model offers image_generate, which no binding adds and no script 
   assert.deepEqual(offeredToolNames(["note_find", IMAGE_TOOL], {}), ["note_find", "report_issue"]);
   assert.throws(() => validateCatalog("native_tool", IMAGE_TOOL), /image_generate is not a binding/);
   assert.throws(() => assertAvailableScriptName(IMAGE_TOOL), /collides with a native or connection tool name/);
+});
+
+test("a video model offers video_generate, which no binding adds and no script is named, and a snapshot keeps it only while the model stays", () => {
+  assert.deepEqual(offeredToolNames(["note_find"], { videoModel: true }), ["note_find", VIDEO_TOOL, "report_issue"]);
+  assert.deepEqual(offeredToolNames(["note_find"], { imageModel: true, videoModel: true }), ["note_find", IMAGE_TOOL, VIDEO_TOOL, "report_issue"]);
+  assert.deepEqual(offeredToolNames(["note_find", VIDEO_TOOL], {}), ["note_find", "report_issue"]);
+  assert.throws(() => validateCatalog("native_tool", VIDEO_TOOL), /video_generate is not a binding/);
+  assert.throws(() => assertAvailableScriptName(VIDEO_TOOL), /collides with a native or connection tool name/);
+  const frozen = new Set(["note_find", VIDEO_TOOL]);
+  const kept = liveOfferedNames(frozen, [NOTE_BINDING], SCOPE, { ...SETTINGS, browser: false, videoModel: true });
+  assert.deepEqual([...kept].sort(), ["note_find", VIDEO_TOOL]);
+  assert.deepEqual([...liveOfferedNames(frozen, [NOTE_BINDING], SCOPE, { ...SETTINGS, browser: false })], ["note_find"]);
 });
 
 test("a snapshot that froze image_generate keeps it only while the agent keeps an image model", () => {

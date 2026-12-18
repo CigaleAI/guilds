@@ -30,6 +30,8 @@ export const defaultAgentConfig: AgentConfig = {
   browser_optimized: false,
   browser_model: null,
   image_model: null,
+  video_model: null,
+  max_video_seconds: 8,
   harness: null,
   harness_model: null,
   harness_effort: null,
@@ -105,6 +107,10 @@ export type ConfigForm = {
   browser_model: string;
   /** The model `image_generate` makes images with; empty for an agent that makes none. */
   image_model: string;
+  /** The model `video_generate` makes videos with; empty for an agent that makes none. */
+  video_model: string;
+  /** The longest video, in seconds, one call may ask for. */
+  max_video_seconds: string;
   /** The harness of a subscription agent; empty until one is picked. */
   harness: Harness | "";
   /** The model the harness runs; empty for its subscription's default. */
@@ -131,6 +137,7 @@ export type ConfigErrors = Partial<
     | "keep_tool_result_generations"
     | "temperature"
     | "max_scripts"
+    | "max_video_seconds"
     | "max_workspace_mib"
     | "model"
     | "machine"
@@ -147,6 +154,15 @@ export type ConfigErrorContext = {
   machines?: Machine[] | undefined;
 };
 
+/** The form's image and video settings from a stored config: no model reads as empty, and an absent longest video as the default. */
+function mediaFormOf(config: AgentConfig): Pick<ConfigForm, "image_model" | "video_model" | "max_video_seconds"> {
+  return {
+    image_model: config.image_model ?? "",
+    video_model: config.video_model ?? "",
+    max_video_seconds: String(config.max_video_seconds ?? defaultAgentConfig.max_video_seconds),
+  };
+}
+
 /** A stored config on its model source in the form, on the machine named; empty leaves the machine to pick. */
 export function configFormOf(config: AgentConfig, source: ModelSource, machineId = ""): ConfigForm {
   return {
@@ -159,7 +175,7 @@ export function configFormOf(config: AgentConfig, source: ModelSource, machineId
     browser_language: config.browser_language ?? "en-US",
     browser_optimized: config.browser_optimized === true,
     browser_model: config.browser_model ?? "",
-    image_model: config.image_model ?? "",
+    ...mediaFormOf(config),
     harness: isHarness(config.harness) ? config.harness : "",
     harness_model: config.harness_model ?? "",
     harness_effort: config.harness_effort ?? "",
@@ -189,7 +205,7 @@ function positiveInteger(text: string): boolean {
 const harnessModelPattern = /^(?:[A-Za-z0-9][A-Za-z0-9._:/=,[\]-]{0,119})?$/;
 
 /**
- * The run limits, the script cap and the disk cap that are not a whole number of 1 or more, and
+ * The run limits, the script cap, the disk cap and the longest video that are not a whole number of 1 or more, and
  * the tool-result turns when set and not one.
  */
 function budgetErrors(form: ConfigForm): ConfigErrors {
@@ -202,6 +218,7 @@ function budgetErrors(form: ConfigForm): ConfigErrors {
     errors.keep_tool_result_generations = "A whole number, 1 or more, or empty.";
   }
   if (!positiveInteger(form.max_scripts)) errors.max_scripts = "A whole number, 1 or more.";
+  if (!positiveInteger(form.max_video_seconds)) errors.max_video_seconds = "A whole number, 1 or more.";
   if (!positiveInteger(form.max_workspace_mib))
     errors.max_workspace_mib = "A whole number, 1 or more.";
   return errors;
@@ -324,7 +341,7 @@ export function withHarnessModel(
  * The config to send, without the machine; a model that does not reason gets thinking off, only
  * a subscription agent carries a harness and its model, every agent its repositories with those
  * of them it only reads, and only an agent with the browser carries the agent-optimized browser
- * and its model. An agent with no image model picked sends none. A subscription sends no model and the model loop's settings at their defaults.
+ * and its model. An agent with no image or video model picked sends none. A subscription sends no model and the model loop's settings at their defaults.
  */
 export function configOf(form: ConfigForm, models: OrgModels | undefined): AgentConfig {
   const subscription = form.model_source === "subscription";
@@ -337,6 +354,8 @@ export function configOf(form: ConfigForm, models: OrgModels | undefined): Agent
     browser_optimized: browserOptimizedOf(form),
     browser_model: browserModelOf(form),
     image_model: form.image_model.trim() || null,
+    video_model: form.video_model.trim() || null,
+    max_video_seconds: Number(form.max_video_seconds),
     harness: takesHarness(form) && form.harness ? form.harness : null,
     harness_model: harnessModelOf(form),
     harness_effort: harnessEffortOf(form),

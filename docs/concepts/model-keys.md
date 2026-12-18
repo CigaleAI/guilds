@@ -76,6 +76,18 @@ through its Images API at `/images`; its list is public and is read
 without the key. Each image is billed to the organisation's key for
 that provider.
 
+### Video models
+
+An agent makes videos with a video model, picked in its **Settings**
+beside the image model, with the longest video it may ask for.
+Video models come from the video model list of each connected
+provider that generates videos, read as the image models are.
+OpenRouter is that provider, through its Videos API at `/videos`. A
+video is billed to the organisation's key for that provider, by the
+second on most models; the price of a second depends on the model,
+the resolution, and whether the clip has sound. OpenRouter refuses
+video requests of an account that enforces zero data retention.
+
 ### Cost
 
 The provider bills the account the key belongs to. guilds.run sets
@@ -300,6 +312,8 @@ provider is 422.
   the image models of every connected provider that generates images,
   none while no such provider is connected. A provider whose list
   cannot be read is a 502.
+- `GET /api/orgs/:id/video-models`, for every member. It returns the
+  video models in the same shape, under the same rules.
 - `PUT /api/orgs/:id/model-providers/:provider`, for owners and
   admins. The body takes `api_key` (kept when left out on a connected
   provider), `base_url` for the local endpoint, and `models`, the

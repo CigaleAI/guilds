@@ -278,10 +278,10 @@ export type BrowserUsageMetadata = {
 };
 
 /**
- * What one `image_generate` call spent on its image model: the tokens and the cost the provider
+ * What one image or one video spent on its model: the tokens and the cost the provider
  * reported for it, a count or a cost it left out being zero.
  */
-export type ImageUsageMetadata = {
+export type MediaUsageMetadata = {
   model: string;
   input_tokens: number;
   output_tokens: number;
@@ -302,7 +302,7 @@ export type ReportedToolMetadata = {
   /** What a `browse` call spent, counted in the usage counters apart from model calls. */
   browser_usage?: BrowserUsageMetadata;
   /** What an `image_generate` call spent, counted in the usage counters as one model call. */
-  image_usage?: ImageUsageMetadata;
+  image_usage?: MediaUsageMetadata;
 };
 
 /** What a tool call records on its result: the call, how its output was kept, and what the tool reported. */
@@ -321,7 +321,7 @@ export type ToolResultMetadata = {
 
 /** Where a run's system or user message came from. */
 export type RunMessageSource =
-  "system" | "ui" | "continuation" | "schedule" | "group_chat" | "handoff" | "wake";
+  "system" | "ui" | "continuation" | "schedule" | "group_chat" | "handoff" | "wake" | "video";
 
 /** What a run's system or user message records about where it came from. */
 export type RunInputMetadata = {
@@ -332,8 +332,12 @@ export type RunInputMetadata = {
   instruction_hash?: string;
   /** The wake-up a `wake` message fires. */
   wake_id?: string;
-  /** Whether the wake-up reopened a completed run for this generation. */
+  /** Whether the wake-up or the video reopened a completed run for this generation. */
   reopened_run?: boolean;
+  /** The video job a `video` message delivers. */
+  video_id?: string;
+  /** What the video of a `video` message spent, counted in the usage counters as one model call. */
+  video_usage?: MediaUsageMetadata;
   group_message_id?: number;
   group_seq?: number;
   reply_to_seq?: number;

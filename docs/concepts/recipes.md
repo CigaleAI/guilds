@@ -198,9 +198,9 @@ What capture writes:
   agent-optimized browser stays behind (`browser_optimized` and
   `browser_model`): it needs the applying box's System One key and a
   model of the applying organisation, so the role browses with the
-  step-by-step browser tools. The image model stays behind too
-  (`image_model`): it is a model of the applying organisation's to
-  pick. When the agent has more scripts than
+  step-by-step browser tools. The image model and the video model stay
+  behind too (`image_model`, `video_model`): each is a model of the
+  applying organisation's to pick. When the agent has more scripts than
   `max_scripts`, `max_scripts` is raised to the number of scripts.
 - `config.browser` travels, plus empty login instructions. The
   Chromium profile does not.

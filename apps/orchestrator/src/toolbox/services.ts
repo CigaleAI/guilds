@@ -8,6 +8,7 @@ import type { Issues } from "../issues/index.js";
 import type { NotesStore } from "../notes/store.js";
 import type { Schedules } from "../schedules/service.js";
 import type { Scripts } from "../scripts/catalog.js";
+import type { VideoService } from "../videos/service.js";
 import type { Wakes } from "../wakes/service.js";
 import type { ToolArtifacts } from "./artifacts.js";
 import type { GroupChat } from "./types.js";
@@ -30,6 +31,8 @@ export type ToolServices = {
   browse: BrowseService | null;
   /** Makes the images `image_generate` calls ask for. */
   images: ImageService | null;
+  /** Starts the videos `video_generate` calls ask for. */
+  videos: VideoService | null;
   /** Sets and cancels the run's wake-up. */
   wakes: Wakes | null;
 };

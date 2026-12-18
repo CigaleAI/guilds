@@ -235,6 +235,7 @@ const CALL_SUMMARIES: Readonly<Record<string, CallSummary>> = Object.freeze({
   file_put: summaryOf(isFileToolArguments, (args) => (args.home_path ? `Shared ` : "Shared file")),
   file_delete: summaryOf(isFileToolArguments, (args) => (args.path ? `Delete ` : "Delete file")),
   image_generate: () => "Make image",
+  video_generate: () => "Start video",
   note_read: summaryOf(isNoteToolArguments, (args) =>
     args.path ? `Read ${args.path}` : "Read note",
   ),

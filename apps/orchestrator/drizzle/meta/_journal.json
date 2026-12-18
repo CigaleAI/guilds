@@ -260,6 +260,13 @@
       "when": 1797598800000,
       "tag": "0037_agent_image_model",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797602400000,
+      "tag": "0038_video_jobs",
+      "breakpoints": true
     }
   ]
 }

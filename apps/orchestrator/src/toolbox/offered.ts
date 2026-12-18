@@ -2,12 +2,13 @@ import { BROWSER_TOOLS, OPTIMIZED_BROWSER_TOOLS } from "./browser.js";
 import { IMAGE_TOOL } from "./image.js";
 import { SCHEDULE_TOOLS } from "./schedule.js";
 import { SCRIPT_TOOLS } from "./script.js";
+import { VIDEO_TOOL } from "../videos/rules.js";
 
 // Which native tools a run offers: the names the bindings turn on, less the
 // ones the agent's switches withhold, plus the tools its switches add. With the
 // browser on, the run offers the step-by-step browser tools, or `browse` and
 // `browser_eval` when the agent-optimized browser is on. With an image model
-// set, the run offers `image_generate`.
+// set, the run offers `image_generate`, and with a video model `video_generate`.
 
 /** The agent's switches that change which native tools a run offers; one left out is the default. */
 export type ToolSwitches = {
@@ -16,14 +17,16 @@ export type ToolSwitches = {
   browserOptimized?: boolean;
   /** Whether the agent has an image model, which offers `image_generate`. */
   imageModel?: boolean;
+  /** Whether the agent has a video model, which offers `video_generate`. */
+  videoModel?: boolean;
   scripting?: boolean;
   memory?: boolean;
   schedules?: boolean;
   direct?: boolean;
 };
 
-/** The tools the agent's switches offer, whatever the bindings say: the browser's in either mode, and `image_generate`. */
-const SWITCH_TOOLS: ReadonlySet<string> = new Set<string>([...BROWSER_TOOLS, ...OPTIMIZED_BROWSER_TOOLS, IMAGE_TOOL]);
+/** The tools the agent's switches offer, whatever the bindings say: the browser's in either mode, `image_generate`, and `video_generate`. */
+const SWITCH_TOOLS: ReadonlySet<string> = new Set<string>([...BROWSER_TOOLS, ...OPTIMIZED_BROWSER_TOOLS, IMAGE_TOOL, VIDEO_TOOL]);
 
 function isHiddenByOfferedFlag(name: string, options: ToolSwitches): boolean {
   const gates: Array<[boolean, readonly string[]]> = [
@@ -52,9 +55,13 @@ function browserToolNames(options: ToolSwitches): readonly string[] {
   return options.browserOptimized ? OPTIMIZED_BROWSER_TOOLS : BROWSER_TOOLS;
 }
 
-/** The tools the switches offer: the browser's, then `image_generate` with an image model set. */
+/** The tools the switches offer: the browser's, then `image_generate` with an image model set and `video_generate` with a video model set. */
 function switchToolNames(options: ToolSwitches): readonly string[] {
-  return options.imageModel ? [...browserToolNames(options), IMAGE_TOOL] : browserToolNames(options);
+  return [
+    ...browserToolNames(options),
+    ...(options.imageModel ? [IMAGE_TOOL] : []),
+    ...(options.videoModel ? [VIDEO_TOOL] : []),
+  ];
 }
 
 // The browser tools and `image_generate` follow the agent's settings, not bindings.

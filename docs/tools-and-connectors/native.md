@@ -83,6 +83,68 @@ Each image is one model call in [Usage](../concepts/usage.md#image-calls).
 The provider is OpenRouter, through its Images API
 ([Model keys](../concepts/model-keys.md#image-models)).
 
+## Videos
+
+`video_generate` asks the agent's video model, the `video_model` of
+its configuration
+([Agents](../concepts/agents.md#configuration-keys)), for one video.
+A provider takes from half a minute to several minutes to make a
+video, so the call starts a job and returns at once; the orchestrator
+follows the job, lands the video in the agent's home, and gives the
+run one more turn that opens with the result.
+
+| Parameter | Required | Meaning |
+|---|---|---|
+| `prompt` | Yes | What the video shows |
+| `seconds` | Yes | Length of the clip, a whole number the model supports, at most the agent's `max_video_seconds` |
+| `home_path` | No | Where the video lands in the home, relative to it or absolute under it; default `videos/<video id>.mp4` |
+| `aspect_ratio` | No | Such as `16:9`, `9:16`, or `1:1`; default the model's own |
+| `resolution` | No | Such as `480p`, `720p`, or `1080p`; default the model's own |
+| `audio` | No | Whether the clip has sound, on models that make it; default the model's own |
+| `first_frame` | No | A JPEG, PNG, GIF, or WebP image of the home, at most 10 MiB, the clip opens on |
+| `last_frame` | No | An image of the home the clip closes on |
+| `references` | No | At most 8 images of the home to work from |
+
+The result is `{ video_id, status: "pending", home_path }`. The
+provider checks the length, aspect ratio, and resolution against what
+the model supports, and its refusal answers `ERROR:` with its message.
+
+A call is refused, with nothing asked of the provider, when the agent
+has no video model, the model's provider is not connected, the prompt
+is empty, `seconds` is above `max_video_seconds`, `home_path` is
+outside the home, a frame or a reference is not an image of the home,
+the run has a video being made, or the run has started 10 videos.
+
+When the job ends, the run takes one more turn, as soon as its agent
+is free. The turn opens with a user message:
+
+```text
+Video: {
+  "id": "vid_…",
+  "status": "ready",
+  "home_path": "/home/a_…/videos/vid_….mp4",
+  "bytes": 4820113,
+  "cost_usd": 3.2,
+  "prompt": "A fox runs through snow at dawn.",
+  "asked_at": "2026-12-18T10:00:00.000+00:00"
+}
+```
+
+A job that ended without a video has `"status": "failed"` and an
+`error` in place of `home_path` and `bytes`: the provider's reason, or
+that the video was not finished within two hours, or that it was made
+and could not be saved after five tries. A video is at most 256 MiB.
+A completed run is reopened for the turn and completes again after it,
+as for a [wake-up](../concepts/runs.md#wake-up-rules). A run that
+ended on its tool-call or input-token cap takes no turn: the video
+still lands in the home and its cost is counted.
+
+The agent hands the video to others with `file_put`, which takes
+files up to its own size limit. Each video is one model call in
+[Usage](../concepts/usage.md#video-calls), counted when the run is
+told. The provider is OpenRouter, through its Videos API
+([Model keys](../concepts/model-keys.md#video-models)).
+
 ## Records
 
 Records of the organisation's collections: typed tables the operator

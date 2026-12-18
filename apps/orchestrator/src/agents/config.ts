@@ -18,6 +18,8 @@ export const CONFIG_KEYS = new Set([
   "browser_optimized",
   "browser_model",
   "image_model",
+  "video_model",
+  "max_video_seconds",
   "harness",
   "harness_model",
   "harness_effort",
@@ -35,6 +37,9 @@ export const DEFAULT_MAX_TOOL_CALLS = 50;
 export const DEFAULT_MAX_INPUT_TOKENS = 100_000;
 /** The most wake-ups a run may fire, for every agent. */
 export const DEFAULT_MAX_WAKE_UPS = 10;
+
+/** The longest video, in seconds, an agent asks for unless its config says otherwise. */
+export const DEFAULT_MAX_VIDEO_SECONDS = 8;
 /** How many minutes a subscription agent's turn runs before its harness is stopped. */
 export const DEFAULT_MAX_TURN_MINUTES = 30;
 export const DEFAULT_MAX_SCRIPTS = 10;
@@ -102,7 +107,7 @@ export type AgentConfigDefaults = Omit<AgentConfig, "model">;
 
 /**
  * The value each setting takes when a payload leaves it out: no browser, the step-by-step browser
- * tools, no image model, no harness, the harness's default model and effort, no repositories and so none read-only,
+ * tools, no image model, no video model, no harness, the harness's default model and effort, no repositories and so none read-only,
  * no secret aliases, the guild's tool-result turns, and the default limits. Only `model` has none.
  */
 export const AGENT_CONFIG_DEFAULTS: AgentConfigDefaults = {
@@ -121,6 +126,8 @@ export const AGENT_CONFIG_DEFAULTS: AgentConfigDefaults = {
   browser_optimized: DEFAULT_BROWSER_OPTIMIZED,
   browser_model: null,
   image_model: null,
+  video_model: null,
+  max_video_seconds: DEFAULT_MAX_VIDEO_SECONDS,
   harness: null,
   harness_model: null,
   harness_effort: null,

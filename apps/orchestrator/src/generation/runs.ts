@@ -38,6 +38,7 @@ import {
   preparedSnapshot,
   type PreparedRun,
 } from "./snapshot.js";
+import type { RunVideos } from "./videos.js";
 import type { RunWakes } from "./wakes.js";
 
 /** The db/ functions runs are created and delivered through. */
@@ -89,13 +90,14 @@ export type RunsServices = {
   schedules: Schedules;
   starter: GenerationStarter;
   wakes: Pick<RunWakes, "fireDueWakes">;
+  videos: Pick<RunVideos, "tick">;
 };
 
 /**
  * Creates the runs of a loop's agents: those an operator opens, those the group chat delivers,
  * and those a schedule wakes. A run created with a
- * message starts generating at once; the scheduler fires the due wake-ups, then wakes the due
- * schedules, each tick.
+ * message starts generating at once; the scheduler fires the due wake-ups, wakes the due
+ * schedules, then follows the video jobs, each tick.
  */
 export class Runs {
   private readonly db: RunsDatabase;
@@ -104,6 +106,9 @@ export class Runs {
   private readonly schedules: Schedules;
   private readonly starter: GenerationStarter;
   private readonly wakes: Pick<RunWakes, "fireDueWakes">;
+  private readonly videos: Pick<RunVideos, "tick">;
+  /** The video tick under way; a tick that outlasts the scheduler's is not started again beside itself. */
+  private videoTick: Promise<void> | null = null;
   private scheduler: { abort: AbortController; task: Promise<void> } | null = null;
 
   constructor(
@@ -116,6 +121,7 @@ export class Runs {
     this.schedules = services.schedules;
     this.starter = services.starter;
     this.wakes = services.wakes;
+    this.videos = services.videos;
   }
 
   /**
@@ -366,6 +372,28 @@ export class Runs {
       }
       logOperationFailure(await this.fireWakeTick());
       logOperationFailure(await this.fireScheduleTick());
+      this.followVideos();
+    }
+  }
+
+  /**
+   * Starts a tick of the video jobs unless one is under way: a video's download may outlast the
+   * scheduler's tick, and does not hold the wake-ups and schedules back.
+   */
+  private followVideos(): void {
+    this.videoTick ??= this.videoTickOrFailure().then((failure) => {
+      logOperationFailure(failure);
+      this.videoTick = null;
+    });
+  }
+
+  /** Follows the video jobs for one tick; returns the failure of a tick that did not go through. */
+  private async videoTickOrFailure(): Promise<OperationFailure | null> {
+    try {
+      await this.videos.tick();
+      return null;
+    } catch (error) {
+      return { message: "video tick failed", fields: { operation: "video.tick" }, error };
     }
   }
 

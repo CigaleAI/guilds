@@ -70,11 +70,13 @@ export async function registerModelProviderRoutes(app: RouteApp, deps: AppDeps):
     },
   );
 
-  app.get("/api/orgs/:org_id/image-models", { schema: { params: OrgParams } }, async (request) => {
-    const orgId = request.params.org_id;
-    await requireMember(deps, request, orgId);
-    return { models: await models.imageModels(orgId) };
-  });
+  for (const kind of ["image", "video"] as const) {
+    app.get(`/api/orgs/:org_id/${kind}-models`, { schema: { params: OrgParams } }, async (request) => {
+      const orgId = request.params.org_id;
+      await requireMember(deps, request, orgId);
+      return { models: await models.mediaModels(orgId, kind) };
+    });
+  }
 
   app.put(
     "/api/orgs/:org_id/model-providers/:provider",

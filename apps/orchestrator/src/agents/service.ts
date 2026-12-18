@@ -156,19 +156,21 @@ async function assertBrowserOptimizedChangeReady(
 }
 
 /**
- * Refuses an image model whose provider is not connected for the organisation; the one the
+ * Refuses an image or video model whose provider is not connected for the organisation; one the
  * agent's `previous` config already holds stays, whatever its provider has become since.
  */
-async function assertImageModelConnected(
+async function assertMediaModelsConnected(
   services: AgentServices,
   orgId: string,
   config: AgentConfig,
   previous?: AgentConfig,
 ): Promise<void> {
-  if (config.image_model === null || config.image_model === previous?.image_model) {
-    return;
+  for (const key of ["image_model", "video_model"] as const) {
+    const model = config[key];
+    if (model !== null && model !== previous?.[key]) {
+      await assertModelConnected(services.modelCredentials, orgId, model);
+    }
   }
-  await assertModelConnected(services.modelCredentials, orgId, config.image_model);
 }
 
 /**
@@ -328,7 +330,7 @@ export async function createAgent(
   }
   await assertModelSourceConnected(services, guild.org_id, config);
   await assertBrowserOptimizedReady(services, guild.org_id, config);
-  await assertImageModelConnected(services, guild.org_id, config);
+  await assertMediaModelsConnected(services, guild.org_id, config);
   await assertRepositoriesUsable(db, { id: null, guild_id: guild.id, org_id: guild.org_id }, config);
   await assertCanCreateAgent(policy, db, guild.org_id, config);
   const needs = agentNeedsOf(config);
@@ -479,7 +481,7 @@ export async function reconfigureAgent(
   }
   await assertModelSourceConnected(services, agent.org_id, config);
   await assertBrowserOptimizedChangeReady(services, agent.org_id, config, previous);
-  await assertImageModelConnected(services, agent.org_id, config, previous);
+  await assertMediaModelsConnected(services, agent.org_id, config, previous);
   await assertRepositoriesUsable(services.db, agent, config, previous);
   const needs = agentNeedsOf(config);
   const placement = await placeAgent(services, agent.org_id, userId, {

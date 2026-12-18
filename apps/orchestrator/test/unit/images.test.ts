@@ -4,7 +4,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { ImageService } from "../../src/images/service.js";
 import type { ModelCredentialsProvider, ModelUsage } from "../../src/llm/credentials.js";
-import { generateImage, ImageError, listImageModels } from "../../src/llm/images.js";
+import { generateImage } from "../../src/llm/images.js";
+import { listMediaModels, MediaError } from "../../src/llm/media.js";
 import { providerById } from "../../src/llm/providers.js";
 import { invokeTool } from "../../src/toolbox/index.js";
 import { CancelEvent, createToolRun } from "../../src/toolbox/types.js";
@@ -90,18 +91,18 @@ test("a request the provider refuses throws its message, or its status alone, wi
   await assert.rejects(
     generateImage(request, { apiKey: "or-key" }, NEVER, fakeFetch(() => json({ error: { message: "bad key or-key", code: 401 } }, 401))),
     (error: unknown) => {
-      assert.ok(error instanceof ImageError);
+      assert.ok(error instanceof MediaError);
       assert.equal(error.message, "OpenRouter refused the image (401): bad key [REDACTED:API_KEY]");
       return true;
     },
   );
   await assert.rejects(
     generateImage(request, { apiKey: "k" }, NEVER, fakeFetch(() => new Response("gateway down", { status: 502 }))),
-    /^ImageError: OpenRouter refused the image \(502\)$/,
+    /^MediaError: OpenRouter refused the image \(502\)$/,
   );
 });
 
-test("a response without an image, or a provider that cannot be reached, throws an ImageError", async () => {
+test("a response without an image, or a provider that cannot be reached, throws an MediaError", async () => {
   const request = { model: MODEL, prompt: "p", references: [] };
   await assert.rejects(generateImage(request, { apiKey: "k" }, NEVER, fakeFetch(() => json({ data: [] }))), /OpenRouter returned no image/);
   await assert.rejects(generateImage(request, { apiKey: "k" }, NEVER, fakeFetch(() => json({ data: [{ url: "https://x" }] }))), /OpenRouter returned no image/);
@@ -110,7 +111,7 @@ test("a response without an image, or a provider that cannot be reached, throws 
     throw new TypeError("fetch failed for or-key");
   }) as typeof fetch;
   await assert.rejects(generateImage(request, { apiKey: "or-key" }, NEVER, unreachable), (error: unknown) => {
-    assert.ok(error instanceof ImageError);
+    assert.ok(error instanceof MediaError);
     assert.equal(error.message, "OpenRouter could not be reached for the image: fetch failed for [REDACTED:API_KEY]");
     return true;
   });
@@ -124,12 +125,12 @@ test("a model of a provider that generates no images, or an id without a provide
   assert.deepEqual(received, []);
 });
 
-// listImageModels
+// listMediaModels
 
 test("a provider's image models are listed by name under their stored ids, a row without an id left out", async () => {
   const received: Received[] = [];
   const listing = json({ data: [{ id: "x/zebra", name: " Zebra " }, { name: "no id" }, { id: "google/banana", name: "Banana" }, { id: "y/plain" }] });
-  assert.deepEqual(await listImageModels(OPENROUTER, fakeFetch(() => listing, received)), [
+  assert.deepEqual(await listMediaModels(OPENROUTER, "image", fakeFetch(() => listing, received)), [
     { id: "openrouter/google/banana", label: "Banana" },
     { id: "openrouter/y/plain", label: "y/plain" },
     { id: "openrouter/x/zebra", label: "Zebra" },
@@ -137,18 +138,18 @@ test("a provider's image models are listed by name under their stored ids, a row
   assert.deepEqual(received, [{ url: "https://openrouter.ai/api/v1/images/models", key: "", body: null }]);
 });
 
-test("a provider that generates no images lists none, and a listing that cannot be read throws an ImageError", async () => {
+test("a provider that generates no images lists none, and a listing that cannot be read throws an MediaError", async () => {
   const openai = providerById("openai");
   assert.ok(openai);
   const received: Received[] = [];
-  assert.deepEqual(await listImageModels(openai, fakeFetch(() => json({ data: [{ id: "a" }] }), received)), []);
+  assert.deepEqual(await listMediaModels(openai, "image", fakeFetch(() => json({ data: [{ id: "a" }] }), received)), []);
   assert.deepEqual(received, []);
-  await assert.rejects(listImageModels(OPENROUTER, fakeFetch(() => new Response("no", { status: 503 }))), /OpenRouter did not list its image models \(503\)/);
-  await assert.rejects(listImageModels(OPENROUTER, fakeFetch(() => json({ models: [] }))), /OpenRouter did not list its image models \(200\)/);
+  await assert.rejects(listMediaModels(OPENROUTER, "image", fakeFetch(() => new Response("no", { status: 503 }))), /OpenRouter did not list its image models \(503\)/);
+  await assert.rejects(listMediaModels(OPENROUTER, "image", fakeFetch(() => json({ models: [] }))), /OpenRouter did not list its image models \(200\)/);
   const unreachable = (async () => {
     throw new TypeError("fetch failed");
   }) as typeof fetch;
-  await assert.rejects(listImageModels(OPENROUTER, unreachable), /OpenRouter could not be reached for its image models: fetch failed/);
+  await assert.rejects(listMediaModels(OPENROUTER, "image", unreachable), /OpenRouter could not be reached for its image models: fetch failed/);
 });
 
 // ImageService

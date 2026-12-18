@@ -705,6 +705,49 @@ is still over `max_input_tokens`, the oldest live results above that
 floor are stubbed until four remain or the count fits. Policy version
 `1`.
 
+### Video jobs
+
+`video_jobs` holds the videos a run asked for with `video_generate`
+([Videos](../tools-and-connectors/native.md#videos)): `id` (`vid_…`),
+`run_id`, `agent_id`, `model`, `polling_url` (where the provider
+answers for the job), `prompt`, `home_path` (relative to the agent's
+home), `state`, `error`, `bytes`, `usage` (what the provider reported
+the video spent, or null), `download_attempts`, `set_tool_call_id`,
+`created_at`, `settled_at`, and `closed_at`. A job is `pending` while
+its provider works, `settled` once its video is in the home or it
+ended without one, and then `delivered` when its run was told or
+`dropped` when its run takes no more turns. A partial unique index
+keeps one pending job per run. Deleting the run or the agent deletes
+its jobs.
+
+Each tick of the scheduler, after the due routines, starts a pass over
+the jobs unless the previous pass is still under way:
+
+1. For each pending job, it asks the provider where the job stands,
+   with the organisation's key. A job the provider still works on, or
+   cannot be asked about, stays pending; past two hours it is settled
+   as failed.
+2. A completed job's video is downloaded and written to `home_path` in
+   the agent's home, and the job is settled with its size and cost. A
+   download or a write that fails is tried again at the next pass, and
+   after five failures the job is settled as failed with its cost
+   kept. A job the provider failed, cancelled, or let expire is
+   settled with the provider's reason.
+3. For each settled job whose agent is free and has no open blocking
+   issue, it loads the run. A run that recorded
+   `generation.max_tool_calls` or `generation.max_input_tokens` has
+   the job dropped, its cost added to the usage counters.
+4. Otherwise it takes the agent's generation lock, and in one
+   transaction marks the job `delivered`, reopens a completed run as a
+   wake-up does, and appends the Video message as the run's next
+   generation. The message is a user row, `metadata.source: "video"`,
+   with `video_id`, `reopened_run`, and `video_usage` when the
+   provider reported a cost. It is published as `message.committed`,
+   and the generation runs in the background.
+
+A delivered video does not count against `max_wake_ups`; a run starts
+at most 10 videos.
+
 ### Wake-up rules
 
 `run_wakes` holds a run's wake-ups: `id` (`wk_…`), `run_id`,

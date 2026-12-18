@@ -190,10 +190,10 @@ function captureDeps(options: {
   };
 }
 
-test("portable role config carries every setting but the browser mode and the image model in the order of the config keys", () => {
+test("portable role config carries every setting but the browser mode and the media models in the order of the config keys", () => {
   const stored = validateAgentConfig({ model: TEST_MODEL, browser: true });
   const config = portableRoleConfig(stored);
-  const left = new Set(["secret_aliases", "keep_tool_result_generations", "browser_optimized", "browser_model", "image_model", "repositories", "read_only_repositories"]);
+  const left = new Set(["secret_aliases", "keep_tool_result_generations", "browser_optimized", "browser_model", "image_model", "video_model", "repositories", "read_only_repositories"]);
   assert.deepEqual(Object.keys(config), [...CONFIG_KEYS].filter((key) => !key.startsWith("harness") && !left.has(key)));
   assert.equal(config.browser, true);
   assert.equal(config.model, TEST_MODEL);
@@ -255,6 +255,9 @@ test("portable role config of an agent on the agent-optimized browser carries th
 test("portable role config of an agent with an image model leaves the model behind", () => {
   const stored = validateAgentConfig({ model: TEST_MODEL, image_model: "openrouter/google/gemini-nano-banana-2.1" });
   assert.equal("image_model" in portableRoleConfig(stored), false);
+  const filming = validateAgentConfig({ model: TEST_MODEL, video_model: "openrouter/google/veo-3.1", max_video_seconds: 12 });
+  assert.equal("video_model" in portableRoleConfig(filming), false);
+  assert.equal(portableRoleConfig(filming).max_video_seconds, 12);
 });
 
 test("recipe scope prefers organisation reuse", () => {

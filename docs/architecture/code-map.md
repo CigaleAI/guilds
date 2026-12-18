@@ -88,7 +88,8 @@ A repository that extends core holds this one as a submodule
 | `sandbox/` | `RunSandboxes`, core's sandbox provider (`index.ts`), the OpenSandbox SDK adapter (`sdk.ts`), and the orphan sweep (`sweep.ts`) |
 | `browse/` | The agent-optimized browser behind `browse`: the call's service (`service.ts`), the fastbrowse run and its environment, the result text, browser usage from fastbrowse's cost lines, and the loopback CDP bridge to an agent's DevTools relay (`bridge.ts`) |
 | `images/` | The service behind `image_generate`: the agent's image model, its provider's credentials, and the usage callback (`service.ts`) |
-| `llm/` | Providers, the models.dev catalog, credentials, the model client, the Images API client (`images.ts`), tokens, and cost ([Model client](orchestrator.md#model-client)) |
+| `videos/` | Starting the jobs `video_generate` asks for (`service.ts`), and their limits and the Video message (`rules.ts`); the scheduler follows them in `generation/videos.ts` |
+| `llm/` | Providers, the models.dev catalog, credentials, the model client, the Images and Videos API clients (`images.ts`, `videos.ts`) and what they share (`media.ts`), tokens, and cost ([Model client](orchestrator.md#model-client)) |
 | `policy/` | `OrgPolicy` and the checks core runs against it |
 | `avatars/` | SVG avatars in seven styles: six from [DiceBear](https://www.dicebear.com/) and the clay default (`clay.ts`); `looks.ts` assigns a guild a mascot set and each builder role a look |
 | `issues/` | Guild issues from `report_issue`, their severities, and the statuses an operator sets, each announced to the guild (`operator.ts`). An open blocking issue disables its agent (`db/blocking-issues.ts`) |

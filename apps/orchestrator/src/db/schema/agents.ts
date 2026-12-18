@@ -21,7 +21,7 @@ import { sql } from "drizzle-orm";
 import type { FunctionTool } from "../../lib/tool-schema.js";
 import { timestamptz } from "./columns.js";
 import type { ToolInputSchema } from "./connectors.js";
-import type { MessageMetadata, MessagePayload } from "./messages.js";
+import type { MediaUsageMetadata, MessageMetadata, MessagePayload } from "./messages.js";
 import { guilds, machines, orgs, users } from "./organisations.js";
 
 /**
@@ -79,6 +79,10 @@ export type AgentConfig = {
   browser_model: string | null;
   /** The `{provider}/{model}` `image_generate` makes images with, on a key of the organisation; null for an agent that makes none. */
   image_model: string | null;
+  /** The `{provider}/{model}` `video_generate` makes videos with, on a key of the organisation; null for an agent that makes none. */
+  video_model: string | null;
+  /** The longest video, in seconds, a `video_generate` call may ask for. */
+  max_video_seconds: number;
   /** The harness a subscription agent runs every turn on; null for an agent on a key. */
   harness: Harness | null;
   /** The model the harness runs; null leaves it to the harness's subscription. */
@@ -549,6 +553,51 @@ export const runWakes = pgTable(
       .where(sql`${table.state} = 'pending'`),
     index("run_wakes_due").on(table.due_at).where(sql`${table.state} = 'pending'`),
     index("run_wakes_by_run").on(table.run_id, table.state),
+  ],
+);
+
+export const videoJobs = pgTable(
+  "video_jobs",
+  {
+    id: text("id").primaryKey(),
+    run_id: text("run_id").notNull(),
+    agent_id: text("agent_id").notNull(),
+    model: text("model").notNull(),
+    polling_url: text("polling_url").notNull(),
+    prompt: text("prompt").notNull(),
+    home_path: text("home_path").notNull(),
+    state: text("state", { enum: ["pending", "settled", "delivered", "dropped"] }).notNull(),
+    error: text("error"),
+    bytes: integer("bytes"),
+    usage: jsonb("usage").$type<MediaUsageMetadata>(),
+    download_attempts: integer("download_attempts").notNull().default(0),
+    set_tool_call_id: text("set_tool_call_id").notNull(),
+    created_at: timestamptz("created_at").notNull(),
+    settled_at: timestamptz("settled_at"),
+    closed_at: timestamptz("closed_at"),
+  },
+  (table) => [
+    check("video_jobs_state_check", sql`${table.state} IN ('pending', 'settled', 'delivered', 'dropped')`),
+    check("video_jobs_pending_unsettled", sql`(${table.state} = 'pending') = (${table.settled_at} IS NULL)`),
+    check(
+      "video_jobs_closed_has_time",
+      sql`(${table.state} IN ('delivered', 'dropped')) = (${table.closed_at} IS NOT NULL)`,
+    ),
+    foreignKey({
+      columns: [table.run_id],
+      foreignColumns: [runs.id],
+      name: "video_jobs_run_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.agent_id],
+      foreignColumns: [agents.id],
+      name: "video_jobs_agent_id_fkey",
+    }).onDelete("cascade"),
+    uniqueIndex("video_jobs_one_pending")
+      .on(table.run_id)
+      .where(sql`${table.state} = 'pending'`),
+    index("video_jobs_open").on(table.state, table.created_at).where(sql`${table.state} IN ('pending', 'settled')`),
+    index("video_jobs_by_run").on(table.run_id),
   ],
 );
 

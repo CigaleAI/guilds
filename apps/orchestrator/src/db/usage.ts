@@ -6,13 +6,14 @@ import {
   usageCounters,
   type CompletionMetadata,
   type ReportedToolMetadata,
+  type RunInputMetadata,
 } from "./schema/index.js";
 
 export const GLOBAL_SCOPE = "global";
 export const GLOBAL_SCOPE_ID = "";
 
 /**
- * What one message adds to the usage counters. A model call, an `image_generate` call's among
+ * What one message adds to the usage counters. A model call, an image's or a video's among
  * them, adds its tokens and one call; a `browse` call adds its tokens, cost and one browser call.
  * `cost_usd` is the total of both.
  */
@@ -33,9 +34,13 @@ export function utcMonth(now = new Date()): string {
   return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-/** The usage a message's metadata records: an assistant message's completion, or what an `image_generate` or a `browse` result spent. */
+/**
+ * The usage a message's metadata records: an assistant message's completion, what an
+ * `image_generate` or a `browse` result spent, or what the video a message delivers spent.
+ */
 export type UsageMetadata = Partial<Pick<CompletionMetadata, "usage" | "cost_usd">> &
-  Partial<Pick<ReportedToolMetadata, "browser_usage" | "image_usage">>;
+  Partial<Pick<ReportedToolMetadata, "browser_usage" | "image_usage">> &
+  Partial<Pick<RunInputMetadata, "video_usage">>;
 
 /** The tokens and cost a message's metadata records, or null when it records no usage. */
 export function usageDelta(metadata: UsageMetadata): UsageDelta | null {
@@ -53,13 +58,13 @@ export function usageDelta(metadata: UsageMetadata): UsageDelta | null {
       browser_calls: 0,
     };
   }
-  const image = metadata.image_usage;
-  if (image !== undefined) {
+  const media = metadata.image_usage ?? metadata.video_usage;
+  if (media !== undefined) {
     return {
-      input_tokens: image.input_tokens,
-      output_tokens: image.output_tokens,
+      input_tokens: media.input_tokens,
+      output_tokens: media.output_tokens,
       cache_read_tokens: 0,
-      cost_usd: image.cost_usd,
+      cost_usd: media.cost_usd,
       calls: 1,
       browser_input_tokens: 0,
       browser_output_tokens: 0,

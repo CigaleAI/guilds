@@ -243,7 +243,7 @@ test("an agent config has no box: box, cpu, and memory_mib are unknown keys", ()
   for (const key of ["box", "cpu", "memory_mib"]) {
     assert.equal(CONFIG_KEYS.has(key), false, key);
   }
-  assert.equal(CONFIG_KEYS.size, 25);
+  assert.equal(CONFIG_KEYS.size, 27);
   assert.throws(() => validateAgentConfig({ model, box: "standard" }), /unknown keys: box/);
   assert.throws(() => validateAgentConfig({ model, cpu: 2, memory_mib: 3072 }), /unknown keys: cpu, memory_mib/);
   assert.equal("box" in validateAgentConfig({ model }), false);
@@ -277,6 +277,8 @@ test("a config that leaves out every setting but its model takes every default",
     browser_optimized: false,
     browser_model: null,
     image_model: null,
+    video_model: null,
+    max_video_seconds: 8,
     harness: null,
     harness_model: null,
     harness_effort: null,
@@ -662,6 +664,19 @@ test("image_model is a model of a provider that generates images; null or blank 
   assert.throws(() => validateAgentConfig({ ...VALID_CONFIG, image_model: "openai/gpt-image-2" }), refused, "a provider without images");
   assert.throws(() => validateAgentConfig({ ...VALID_CONFIG, image_model: "banana" }), refused, "no provider");
   assert.throws(() => validateAgentConfig({ ...VALID_CONFIG, image_model: 4 }), refused, "not a string");
+});
+
+test("video_model is a model of a provider that generates videos, and max_video_seconds a positive integer", () => {
+  const veo = "openrouter/google/veo-3.1";
+  assert.equal(validateAgentConfig({ ...VALID_CONFIG, video_model: ` ${veo} ` }).video_model, veo);
+  assert.equal(validateAgentConfig({ ...VALID_CONFIG, video_model: "" }).video_model, null);
+  assert.equal(validateAgentConfig({ ...VALID_CONFIG, video_model: null }).video_model, null);
+  const refused = /video_model must be a \{provider\}\/\{model\} of a provider that generates videos: openrouter/;
+  assert.throws(() => validateAgentConfig({ ...VALID_CONFIG, video_model: "openai/sora-2" }), refused, "a provider without videos");
+  assert.throws(() => validateAgentConfig({ ...VALID_CONFIG, video_model: 4 }), refused, "not a string");
+  assert.equal(validateAgentConfig({ ...VALID_CONFIG, max_video_seconds: 30 }).max_video_seconds, 30);
+  assert.throws(() => validateAgentConfig({ ...VALID_CONFIG, max_video_seconds: 0 }), /max_video_seconds must be a positive integer/);
+  assert.throws(() => validateAgentConfig({ ...VALID_CONFIG, max_video_seconds: 2.5 }), /max_video_seconds must be a positive integer/);
 });
 
 test("secretPayload keeps a value without the whitespace around it and refuses one of only whitespace", () => {

@@ -2,7 +2,8 @@ import { getAgent } from "../db/agents.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
 import { reportModelUsage, resolveModelCredentials, type ModelCredentialsProvider } from "../llm/credentials.js";
 import type { ToolRun } from "../toolbox/types.js";
-import { generateImage, ImageError, type GeneratedImage } from "../llm/images.js";
+import { generateImage, type GeneratedImage } from "../llm/images.js";
+import { MediaError } from "../llm/media.js";
 
 /** How long a provider may take to make one image. */
 const IMAGE_TIMEOUT_MS = 300_000;
@@ -40,7 +41,7 @@ export class ImageService {
     const agent = await this.deps.db.getAgent(run.agent_id);
     const model = agent?.config.image_model ?? null;
     if (agent === null || model === null) {
-      throw new ImageError("image_generate needs an image model in the agent's settings");
+      throw new MediaError("image_generate needs an image model in the agent's settings");
     }
     const credentials = await resolveModelCredentials(this.deps.credentials, agent.org_id ?? "", model);
     const timeout = AbortSignal.timeout(IMAGE_TIMEOUT_MS);

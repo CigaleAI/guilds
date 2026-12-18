@@ -77,6 +77,14 @@ test("the image model is sent as picked, and as none when the form holds none", 
   assert.equal(configFormOf(defaultAgentConfig, "key").image_model, "");
   assert.equal(configOf({ ...form, image_model: " " }, undefined).image_model, null);
   assert.equal(configOf({ ...form, model_source: "subscription" }, undefined).image_model, "openrouter/google/banana");
+  const filming = configFormOf({ ...stored, video_model: "openrouter/google/veo", max_video_seconds: 12 }, "key");
+  assert.equal(filming.video_model, "openrouter/google/veo");
+  assert.equal(filming.max_video_seconds, "12");
+  assert.equal(configOf(filming, undefined).video_model, "openrouter/google/veo");
+  assert.equal(configOf(filming, undefined).max_video_seconds, 12);
+  assert.equal(configOf({ ...filming, video_model: "" }, undefined).video_model, null);
+  assert.equal(form.video_model, "");
+  assert.equal(form.max_video_seconds, "8");
 });
 
 test("a config sent from the form carries no CLI flag", () => {

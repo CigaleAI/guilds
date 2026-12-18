@@ -1,12 +1,12 @@
 import { Bookmark, FileCode, Globe, type LucideIcon } from "lucide-react";
 import type { Machine } from "../../../api/types/agents";
 import type { OrgModels } from "../../../api/types/models";
-import { cn, Icon } from "@guildsrun/ui";
+import { cn, Icon, TextField } from "@guildsrun/ui";
 import { agentMinimum, sizeMeets, type MachineSize } from "../../machines/machines";
 import { TooSmallNote } from "../../machines/MachineNotes";
 import { BrowserFields, withBrowser } from "./BrowserFields";
 import { takesHarness, type ConfigErrors, type ConfigForm } from "./configForm";
-import { ImageModelField } from "./ImageModelField";
+import { MediaModelField } from "./MediaModelField";
 
 type CapabilityFieldProps = {
   label: string;
@@ -66,7 +66,7 @@ type CapabilitiesFieldsProps = {
  * Browser, scripting, and Memory. Every agent has the CLI, so it has no card. A subscription agent
  * has no scripting, so it has no card for it. Browser is greyed
  * out while off when the machine is below the minimum it would set, with a line that points to
- * Settings → Machines. With the browser on, its settings follow the cards, then the image model.
+ * Settings → Machines. With the browser on, its settings follow the cards, then the image model and the video model, with the longest video beside a video model.
  */
 export function CapabilitiesFields({
   form,
@@ -112,7 +112,21 @@ export function CapabilitiesFields({
       {form.browser ? (
         <BrowserFields form={form} onChange={onChange} models={models} errors={errors} />
       ) : null}
-      <ImageModelField form={form} onChange={onChange} />
+      <MediaModelField kind="image" form={form} onChange={onChange} />
+      <MediaModelField kind="video" form={form} onChange={onChange} />
+      {form.video_model ? (
+        <TextField
+          tone="surface"
+          label="Longest video"
+          type="number"
+          min={1}
+          step={1}
+          hint="Seconds one video may run. A call that asks for a longer one is refused. Videos are billed by the second."
+          value={form.max_video_seconds}
+          onChange={(event) => onChange({ ...form, max_video_seconds: event.currentTarget.value })}
+          {...(errors.max_video_seconds ? { error: errors.max_video_seconds } : {})}
+        />
+      ) : null}
     </>
   );
 }

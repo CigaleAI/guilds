@@ -3,6 +3,7 @@ import type { ArtifactFiles } from "../artifacts/files.js";
 import type { ArtifactStore } from "../artifacts/store.js";
 import { browseService } from "../browse/service.js";
 import { imageService } from "../images/service.js";
+import { videoService } from "../videos/service.js";
 import { deleteAgent, getAgent, listAgents } from "../db/agents.js";
 import { deleteGuild, getGuild } from "../db/guilds.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
@@ -56,6 +57,7 @@ import {
 import { RunSecrets, runSecretsDatabase } from "./run-secrets.js";
 import { Runs, runsDatabase } from "./runs.js";
 import { ToolCalls, toolCallsDatabase } from "./tool-calls.js";
+import { RunVideos, runVideosDatabase } from "./videos.js";
 import { RunWakes, runWakesDatabase } from "./wakes.js";
 import { toolServices, type ToolServices } from "../toolbox/services.js";
 import { WorkspaceLimits, workspaceLimitsDatabase } from "./workspace.js";
@@ -102,6 +104,7 @@ function generationDatabase(db: Queryable) {
     ...runSecretsDatabase(db),
     ...runsDatabase(db),
     ...runWakesDatabase(db),
+    ...runVideosDatabase(db),
     ...harnessLoopDatabase(db),
     ...harnessMcpDatabase(db),
     ...runGeneratorDatabase(db),
@@ -197,6 +200,7 @@ export class GenerationLoop implements GroupRunner {
   runs: Runs;
   wakes: Wakes;
   runWakes: RunWakes;
+  runVideos: RunVideos;
   constructor(services: GenerationLoopDeps, timings: GenerationLoopTimings = LOOP_TIMINGS) {
     const { db, notes, workspaceRoot, sandboxes } = services;
     this.db = db;
@@ -268,6 +272,15 @@ export class GenerationLoop implements GroupRunner {
       starter: this,
       wakes: this.wakes,
     });
+    this.runVideos = new RunVideos({
+      db,
+      credentials: this.credentials,
+      events: this.events,
+      generations: this.generations,
+      machines: this.machines,
+      starter: this,
+      fetch,
+    });
     this.runs = new Runs(
       {
         db,
@@ -276,6 +289,7 @@ export class GenerationLoop implements GroupRunner {
         schedules: this.schedules,
         starter: this,
         wakes: this.runWakes,
+        videos: this.runVideos,
       },
       timings.schedulerTickMs,
     );
@@ -666,6 +680,7 @@ export function generationLoop(
     events,
     browse: browseService(db, credentials, events),
     images: imageService(db, credentials),
+    videos: videoService(db, credentials),
     wakes,
   });
   const loop = new GenerationLoop(

@@ -36,6 +36,7 @@ export function runOffer(config: ResolvedAgentConfig, access: RuntimeAccess, kin
     browser: config.browser,
     browserOptimized: isOptimizedBrowserOn(config),
     imageModel: config.image_model !== null,
+    videoModel: config.video_model !== null,
     scripting: config.scripting,
     memory: config.memory,
     schedules: kind !== "schedule",

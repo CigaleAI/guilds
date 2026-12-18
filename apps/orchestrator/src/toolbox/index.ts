@@ -18,6 +18,7 @@ import { browserClick, browserEval, browserFill, browserNavigate, browserScreens
 import { groupPost } from "./group.js";
 import { fileDelete, fileFetch, fileFind, filePut } from "./file.js";
 import { imageGenerate } from "./image.js";
+import { videoGenerate } from "./video.js";
 import { memoryWrite } from "./memory.js";
 import { reportIssue } from "./report.js";
 import { scheduleCreateCron, scheduleCreateWindow, scheduleDelete, scheduleList, schedulePause, scheduleResume, scheduleUpdate } from "./schedule.js";
@@ -49,6 +50,7 @@ register(fileFetch);
 register(filePut);
 register(fileDelete);
 register(imageGenerate);
+register(videoGenerate);
 register(memoryWrite);
 register(groupPost);
 register(reportIssue);

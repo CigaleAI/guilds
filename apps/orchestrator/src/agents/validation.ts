@@ -19,7 +19,7 @@ import {
 } from "../db/schema/index.js";
 import { isJsonObject, type JsonObject } from "../lib/json.js";
 import { NAME_RE } from "../lib/names.js";
-import { PROVIDERS, imageProviderOf, parseModelId } from "../llm/providers.js";
+import { PROVIDERS, generatesMedia, mediaProviderOf, parseModelId, type MediaKind } from "../llm/providers.js";
 import {
   AGENT_CONFIG_DEFAULTS,
   BROWSER_LANGUAGES,
@@ -190,18 +190,18 @@ function requireBrowserModel(value: unknown, browserOptimized: boolean): string 
 }
 
 /**
- * The model `image_generate` makes images with: a `{provider}/{model}` id of a provider that
- * generates images, or null or blank, read as null, for an agent that makes none.
+ * The model the agent makes media of `kind` with: a `{provider}/{model}` id of a provider that
+ * generates that kind, or null or blank, read as null, for an agent that makes none.
  */
-function requireImageModel(value: unknown): string | null {
+function requireMediaModel(value: unknown, kind: MediaKind): string | null {
   const model = typeof value === "string" ? value.trim() : value;
   if (model === null || model === "") {
     return null;
   }
-  if (typeof model !== "string" || imageProviderOf(model) === null) {
-    const providers = PROVIDERS.filter((provider) => provider.images).map((provider) => provider.id);
+  if (typeof model !== "string" || mediaProviderOf(model, kind) === null) {
+    const providers = PROVIDERS.filter((provider) => generatesMedia(provider, kind)).map((provider) => provider.id);
     throw new AgentValidationError(
-      `image_model must be a {provider}/{model} of a provider that generates images: ${providers.join(", ")}`,
+      `${kind}_model must be a {provider}/{model} of a provider that generates ${kind}s: ${providers.join(", ")}`,
     );
   }
   return model;
@@ -482,7 +482,9 @@ function agentConfigFrom(settings: JsonObject): AgentConfig {
     browser_language: validateBrowserLanguage(filled.browser_language),
     browser_optimized: browserOptimized,
     browser_model: requireBrowserModel(filled.browser_model, browserOptimized),
-    image_model: requireImageModel(filled.image_model),
+    image_model: requireMediaModel(filled.image_model, "image"),
+    video_model: requireMediaModel(filled.video_model, "video"),
+    max_video_seconds: requirePositiveInteger(filled.max_video_seconds, "max_video_seconds"),
     harness,
     harness_model: harnessModel,
     harness_effort: requireHarnessEffort(filled.harness_effort, harness, harnessModel),

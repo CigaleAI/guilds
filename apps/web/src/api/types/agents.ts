@@ -147,6 +147,10 @@ export type AgentConfig = {
   browser_model: string | null;
   /** The `{provider}/{model}` `image_generate` makes images with; null for an agent that makes none. */
   image_model: string | null;
+  /** The `{provider}/{model}` `video_generate` makes videos with; null for an agent that makes none. */
+  video_model: string | null;
+  /** The longest video, in seconds, a `video_generate` call may ask for. */
+  max_video_seconds: number;
   /** The harness a subscription agent runs on; null for an agent on a key. */
   harness: Harness | null;
   /** The model the harness runs; null leaves it to the harness's subscription. */

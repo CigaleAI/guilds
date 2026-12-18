@@ -22,6 +22,7 @@ export const NATIVE_TOOL_NAMES = new Set([
   "file_put",
   "file_delete",
   "image_generate",
+  "video_generate",
   "memory_write",
   "group_post",
   "wake_after",

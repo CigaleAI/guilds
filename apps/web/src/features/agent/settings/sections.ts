@@ -66,6 +66,7 @@ export const sectionErrors: Readonly<Record<SettingsSection, ReadonlyArray<keyof
     "keep_tool_result_generations",
     "max_scripts",
     "browser_model",
+    "max_video_seconds",
   ],
   machine: ["machine", "max_workspace_mib"],
   harness: ["harness", "harness_model"],

@@ -9,8 +9,9 @@ A run draws its tools from three sources:
 - [Native tools](native.md) ship in the box. Bindings turn most of
   them on or off ([Access](../concepts/access.md)).
 - The browser tools follow the agent's `browser` flag
-  ([Browser](../concepts/browser.md)), and `image_generate` its
-  `image_model` ([Images](native.md#images)).
+  ([Browser](../concepts/browser.md)), `image_generate` its
+  `image_model` ([Images](native.md#images)), and `video_generate`
+  its `video_model` ([Videos](native.md#videos)).
 - [Connectors](connectors.md) bring the tools of a login an
   organisation, a guild, or an agent signed in with. The
   [connector list](connector-list.md) describes each one.
@@ -28,6 +29,7 @@ Agent flags and the run kind narrow that set:
 | The eight step-by-step browser tools | `config.browser` is true and the agent-optimized browser is not on |
 | `browse` and `browser_eval` | `config.browser` and `config.browser_optimized` are true and the System One platform key is on |
 | `image_generate` | `config.image_model` is set |
+| `video_generate` | `config.video_model` is set |
 | The five script tools | `config.scripting` is not false, which it always is on a subscription agent |
 | `memory_write` | `config.memory` is not false |
 | The seven schedule tools | The run is a direct or group-chat run, not a schedule run |
@@ -42,7 +44,8 @@ naming the missing key. The
 step-by-step browser tools stay while `config.browser` is on, whatever
 the browser's mode ([Browser modes](native.md#browser)). A run that
 started with `image_generate` keeps it while the agent keeps an image
-model. A script with
+model, and one that started with `video_generate` while the agent
+keeps a video model. A script with
 `parameters` is also offered as a tool of its own while `script_run`
 is offered ([Scripts](../concepts/scripts.md)).
 

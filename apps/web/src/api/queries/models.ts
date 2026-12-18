@@ -7,7 +7,8 @@ import { api } from "../client";
 import { builderKeys } from "./builder";
 import type {
   CatalogModel,
-  ImageModel,
+  MediaKind,
+  MediaModel,
   ModelProvider,
   OrgModelProvider,
   OrgModels,
@@ -22,7 +23,7 @@ export const modelKeys = {
   orgModels: (orgId: string) => ["org", orgId, "models"] as const,
   providerCatalog: (orgId: string, provider: string) =>
     ["org", orgId, "model-catalog", provider] as const,
-  imageModels: (orgId: string) => ["org", orgId, "image-models"] as const,
+  mediaModels: (orgId: string, kind: MediaKind) => ["org", orgId, `${kind}-models`] as const,
 };
 
 const orgModelsPath = (orgId: string) => `/api/orgs/${encodeURIComponent(orgId)}`;
@@ -48,12 +49,12 @@ export function useProviderCatalog(orgId: string, provider: ModelProvider, enabl
   });
 }
 
-/** The image models of the organisation's connected providers that generate images: what an agent's image model is picked among. */
-export function useImageModels(orgId: string) {
+/** The models of the organisation's connected providers that generate media of `kind`: what an agent's image or video model is picked among. */
+export function useMediaModels(orgId: string, kind: MediaKind) {
   return useQuery({
-    queryKey: modelKeys.imageModels(orgId),
+    queryKey: modelKeys.mediaModels(orgId, kind),
     queryFn: () =>
-      api<{ models: ImageModel[] }>(`${orgModelsPath(orgId)}/image-models`).then(
+      api<{ models: MediaModel[] }>(`${orgModelsPath(orgId)}/${kind}-models`).then(
         (body) => body.models,
       ),
     retry: false,
@@ -66,7 +67,8 @@ function useOrgModelsWrite<T>(orgId: string, write: (input: T) => Promise<unknow
     mutationFn: write,
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: modelKeys.orgModels(orgId) });
-      void client.invalidateQueries({ queryKey: modelKeys.imageModels(orgId) });
+      void client.invalidateQueries({ queryKey: modelKeys.mediaModels(orgId, "image") });
+      void client.invalidateQueries({ queryKey: modelKeys.mediaModels(orgId, "video") });
       void client.invalidateQueries({ queryKey: builderKeys.capabilities });
     },
   });
