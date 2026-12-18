@@ -3,6 +3,7 @@ import { bindQuery, type Queryable } from "../db/pg.js";
 import { mergeRunMetadata, updateRunScripts } from "../db/runs.js";
 import type { ArtifactFiles } from "../artifacts/files.js";
 import type { BrowseService } from "../browse/service.js";
+import type { ImageService } from "../images/service.js";
 import type { Issues } from "../issues/index.js";
 import type { NotesStore } from "../notes/store.js";
 import type { Schedules } from "../schedules/service.js";
@@ -27,6 +28,8 @@ export type ToolServices = {
   events: ToolEvents | null;
   /** Runs `browse` calls on the agent-optimized browser. */
   browse: BrowseService | null;
+  /** Makes the images `image_generate` calls ask for. */
+  images: ImageService | null;
   /** Sets and cancels the run's wake-up. */
   wakes: Wakes | null;
 };

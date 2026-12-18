@@ -15,6 +15,7 @@ import { agentRow } from "../helpers/generation.js";
 const MODEL = "openrouter/openai/gpt-5.6-luna";
 /** A model of a provider the organisation has not connected. */
 const UNCONNECTED_MODEL = "deepinfra/zai-org/GLM-5.3-Flash";
+const IMAGE_MODEL = "openrouter/google/gemini-nano-banana-2.1";
 const OPTIMIZED = { model: MODEL, browser: true, browser_optimized: true, browser_model: MODEL };
 
 /** Thrown by the database: a save that reaches it got past every check before it. */
@@ -123,6 +124,26 @@ test("switching an agent to the agent-optimized browser is refused while its bro
 test("switching an agent to the agent-optimized browser goes on once the key is on and its browser model connected", async () => {
   systemOneOn();
   await assert.rejects(reconfigureAgent(services(), agentRow(), "user_1", patch(OPTIMIZED)), ReachedDatabase);
+});
+
+test("an agent's image model is refused while its provider is not connected, on create and on a change", async () => {
+  const unconnected: ModelCredentialsProvider = { modelCredentials: async (_orgId, provider) => (provider === "deepinfra" ? { apiKey: "k" } : null) };
+  const withoutOpenRouter = { ...services(), modelCredentials: unconnected };
+  const config = { model: UNCONNECTED_MODEL, image_model: IMAGE_MODEL };
+  await assert.rejects(createAgent(withoutOpenRouter, GUILD, OPERATOR, request(config)), ModelNotConnectedError);
+  const agent = agentRow({ config: { ...agentRow().config, model: UNCONNECTED_MODEL } });
+  await assert.rejects(reconfigureAgent(withoutOpenRouter, agent, "user_1", patch(config)), ModelNotConnectedError);
+});
+
+test("an agent's image model saves once its provider is connected, and an edit that leaves it alone saves whatever the provider has become", async () => {
+  await assert.rejects(createAgent(services(), GUILD, OPERATOR, request({ model: MODEL, image_model: IMAGE_MODEL })), ReachedDatabase);
+  await assert.rejects(reconfigureAgent(services(), agentRow(), "user_1", patch({ model: MODEL, image_model: IMAGE_MODEL })), ReachedDatabase);
+  const unconnected: ModelCredentialsProvider = { modelCredentials: async (_orgId, provider) => (provider === "deepinfra" ? { apiKey: "k" } : null) };
+  const agent = agentRow({ config: { ...agentRow().config, model: UNCONNECTED_MODEL, image_model: IMAGE_MODEL } });
+  await assert.rejects(
+    reconfigureAgent({ ...services(), modelCredentials: unconnected }, agent, "user_1", patch({ model: UNCONNECTED_MODEL, image_model: IMAGE_MODEL, temperature: 0.5 })),
+    ReachedDatabase,
+  );
 });
 
 /** An agent already on the agent-optimized browser. */

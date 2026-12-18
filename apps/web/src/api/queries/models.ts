@@ -7,6 +7,7 @@ import { api } from "../client";
 import { builderKeys } from "./builder";
 import type {
   CatalogModel,
+  ImageModel,
   ModelProvider,
   OrgModelProvider,
   OrgModels,
@@ -21,6 +22,7 @@ export const modelKeys = {
   orgModels: (orgId: string) => ["org", orgId, "models"] as const,
   providerCatalog: (orgId: string, provider: string) =>
     ["org", orgId, "model-catalog", provider] as const,
+  imageModels: (orgId: string) => ["org", orgId, "image-models"] as const,
 };
 
 const orgModelsPath = (orgId: string) => `/api/orgs/${encodeURIComponent(orgId)}`;
@@ -46,12 +48,25 @@ export function useProviderCatalog(orgId: string, provider: ModelProvider, enabl
   });
 }
 
+/** The image models of the organisation's connected providers that generate images: what an agent's image model is picked among. */
+export function useImageModels(orgId: string) {
+  return useQuery({
+    queryKey: modelKeys.imageModels(orgId),
+    queryFn: () =>
+      api<{ models: ImageModel[] }>(`${orgModelsPath(orgId)}/image-models`).then(
+        (body) => body.models,
+      ),
+    retry: false,
+  });
+}
+
 function useOrgModelsWrite<T>(orgId: string, write: (input: T) => Promise<unknown>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: write,
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: modelKeys.orgModels(orgId) });
+      void client.invalidateQueries({ queryKey: modelKeys.imageModels(orgId) });
       void client.invalidateQueries({ queryKey: builderKeys.capabilities });
     },
   });

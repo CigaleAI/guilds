@@ -17,6 +17,7 @@ export const CONFIG_KEYS = new Set([
   "browser_language",
   "browser_optimized",
   "browser_model",
+  "image_model",
   "harness",
   "harness_model",
   "harness_effort",
@@ -101,7 +102,7 @@ export type AgentConfigDefaults = Omit<AgentConfig, "model">;
 
 /**
  * The value each setting takes when a payload leaves it out: no browser, the step-by-step browser
- * tools, no harness, the harness's default model and effort, no repositories and so none read-only,
+ * tools, no image model, no harness, the harness's default model and effort, no repositories and so none read-only,
  * no secret aliases, the guild's tool-result turns, and the default limits. Only `model` has none.
  */
 export const AGENT_CONFIG_DEFAULTS: AgentConfigDefaults = {
@@ -119,6 +120,7 @@ export const AGENT_CONFIG_DEFAULTS: AgentConfigDefaults = {
   browser_language: DEFAULT_BROWSER_LANGUAGE,
   browser_optimized: DEFAULT_BROWSER_OPTIMIZED,
   browser_model: null,
+  image_model: null,
   harness: null,
   harness_model: null,
   harness_effort: null,

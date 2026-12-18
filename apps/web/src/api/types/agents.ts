@@ -145,6 +145,8 @@ export type AgentConfig = {
   browser_optimized: boolean;
   /** The `{provider}/{model}` the agent-optimized browser plans and reads with; null unless `browser_optimized`. */
   browser_model: string | null;
+  /** The `{provider}/{model}` `image_generate` makes images with; null for an agent that makes none. */
+  image_model: string | null;
   /** The harness a subscription agent runs on; null for an agent on a key. */
   harness: Harness | null;
   /** The model the harness runs; null leaves it to the harness's subscription. */

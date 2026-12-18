@@ -1,25 +1,29 @@
 import { BROWSER_TOOLS, OPTIMIZED_BROWSER_TOOLS } from "./browser.js";
+import { IMAGE_TOOL } from "./image.js";
 import { SCHEDULE_TOOLS } from "./schedule.js";
 import { SCRIPT_TOOLS } from "./script.js";
 
 // Which native tools a run offers: the names the bindings turn on, less the
 // ones the agent's switches withhold, plus the tools its switches add. With the
 // browser on, the run offers the step-by-step browser tools, or `browse` and
-// `browser_eval` when the agent-optimized browser is on.
+// `browser_eval` when the agent-optimized browser is on. With an image model
+// set, the run offers `image_generate`.
 
 /** The agent's switches that change which native tools a run offers; one left out is the default. */
 export type ToolSwitches = {
   browser?: boolean;
   /** Whether the browser offers `browse` in place of the step-by-step tools; only read with `browser` on. */
   browserOptimized?: boolean;
+  /** Whether the agent has an image model, which offers `image_generate`. */
+  imageModel?: boolean;
   scripting?: boolean;
   memory?: boolean;
   schedules?: boolean;
   direct?: boolean;
 };
 
-/** The tools the browser switch offers, whatever the bindings say. */
-const BROWSER_SWITCH_TOOLS: ReadonlySet<string> = new Set<string>([...BROWSER_TOOLS, ...OPTIMIZED_BROWSER_TOOLS]);
+/** The tools the agent's switches offer, whatever the bindings say: the browser's in either mode, and `image_generate`. */
+const SWITCH_TOOLS: ReadonlySet<string> = new Set<string>([...BROWSER_TOOLS, ...OPTIMIZED_BROWSER_TOOLS, IMAGE_TOOL]);
 
 function isHiddenByOfferedFlag(name: string, options: ToolSwitches): boolean {
   const gates: Array<[boolean, readonly string[]]> = [
@@ -33,7 +37,7 @@ function isHiddenByOfferedFlag(name: string, options: ToolSwitches): boolean {
 
 function offeredNativeNames(names: string[], options: ToolSwitches): string[] {
   return names.filter((name) => {
-    if (name === "report_issue" || BROWSER_SWITCH_TOOLS.has(name)) {
+    if (name === "report_issue" || SWITCH_TOOLS.has(name)) {
       return false;
     }
     return !isHiddenByOfferedFlag(name, options);
@@ -48,10 +52,15 @@ function browserToolNames(options: ToolSwitches): readonly string[] {
   return options.browserOptimized ? OPTIMIZED_BROWSER_TOOLS : BROWSER_TOOLS;
 }
 
-// The browser tools follow the agent's flags, not bindings.
+/** The tools the switches offer: the browser's, then `image_generate` with an image model set. */
+function switchToolNames(options: ToolSwitches): readonly string[] {
+  return options.imageModel ? [...browserToolNames(options), IMAGE_TOOL] : browserToolNames(options);
+}
+
+// The browser tools and `image_generate` follow the agent's settings, not bindings.
 export function offeredToolNames(names: string[], options: ToolSwitches = {}): string[] {
   const offered = offeredNativeNames(names, options);
-  for (const name of browserToolNames(options)) {
+  for (const name of switchToolNames(options)) {
     if (!offered.includes(name)) {
       offered.push(name);
     }

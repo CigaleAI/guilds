@@ -12,8 +12,9 @@ export const GLOBAL_SCOPE = "global";
 export const GLOBAL_SCOPE_ID = "";
 
 /**
- * What one message adds to the usage counters. A model call adds its tokens and one call; a
- * `browse` call adds its tokens, cost and one browser call. `cost_usd` is the total of both.
+ * What one message adds to the usage counters. A model call, an `image_generate` call's among
+ * them, adds its tokens and one call; a `browse` call adds its tokens, cost and one browser call.
+ * `cost_usd` is the total of both.
  */
 export type UsageDelta = {
   input_tokens: number;
@@ -32,9 +33,9 @@ export function utcMonth(now = new Date()): string {
   return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-/** The usage a message's metadata records: an assistant message's completion, or a `browse` result's spend. */
+/** The usage a message's metadata records: an assistant message's completion, or what an `image_generate` or a `browse` result spent. */
 export type UsageMetadata = Partial<Pick<CompletionMetadata, "usage" | "cost_usd">> &
-  Partial<Pick<ReportedToolMetadata, "browser_usage">>;
+  Partial<Pick<ReportedToolMetadata, "browser_usage" | "image_usage">>;
 
 /** The tokens and cost a message's metadata records, or null when it records no usage. */
 export function usageDelta(metadata: UsageMetadata): UsageDelta | null {
@@ -45,6 +46,20 @@ export function usageDelta(metadata: UsageMetadata): UsageDelta | null {
       output_tokens,
       cache_read_tokens,
       cost_usd: metadata.cost_usd ?? 0,
+      calls: 1,
+      browser_input_tokens: 0,
+      browser_output_tokens: 0,
+      browser_cost_usd: 0,
+      browser_calls: 0,
+    };
+  }
+  const image = metadata.image_usage;
+  if (image !== undefined) {
+    return {
+      input_tokens: image.input_tokens,
+      output_tokens: image.output_tokens,
+      cache_read_tokens: 0,
+      cost_usd: image.cost_usd,
       calls: 1,
       browser_input_tokens: 0,
       browser_output_tokens: 0,

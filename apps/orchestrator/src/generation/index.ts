@@ -2,6 +2,7 @@ import type { AttachmentRef, AttachmentService } from "../attachments/index.js";
 import type { ArtifactFiles } from "../artifacts/files.js";
 import type { ArtifactStore } from "../artifacts/store.js";
 import { browseService } from "../browse/service.js";
+import { imageService } from "../images/service.js";
 import { deleteAgent, getAgent, listAgents } from "../db/agents.js";
 import { deleteGuild, getGuild } from "../db/guilds.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
@@ -664,6 +665,7 @@ export function generationLoop(
     scripts,
     events,
     browse: browseService(db, credentials, events),
+    images: imageService(db, credentials),
     wakes,
   });
   const loop = new GenerationLoop(

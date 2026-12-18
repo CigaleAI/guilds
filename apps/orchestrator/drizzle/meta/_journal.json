@@ -253,6 +253,13 @@
       "when": 1797512400000,
       "tag": "0036_machine_cleanup",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797598800000,
+      "tag": "0037_agent_image_model",
+      "breakpoints": true
     }
   ]
 }

@@ -87,7 +87,8 @@ A repository that extends core holds this one as a submodule
 | `scripts/` | The agent `script` catalog, its materialisation, and the listing and script writes an operator makes, each write announced to the agent's guild (`operator.ts`) ([Scripts](../concepts/scripts.md)) |
 | `sandbox/` | `RunSandboxes`, core's sandbox provider (`index.ts`), the OpenSandbox SDK adapter (`sdk.ts`), and the orphan sweep (`sweep.ts`) |
 | `browse/` | The agent-optimized browser behind `browse`: the call's service (`service.ts`), the fastbrowse run and its environment, the result text, browser usage from fastbrowse's cost lines, and the loopback CDP bridge to an agent's DevTools relay (`bridge.ts`) |
-| `llm/` | Providers, the models.dev catalog, credentials, the model client, tokens, and cost ([Model client](orchestrator.md#model-client)) |
+| `images/` | The service behind `image_generate`: the agent's image model, its provider's credentials, and the usage callback (`service.ts`) |
+| `llm/` | Providers, the models.dev catalog, credentials, the model client, the Images API client (`images.ts`), tokens, and cost ([Model client](orchestrator.md#model-client)) |
 | `policy/` | `OrgPolicy` and the checks core runs against it |
 | `avatars/` | SVG avatars in seven styles: six from [DiceBear](https://www.dicebear.com/) and the clay default (`clay.ts`); `looks.ts` assigns a guild a mascot set and each builder role a look |
 | `issues/` | Guild issues from `report_issue`, their severities, and the statuses an operator sets, each announced to the guild (`operator.ts`). An open blocking issue disables its agent (`db/blocking-issues.ts`) |

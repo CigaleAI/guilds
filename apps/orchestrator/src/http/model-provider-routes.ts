@@ -46,7 +46,7 @@ export function modelsOf(deps: AppDeps): ModelsService {
 }
 
 /**
- * An organisation's model setup: every member reads what is offered, owners and admins connect
+ * An organisation's model setup: every member reads what is offered and the image models, owners and admins connect
  * providers, choose their models, and name the default.
  */
 export async function registerModelProviderRoutes(app: RouteApp, deps: AppDeps): Promise<void> {
@@ -69,6 +69,12 @@ export async function registerModelProviderRoutes(app: RouteApp, deps: AppDeps):
       };
     },
   );
+
+  app.get("/api/orgs/:org_id/image-models", { schema: { params: OrgParams } }, async (request) => {
+    const orgId = request.params.org_id;
+    await requireMember(deps, request, orgId);
+    return { models: await models.imageModels(orgId) };
+  });
 
   app.put(
     "/api/orgs/:org_id/model-providers/:provider",

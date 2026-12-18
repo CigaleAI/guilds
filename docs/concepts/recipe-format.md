@@ -253,6 +253,8 @@ among them.
 - `config.browser_optimized` and `config.browser_model` are
   configuration keys, so a recipe may carry them. Apply ignores them:
   every agent it creates browses with the step-by-step browser tools.
+- `config.image_model` is a configuration key, so a recipe may carry
+  it. Apply ignores it: every agent it creates has no image model.
 
 Schedules:
 

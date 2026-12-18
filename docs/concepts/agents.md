@@ -224,7 +224,9 @@ is disabled once the guild is full. Each agent row shows:
    Scripting and Memory start on; Browser starts off. The browser
    language and **Agent-optimized browser** show while Browser is on,
    and **Browser model** while that is on
-   ([Browser](browser.md#in-the-app)). **Run limits** sit folded under
+   ([Browser](browser.md#in-the-app)). **Image model** follows: the
+   model the agent makes images with, or **No image model**
+   ([Image models](model-keys.md#image-models)). **Run limits** sit folded under
    a disclosure: the five run limits and **Max scripts**.
 3. **Machine**: which machine the agent goes on, and **Disk** under
    it. With one machine the step names it in place of the picker. See
@@ -370,6 +372,7 @@ the agent.
 | `browser_language` | Chrome language tag | `en-US` | [Browser](browser.md) |
 | `browser_optimized` | boolean; needs `browser` | `false` | [Browser](browser.md#config-keys) |
 | `browser_model` | `provider/model`, while `browser_optimized` is on; else null | `null` | [Browser](browser.md#config-keys) |
+| `image_model` | `provider/model` of a provider that generates images, connected for the organisation when it is set or changed; or null | `null` | [Images](../tools-and-connectors/native.md#images) |
 | `harness` | `claude-code`, `codex`, `cursor`, `antigravity`, or null; only without a model | `null` | [Harnesses](coding/harnesses.md) |
 | `harness_model` | model name of at most 120 characters, or null; needs a harness | `null` | [Harnesses](coding/harnesses.md) |
 | `harness_effort` | effort or null; needs a harness | `null` | [Harnesses](coding/harnesses.md#model-and-effort) |

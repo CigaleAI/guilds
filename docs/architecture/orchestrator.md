@@ -934,6 +934,21 @@ and the bridge close however the call ends. The keys stay in the
 orchestrator's process: the machine's container sees only DevTools
 traffic.
 
+An `image_generate` call runs in the orchestrator
+(`toolbox/image.ts`, `images/service.ts`, `llm/images.ts`). The tool
+reads the call's references from the agent's home as `data:` URLs.
+The service reads the agent's `image_model`, resolves that model's
+credentials through `resolveModelCredentials`, and posts the prompt
+and the references to the provider's Images API, `{base}/images`,
+asking for the image in base64. The run's cancel, or five minutes,
+aborts the call. What the response reports as spent becomes the call's
+`image_usage`, which `incrementUsage` counts as one model call when
+the tool message is committed, and is handed to the credentials' usage
+callback. The tool then writes the bytes into the home and answers the
+path; a write that fails keeps the `image_usage` of the image already
+paid for. A provider generates images when its row in
+`llm/providers.ts` says so.
+
 Control-plane tools run in Node (notes, records, memory, schedules,
 scripts, secrets, remote MCP servers, adapters). Sandbox tools
 invoke reviewed helpers inside the agent container

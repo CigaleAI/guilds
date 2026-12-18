@@ -8,6 +8,16 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** An agent makes images. **Image model** in an agent's
+Settings picks a model among those OpenRouter's Images API lists, once
+the organisation has connected OpenRouter. An agent with one is offered
+`image_generate`, which makes an image from a prompt, or edits images
+of the agent's home, and lands the result in the home; the agent
+shares it with `file_put`. Each image counts in Usage as one model
+call, with the tokens and cost OpenRouter reports, and shows its cost
+on its tool call in the run. `GET /api/orgs/:id/image-models` lists
+the models. A migration gives every agent config `image_model: null`.
+
 **Changed.** The Cigale connector names the tools Cigale's server
 lists today: accounts, narratives, post searches over the last week and
 up to two years back, breakouts, reply drafts for one post or a batch,

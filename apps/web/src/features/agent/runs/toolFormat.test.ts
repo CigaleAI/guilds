@@ -258,6 +258,12 @@ test("a browse call ends with its status when it did not complete, and its cost"
   assert.equal(toolOutcome({ tool_name: "browse", status: "cancelled" }), "cancelled");
 });
 
+test("an image call reads as making an image and ends with what the image cost", () => {
+  const image_usage = { model: "m", input_tokens: 12, output_tokens: 4175, cost_usd: 0.04, cost_source: "provider" as const };
+  assert.equal(toolOutcome({ tool_name: "image_generate", image_usage }), "$0.04");
+  assert.equal(toolOutcome({ tool_name: "image_generate", error: "refused" }), "", "a call that made no image spent nothing");
+});
+
 test("an old code_task call reads as its tool name, with no outcome of its own", () => {
   assert.equal(friendlyToolCall(callWith("code_task", { brief: "Fix greet", repo: "app" }), null), "");
   const done = { tool_name: "code_task", status: "completed", files_changed: 2, insertions: 14, deletions: 3 };

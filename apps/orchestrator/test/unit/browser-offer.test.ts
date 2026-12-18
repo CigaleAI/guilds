@@ -10,6 +10,7 @@ import type { FunctionTool } from "../../src/lib/tool-schema.js";
 import { logWriter } from "../../src/observability/log.js";
 import { assertAvailableScriptName } from "../../src/scripts/validation.js";
 import { BROWSE_TOOL, BROWSER_TOOLS, OPTIMIZED_BROWSER_TOOLS } from "../../src/toolbox/browser.js";
+import { IMAGE_TOOL } from "../../src/toolbox/image.js";
 import { offeredToolNames } from "../../src/toolbox/offered.js";
 import { clearInstanceKeys, storeKeys, tempDir } from "../helpers/env.js";
 import { AGENT_CONFIG, FakeDB, FakeSandboxes, fakeStream, makeLoop, seededLoop } from "../helpers/generation.js";
@@ -26,6 +27,7 @@ const NOTE_BINDING: ResolvableBinding = {
 const SETTINGS: OfferedToolSettings = {
   browser: true,
   browserOptimized: false,
+  imageModel: false,
   scripting: true,
   memory: true,
   schedules: true,
@@ -134,6 +136,22 @@ test("a binding cannot add browse or a step-by-step browser tool", () => {
 test("browse is neither a binding nor a script name", () => {
   assert.throws(() => validateCatalog("native_tool", BROWSE_TOOL), /browse is not a binding/);
   assert.throws(() => assertAvailableScriptName(BROWSE_TOOL), /collides with a native or connection tool name/);
+});
+
+test("an image model offers image_generate, which no binding adds and no script is named", () => {
+  assert.deepEqual(offeredToolNames(["note_find"], { imageModel: true }), ["note_find", IMAGE_TOOL, "report_issue"]);
+  assert.deepEqual(offeredToolNames(["note_find"], { browser: true, imageModel: true }), ["note_find", ...BROWSER_TOOLS, IMAGE_TOOL, "report_issue"]);
+  assert.deepEqual(offeredToolNames(["note_find", IMAGE_TOOL], {}), ["note_find", "report_issue"]);
+  assert.throws(() => validateCatalog("native_tool", IMAGE_TOOL), /image_generate is not a binding/);
+  assert.throws(() => assertAvailableScriptName(IMAGE_TOOL), /collides with a native or connection tool name/);
+});
+
+test("a snapshot that froze image_generate keeps it only while the agent keeps an image model", () => {
+  const frozen = new Set(["note_find", IMAGE_TOOL]);
+  const kept = liveOfferedNames(frozen, [NOTE_BINDING], SCOPE, { ...SETTINGS, browser: false, imageModel: true });
+  assert.deepEqual([...kept].sort(), [IMAGE_TOOL, "note_find"]);
+  const lost = liveOfferedNames(frozen, [NOTE_BINDING], SCOPE, { ...SETTINGS, browser: false });
+  assert.deepEqual([...lost], ["note_find"]);
 });
 
 test("the agent-optimized browser is on only with its setting and the System One key", () => {

@@ -37,6 +37,7 @@ const turnMinutesConfigDb = uniqueDbName("agent_platform_migrate_turn_minutes_co
 const subscriptionOnlyDb = uniqueDbName("agent_platform_migrate_subscription_only");
 const kimiDb = uniqueDbName("agent_platform_migrate_kimi");
 const readOnlyRepositoriesDb = uniqueDbName("agent_platform_migrate_read_only_repositories");
+const imageModelDb = uniqueDbName("agent_platform_migrate_image_model");
 
 after(async () => {
   await dropIsolatedDatabase(freshDb);
@@ -46,6 +47,7 @@ after(async () => {
   await dropIsolatedDatabase(accessDb);
   await dropIsolatedDatabase(systemOneDb);
   await dropIsolatedDatabase(browserConfigDb);
+  await dropIsolatedDatabase(imageModelDb);
   await dropIsolatedDatabase(listOnlyDb);
   await dropIsolatedDatabase(listOnlyPathsDb);
   await dropIsolatedDatabase(homeGuildDb);
@@ -316,6 +318,40 @@ test("the System One migration keeps a group routing key under the new id", asyn
         ["web-search", "web-search-ciphertext"],
       ],
     );
+  } finally {
+    await pool.end();
+  }
+});
+
+test("the agent image model migration gives a config no image model, keeping the one it has", async () => {
+  const pool = await createPool(await createIsolatedDatabase(imageModelDb), reportPoolError);
+  try {
+    const folder = chainBefore("0037_agent_image_model");
+    await migrate(drizzle(pool), { migrationsFolder: folder, migrationsSchema: "public", migrationsTable: "__drizzle_migrations" });
+    const now = new Date().toISOString();
+    await pool.query("INSERT INTO public.orgs (id, name, slug, created_at, updated_at) VALUES ('org_1', 'Org', 'org', $1, $1)", [now]);
+    await pool.query("INSERT INTO public.guilds (id, name, org_id, created_at, updated_at) VALUES ('guild_1', 'g', 'org_1', $1, $1)", [now]);
+    await pool.query(
+      "INSERT INTO public.machines (id, org_id, name, box, created_at, updated_at) VALUES ('mach_1', 'org_1', 'default', 'standard', $1, $1)",
+      [now],
+    );
+    const MODEL = "openrouter/openai/gpt-5.6-luna";
+    const agent = (id: string, slot: number, config: Record<string, unknown>) =>
+      pool.query(
+        `INSERT INTO public.agents (id, guild_id, name, config, created_at, updated_at, org_id, task, task_hash, task_updated_at, machine_id, machine_slot)
+         VALUES ($1, 'guild_1', $1, $2, $3, $3, 'org_1', '', '', $3, 'mach_1', $4)`,
+        [id, JSON.stringify(config), now, slot],
+      );
+    const { image_model: _image, ...older } = agentConfig({ model: MODEL });
+    await agent("old", 0, older);
+    const drawing = agentConfig({ model: MODEL, image_model: "openrouter/google/gemini-nano-banana-2.1" });
+    await agent("drawing", 1, drawing);
+
+    await applyMigrations(pool);
+    const rows = await pool.query<{ id: string; config: Record<string, unknown> }>("SELECT id, config FROM public.agents ORDER BY id");
+    const byId = new Map(rows.rows.map((row) => [row.id, row.config]));
+    assert.deepEqual(byId.get("old"), agentConfig({ model: MODEL }));
+    assert.deepEqual(byId.get("drawing"), drawing);
   } finally {
     await pool.end();
   }

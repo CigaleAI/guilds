@@ -29,6 +29,7 @@ export const defaultAgentConfig: AgentConfig = {
   browser_language: "en-US",
   browser_optimized: false,
   browser_model: null,
+  image_model: null,
   harness: null,
   harness_model: null,
   harness_effort: null,
@@ -102,6 +103,8 @@ export type ConfigForm = {
   browser_optimized: boolean;
   /** The model the agent-optimized browser plans and reads with; empty until one is picked. */
   browser_model: string;
+  /** The model `image_generate` makes images with; empty for an agent that makes none. */
+  image_model: string;
   /** The harness of a subscription agent; empty until one is picked. */
   harness: Harness | "";
   /** The model the harness runs; empty for its subscription's default. */
@@ -156,6 +159,7 @@ export function configFormOf(config: AgentConfig, source: ModelSource, machineId
     browser_language: config.browser_language ?? "en-US",
     browser_optimized: config.browser_optimized === true,
     browser_model: config.browser_model ?? "",
+    image_model: config.image_model ?? "",
     harness: isHarness(config.harness) ? config.harness : "",
     harness_model: config.harness_model ?? "",
     harness_effort: config.harness_effort ?? "",
@@ -320,7 +324,7 @@ export function withHarnessModel(
  * The config to send, without the machine; a model that does not reason gets thinking off, only
  * a subscription agent carries a harness and its model, every agent its repositories with those
  * of them it only reads, and only an agent with the browser carries the agent-optimized browser
- * and its model. A subscription sends no model and the model loop's settings at their defaults.
+ * and its model. An agent with no image model picked sends none. A subscription sends no model and the model loop's settings at their defaults.
  */
 export function configOf(form: ConfigForm, models: OrgModels | undefined): AgentConfig {
   const subscription = form.model_source === "subscription";
@@ -332,6 +336,7 @@ export function configOf(form: ConfigForm, models: OrgModels | undefined): Agent
     browser_language: form.browser_language,
     browser_optimized: browserOptimizedOf(form),
     browser_model: browserModelOf(form),
+    image_model: form.image_model.trim() || null,
     harness: takesHarness(form) && form.harness ? form.harness : null,
     harness_model: harnessModelOf(form),
     harness_effort: harnessEffortOf(form),

@@ -65,6 +65,17 @@ agent starts on it. The Studio and Builder landings preselect it.
 Without a default, the create-agent form waits for a choice. Any
 agent can be switched to another chosen model in its **Settings**.
 
+### Image models
+
+An agent makes images with an image model, picked in its **Settings**
+([Agents](agents.md#configuration-keys)). Image models are not chosen
+on Model keys and are in no model picker: they come from the image
+model list of each connected provider that generates images, read
+from the provider when the picker opens. OpenRouter is that provider,
+through its Images API at `/images`; its list is public and is read
+without the key. Each image is billed to the organisation's key for
+that provider.
+
 ### Cost
 
 The provider bills the account the key belongs to. guilds.run sets
@@ -284,6 +295,11 @@ provider is 422.
   member. It returns `{ models }`: the provider's full catalog, or
   the local endpoint's live list once its URL is saved (422 `save the
   local endpoint's URL first` before). Only Model keys reads this.
+- `GET /api/orgs/:id/image-models`, for every member. It returns
+  `{ models }`, each an `id` (`{provider}/{model}`) and a `label`:
+  the image models of every connected provider that generates images,
+  none while no such provider is connected. A provider whose list
+  cannot be read is a 502.
 - `PUT /api/orgs/:id/model-providers/:provider`, for owners and
   admins. The body takes `api_key` (kept when left out on a connected
   provider), `base_url` for the local endpoint, and `models`, the

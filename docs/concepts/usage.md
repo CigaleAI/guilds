@@ -1,10 +1,10 @@
 # Usage
 
-Usage is what the model calls, harness turns, and browse calls of a
-guild's agents have consumed: tokens, cost in US dollars, and the
-number of calls. Every model reply in a [run](runs.md) records its own
-tokens and cost, every subscription agent's turn its tokens on its
-reply, and every browse call its own. Those numbers are
+Usage is what the model calls, harness turns, image calls, and browse
+calls of a guild's agents have consumed: tokens, cost in US dollars,
+and the number of calls. Every model reply in a [run](runs.md) records
+its own tokens and cost, every subscription agent's turn its tokens on
+its reply, and every image call and browse call its own. Those numbers are
 also added to running totals for the [agent](agents.md), its
 [guild](guilds.md), its [organisation](organisations.md), and the
 whole instance.
@@ -49,7 +49,7 @@ called.
 
 ### Running totals
 
-Each reply with usage, and each browse call, adds to five totals at
+Each reply with usage, each image call, and each browse call adds to five totals at
 once:
 
 ```mermaid
@@ -70,6 +70,17 @@ Model calls of the [Prompt Studio](prompt-studio.md) coach and of the
 [Guild builder](guild-builder.md) belong to no agent. They count in the
 organisation, monthly, and instance totals only. The Studio coach
 and the Builder each show as a row of their own.
+
+### Image calls
+
+An `image_generate` call asks the agent's image model for one image
+([Images](../tools-and-connectors/native.md#images)). Its tool result
+records the tokens and the cost the provider reported for it, and it
+counts in the totals as one model call with those tokens and that
+cost. A provider that reports no cost records a cost of 0, marked
+unavailable: the catalog's prices are per text token and are not
+applied to an image. A call that made no image records nothing. The
+usage callback is called for each image, as for a model reply.
 
 ### Browse calls
 
@@ -154,6 +165,10 @@ Each tool row of a browse call stores `metadata.browser_usage`:
 `jev_output_tokens`, and `jev_cost_usd`, the driving model's
 `llm_input_tokens`, `llm_output_tokens`, and `llm_cost_usd`, and
 their sum `cost_usd`, which is also its `messages.cost_usd`.
+Each tool row of an image call that made an image stores
+`metadata.image_usage`: `model`, `input_tokens`, `output_tokens`,
+`cost_usd`, which is also its `messages.cost_usd`, and `cost_source`
+(`provider` or `unavailable`).
 `messages.cost_usd` is NULL on system and user rows and on every
 other tool row.
 

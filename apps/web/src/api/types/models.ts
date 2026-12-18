@@ -18,6 +18,9 @@ export type CatalogModel = {
   price: { input: number; output: number; cache_read: number } | null;
 };
 
+/** An image model a connected provider lists: its stored id, `{provider}/{model}`, and its name. */
+export type ImageModel = { id: string; label: string };
+
 export type ModelProvider = "openai" | "anthropic" | "openrouter" | "xai" | "deepinfra" | "local";
 
 /**

@@ -132,7 +132,7 @@ function withoutSubscriptionLoopSettings(role: RecipeRole): RecipeRole["config"]
  * harness model and effort only with the recipe's harness. Every role keeps its repositories, with
  * those of them it only reads; secret aliases or repositories that do not validate are left out.
  * The agent browses with the step-by-step browser
- * tools. Every other setting the role leaves out takes its
+ * tools and has no image model. Every other setting the role leaves out takes its
  * default when `validateAgentConfig` reads the config. The machine the agent goes on is the apply's.
  */
 export function configFromRecipeRole(role: RecipeRole, choice: RoleChoice = {}): RecipeRole["config"] {
@@ -145,6 +145,7 @@ export function configFromRecipeRole(role: RecipeRole, choice: RoleChoice = {}):
     browser: roleBrowses(role),
     browser_optimized: false,
     browser_model: null,
+    image_model: null,
     harness: applied,
     harness_model: appliedHarnessModel(roleConfig, applied),
     harness_effort: appliedHarnessEffort(roleConfig, applied),

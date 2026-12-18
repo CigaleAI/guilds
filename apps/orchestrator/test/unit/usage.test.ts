@@ -76,6 +76,22 @@ test("message_cost_usd_reads_browse_cost", () => {
   assert.equal(messageCostUsd({ browser_usage: browserUsage }), 0.012);
 });
 
+test("usage_delta_counts_an_image_result_as_a_model_call_with_its_tokens_and_cost", () => {
+  const imageUsage = { model: "openrouter/google/banana", input_tokens: 12, output_tokens: 4175, cost_usd: 0.04, cost_source: "provider" as const };
+  assert.deepEqual(usageDelta({ image_usage: imageUsage }), {
+    input_tokens: 12,
+    output_tokens: 4175,
+    cache_read_tokens: 0,
+    cost_usd: 0.04,
+    calls: 1,
+    browser_input_tokens: 0,
+    browser_output_tokens: 0,
+    browser_cost_usd: 0,
+    browser_calls: 0,
+  });
+  assert.equal(messageCostUsd({ image_usage: imageUsage }), 0.04);
+});
+
 test("usage_delta_ignores_rows_without_usage", () => {
   assert.equal(usageDelta({ cost_usd: 0 }), null);
   assert.equal(usageDelta({}), null);

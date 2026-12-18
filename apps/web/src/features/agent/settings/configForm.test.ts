@@ -69,6 +69,16 @@ test("the agent-optimized browser and its model round-trip through the form", ()
   assert.equal(browserless.browser_model, null);
 });
 
+test("the image model is sent as picked, and as none when the form holds none", () => {
+  const stored = { ...defaultAgentConfig, model: "openai/gpt-5", image_model: "openrouter/google/banana" };
+  const form = configFormOf(stored, "key");
+  assert.equal(form.image_model, "openrouter/google/banana");
+  assert.equal(configOf(form, undefined).image_model, "openrouter/google/banana");
+  assert.equal(configFormOf(defaultAgentConfig, "key").image_model, "");
+  assert.equal(configOf({ ...form, image_model: " " }, undefined).image_model, null);
+  assert.equal(configOf({ ...form, model_source: "subscription" }, undefined).image_model, "openrouter/google/banana");
+});
+
 test("a config sent from the form carries no CLI flag", () => {
   assert.equal("cli" in configOf(configFormOf(defaultAgentConfig, "key"), undefined), false);
 });

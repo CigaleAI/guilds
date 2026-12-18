@@ -234,6 +234,7 @@ const CALL_SUMMARIES: Readonly<Record<string, CallSummary>> = Object.freeze({
   file_fetch: summaryOf(isFileToolArguments, (args) => (args.path ? `Fetch ` : "Fetch file")),
   file_put: summaryOf(isFileToolArguments, (args) => (args.home_path ? `Shared ` : "Shared file")),
   file_delete: summaryOf(isFileToolArguments, (args) => (args.path ? `Delete ` : "Delete file")),
+  image_generate: () => "Make image",
   note_read: summaryOf(isNoteToolArguments, (args) =>
     args.path ? `Read ${args.path}` : "Read note",
   ),
@@ -495,10 +496,14 @@ export function summarizeCalls(summaries: readonly string[]): string {
     .join(" · ");
 }
 
-/** What a tool's result metadata says at a glance: how a browse ended and what it spent; empty otherwise. */
+/**
+ * What a tool's result metadata says at a glance: how a browse ended and what it spent, or what an
+ * image cost; empty otherwise.
+ */
 export function toolOutcome(metadata: StepMetadata | undefined): string {
   if (!metadata) return "";
-  return metadata.tool_name === "browse" ? browseOutcome(metadata) : "";
+  if (metadata.tool_name === "browse") return browseOutcome(metadata);
+  return metadata.image_usage ? formatCost(metadata.image_usage.cost_usd) : "";
 }
 
 /** A browse call's status when it did not complete, and what it spent. */

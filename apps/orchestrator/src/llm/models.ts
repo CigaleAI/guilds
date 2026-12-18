@@ -13,6 +13,7 @@ import {
   type ProviderAccess,
   type ProviderSecret,
 } from "./credentials.js";
+import { ImageError, listImageModels, type ImageModel } from "./images.js";
 import { defaultEntry, entryPayload, type CatalogEntry, type CatalogEntryPayload } from "./entries.js";
 import {
   PROVIDERS,
@@ -263,6 +264,31 @@ export class ModelsService {
     }
     const ids = await this.listModels(provider, secret.apiKey, secret.baseURL);
     return ids.map((id) => entryPayload(localEntry(provider, id)));
+  }
+
+  /**
+   * The image models the organisation's agents may make images with: those each connected
+   * provider that generates images lists. A listing that cannot be read is a 502.
+   */
+  async imageModels(orgId: string): Promise<ImageModel[]> {
+    const models: ImageModel[] = [];
+    for (const provider of PROVIDERS.filter((candidate) => candidate.images)) {
+      if ((await this.connected(orgId, provider)).connected) {
+        models.push(...(await this.listedImageModels(provider)));
+      }
+    }
+    return models;
+  }
+
+  private async listedImageModels(provider: ProviderDef): Promise<ImageModel[]> {
+    try {
+      return await listImageModels(provider, this.deps.fetch);
+    } catch (error) {
+      if (error instanceof ImageError) {
+        throw new ModelsError(502, error.message);
+      }
+      throw error;
+    }
   }
 
   private async listModels(provider: ProviderDef, apiKey: string, baseURL: string | null): Promise<string[]> {

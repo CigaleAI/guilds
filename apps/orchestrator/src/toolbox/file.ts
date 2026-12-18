@@ -29,7 +29,8 @@ function actor(run: ToolRun, call: ToolInvocation): ArtifactActor {
   return made;
 }
 
-function workspace(run: ToolRun): WorkspaceDir {
+/** The agent's home on the orchestrator's host, where a run's file tools read and write; a 500 when the run has none. */
+export function workspace(run: ToolRun): WorkspaceDir {
   if (!run.workspace_dir) {
     throw new ArtifactError("the agent's home is not available", 500);
   }
@@ -37,7 +38,7 @@ function workspace(run: ToolRun): WorkspaceDir {
 }
 
 /** What `work` on a file of the agent's home gives; a refusal of its path is a 422 saying what was wrong with it. */
-async function homeFile<T>(work: Promise<T>): Promise<T> {
+export async function homeFile<T>(work: Promise<T>): Promise<T> {
   try {
     return await work;
   } catch (error) {

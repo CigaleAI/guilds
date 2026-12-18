@@ -83,6 +83,11 @@ test("an organisation connects providers, chooses models, and names a default", 
     assert.ok(rows.some((row) => row.id === "deepinfra/zai-org/GLM-5.3-Flash" && row.attachments && row.price));
     assert.deepEqual(probed, [], "browsing the catalog reaches no provider");
 
+    const noImages = await app.inject({ method: "GET", url: `${base}/image-models`, headers: MEMBER });
+    assert.equal(noImages.statusCode, 200, noImages.body);
+    assert.deepEqual(noImages.json(), { models: [] });
+    assert.deepEqual(probed, [], "no provider that generates images is connected yet");
+
     const rejected = await put(OWNER, "/model-providers/deepinfra", { api_key: "sk-rejected", models: [] });
     assert.equal(rejected.statusCode, 422, rejected.body);
     assert.match(rejected.json().detail, /DeepInfra rejected the key/);

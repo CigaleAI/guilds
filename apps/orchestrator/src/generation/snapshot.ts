@@ -35,6 +35,7 @@ export function runOffer(config: ResolvedAgentConfig, access: RuntimeAccess, kin
   const tools = offeredToolNames(access.tools, {
     browser: config.browser,
     browserOptimized: isOptimizedBrowserOn(config),
+    imageModel: config.image_model !== null,
     scripting: config.scripting,
     memory: config.memory,
     schedules: kind !== "schedule",

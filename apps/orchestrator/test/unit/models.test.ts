@@ -143,6 +143,29 @@ test("connecting probes the key, keeps it on a later save, and offers the chosen
   assert.equal(repo.rows.get("org_1/openai")?.key_hint, "1234");
 });
 
+test("the image models are those of each connected provider that generates images, and none before one is connected", async () => {
+  const { models, requests } = service({
+    "https://openrouter.ai/api/v1/models": ["openai/gpt-5"],
+    "https://openrouter.ai/api/v1/images/models": ["google/banana"],
+    "https://api.openai.com/v1/models": ["gpt-5"],
+  });
+  await models.connect("org_1", "openai", { api_key: "sk-openai", models: [] });
+  assert.deepEqual(await models.imageModels("org_1"), []);
+  assert.deepEqual(requests, ["https://api.openai.com/v1/models sk-openai"], "a provider that generates no images is not asked");
+  await models.connect("org_1", "openrouter", { api_key: "sk-or", models: [] });
+  assert.deepEqual(await models.imageModels("org_1"), [{ id: "openrouter/google/banana", label: "google/banana" }]);
+  assert.equal(requests.at(-1), "https://openrouter.ai/api/v1/images/models ", "the listing is read without the key");
+});
+
+test("image models a provider does not list are a 502", async () => {
+  const { models } = service({ "https://openrouter.ai/api/v1/models": [], "https://openrouter.ai/api/v1/images/models": 503 });
+  await models.connect("org_1", "openrouter", { api_key: "sk-or", models: [] });
+  await assert.rejects(
+    () => models.imageModels("org_1"),
+    (error: unknown) => error instanceof ModelsError && error.status === 502 && /OpenRouter did not list its image models \(503\)/.test(error.message),
+  );
+});
+
 test("a rejected key is not saved", async () => {
   const { models, repo } = service({ "https://api.x.ai/v1/models": 401 });
   await assert.rejects(

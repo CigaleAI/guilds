@@ -49,6 +49,7 @@ export function toolFixture(fields: ToolFixtureFields): ToolFixture {
     db = null,
     events = null,
     browse = null,
+    images = null,
     wakes = null,
     track_command = null,
     ensure_browser = null,
@@ -59,7 +60,7 @@ export function toolFixture(fields: ToolFixtureFields): ToolFixture {
     ...run
   } = fields;
   return {
-    services: { notes, artifacts, files, group_chat, issues, schedules, scripts, db, events, browse, wakes },
+    services: { notes, artifacts, files, group_chat, issues, schedules, scripts, db, events, browse, images, wakes },
     run: createToolRun(run),
     hooks: { track_command, ensure_browser, touch_browser, cdp_target, before_command, secret_store },
   };

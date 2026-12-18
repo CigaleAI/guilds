@@ -277,6 +277,18 @@ export type BrowserUsageMetadata = {
   cost_usd: number;
 };
 
+/**
+ * What one `image_generate` call spent on its image model: the tokens and the cost the provider
+ * reported for it, a count or a cost it left out being zero.
+ */
+export type ImageUsageMetadata = {
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  cost_source: CompletionMetadata["cost_source"];
+};
+
 /** The fields a native tool reports about its call, kept on the call's result. */
 export type ReportedToolMetadata = {
   /** The exit code of the command a script or browser tool ran. */
@@ -289,6 +301,8 @@ export type ReportedToolMetadata = {
   steps?: number;
   /** What a `browse` call spent, counted in the usage counters apart from model calls. */
   browser_usage?: BrowserUsageMetadata;
+  /** What an `image_generate` call spent, counted in the usage counters as one model call. */
+  image_usage?: ImageUsageMetadata;
 };
 
 /** What a tool call records on its result: the call, how its output was kept, and what the tool reported. */

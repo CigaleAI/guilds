@@ -55,6 +55,7 @@ export type OfferedToolSettings = {
    * missing while it is.
    */
   browserOptimized: boolean;
+  imageModel: boolean;
   scripting: boolean;
   memory: boolean;
   schedules: boolean;
@@ -66,6 +67,7 @@ export function offeredToolSettings(config: AgentConfig, kind: RunRow["kind"]): 
   return {
     browser: config.browser,
     browserOptimized: config.browser_optimized === true,
+    imageModel: config.image_model !== null,
     scripting: config.scripting,
     memory: config.memory,
     schedules: kind !== "schedule",
@@ -77,7 +79,8 @@ export function offeredToolSettings(config: AgentConfig, kind: RunRow["kind"]): 
  * The snapshot's tool names that the live bindings of `scope`, in `rows`, still grant under
  * `settings`; connection tools and names no native tool owns stay offered. While the browser is
  * on, the step-by-step browser tools a snapshot froze stay offered whatever the browser's mode;
- * `browse` stays offered only while the agent's config keeps the agent-optimized browser on.
+ * `browse` stays offered only while the agent's config keeps the agent-optimized browser on, and
+ * `image_generate` only while it keeps an image model.
  */
 export function liveOfferedNames(
   snapshotNames: Set<string>,

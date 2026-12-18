@@ -27,6 +27,7 @@ const run: Run = {
     browser_language: "en-US",
     browser_optimized: false,
     browser_model: null,
+    image_model: null,
     harness: null,
     harness_model: null,
     harness_effort: null,

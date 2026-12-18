@@ -52,6 +52,37 @@ home and the store; they never pass through the model.
 A file is at most 10 MiB. An agent reaches every file through its
 access list alone.
 
+## Images
+
+`image_generate` makes an image with the agent's image model, the
+`image_model` of its configuration
+([Agents](../concepts/agents.md#configuration-keys)), and lands it in
+the agent's home. The orchestrator calls the model's provider with the
+organisation's key; the image's bytes never pass through the model
+that called the tool, which reads only where the image is.
+
+| Parameter | Required | Meaning |
+|---|---|---|
+| `prompt` | Yes | What the image shows, or how to change the references |
+| `home_path` | No | Where the image lands in the home, relative to it or absolute under it; default `images/<call id>` with the image's extension |
+| `references` | No | At most 16 JPEG, PNG, GIF, or WebP images of the home, each at most 10 MiB, to edit or work from |
+
+The result is `{ home_path, mime, bytes }`. The agent hands the image
+to others with `file_put`, and changes it by calling again with its
+path in `references`. An agent on a key cannot look at the image; a
+subscription agent's harness can open the file.
+
+A call is refused, with nothing asked of the provider, when the agent
+has no image model, the model's provider is not connected, the prompt
+is empty, or a reference is outside the home, too large, or not an
+image. A call the provider refuses answers `ERROR:` with the
+provider's message. The call stops when the run is cancelled or the
+provider takes more than five minutes.
+
+Each image is one model call in [Usage](../concepts/usage.md#image-calls).
+The provider is OpenRouter, through its Images API
+([Model keys](../concepts/model-keys.md#image-models)).
+
 ## Records
 
 Records of the organisation's collections: typed tables the operator

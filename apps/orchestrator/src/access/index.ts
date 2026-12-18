@@ -52,6 +52,8 @@ export const BROWSER_CAPABILITY_TOOLS = [
   "browser_screenshot",
   "browser_eval",
 ] as const;
+/** The tools the agent's settings offer, which no binding may name: the browser's, and `image_generate`. */
+export const SETTING_OFFERED_TOOLS = [...BROWSER_CAPABILITY_TOOLS, "image_generate"] as const;
 export const ACCESS_NATIVE_TOOLS = NATIVE_TOOLS;
 export const CATALOG_KINDS = ["native_tool", "mcp", "mcp_tool"] as const;
 /** What a binding switches: a native tool, a connector, or one of a connector's tools. */
@@ -167,7 +169,7 @@ export function validateCatalog(catalogKind: string, catalogId: string): [string
     if (id === "report_issue") {
       throw new BindingError(`${id} is not a binding`);
     }
-    if (isOneOf(BROWSER_CAPABILITY_TOOLS, id)) {
+    if (isOneOf(SETTING_OFFERED_TOOLS, id)) {
       throw new BindingError(`${id} is not a binding`);
     }
     if (!isOneOf(NATIVE_TOOLS, id)) {

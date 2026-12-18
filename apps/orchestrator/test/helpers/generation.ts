@@ -73,6 +73,7 @@ export const AGENT_CONFIG: ResolvedAgentConfig = {
   browser_language: "en-US",
   browser_optimized: false,
   browser_model: null,
+  image_model: null,
   harness: null,
   harness_model: null,
   harness_effort: null,
@@ -1112,6 +1113,7 @@ export function makeLoop(
     db: db as ToolboxDatabase,
     events,
     browse: null,
+    images: null,
     wakes,
   };
   const loop: GenerationLoop = new GenerationLoop(

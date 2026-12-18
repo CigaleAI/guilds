@@ -243,7 +243,7 @@ test("an agent config has no box: box, cpu, and memory_mib are unknown keys", ()
   for (const key of ["box", "cpu", "memory_mib"]) {
     assert.equal(CONFIG_KEYS.has(key), false, key);
   }
-  assert.equal(CONFIG_KEYS.size, 24);
+  assert.equal(CONFIG_KEYS.size, 25);
   assert.throws(() => validateAgentConfig({ model, box: "standard" }), /unknown keys: box/);
   assert.throws(() => validateAgentConfig({ model, cpu: 2, memory_mib: 3072 }), /unknown keys: cpu, memory_mib/);
   assert.equal("box" in validateAgentConfig({ model }), false);
@@ -276,6 +276,7 @@ test("a config that leaves out every setting but its model takes every default",
     browser_language: "en-US",
     browser_optimized: false,
     browser_model: null,
+    image_model: null,
     harness: null,
     harness_model: null,
     harness_effort: null,
@@ -650,6 +651,17 @@ test("browser_model is null without the agent-optimized browser; blank reads as 
     () => validateAgentConfig({ ...browsing, browser_model: VALID_CONFIG.model }),
     /browser_model is only for the agent-optimized browser/,
   );
+});
+
+test("image_model is a model of a provider that generates images; null or blank reads as none", () => {
+  const banana = "openrouter/google/gemini-nano-banana-2.1";
+  assert.equal(validateAgentConfig({ ...VALID_CONFIG, image_model: ` ${banana} ` }).image_model, banana);
+  assert.equal(validateAgentConfig({ ...VALID_CONFIG, image_model: "" }).image_model, null);
+  assert.equal(validateAgentConfig({ ...VALID_CONFIG, image_model: null }).image_model, null);
+  const refused = /image_model must be a \{provider\}\/\{model\} of a provider that generates images: openrouter/;
+  assert.throws(() => validateAgentConfig({ ...VALID_CONFIG, image_model: "openai/gpt-image-2" }), refused, "a provider without images");
+  assert.throws(() => validateAgentConfig({ ...VALID_CONFIG, image_model: "banana" }), refused, "no provider");
+  assert.throws(() => validateAgentConfig({ ...VALID_CONFIG, image_model: 4 }), refused, "not a string");
 });
 
 test("secretPayload keeps a value without the whitespace around it and refuses one of only whitespace", () => {

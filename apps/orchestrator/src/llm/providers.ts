@@ -1,7 +1,7 @@
 // The model providers core speaks to. One row is the whole definition of a provider: its id is
 // the prefix of every stored model id (`{provider}/{model}`), and the row says whether a cost is
-// computed for its calls, which API it speaks and where, and which models.dev provider lists its
-// catalog.
+// computed for its calls, which API it speaks and where, which models.dev provider lists its
+// catalog, and whether it generates images.
 
 export const PROVIDER_IDS = ["openai", "anthropic", "openrouter", "xai", "deepinfra", "local"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
@@ -20,6 +20,8 @@ export type ProviderDef = {
   baseURL: string | null;
   /** The models.dev provider the catalog is read from; null for `local`, which lists its endpoint. */
   modelsDev: string | null;
+  /** Whether the provider generates images: an Images API under its base URL, at `/images`, listing its models at `/images/models`. */
+  images: boolean;
 };
 
 export const PROVIDERS: readonly ProviderDef[] = [
@@ -30,6 +32,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
     api: "chat-completions",
     baseURL: "https://api.openai.com/v1",
     modelsDev: "openai",
+    images: false,
   },
   {
     id: "anthropic",
@@ -38,6 +41,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
     api: "messages",
     baseURL: "https://api.anthropic.com",
     modelsDev: "anthropic",
+    images: false,
   },
   {
     id: "openrouter",
@@ -46,6 +50,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
     api: "chat-completions",
     baseURL: "https://openrouter.ai/api/v1",
     modelsDev: "openrouter",
+    images: true,
   },
   {
     id: "xai",
@@ -54,6 +59,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
     api: "chat-completions",
     baseURL: "https://api.x.ai/v1",
     modelsDev: "xai",
+    images: false,
   },
   {
     id: "deepinfra",
@@ -62,6 +68,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
     api: "chat-completions",
     baseURL: "https://api.deepinfra.com/v1/openai",
     modelsDev: "deepinfra",
+    images: false,
   },
   {
     id: "local",
@@ -70,6 +77,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
     api: "chat-completions",
     baseURL: null,
     modelsDev: null,
+    images: false,
   },
 ];
 
@@ -106,6 +114,12 @@ export function parseModelId(model: string): ProviderModel | null {
     return null;
   }
   return { provider, model: rest };
+}
+
+/** The provider of a stored model id when it generates images; null for any other id. */
+export function imageProviderOf(model: string): ProviderDef | null {
+  const provider = parseModelId(model)?.provider ?? null;
+  return provider?.images ? provider : null;
 }
 
 export function providerOf(model: string): ProviderDef | null {
