@@ -536,10 +536,11 @@ export class GroupChat {
       }
     }
     let decision: RecipientDecision;
-    if (!this._router.configured) {
+    const router = await this._router.forOrg?.(members[0]?.org_id ?? "") ?? this._router;
+    if (!router.configured) {
       decision = { source: "tags", names: fanout };
     } else {
-      decision = await this._router.recipients({
+      decision = await router.recipients({
         rows,
         members,
         pending,

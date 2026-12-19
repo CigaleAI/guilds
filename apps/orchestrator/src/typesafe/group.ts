@@ -420,7 +420,17 @@ export function createGroupRouter(options: GroupRouterOptions = {}): GroupRouter
   };
 }
 
-export function defaultGroupRouter(): GroupRouter {
+export function defaultGroupRouter(keyForOrg?: (orgId: string) => Promise<string | undefined>): GroupRouter {
+  if (keyForOrg) {
+    const fallback = defaultGroupRouter();
+    return {
+      ...createGroupRouter({ client: createTypeSafeClient({ apiKey: "" }) }),
+      async forOrg(orgId) {
+        const apiKey = await keyForOrg(orgId);
+        return apiKey === undefined ? fallback : createGroupRouter({ client: createTypeSafeClient({ apiKey }) });
+      },
+    };
+  }
   if (process.env.NODE_TEST_CONTEXT) {
     return createGroupRouter({ sources: { env: {}, keys: {} } });
   }

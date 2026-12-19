@@ -61,7 +61,7 @@ export function RoutinesTab({ agent }: RoutinesTabProps) {
                 density="compact"
                 interactive
                 selected={isSelected}
-                title={routine.description || routine.label}
+                title={routine.description.split("\n", 1)[0] || routine.label}
                 meta={`${routine.label} · ${nextWake(routine)}`}
                 trail={
                   <Tag tone={isSelected ? "on-plum" : "well"} font="sans">
@@ -108,7 +108,7 @@ function RoutineDetail({ agent, routine }: RoutineDetailProps) {
   const runs = useStudioRuns(session.id, agent.id);
   const inspector = useStudioInspector(session.id, agent.id);
   const fired = (runs.data ?? []).filter((run) => run.schedule_id === routine.id);
-  const title = routine.description || routine.label;
+  const title = routine.description.split("\n", 1)[0] || routine.label;
 
   return (
     <>
@@ -157,6 +157,8 @@ function RoutineDetail({ agent, routine }: RoutineDetailProps) {
         </Banner>
       ) : null}
       <section className="flex flex-col gap-2">
+        <h3 className="type-label text-muted">Description</h3>
+        <Markdown density="compact">{routine.description}</Markdown>
         <h3 className="type-label text-muted">Instruction</h3>
         <div className="rounded-lg bg-surface px-4 py-3">
           <Markdown density="compact">{routine.instruction}</Markdown>

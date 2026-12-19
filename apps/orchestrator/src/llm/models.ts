@@ -199,9 +199,9 @@ export class ModelsService {
       .sort((left, right) => left.label.localeCompare(right.label));
   }
 
-  private async connected(orgId: string, provider: ProviderDef): Promise<{ connected: boolean; baseURL: string | null }> {
+  private async connected(orgId: string, provider: ProviderDef, kind?: MediaKind): Promise<{ connected: boolean; baseURL: string | null }> {
     try {
-      const credentials = await this.deps.credentials.modelCredentials(orgId, provider.id);
+      const credentials = await this.deps.credentials.modelCredentials(orgId, provider.id, kind ? { kind, phase: "check" } : undefined);
       return { connected: credentials !== null, baseURL: credentials?.baseURL ?? null };
     } catch (error) {
       if (error instanceof PolicyError) {
@@ -275,7 +275,7 @@ export class ModelsService {
   async mediaModels(orgId: string, kind: MediaKind): Promise<MediaModel[]> {
     const models: MediaModel[] = [];
     for (const provider of PROVIDERS.filter((candidate) => generatesMedia(candidate, kind))) {
-      if ((await this.connected(orgId, provider)).connected) {
+      if ((await this.connected(orgId, provider, kind)).connected) {
         models.push(...(await this.listedMediaModels(provider, kind)));
       }
     }

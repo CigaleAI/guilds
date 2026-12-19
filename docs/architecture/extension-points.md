@@ -145,7 +145,12 @@ and `trusted-header`. Paths below are under
   resource on deletion, including when a recipe undoes its work.
   Agent creation, config edits, moves and machine resizing recheck the
   target on the connection writing the change.
-- **Model credentials.** `modelCredentials(orgId, provider)` returns
+- **Model credentials.** The optional `systemOneKey(orgId)` scopes group
+  routing, history selection and optimized browsing. An empty string disables
+  System One. Undefined uses the instance configuration. An optional third
+  argument to `modelCredentials(orgId, provider, media)` distinguishes image
+  and video checks, starts and video polling. Only a start initiates paid
+  generation. Video calls carry the stable job ID. The method returns
   the `apiKey`, an optional `baseURL`, and an optional `onUsage`
   callback core calls once per completion with the run id, model,
   token usage, and cost. It returns null while the provider is not

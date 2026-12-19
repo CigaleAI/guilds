@@ -34,6 +34,7 @@ export type RoutedMember = Pick<GuildAgentRow, "name" | "focus" | "task">;
 
 /** What a group chat asks of its router: who a message wakes, and which history an agent reads. */
 export type GroupRouter = {
+  forOrg?(orgId: string): Promise<GroupRouter>;
   configured: boolean;
   recipients(args: {
     rows: RoutedMessage[];

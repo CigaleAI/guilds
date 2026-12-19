@@ -435,7 +435,7 @@ broken:
      fail the apply
    - insert its routines paused, with tags and note paths rewritten the
      same way. An empty instruction takes the role's Task. Each
-     instruction is cut to 2,000 characters, the routine limit
+     instruction is cut to 6,000 characters, the routine limit
    - write its native-tool bindings at agent scope
 6. create each `create` collection with the recipe's columns. A
    collection that appeared under that name since preview is a

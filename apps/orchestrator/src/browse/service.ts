@@ -61,10 +61,6 @@ export class BrowseService {
    * its time limit and a grace period pass.
    */
   async run(run: ToolRun, hooks: ToolHooks, call: ToolInvocation, request: BrowseRequest): Promise<BrowseOutcome> {
-    const jevKey = typeSafeApiKey().trim();
-    if (!jevKey) {
-      throw new BrowseError("the agent-optimized browser needs the System One key under Platform keys");
-    }
     if (hooks.cdp_target === null) {
       throw new BrowseError("the agent-optimized browser needs the agent's browser");
     }
@@ -72,6 +68,10 @@ export class BrowseService {
     const model = agent?.config.browser_model ?? null;
     if (agent === null || model === null) {
       throw new BrowseError("the agent-optimized browser needs a browser model in the agent's settings");
+    }
+    const jevKey = (await this.deps.credentials.systemOneKey?.(agent.org_id ?? "") ?? typeSafeApiKey()).trim();
+    if (!jevKey) {
+      throw new BrowseError("the agent-optimized browser needs the System One key under Platform keys");
     }
     const credentials = await resolveModelCredentials(this.deps.credentials, agent.org_id ?? "", model);
     const env = fastbrowseEnv(jevKey, model, credentials);

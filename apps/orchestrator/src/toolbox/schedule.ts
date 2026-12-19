@@ -54,8 +54,8 @@ async function publish(services: ToolServices, run: ToolRun, action: string, sch
 
 /** What a new routine says of itself: the label it is listed under, and what its wake-ups ask. */
 const RoutineCopy = Type.Object({
-  description: Type.String({ description: "one-line label for the Routine tab and schedule_list" }),
-  instruction: Type.String({ description: "short markdown for the Schedule wake-up user message" }),
+  description: Type.String({ description: "Markdown description (up to 1200 characters) for the Routine tab and schedule_list" }),
+  instruction: Type.String({ description: "Markdown (up to 6000 characters) for the Schedule wake-up user message" }),
 });
 
 async function createAndPublish(
@@ -74,8 +74,8 @@ const CRON_DESCRIPTION =
   "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; " +
   "use schedule_create_window for those. cron is a 5-field UTC expression " +
   "(minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive " +
-  "wake-ups must be at least 5 minutes apart. description is a one-line label for the " +
-  "Routine tab and schedule_list. instruction is short markdown stored on the schedule row " +
+  "wake-ups must be at least 5 minutes apart. description is Markdown for the " +
+  "Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row " +
   "and passed on the Schedule wake-up user message.";
 
 const WINDOW_DESCRIPTION =
@@ -83,8 +83,8 @@ const WINDOW_DESCRIPTION =
   "a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as " +
   "Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; " +
   "end before start spans midnight. max_wakes is the most wake-ups per window; actual times " +
-  "and gaps vary, and gaps are at least 5 minutes. description is a one-line label for the " +
-  "Routine tab and schedule_list. instruction is short markdown stored on the schedule row " +
+  "and gaps vary, and gaps are at least 5 minutes. description is Markdown for the " +
+  "Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row " +
   "and passed on the Schedule wake-up user message.";
 
 /** The arguments of a call that names one routine: its id, as `schedule_list` shows it. */
@@ -127,7 +127,7 @@ export const scheduleCreateWindow = nativeTool({
 
 export const scheduleList = nativeTool({
   name: "schedule_list",
-  description: "List this agent's schedules, one-line descriptions, " + "and when each fires next (UTC).",
+  description: "List this agent's schedules, Markdown descriptions, " + "and when each fires next (UTC).",
   parameters: Type.Object({}),
   async handler(services, run) {
     return schedules(services, run).listForAgent(run.agent_id);
@@ -169,10 +169,10 @@ export const scheduleUpdate = nativeTool({
       }),
     ),
     description: Type.Optional(
-      jsonArgument({ type: "string", description: "new one-line label for the Routine tab and schedule_list" }),
+      jsonArgument({ type: "string", description: "new Markdown description (up to 1200 characters) for the Routine tab and schedule_list" }),
     ),
     instruction: Type.Optional(
-      jsonArgument({ type: "string", description: "new short markdown for the Schedule wake-up user message" }),
+      jsonArgument({ type: "string", description: "new Markdown (up to 6000 characters) for the Schedule wake-up user message" }),
     ),
   }),
   async handler(services, run, _hooks, call) {

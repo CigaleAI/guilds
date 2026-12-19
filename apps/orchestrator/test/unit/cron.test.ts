@@ -66,10 +66,14 @@ test("cron_gap_counts_the_wait_from_one_day_to_the_next", () => {
 });
 
 test("validate instruction and description", () => {
+  const markdown = "## Digest\n\n- **Mail**\n  - Follow up";
+  assert.equal(validateScheduleDescription(markdown), markdown);
+  assert.equal(validateScheduleDescription("x".repeat(1200)).length, 1200);
+  assert.equal(validateInstruction("x".repeat(6000)).length, 6000);
   assert.equal(validateInstruction("  check mail  "), "check mail");
   assert.throws(() => validateInstruction("   "), /non-whitespace/);
   assert.throws(() => validateInstruction("x".repeat(INSTRUCTION_MAX + 1)), /at most/);
-  assert.equal(validateScheduleDescription("  check mail\nevery Monday  "), "check mail every Monday");
+  assert.equal(validateScheduleDescription("  check mail\nevery Monday  "), "check mail\nevery Monday");
   assert.throws(() => validateScheduleDescription("   "), /non-whitespace/);
   assert.throws(() => validateScheduleDescription("x".repeat(DESCRIPTION_MAX + 1)), /at most/);
 });

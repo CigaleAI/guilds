@@ -5,7 +5,6 @@ import { useIdentity } from "../../../app/identity";
 import {
   Button,
   Segmented,
-  TextAreaField,
   TextField,
   Banner,
   Dialog,
@@ -16,13 +15,14 @@ import {
   DialogHeader,
   toast,
 } from "@guildsrun/ui";
+import { RoutineMarkdown } from "./RoutineMarkdown";
 import { describeCron, describeWindow } from "./describeTiming";
 
 type Mode = "cron" | "window";
 
 /** The server's limits on a routine's text. */
-const descriptionMax = 400;
-const instructionMax = 2000;
+const descriptionMax = 1200;
+const instructionMax = 6000;
 
 const timezones = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC")];
 
@@ -195,7 +195,7 @@ export function RoutineForm({ agentId, agentName, routine, open, onOpenChange }:
         onOpenChange(next);
       }}
     >
-      <DialogContent size="md">
+      <DialogContent size="lg">
         <form onSubmit={submit} className="flex min-h-0 flex-col">
           <DialogHeader
             title={copy.title}
@@ -230,26 +230,18 @@ export function RoutineForm({ agentId, agentName, routine, open, onOpenChange }:
                 onChange={(next) => setDraft({ ...draft, window: next })}
               />
             )}
-            <TextField
-              tone="surface"
+            <RoutineMarkdown
               label="Description"
-              required
-              maxLength={descriptionMax}
-              showCount
+              limit={descriptionMax}
               value={draft.description}
-              onChange={(event) => setDraft({ ...draft, description: event.currentTarget.value })}
-              placeholder="One-line label"
+              onChange={(description) => setDraft({ ...draft, description })}
+              hint="Shown in the routine list and details."
             />
-            <TextAreaField
-              tone="surface"
+            <RoutineMarkdown
               label="Instruction"
-              required
-              rows={5}
-              maxLength={instructionMax}
-              showCount
+              limit={instructionMax}
               value={draft.instruction}
-              onChange={(event) => setDraft({ ...draft, instruction: event.currentTarget.value })}
-              placeholder="What to do on this wake-up"
+              onChange={(instruction) => setDraft({ ...draft, instruction })}
               hint="Sent to the agent as the wake-up message."
             />
             {save.isError ? (
@@ -262,7 +254,7 @@ export function RoutineForm({ agentId, agentName, routine, open, onOpenChange }:
             <DialogClose asChild>
               <Button variant="ghost">Cancel</Button>
             </DialogClose>
-            <Button type="submit" disabled={save.isPending}>
+            <Button type="submit" disabled={save.isPending || !draft.description.trim() || !draft.instruction.trim()}>
               {save.isPending ? copy.pending : copy.submit}
             </Button>
           </DialogFooter>

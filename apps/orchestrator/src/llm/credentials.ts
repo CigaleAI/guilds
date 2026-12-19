@@ -29,9 +29,17 @@ export type ModelCredentials = {
   onUsage?(usage: ModelUsage): Promise<void>;
 };
 
+/** Listing and validation are free. Video polling resumes the original job. */
+export type MediaRequest =
+  | { kind: "image" | "video"; phase: "check" }
+  | { kind: "image"; phase: "start"; model: string }
+  | { kind: "video"; phase: "start" | "poll"; model: string; jobId: string };
+
 export type ModelCredentialsProvider = {
+  /** An explicit empty key disables System One. Undefined leaves the instance setting in effect. */
+  systemOneKey?(orgId: string): Promise<string | undefined>;
   /** The credentials of a provider for an organisation, or null while it is not connected. May throw a `PolicyError`. */
-  modelCredentials(orgId: string, provider: string): Promise<ModelCredentials | null>;
+  modelCredentials(orgId: string, provider: string, media?: MediaRequest): Promise<ModelCredentials | null>;
 };
 
 /** The last characters of a key, shown in place of it. */
@@ -140,9 +148,10 @@ export async function resolveModelCredentials(
   credentials: ModelCredentialsProvider,
   orgId: string,
   model: string,
+  media?: MediaRequest,
 ): Promise<ModelCredentials> {
   const provider = requireProvider(model);
-  const resolved = await credentials.modelCredentials(orgId, provider.id);
+  const resolved = await credentials.modelCredentials(orgId, provider.id, media);
   if (!resolved) {
     throw new ModelNotConnectedError(provider.id);
   }
@@ -154,8 +163,9 @@ export async function assertModelConnected(
   credentials: ModelCredentialsProvider,
   orgId: string,
   model: string,
+  media?: MediaRequest,
 ): Promise<void> {
-  await resolveModelCredentials(credentials, orgId, model);
+  await resolveModelCredentials(credentials, orgId, model, media);
 }
 
 export function isPolicyError(error: unknown): error is PolicyError {

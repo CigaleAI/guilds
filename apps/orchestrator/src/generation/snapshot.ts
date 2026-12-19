@@ -34,7 +34,7 @@ export type RunOffer = { tools: string[]; mcp: RuntimeAccess["mcp"] };
 export function runOffer(config: ResolvedAgentConfig, access: RuntimeAccess, kind: RunKind): RunOffer {
   const tools = offeredToolNames(access.tools, {
     browser: config.browser,
-    browserOptimized: isOptimizedBrowserOn(config),
+    browserOptimized: config.browser_optimized === true && (access.systemOneAvailable ?? isOptimizedBrowserOn(config)),
     imageModel: config.image_model !== null,
     videoModel: config.video_model !== null,
     scripting: config.scripting,

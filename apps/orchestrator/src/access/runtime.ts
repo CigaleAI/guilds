@@ -32,6 +32,7 @@ export type RuntimeMcpConnection = Omit<RunMcpConnection, "tools"> & {
 };
 
 export type RuntimeAccess = {
+  systemOneAvailable?: boolean;
   tools: string[];
   secrets: SecretRef[];
   mcp: RuntimeMcpConnection[];

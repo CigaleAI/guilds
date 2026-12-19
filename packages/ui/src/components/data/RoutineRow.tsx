@@ -17,7 +17,7 @@ export type RoutineState =
   | { kind: "held" };
 
 export type RoutineRowProps = Omit<ComponentProps<"div">, "children" | "onSelect"> & {
-  /** The routine's one-line description. */
+  /** The routine's Markdown description. */
   description: string;
   /** The agent it wakes; left out where the agent is already known, such as its own inspector. */
   agentName?: string;
@@ -90,7 +90,7 @@ export function RoutineRow({
           />
         </Tile>
         <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-          <span className="max-w-full truncate text-md font-semibold">{description}</span>
+          <span className="max-w-full truncate text-md font-semibold">{description.split("\n", 1)[0]!.replace(/^#+\s+/, "").replace(/\*\*|__|`/g, "")}</span>
           <span
             className="max-w-full truncate font-mono text-2xs text-muted group-data-[selected=true]/routine:text-on-plum-muted"
             title={scheduleLabel}

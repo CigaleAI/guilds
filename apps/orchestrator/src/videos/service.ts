@@ -69,7 +69,7 @@ export class VideoService {
     }
     const jobId = newId("vid");
     const homePath = videoHomePath(run.agent_home, ask.homePath, jobId);
-    const credentials = await resolveModelCredentials(this.deps.credentials, agent.org_id ?? "", model);
+    const credentials = await resolveModelCredentials(this.deps.credentials, agent.org_id ?? "", model, { kind: "video", phase: "start", model, jobId });
     const timeout = AbortSignal.timeout(START_TIMEOUT_MS);
     const signal = run.cancel_event ? AbortSignal.any([run.cancel_event.signal, timeout]) : timeout;
     const started = await startVideo({ ...ask.clip, model }, credentials, signal, this.deps.fetch);

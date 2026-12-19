@@ -14,6 +14,11 @@ Click the agent in the sidebar. Open its **Routine** tab. Click
 - **Description**: `Five-minute check`
 - **Instruction**: `Say hello and tell me the time.`
 
+Both fields accept Markdown. Use **Write** to edit the source or format
+a selection and **Preview** to check the rendered text. The description
+can contain 1,200 characters and the wake-up instruction 6,000. The agent
+receives the instruction with Markdown intact.
+
 The form shows the timing in words. Click **Add routine**.
 
 You should see the routine in the list, with its next wake-up time.

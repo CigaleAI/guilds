@@ -294,7 +294,7 @@ function RoutineDetail({ routine, wakes, guildId, agentId, onEdit, onDelete }: R
       className="flex flex-col gap-4 rounded-lg bg-surface p-4"
     >
       <div className="flex flex-col gap-1">
-        <h3 className="text-lg font-semibold">{routine.description}</h3>
+        <Markdown>{routine.description}</Markdown>
         <p className="text-sm text-fg-2">{routine.label}</p>
       </div>
       <Facts

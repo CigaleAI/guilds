@@ -183,11 +183,11 @@ export const EditRoutineArguments = Type.Object({
     ),
   ),
   description: Type.Optional(
-    Type.String({ description: "One-line label shown in the Routine tab, at most 400 characters." }),
+    Type.String({ description: "Markdown description shown in the Routine tab, at most 1200 characters." }),
   ),
   instruction: Type.Optional(
     Type.String({
-      description: "Short markdown the agent receives on each wake-up, at most 2000 characters: what this wake-up is for, not the agent's whole Task.",
+      description: "Markdown the agent receives on each wake-up, at most 6000 characters: what this wake-up is for, not the agent's whole Task.",
     }),
   ),
   paused: Type.Optional(

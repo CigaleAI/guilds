@@ -159,7 +159,9 @@ export class RunVideos {
     let asked: AskedJob;
     let standing: Awaited<ReturnType<typeof pollVideo>>;
     try {
-      asked = { job, agent, credentials: await resolveModelCredentials(this.services.credentials, agent.org_id ?? "", job.model) };
+      asked = { job, agent, credentials: await resolveModelCredentials(this.services.credentials, agent.org_id ?? "", job.model, {
+        kind: "video", phase: "poll", model: job.model, jobId: job.id,
+      }) };
       standing = await pollVideo(
         { model: job.model, pollingUrl: job.polling_url },
         asked.credentials,

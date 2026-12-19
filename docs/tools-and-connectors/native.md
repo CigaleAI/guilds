@@ -351,8 +351,8 @@ Seven tools manage the agent's own schedules
   times. An `end` before `start` spans midnight. `max_wakes` is the
   most wake-ups per window.
 - Consecutive wake-ups are at least 5 minutes apart.
-- `description` is a one-line label, at most 400 characters.
-- `instruction` is markdown, at most 2,000 characters. It is stored on
+- `description` is Markdown, at most 1,200 characters.
+- `instruction` is Markdown, at most 6,000 characters. It is stored on
   the schedule and passed on the wake-up message.
 - An argument of the wrong type is refused, and nothing is written.
 

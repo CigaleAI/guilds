@@ -1,6 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { agentLogins, agentRuntime, type RuntimeAccess } from "../access/runtime.js";
-import { isOptimizedBrowserOn, resolveAgentConfig } from "../agents/config.js";
+import type { ModelCredentialsProvider } from "../llm/credentials.js";
+import { resolveAgentConfig } from "../agents/config.js";
 import { AgentValidationError, validateAgentConfig } from "../agents/validation.js";
 import { agentActor } from "../artifacts/actors.js";
 import { ArtifactError } from "../artifacts/errors.js";
@@ -93,6 +94,7 @@ export type RunPreparationServices = {
   mcp: ConnectorPool;
   scripts: Scripts;
   groupRouter: GroupRouter;
+  credentials?: ModelCredentialsProvider;
   generations: ActiveGenerations;
   machines: AgentMachines;
 };
@@ -150,7 +152,7 @@ function promptCapabilities(config: AgentConfig, offer: RunOffer, repositories: 
     notes: offers(NOTE_TOOLS),
     files: offers(FILE_TOOLS),
     browser: Boolean(config.browser),
-    browserOptimized: isOptimizedBrowserOn(config),
+    browserOptimized: tools.includes("browse"),
     memory,
     memoryWrite: memory && tools.includes("memory_write"),
     tools: tools.length > 0,
@@ -199,7 +201,8 @@ export class RunPreparation {
     const caps = promptCapabilities(config, offer, repositories);
     const standing = standingForCapabilities(rawStanding, caps);
     const historyRows = await db.listGroupMessages(agent.guild_id, { throughSeq });
-    const history = await groupRouter.history({
+    const router = await groupRouter.forOrg?.(agent.org_id ?? "") ?? groupRouter;
+    const history = await router.history({
       rows: historyRows,
       agentName: agent.name,
       agentFocus: agent.focus,
@@ -243,6 +246,10 @@ export class RunPreparation {
     try {
       const config = resolveAgentConfig(validateAgentConfig(agent.config), agent.guild_keep_tool_result_generations);
       const access = await this.services.db.agentRuntime(agent, this.services.mcp);
+      if (config.browser_optimized) {
+        const key = await this.services.credentials?.systemOneKey?.(agent.org_id ?? "");
+        if (key !== undefined) return { config, access: { ...access, systemOneAvailable: Boolean(key) } };
+      }
       return { config, access };
     } catch (error) {
       if (error instanceof AgentValidationError || error instanceof McpDisconnectedError) {

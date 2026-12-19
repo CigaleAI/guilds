@@ -1,7 +1,7 @@
 import { Cron } from "croner";
 
-export const INSTRUCTION_MAX = 2000;
-export const DESCRIPTION_MAX = 400;
+export const INSTRUCTION_MAX = 6000;
+export const DESCRIPTION_MAX = 1200;
 export const MIN_GAP_MS = 5 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Any UTC day: a routine wakes at the same times of day on every day it fires.
@@ -71,12 +71,12 @@ function timesOfDay(cron: string): number[] {
   return fires;
 }
 
-/** A routine's description, whitespace collapsed; a missing one is refused. */
+/** A routine's description, Markdown with surrounding whitespace trimmed; a missing one is refused. */
 export function validateScheduleDescription(description: string | undefined): string {
   if (description === undefined) {
     throw new ScheduleError("description must be a string");
   }
-  const text = collapseWs(description);
+  const text = description.trim();
   if (!text) {
     throw new ScheduleError("description must contain non-whitespace text");
   }

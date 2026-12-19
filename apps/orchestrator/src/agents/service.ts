@@ -132,7 +132,8 @@ async function assertBrowserOptimizedReady(
   if (!config.browser_optimized || config.browser_model === null) {
     return;
   }
-  if (integrationState(SYSTEM_ONE) !== "on") {
+  const key = await services.modelCredentials.systemOneKey?.(orgId);
+  if (key === undefined ? integrationState(SYSTEM_ONE) !== "on" : !key) {
     throw new AgentValidationError("the agent-optimized browser needs the System One key under Platform keys");
   }
   await assertModelConnected(services.modelCredentials, orgId, config.browser_model);
@@ -168,7 +169,9 @@ async function assertMediaModelsConnected(
   for (const key of ["image_model", "video_model"] as const) {
     const model = config[key];
     if (model !== null && model !== previous?.[key]) {
-      await assertModelConnected(services.modelCredentials, orgId, model);
+      await assertModelConnected(services.modelCredentials, orgId, model, {
+        kind: key === "image_model" ? "image" : "video", phase: "check",
+      });
     }
   }
 }

@@ -43,7 +43,7 @@ export class ImageService {
     if (agent === null || model === null) {
       throw new MediaError("image_generate needs an image model in the agent's settings");
     }
-    const credentials = await resolveModelCredentials(this.deps.credentials, agent.org_id ?? "", model);
+    const credentials = await resolveModelCredentials(this.deps.credentials, agent.org_id ?? "", model, { kind: "image", phase: "start", model });
     const timeout = AbortSignal.timeout(IMAGE_TIMEOUT_MS);
     const signal = run.cancel_event ? AbortSignal.any([run.cancel_event.signal, timeout]) : timeout;
     const image = await generateImage({ model, prompt, references }, credentials, signal, this.deps.fetch);

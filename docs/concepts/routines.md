@@ -1,7 +1,7 @@
 # Routines
 
 A routine wakes an [agent](agents.md) on a schedule, with no one
-posting. Each routine has a timing, a one-line description, and a
+posting. Each routine has a timing, a Markdown description, and a
 short instruction. When it comes due, the agent gets a one-shot
 [run](runs.md) that hands it the instruction.
 
@@ -167,8 +167,8 @@ chip. The guild **Settings** tab edits the same switch
 | Window times | 24-hour `HH:MM`; start and end must differ |
 | Window timezone | an IANA name, such as `Europe/Paris` |
 | Wake-ups a day | positive; must leave at least 5 minutes per wake-up |
-| Description | non-empty, collapsed to one line, at most 400 characters |
-| Instruction | non-empty Markdown, trimmed, at most 2000 characters |
+| Description | non-empty Markdown, trimmed, at most 1200 characters |
+| Instruction | non-empty Markdown, trimmed, at most 6000 characters |
 | Ticker | every 30 seconds |
 | Busy agent | skipped this tick, stays due |
 | Agent disabled by a blocking issue | stays due until the issue is resolved |
@@ -189,7 +189,7 @@ A routine is a row of `schedules`:
 | `agent_id` | the agent; deleting the agent deletes its schedules |
 | `cron` | the 5-field UTC expression, or null |
 | `wake_window` | the random window, or null; exactly one of `cron` and `wake_window` is set |
-| `description` | the one-line description |
+| `description` | the Markdown description |
 | `instruction` | the Markdown instruction |
 | `paused` | the routine's own pause |
 | `next_run_at` | the planned wake-up |

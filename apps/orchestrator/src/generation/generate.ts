@@ -131,6 +131,7 @@ async function memoryReplacedBy(db: Pick<RunGeneratorDatabase, "listMessages">, 
 
 /** What generations run with, built once by the loop. */
 export type RunGeneratorServices = {
+  systemOneKey?: (orgId: string) => Promise<string | undefined>;
   db: RunGeneratorDatabase;
   scripts: Scripts;
   events: RunEventBus;
@@ -465,7 +466,9 @@ export class RunGenerator {
    */
   private async warnBrowseKeyMissing(gen: Generation): Promise<void> {
     const { agent, run } = gen;
-    if (agent.config.browser_optimized !== true || isOptimizedBrowserOn(agent.config)) {
+    if (agent.config.browser_optimized !== true) return;
+    const key = await this.services.systemOneKey?.(agent.org_id ?? "");
+    if (key === undefined ? isOptimizedBrowserOn(agent.config) : Boolean(key)) {
       return;
     }
     if (run.metadata.browse_integration_off_at) {

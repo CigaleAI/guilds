@@ -233,6 +233,7 @@ export class GenerationLoop implements GroupRunner {
       mcp: this.mcp,
       scripts: this.scripts,
       groupRouter,
+      credentials: this.credentials,
       generations: this.generations,
       machines: this.machines,
     });
@@ -294,6 +295,7 @@ export class GenerationLoop implements GroupRunner {
       timings.schedulerTickMs,
     );
     this.generator = new RunGenerator({
+      ...(this.credentials.systemOneKey ? { systemOneKey: this.credentials.systemOneKey } : {}),
       db,
       scripts: this.scripts,
       events: this.events,
@@ -655,7 +657,7 @@ export function generationLoop(
   services: GenerationLoopServices,
   timings: GenerationLoopTimings = LOOP_TIMINGS,
 ): GenerationLoop {
-  const groupRouter = services.groupRouter ?? defaultGroupRouter();
+  const groupRouter = services.groupRouter ?? defaultGroupRouter(services.credentials?.systemOneKey);
   // The chat is called after the loop below is built, and asks it whether a guild is being deleted.
   const groupChat = guildGroupChat(db, {
     is_deleting: (guildId) => loop.isDeletingGuild(guildId),

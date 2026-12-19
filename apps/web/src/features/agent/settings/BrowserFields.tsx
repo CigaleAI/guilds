@@ -151,7 +151,7 @@ function OptimizedBrowserField({ form, onChange, models }: BrowserModelsProps) {
     <div className="flex flex-col gap-2">
       <Toggle
         label="Agent-optimized browser"
-        description="Delegates whole web tasks to the browse tool, with page citations. Needs a System One platform key."
+        description="Delegates whole web tasks to the browse tool, with page citations. Requires access to System One."
         checked={form.browser_optimized}
         disabled={gap !== null && !form.browser_optimized}
         onCheckedChange={(on) => onChange(withBrowserOptimized(form, on, models))}
