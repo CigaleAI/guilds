@@ -41,8 +41,8 @@ The home holds:
   ([Browser](browser.md))
 - `screenshots/latest.jpg`, the page `browser_screenshot` saved last
 - `repos/`, a subscription agent's clones ([Code work](coding/index.md))
-- `.runs/`, the logs of its harness turns, and the images
-  attached to a subscription agent's messages
+- `.runs/`, the logs of a subscription agent's harness turns, and,
+  while a generation runs, the images attached to its run's messages
   ([Runs](runs.md#attachments))
 - `.bash_history`, the CLI tab's shell history
 - `.gitconfig`, caches, and toolchains

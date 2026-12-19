@@ -26,7 +26,8 @@ export const videoGenerate = nativeTool({
   name: VIDEO_TOOL,
   description:
     "Ask your video model for a video from a prompt, optionally opening on first_frame, closing on " +
-    "last_frame, or worked from the images in references, all images of your home. Making a video " +
+    "last_frame, or worked from the images in references, all images of your home; an image attached " +
+    "to a message is there at the path its message names. Making a video " +
     "takes from half a minute to several minutes, so this call only starts it: the result is the " +
     "video's id and the home_path it will land at. When it is ready, this run takes one more turn " +
     "that opens with a Video message saying where it is and what it cost, or why it failed. Finish " +

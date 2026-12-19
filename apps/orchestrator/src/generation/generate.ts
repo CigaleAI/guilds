@@ -304,11 +304,19 @@ export class RunGenerator {
     }
     try {
       if (gen.source === "key") {
+        logOperationFailure(
+          await this.services.completion.placeRunAttachments(gen, gen.agent, ready.tools.run.workspace_dir),
+          "warn",
+        );
         await this.runSteps(gen, ready.tools);
       } else {
         await harness.runTurn(gen, ready.tools);
       }
     } finally {
+      logOperationFailure(
+        await this.services.completion.removeRunAttachments(gen, gen.agent, ready.tools.run.workspace_dir),
+        "warn",
+      );
       if (gen.source === "subscription") {
         await coding.endTurnInRepositories(gen, ready.sandbox, ready.tools.run.code_repositories);
       }

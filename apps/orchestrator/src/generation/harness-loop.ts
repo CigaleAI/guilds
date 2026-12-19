@@ -1,5 +1,4 @@
 import type { AttachmentService } from "../attachments/store.js";
-import { AttachmentError } from "../attachments/types.js";
 import { HARNESS_INFO, HARNESS_TAKES_MAX_TURNS } from "../coding/harnesses.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
@@ -14,14 +13,12 @@ import {
 import {
   modelSourceOf,
   type AssistantMessage,
-  type AttachmentRef,
   type Harness,
   type TokenUsage,
   type RunConfigSnapshot,
   type RunHarnessTurn,
   type ToolCall,
 } from "../db/schema/index.js";
-import { writeAgentFile } from "../lib/agent-file.js";
 import { errorMessage, errorName, writeLog } from "../observability/log.js";
 import { callSegment } from "../toolbox/code.js";
 import {
@@ -66,7 +63,7 @@ import {
 } from "./harness-rows.js";
 import { harnessTurnFailure, unconnectedTurnFailure, type HarnessTurnEnding } from "./harness-ending.js";
 import { harnessNeverConnected, type HarnessGrant, type HarnessMcpServer } from "./harness-mcp.js";
-import { attachmentHomePath, harnessTurnPrompt, openingAttachments } from "./harness-prompt.js";
+import { harnessTurnPrompt, placeAttachments, runAttachments } from "./harness-prompt.js";
 import { pendingToolCalls, toolCallsOf, type GenerationTools } from "./tool-calls.js";
 import { maintenanceRun } from "./workspace.js";
 
@@ -371,7 +368,11 @@ export class HarnessLoop {
     const rows = await this.services.db.listMessages(gen.runId);
     const { system, prompt } = harnessTurnPrompt(rows, turn.ops.agent_home);
     try {
-      await this.placeAttachments(gen, turn.ops, openingAttachments(rows));
+      await placeAttachments(
+        this.services.attachments,
+        { orgId: gen.agent.org_id, runId: gen.runId, workspaceDir: turn.ops.workspace_dir },
+        runAttachments(rows),
+      );
       await launchHarness(turn.ops, turn.call_id, {
         harness: turn.harness,
         prompt,
@@ -394,24 +395,6 @@ export class HarnessLoop {
       );
       await this.services.events.recordError(gen, refused.code, refused);
       return false;
-    }
-  }
-
-  /**
-   * Writes each image in `refs` into the agent's home, through its host directory, at the path its
-   * turn's prompt names; refused on a box that keeps no images.
-   */
-  private async placeAttachments(gen: SubscriptionGeneration, run: ToolRun, refs: AttachmentRef[]): Promise<void> {
-    if (!refs.length) {
-      return;
-    }
-    const { attachments } = this.services;
-    if (attachments === null || run.workspace_dir === null) {
-      throw new AttachmentError(503, "attachments are not configured");
-    }
-    for (const ref of refs) {
-      const { bytes } = await attachments.getForOrg(gen.agent.org_id, ref.id);
-      await writeAgentFile(run.workspace_dir, attachmentHomePath(gen.runId, ref), bytes);
     }
   }
 

@@ -300,16 +300,29 @@ Chat Completions `image_url` parts:
 A Messages API provider receives the same parts as image blocks: a
 data URL as a base64 source, a signed URL as a URL source.
 
-A subscription agent's harness reads each image as a file. Before its
-turn starts, the orchestrator writes every image of the messages that
-open the generation into the agent's home, through its host
+Every image is also a file in the agent's home, so a tool that takes
+a path of the home, such as `image_generate` or `video_generate`
+([Native tools](../tools-and-connectors/native.md#images)), works from
+it. Before a generation's first step, the orchestrator writes every
+image of the run's messages into the agent's home, through its host
 directory, at `.runs/<run id>/attachments/<attachment id>/<filename>`,
-and the turn's prompt follows each message's text with one line per
-image: `Attached image: /home/<agent id>/.runs/<run id>/attachments/<attachment id>/<filename>`.
-The files go with the run's folder, which `.runs/` keeps for the
-agent's 20 most recent runs ([Process](coding/harnesses.md#process)). An
-image the store no longer holds fails the turn at start with
-`harness.start`.
+and the agent reads each message's text followed by one line per
+image:
+`Attached image: /home/<agent id>/.runs/<run id>/attachments/<attachment id>/<filename>`.
+The stored message keeps its own text. When the generation ends,
+however it ends, the orchestrator removes those files, so an image is
+on the agent's machine only while the agent works, and every
+generation of the run finds every image of the run at its path. A
+copy the agent made elsewhere in its home stays. A removal that fails
+is logged as `attachments.remove`, and the file stays until the run's
+next generation ends.
+
+A subscription agent's harness reads each image as that file alone,
+and its prompt names the images of the messages that open the
+generation; an image the store no longer holds fails the turn at
+start with `harness.start`. For an agent on a key, an image that
+cannot be written is logged as `attachments.place` and the generation
+goes on, the model reading the image itself.
 
 Token counting adds 1600 tokens per image. It does not encode those
 URLs.

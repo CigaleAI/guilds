@@ -3,7 +3,7 @@ import { after, afterEach, before, describe, test } from "node:test";
 import { generationLive } from "../../src/generation/completion.js";
 import { harnessTurnFailure } from "../../src/generation/harness-ending.js";
 import { harnessTurnTiming, type SubscriptionGeneration } from "../../src/generation/harness-loop.js";
-import { attachmentHomePath, harnessTurnPrompt, openingAttachments } from "../../src/generation/harness-prompt.js";
+import { attachmentHomePath, harnessTurnPrompt, runAttachments } from "../../src/generation/harness-prompt.js";
 import { configSnapshot } from "../../src/generation/snapshot.js";
 import { INTERRUPTED_CONTENT } from "../../src/generation/tool-calls.js";
 import type { MessageRow } from "../../src/db/runs.js";
@@ -478,7 +478,7 @@ describe("a harness turn's prompt and outcome", () => {
       "",
       "Attached image: /home/a_1/.runs/r/attachments/att_3/only.png",
     ].join("\n"));
-    assert.deepEqual(openingAttachments(rows).map((ref) => ref.id), ["att_1", "att_2", "att_3"], "the images of earlier generations are not placed again");
+    assert.deepEqual(runAttachments(rows).map((ref) => ref.id), ["att_old", "att_1", "att_2", "att_3"], "every image of the run is placed for the turn");
     assert.equal(attachmentHomePath("r_1", image("att_1", "shot.png") as AttachmentRef), ".runs/r_1/attachments/att_1/shot.png");
   });
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -156,7 +156,7 @@ async function chatIdle(guildId: string): Promise<void> {
   }
 }
 
-test("an image attached to a message reaches the harness as a file in the agent's home, named in its prompt", { timeout: 120_000 }, async () => {
+test("an image attached to a message is named to the harness as a file in the agent's home, and leaves it when the turn ends", { timeout: 120_000 }, async () => {
   const { agentId } = await subscriber("kinds-image");
   stub.replay([INIT!, ...REPLY]);
   const uploaded = await app.inject({
@@ -183,7 +183,7 @@ test("an image attached to a message reaches the harness as a file in the agent'
   const agent = await getAgent(database.pool, agentId);
   const home = await loop.machines.agentWorkspace(agent);
   assert.ok(typeof home === "string");
-  assert.deepEqual(readFileSync(path.join(home, ...relative.split("/"))), PNG, "the image's bytes are in the agent's home");
+  assert.ok(!existsSync(path.join(home, ...relative.split("/"))), "the image leaves the agent's home once the turn ends");
 });
 
 test("a group delivery runs a new session on the chat's latest messages, and the agent posts with group_post", { timeout: 120_000 }, async () => {

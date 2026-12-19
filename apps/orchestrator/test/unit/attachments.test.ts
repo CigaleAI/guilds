@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { ModelCompletion, generationLive } from "../../src/generation/completion.js";
+import { tempDir } from "../helpers/env.js";
 import { test } from "node:test";
 import {
   AttachmentError,
@@ -174,4 +178,58 @@ test("AttachmentService uploads and resolves only for models that accept images"
     () => service.resolveUploads("org_2", [uploaded.id]),
     (error: unknown) => error instanceof AttachmentError && error.status === 404,
   );
+});
+
+test("an agent on a key reads where each attached image is in its home, and the image is written there", async () => {
+  const stored = new Map<string, Record<string, unknown>>();
+  const db = {
+    async insertAttachment(row: { id: string; orgId: string; filename: string; mime: string; bytes: number; sha256: string; uploadedBy: string }) {
+      const made = { id: row.id, org_id: row.orgId, uploaded_by: row.uploadedBy, filename: row.filename, mime: row.mime, bytes: row.bytes, sha256: row.sha256, created_at: new Date() };
+      stored.set(row.id, made);
+      return made;
+    },
+    async getAttachment(id: string) {
+      return stored.get(id) ?? null;
+    },
+  };
+  const service = new AttachmentService(db as never, new MemoryBlobStore());
+  const uploaded = await service.upload({ orgId: "org_1", userId: "user_1", filename: "shot.png", bytes: PNG });
+  const ref = { id: uploaded.id, filename: "shot.png", mime: "image/png", kind: "image" as const };
+  const rows = [
+    { run_id: "r_1", seq: 0, payload: { role: "system", content: "sys" }, metadata: {} },
+    { run_id: "r_1", seq: 1, payload: { role: "user", content: "make it blue" }, metadata: { generation: 1, attachments: [ref] } },
+  ];
+  const completion = new ModelCompletion({
+    db: { listMessages: async () => rows },
+    generations: { cancelEvent: () => null },
+    attachments: service,
+  } as never);
+  const agent = { id: "a_1", org_id: "org_1", machine_id: "mach_1", machine_slot: 0, config: {} };
+  const turn = { runId: "r_1", generation: 1, log: { run_id: "r_1" } };
+  const countInputTokens = generationLive.countInputTokens;
+  generationLive.countInputTokens = async () => 1;
+  try {
+    const home = tempDir("guilds-attachment-home-");
+    assert.equal(await completion.placeRunAttachments(turn, agent as never, home), null);
+    const homePath = `.runs/r_1/attachments/${uploaded.id}/shot.png`;
+    assert.deepEqual(readFileSync(path.join(home, homePath)), PNG);
+
+    const history = await completion.modelHistory(turn, agent as never, { model: "m", keep_tool_result_generations: 2, max_input_tokens: 1000 } as never, []);
+    const line = `make it blue\nAttached image: /home/a_1/${homePath}`;
+    assert.equal(history.rows[1]?.payload.content, line, "the path counts in the run's input");
+    const parts = history.payloads[1]?.content as Array<{ type: string; text?: string }>;
+    assert.deepEqual(parts.map((part) => part.type), ["text", "image_url"]);
+    assert.equal(parts[0]?.text, line);
+    assert.equal(rows[1]?.payload.content, "make it blue", "the stored message keeps its own text");
+
+    writeFileSync(path.join(home, ".runs/r_1/attachments", "made-by-the-agent.png"), PNG);
+    assert.equal(await completion.removeRunAttachments(turn, agent as never, home), null);
+    assert.ok(!existsSync(path.join(home, homePath)), "the image leaves the home when the generation ends");
+    assert.ok(existsSync(path.join(home, ".runs/r_1/attachments", "made-by-the-agent.png")), "the agent's own files stay");
+    assert.equal(await completion.removeRunAttachments(turn, agent as never, home), null, "an image already gone is left");
+    assert.equal(await completion.placeRunAttachments(turn, agent as never, home), null);
+    assert.deepEqual(readFileSync(path.join(home, homePath)), PNG, "the run's next generation has it again");
+  } finally {
+    generationLive.countInputTokens = countInputTokens;
+  }
 });

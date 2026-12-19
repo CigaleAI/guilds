@@ -14,6 +14,14 @@ Markdown link, saves the file when clicked in a run's conversation and
 in the group chat. `file_put`, `image_generate`, and `video_generate`
 tell the agent to share a file and link that path.
 
+**Added.** An image attached to a message is a file in the home of
+an agent on a key, as it is for a subscription agent: at
+`.runs/<run id>/attachments/<attachment id>/<filename>`, named to the
+agent on a line after the message's text, so `image_generate` and
+`video_generate` work from it. For every agent, a run's images are
+written to the home when a generation starts and removed when it
+ends; a subscription agent's no longer stay with the run's folder.
+
 **Added.** An organisation sets its largest shared file. **Largest
 file (MiB)** in Settings, General takes a whole number from 1 to 256,
 30 until set; owners and admins change it. `file_put` and an

@@ -25,8 +25,11 @@ import { countInputTokens } from "../llm/tokens.js";
 import type { FunctionTool } from "../lib/tool-schema.js";
 import { PolicyError, type OrgPolicy } from "../policy/index.js";
 import type { CancelEvent } from "../toolbox/index.js";
+import { agentHome, type WorkspaceDir } from "../lib/agent-file.js";
 import type { ActiveGenerations } from "./active-generations.js";
-import { GenerationCancelled, RunLimitError } from "./errors.js";
+import { messageText, placeAttachments, removeAttachments, runAttachments } from "./harness-prompt.js";
+import { agentSeat } from "./machines.js";
+import { GenerationCancelled, RunLimitError, type OperationFailure } from "./errors.js";
 import type { RunEventBus, RunGeneration } from "./events.js";
 
 export const CANCEL_GRACE_MS = 2_000;
@@ -201,18 +204,77 @@ export class ModelCompletion {
           attachmentImageCount(listed) * IMAGE_INPUT_TOKENS,
       },
     });
-    const rows = listed.map((row, index) => {
-      const projected = projectedPayloads[index];
-      return projected === undefined || projected === row.payload ? row : { ...row, payload: projected };
-    });
     const { attachments } = this.services;
     if (!attachments) {
+      const rows = listed.map((row, index) => {
+        const projected = projectedPayloads[index];
+        return projected === undefined || projected === row.payload ? row : { ...row, payload: projected };
+      });
       return { rows, payloads: projectedPayloads };
     }
+    // A message with images names, after its text, where each is in the agent's home.
+    const home = agent ? agentHome(agentSeat(agent).agentId) : null;
+    const rows = listed.map((row, index) => {
+      const payload = projectedPayloads[index] ?? row.payload;
+      if (home === null || payload.role !== "user" || !row.metadata.attachments?.length) {
+        return payload === row.payload ? row : { ...row, payload };
+      }
+      return { ...row, payload: { ...payload, content: messageText({ ...row, payload }, home) } };
+    });
     return {
       rows,
       payloads: await attachments.projectMessages(agent?.org_id ?? "", rows),
     };
+  }
+
+  /**
+   * Writes the images of the run's messages into the agent's home, where its tools read them;
+   * returns the failure of a write that did not go through, which leaves the model reading the
+   * image itself.
+   */
+  async placeRunAttachments(
+    turn: RunGeneration,
+    agent: AgentRow,
+    workspaceDir: WorkspaceDir | null,
+  ): Promise<OperationFailure | null> {
+    const { attachments, db } = this.services;
+    if (attachments === null || workspaceDir === null) {
+      return null;
+    }
+    try {
+      const refs = runAttachments(await db.listMessages(turn.runId));
+      await placeAttachments(attachments, { orgId: agent.org_id ?? "", runId: turn.runId, workspaceDir }, refs);
+      return null;
+    } catch (error) {
+      return {
+        message: error instanceof Error ? error.message : String(error),
+        fields: { run_id: turn.runId, agent_id: agent.id, operation: "attachments.place" },
+        error,
+      };
+    }
+  }
+
+  /**
+   * Removes the images of the run's messages from the agent's home once a generation ends, so
+   * they are on its machine only while it works; returns the failure of a removal that did not go
+   * through, which leaves the image there until the run's next generation ends.
+   */
+  async removeRunAttachments(
+    turn: RunGeneration,
+    agent: AgentRow,
+    workspaceDir: WorkspaceDir | null,
+  ): Promise<OperationFailure | null> {
+    try {
+      const refs = runAttachments(await this.services.db.listMessages(turn.runId));
+      await removeAttachments({ orgId: agent.org_id ?? "", runId: turn.runId, workspaceDir }, refs);
+      return null;
+    } catch (error) {
+      return {
+        message: error instanceof Error ? error.message : String(error),
+        fields: { run_id: turn.runId, agent_id: agent.id, operation: "attachments.remove" },
+        error,
+      };
+    }
   }
 
   /**

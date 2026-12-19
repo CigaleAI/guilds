@@ -66,7 +66,7 @@ that called the tool, which reads only where the image is.
 |---|---|---|
 | `prompt` | Yes | What the image shows, or how to change the references |
 | `home_path` | No | Where the image lands in the home, relative to it or absolute under it; default `images/<call id>` with the image's extension |
-| `references` | No | At most 16 JPEG, PNG, GIF, or WebP images of the home, each at most 10 MiB, to edit or work from |
+| `references` | No | At most 16 JPEG, PNG, GIF, or WebP images of the home, each at most 10 MiB, to edit or work from; an image attached to a message is one, at the path its message names ([Runs](../concepts/runs.md#attachments)) |
 
 The result is `{ home_path, mime, bytes }`. The agent hands the image
 to others with `file_put` and links the display path it returns

@@ -36,7 +36,8 @@ export const imageGenerate = nativeTool({
   name: IMAGE_TOOL,
   description:
     "Make an image from a prompt with your image model, or edit and combine images of your home by " +
-    "naming them in references. The image lands in your home at home_path, relative to your home or " +
+    "naming them in references; an image attached to a message is in your home at the path its message " +
+    "names. The image lands in your home at home_path, relative to your home or " +
     `absolute under it; omitted, it lands at ${IMAGE_FOLDER}/<call id> with the image's extension. The ` +
     "result is that path with the image's mime and bytes, not the image itself: you do not see it. To " +
     "change it, call again with its path in references. To hand it to others, share it with file_put and " +

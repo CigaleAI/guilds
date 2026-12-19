@@ -24,7 +24,7 @@ its date (the code that held the issue is removed).
 | [SEC-68](#sec-68--every-organisations-sandboxes-on-the-hosted-vm-reach-the-one-mcp-listener) | Every organisation's sandboxes on the hosted VM reach the one MCP listener | Open, accepted |
 | [SEC-67](#sec-67--cursor-and-antigravity-run-a-subscription-agents-turn-under-their-vendors-own-system-prompt) | Cursor and Antigravity run a subscription agent's turn under their vendor's own system prompt | Open, accepted |
 | [SEC-66](#sec-66--a-subscription-agents-harness-pushes-to-its-repositories-and-what-it-reads-can-steer-the-push) | A subscription agent's harness pushes to its repositories, and what it reads can steer the push | Open |
-| [SEC-65](#sec-65--an-image-attached-to-a-subscription-agents-message-is-a-file-every-process-on-its-machine-reads) | An image attached to a subscription agent's message is a file every process on its machine reads | Open |
+| [SEC-65](#sec-65--an-image-attached-to-an-agents-message-is-a-file-every-process-on-its-machine-reads) | An image attached to an agent's message is a file every process on its machine reads | Open |
 | [SEC-64](#sec-64--a-subscription-agents-mcp-token-lets-any-process-on-its-machine-call-its-guilds-tools) | A subscription agent's MCP token lets any process on its machine call its Guilds tools | Open |
 | [SEC-63](#sec-63--on-docker-desktop-every-sandbox-reaches-the-operator-app) | On Docker Desktop every sandbox reaches the operator app | Open |
 | [SEC-62](#sec-62--a-subscription-agents-harness-holds-its-whole-prompt-beside-its-secrets-and-the-network) | A subscription agent's harness holds its whole prompt beside its secrets and the network | Open |
@@ -606,27 +606,29 @@ each repository's default branch on its host, and give an agent whose
 repositories take content from people the organisation does not trust
 a machine of its own.
 
-## SEC-65 — An image attached to a subscription agent's message is a file every process on its machine reads
+## SEC-65 — An image attached to an agent's message is a file every process on its machine reads
 
 **Status:** open.
 
 **Found:** 2026-11-16, giving a subscription agent the images attached
 to its messages.
 
-**Where:** `HarnessLoop.placeAttachments` in
-`apps/orchestrator/src/generation/harness-loop.ts`, which writes each
+**Where:** `placeAttachments` in
+`apps/orchestrator/src/generation/harness-prompt.ts`, which writes each
 image to `.runs/<run id>/attachments/<attachment id>/<filename>` in
-the agent's home, and `resolveAttachments` in
+the agent's home, for a subscription agent's turn
+(`apps/orchestrator/src/generation/harness-loop.ts`) and for a
+generation of an agent on a key (`ModelCompletion.placeOpeningAttachments`
+in `apps/orchestrator/src/generation/completion.ts`), and
+`resolveAttachments` in
 `apps/orchestrator/src/generation/operator.ts`, behind
 `POST /api/agents/:id/runs` and `POST /api/runs/:id/messages`.
 
-**Exposure:** a key agent's model receives an image in the request to
-its provider, and the image never reaches the agent's machine. A
-subscription agent's harness reads it as a file in the agent's home,
-so the image sits where every process on the machine reads it: the
-harness, a command it runs, a package install (SEC-4), and every other
-agent placed on the machine (SEC-24). It stays there with the run's
-folder, for the agent's 20 most recent runs, after the run ends. The
+**Exposure:** an attached image is a file in the agent's home, so it
+sits where every process on the machine reads it: the harness, a
+script or a command the agent runs, a package install (SEC-4), and
+every other agent placed on the machine (SEC-24), for as long as a
+generation of its run lasts. A subscription agent's
 harness reads it with the network open and the agent's secrets in its
 environment (SEC-62): text in an image can steer it as text in a
 message can (SEC-8), and the image leaves the box for the harness's
@@ -637,13 +639,15 @@ attaches an image, and only an image the organisation uploaded: four
 at most, each a JPEG, PNG, GIF, or WebP of at most 10 MiB, its bytes
 sniffed and its name sanitised (SEC-13). The file is written through
 the agent's host directory without following a link at any part of
-its path (SEC-1), and only the images of the messages that open the
-generation are written.
+its path (SEC-1). The images of a run are written when a generation
+of it starts and removed when that generation ends
+(`ModelCompletion.removeRunAttachments`), read as the agent's file
+first so no link is followed out of the home; a copy another process
+made while the generation ran is not removed.
 
-**Fix to make:** remove a run's images from the home once its last
-turn ends, and give agents that read images from people outside the
-operator's trust a machine of their own. Until then, attach to a
-subscription agent only images its machine's other agents may read.
+**Fix to make:** give agents that read images from people outside the
+operator's trust a machine of their own. Until then, attach to an
+agent only images its machine's other agents may read.
 
 ## SEC-64 — A subscription agent's MCP token lets any process on its machine call its Guilds tools
 
