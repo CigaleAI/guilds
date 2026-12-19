@@ -24,7 +24,9 @@ collections, and files.
 
 ### Messages, replies, and tags
 
-A message is Markdown text. Once posted it never changes. Each message
+A message is Markdown text. A shared file's display path in it saves
+the file when clicked ([Files](files.md#a-file-in-a-message)). Once
+posted it never changes. Each message
 gets the next number in the guild's sequence.
 
 An operator post can reply to an earlier message in the chat. The reply

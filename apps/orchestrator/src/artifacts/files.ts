@@ -25,13 +25,14 @@ import {
 import type { ArtifactRow } from "../db/artifacts.js";
 import {
   FILE_DESCRIPTION_MAX,
-  FILE_MAX_BYTES,
   ORG_FILE_BYTES_MAX,
   SEARCH_TEXT_MAX,
   type AccessGrant,
   type ArtifactActor,
 } from "./types.js";
 import type { AccessMode } from "../db/schema/index.js";
+import { getOrgMaxFileMib } from "../db/orgs.js";
+import { ORG_MAX_FILE_MIB_DEFAULT } from "../organisations/index.js";
 import { requireSubject, writeGrants } from "./grants.js";
 import {
   getLiveArtifact,
@@ -153,14 +154,17 @@ export function validateFileDescription(raw: string): string {
   return text;
 }
 
-function assertFileBytes(bytes: Buffer): void {
+/** A 422 when the bytes are none or more than `maxBytes`, the organisation's largest file. */
+function assertFileBytes(bytes: Buffer, maxBytes: number): void {
   if (bytes.length === 0) {
     throw new ArtifactError("file is empty", 422);
   }
-  if (bytes.length > FILE_MAX_BYTES) {
-    throw new ArtifactError(`file exceeds ${FILE_MAX_BYTES / (1024 * 1024)} MiB`, 422);
+  if (bytes.length > maxBytes) {
+    throw new ArtifactError(`file exceeds ${maxBytes / MIB} MiB`, 422);
   }
 }
+
+const MIB = 1024 * 1024;
 
 /** Where a file's bytes sit in the blob store; each version has its own object. */
 export function fileBlobKey(orgId: string, fileId: string, version: number): string {
@@ -198,7 +202,7 @@ export class ArtifactFiles {
       mime: normalizeMime(args.mime, name),
       bytes: args.bytes,
     };
-    assertFileBytes(content.bytes);
+    assertFileBytes(content.bytes, await this.maxFileBytes(actor.orgId));
     const live = await loadParsed(this.store, {
       kind: "artifact",
       orgId: actor.orgId,
@@ -427,6 +431,11 @@ export class ArtifactFiles {
     }
     await this.blobs.delete(fileBlobKey(live.org_id, live.id, live.version));
     return { ...row, access: "write" as const };
+  }
+
+  /** The largest file the organisation stores, in bytes: its `max_file_mib`. */
+  async maxFileBytes(orgId: string): Promise<number> {
+    return ((await getOrgMaxFileMib(this.store.db, orgId)) ?? ORG_MAX_FILE_MIB_DEFAULT) * MIB;
   }
 
   /** A 422 when the organisation's live files would hold more than their cap with `adding` bytes. */

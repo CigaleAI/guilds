@@ -23,6 +23,7 @@ import {
   memberItem,
   orgItem,
   SEED_ORG_ID,
+  validateMaxFileMib,
   validateOrgName,
   validateRole,
   validateSlug,
@@ -46,7 +47,7 @@ export class OrgError extends Error {
 export type OrgDraft = { name: string; slug: string; ownerId: string };
 
 /** The settings an organisation patch changes; an absent field stays as it is. */
-export type OrgPatch = { name?: string; slug?: string };
+export type OrgPatch = { name?: string; slug?: string; max_file_mib?: number };
 
 /** The user a member is added as: by id, or by name with an optional leading `@`. */
 export type MemberRef = { userId: string } | { name: string };
@@ -144,9 +145,10 @@ export async function updateOrgSettings(
   }
   const name = patch.name === undefined ? null : validateOrgName(patch.name);
   const slug = patch.slug === undefined ? null : validateSlug(patch.slug);
+  const maxFileMib = patch.max_file_mib === undefined ? null : validateMaxFileMib(patch.max_file_mib);
   let row;
   try {
-    row = await updateOrg(db, membership.id, new Date(), { name, slug });
+    row = await updateOrg(db, membership.id, new Date(), { name, slug, maxFileMib });
   } catch (error) {
     throw isUniqueViolation(error) ? new OrgError(409, "organisation slug already exists") : error;
   }

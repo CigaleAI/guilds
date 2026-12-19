@@ -1481,7 +1481,8 @@ blob store.
 `apps/orchestrator/src/toolbox/file.ts`,
 `apps/orchestrator/src/http/file-routes.ts`.
 
-**Exposure:** a file is any bytes up to 10 MiB. Unlike a chat image,
+**Exposure:** a file is any bytes up to the organisation's largest
+file, 256 MiB at most. Unlike a chat image,
 its content is not sniffed: the media type is what the uploader said or
 what the name's extension says. A file one agent shares lands, through
 `file_fetch`, in another agent's home, where a script or a coding

@@ -584,7 +584,7 @@
       "response": {
         "status": 200,
         "headers": {
-          "content-length": "171",
+          "content-length": "189",
           "content-type": "application/json"
         },
         "json": [
@@ -594,6 +594,7 @@
             "slug": "home",
             "created_at": "<ts:+00:00-us>",
             "updated_at": "<ts:+00:00-us>",
+            "max_file_mib": 30,
             "role": "owner"
           }
         ]
@@ -617,7 +618,7 @@
       "response": {
         "status": 201,
         "headers": {
-          "content-length": "176",
+          "content-length": "194",
           "content-type": "application/json"
         },
         "json": {
@@ -626,6 +627,7 @@
           "slug": "lab",
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
+          "max_file_mib": 30,
           "role": "owner"
         }
       }
@@ -645,7 +647,7 @@
       "response": {
         "status": 200,
         "headers": {
-          "content-length": "169",
+          "content-length": "187",
           "content-type": "application/json"
         },
         "json": {
@@ -654,6 +656,7 @@
           "slug": "home",
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
+          "max_file_mib": 30,
           "role": "owner"
         }
       }
@@ -675,7 +678,7 @@
       "response": {
         "status": 200,
         "headers": {
-          "content-length": "169",
+          "content-length": "187",
           "content-type": "application/json"
         },
         "json": {
@@ -684,6 +687,7 @@
           "slug": "home",
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
+          "max_file_mib": 30,
           "role": "owner"
         }
       }

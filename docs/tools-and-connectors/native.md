@@ -49,7 +49,8 @@ home and the store; they never pass through the model.
 | `file_put` | `home_path`, `description` (required), `name`, `mime` | Copies a file from the home into the store under `name`, its own name by default. The organisation's file of that name is replaced with `write` on it and refused without; a missing one is created with the agent at `write`. Returns the display path |
 | `file_delete` | `path` (required) | Deletes a file the agent may write |
 
-A file is at most 10 MiB. An agent reaches every file through its
+A file is at most the organisation's largest file, 30 MiB until set
+([Files](../concepts/files.md#rules-and-limits)). An agent reaches every file through its
 access list alone.
 
 ## Images
@@ -68,8 +69,9 @@ that called the tool, which reads only where the image is.
 | `references` | No | At most 16 JPEG, PNG, GIF, or WebP images of the home, each at most 10 MiB, to edit or work from |
 
 The result is `{ home_path, mime, bytes }`. The agent hands the image
-to others with `file_put`, and changes it by calling again with its
-path in `references`. An agent on a key cannot look at the image; a
+to others with `file_put` and links the display path it returns
+([Files](../concepts/files.md#a-file-in-a-message)), and changes it by
+calling again with its path in `references`. An agent on a key cannot look at the image; a
 subscription agent's harness can open the file.
 
 A call is refused, with nothing asked of the provider, when the agent
@@ -140,7 +142,8 @@ ended on its tool-call or input-token cap takes no turn: the video
 still lands in the home and its cost is counted.
 
 The agent hands the video to others with `file_put`, which takes
-files up to its own size limit. Each video is one model call in
+files up to its own size limit, and links the display path it returns
+([Files](../concepts/files.md#a-file-in-a-message)). Each video is one model call in
 [Usage](../concepts/usage.md#video-calls), counted when the run is
 told. The provider is OpenRouter, through its Videos API
 ([Model keys](../concepts/model-keys.md#video-models)).

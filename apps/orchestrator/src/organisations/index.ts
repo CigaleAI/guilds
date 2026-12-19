@@ -7,6 +7,11 @@ export const ORG_COOKIE = "guilds_org";
 export const ORG_ROLES = ["owner", "admin", "member"] as const;
 export type OrgRole = (typeof ORG_ROLES)[number];
 export const ORG_NAME_MAX = 80;
+/** The largest shared file an organisation stores until it sets another size, in MiB. */
+export const ORG_MAX_FILE_MIB_DEFAULT = 30;
+/** The least and the most an organisation may set as its largest shared file, in MiB. */
+export const ORG_MAX_FILE_MIB_FLOOR = 1;
+export const ORG_MAX_FILE_MIB_CEILING = 256;
 /** The organisation a fresh box starts with (`seed/operator.ts`); its owners administer the instance. */
 export const SEED_ORG_ID = "org_home";
 export const SEED_ORG_NAME = "Home";
@@ -53,6 +58,15 @@ export function validateOrgName(name: string): string {
   return text;
 }
 
+export function validateMaxFileMib(mib: number): number {
+  if (!Number.isInteger(mib) || mib < ORG_MAX_FILE_MIB_FLOOR || mib > ORG_MAX_FILE_MIB_CEILING) {
+    throw new OrgValidationError(
+      `max_file_mib must be a whole number from ${ORG_MAX_FILE_MIB_FLOOR} to ${ORG_MAX_FILE_MIB_CEILING}`,
+    );
+  }
+  return mib;
+}
+
 export function validateRole(role: string): OrgRole {
   if (!(ORG_ROLES as readonly string[]).includes(role)) {
     throw new OrgValidationError("role must be owner, admin, or member");
@@ -96,6 +110,8 @@ export type OrgItem = {
   slug: string;
   created_at: string;
   updated_at: string;
+  /** The largest shared file the organisation stores, in MiB. */
+  max_file_mib: number;
   role?: string;
 };
 
@@ -106,6 +122,7 @@ export function orgItem(row: OrgRow & { role?: string }): OrgItem {
     slug: row.slug,
     created_at: iso(row.created_at),
     updated_at: iso(row.updated_at),
+    max_file_mib: row.max_file_mib,
     ...(row.role ? { role: row.role } : {}),
   };
 }

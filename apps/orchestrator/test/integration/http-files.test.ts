@@ -278,3 +278,58 @@ test("operators upload with a starting row, list per page, download, share, and 
     await database.close();
   }
 });
+
+const sizeDbName = uniqueDbName("agent_platform_http_file_size");
+
+after(async () => {
+  await dropIsolatedDatabase(sizeDbName);
+});
+
+test("an upload fits the organisation's largest file, which its owners and admins set", { timeout: 60_000 }, async () => {
+  process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
+  const database = await connect(await createIsolatedDatabase(sizeDbName));
+  const notes = new NotesStore(tempDir("guilds-http-file-size-notes-"), templatesRoot());
+  await notes.ensureSystemPrompt();
+  const db = database.pool;
+  const artifacts = artifactStore(db, templatesRoot());
+  const files = new ArtifactFiles(artifacts, new MemoryBlobStore());
+  const app = await buildApp(database, { db, notes, artifacts, files, scripts: agentScripts(db), schedules: agentSchedules(db) });
+  const upload = (name: string, mib: number) =>
+    app.inject({
+      method: "POST",
+      url: "/api/org/files",
+      headers: { ...OWNER, ...BYTES, "x-filename": name, "x-description": "d" },
+      payload: Buffer.alloc(mib * 1024 * 1024, 1),
+    });
+  const setMax = (payload: object) =>
+    app.inject({ method: "PATCH", url: "/api/orgs/org_home", headers: { ...OWNER, ...JSON_BODY }, payload });
+
+  try {
+    const org = await app.inject({ method: "GET", url: "/api/orgs/org_home", headers: OWNER });
+    assert.equal(org.json().max_file_mib, 30, "an organisation starts at 30 MiB");
+    assert.equal((await upload("clip.mp4", 11)).statusCode, 201);
+    const over = await upload("film.mp4", 31);
+    assert.equal(over.statusCode, 422, over.body);
+    assert.match(over.body, /file exceeds 30 MiB/);
+
+    for (const refused of [0, 257, 1.5]) {
+      const answer = await setMax({ max_file_mib: refused });
+      assert.equal(answer.statusCode, 422, `${refused}: ${answer.body}`);
+    }
+    const lowered = await setMax({ max_file_mib: 1 });
+    assert.equal(lowered.statusCode, 200, lowered.body);
+    assert.equal(lowered.json().max_file_mib, 1);
+    const renamed = await setMax({ name: "Home" });
+    assert.equal(renamed.json().max_file_mib, 1, "a change that names no size keeps it");
+    const now = await upload("short.mp4", 2);
+    assert.equal(now.statusCode, 422, now.body);
+    assert.match(now.body, /file exceeds 1 MiB/);
+
+    const raised = await setMax({ max_file_mib: 64 });
+    assert.equal(raised.statusCode, 200, raised.body);
+    assert.equal((await upload("film.mp4", 31)).statusCode, 201);
+  } finally {
+    await app.close();
+    await database.close();
+  }
+});

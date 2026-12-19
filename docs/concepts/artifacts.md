@@ -140,7 +140,7 @@ in the agent's Chat tab, or in Studio's History tab inside Studio.
 | Rule | Value or behaviour |
 |---|---|
 | Size of one write | 256 KB |
-| Size of one file | 10 MiB ([Files](files.md)) |
+| Size of one file | the organisation's largest file, 30 MiB until set ([Files](files.md)) |
 | Live files of an organisation together | 1 GiB |
 | Live notes and files per organisation | 10 000 together |
 | Live records per collection | 10 000 ([Collections](collections.md)) |

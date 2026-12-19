@@ -53,6 +53,7 @@ function subscriptionOnlyStamp(): number {
 async function rewindSubscriptionOnlyMigration(pool: Parameters<typeof applyMigrations>[0]): Promise<void> {
   await pool.query("DROP TABLE public.machine_cleanup");
   await pool.query("DROP TABLE public.video_jobs");
+  await pool.query("ALTER TABLE public.orgs DROP COLUMN max_file_mib");
   await pool.query("DROP INDEX public.run_wakes_by_run");
   await pool.query("ALTER TABLE public.run_wakes ADD COLUMN root_run_id text");
   await pool.query("CREATE INDEX run_wakes_by_root ON public.run_wakes USING btree (root_run_id, state)");

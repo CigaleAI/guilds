@@ -59,8 +59,6 @@ export type AccessGrant = { type: AccessSubject; id: string; mode: AgentAccessMo
 export type AccessList = { subjects: AccessEntry[] };
 
 export const WRITE_MAX_BYTES = 256 * 1024;
-/** The largest file one put may store. */
-export const FILE_MAX_BYTES = 10 * 1024 * 1024;
 /** The bytes an organisation's live files may hold together. */
 export const ORG_FILE_BYTES_MAX = 1024 * 1024 * 1024;
 export const FILE_DESCRIPTION_MAX = 400;

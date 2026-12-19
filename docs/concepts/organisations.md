@@ -32,7 +32,7 @@ Each member has one role:
 | Role | Can |
 |---|---|
 | `owner` | Everything an admin can, plus add, promote, demote, and remove owners |
-| `admin` | Change the organisation's name and slug, add and remove members and admins, change their roles, manage machines, model keys, and every secret |
+| `admin` | Change the organisation's name, slug, and largest file, add and remove members and admins, change their roles, manage machines, model keys, and every secret |
 | `member` | Read the organisation's settings, use every guild they can see, and manage secrets granted inside guilds they can see |
 
 Every member lists every secret of the organisation as metadata,
@@ -105,7 +105,8 @@ tabs (`?tab=`), in this order, with any an extension adds placed among
 them:
 
 - **General**: the user's own profile ([Users](users.md)), then the
-  organisation's name and slug
+  organisation's name and slug and its **Largest file (MiB)**, the
+  largest [file](files.md) an agent shares or an operator uploads
 - **Members**: every member with their role
 - **Machines**: [Machines](machines.md)
 - **Model keys**: [Model keys](model-keys.md)
@@ -136,6 +137,7 @@ messages and notes stay.
 |---|---|
 | Organisation name | Required, at most 80 characters, no control characters |
 | Slug | Lowercase letter first, then lowercase letters, digits, and hyphens; 63 characters at most; unique on the box |
+| Largest file | A whole number of MiB from 1 to 256; 30 until set ([Files](files.md)) |
 | Who creates an organisation | Anyone on `compat-cookie`; the instance admin otherwise; API only |
 | First machine | One `standard` machine named `default` |
 | Guild names | Unique in the organisation |
@@ -158,6 +160,7 @@ The `orgs` table:
 | `name` | At most 80 characters |
 | `slug` | Unique (`orgs_slug_key`). The server checks `^[a-z][a-z0-9-]{0,62}$` |
 | `default_model` | The default model, `{provider}/{model}`, or null ([Model keys](model-keys.md)) |
+| `max_file_mib` | The largest shared file, in MiB: 1 to 256 (`orgs_max_file_mib_range`), 30 by default |
 | `created_at`, `updated_at` | Timestamps |
 
 `org_members` holds `org_id`, `user_id`, `role` (`owner`, `admin`, or
@@ -183,16 +186,19 @@ Cross-organisation reads and writes return 404.
 
 `:id` is the organisation id. A caller who is not a member gets 404.
 A route the caller's role does not allow is also 404. Every field
-below is a string; a field of another type is 422 naming it.
+below is a string, except `max_file_mib`, a number; a field of
+another type is 422 naming it.
 
-- `GET /api/orgs`: the user's organisations, each with their `role`.
+- `GET /api/orgs`: the user's organisations, each with its
+  `max_file_mib` and their `role`.
 - `POST /api/orgs`: `name` and `slug`. Anyone on `compat-cookie`, the
   instance admin otherwise, and 404 to anyone else whatever they send.
   The caller becomes its owner. 201. 422
   for an invalid name or slug. 409 when the slug exists.
 - `GET /api/orgs/:id`: the organisation with the caller's `role`.
-- `PATCH /api/orgs/:id`: `name`, `slug`, or both, for owners and
-  admins. 422 for an invalid value. 409 when the slug exists. A new
+- `PATCH /api/orgs/:id`: any of `name`, `slug`, and `max_file_mib`,
+  for owners and admins. 422 for an invalid value, a `max_file_mib`
+  that is not a whole number from 1 to 256 included. 409 when the slug exists. A new
   slug moves the organisation's host notes folder `orgs/<slug>` when
   the new one does not exist yet.
 - `GET /api/orgs/:id/members`: every member with `user_id`, `name`,

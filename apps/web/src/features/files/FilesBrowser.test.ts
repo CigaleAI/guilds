@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { QueryClient } from "@tanstack/react-query";
 import { Window } from "happy-dom";
 import type { Root } from "react-dom/client";
+import type { Identity } from "../../api/identity";
 import type { ItemSections, ReachSubject } from "../../api/types/access";
 import type { FileItem } from "../../api/types/files";
 
@@ -23,6 +24,32 @@ function file(name: string): FileItem {
 }
 
 const page: ReachSubject = { type: "guild", id: "g1" };
+
+const identity: Identity = {
+  mode: "compat-cookie",
+  user: {
+    id: "u1",
+    name: "Ada",
+    email: null,
+    image: null,
+    timezone: null,
+    color: null,
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+    issue_alert_severity: "low",
+    platform_admin: false,
+  },
+  org: {
+    id: "o1",
+    name: "Org",
+    slug: "org",
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+    max_file_mib: 30,
+    role: "owner",
+  },
+  orgs: [],
+};
 
 test("files are selected apart from the open one, and a confirmed delete sends each named file once, in turn, reporting what it deleted and what it could not", async () => {
   const window = new Window({ url: "http://localhost/" });
@@ -102,6 +129,7 @@ test("files are selected apart from the open one, and a confirmed delete sends e
       await import("@tanstack/react-router");
     const { getToasts } = await import("@guildsrun/ui");
     const { FilesBrowser } = await import("./FilesBrowser");
+    const { IdentityContext } = await import("../../app/identity");
 
     // A finite gcTime leaves a timer after the browser unmounts that keeps the test running.
     const client = new QueryClient({
@@ -113,7 +141,12 @@ test("files are selected apart from the open one, and a confirmed delete sends e
     queries = client;
     const router = createRouter({
       routeTree: createRootRoute({
-        component: () => createElement(FilesBrowser, { page, guildId: "g1" }),
+        component: () =>
+          createElement(
+            IdentityContext.Provider,
+            { value: identity },
+            createElement(FilesBrowser, { page, guildId: "g1" }),
+          ),
       }),
       history: createMemoryHistory(),
     });

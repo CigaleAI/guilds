@@ -15,7 +15,8 @@ import {
   type SharedFileUpload,
   type SharedFileWriteDeps,
 } from "../artifacts/operator-files.js";
-import { FILE_MAX_BYTES, type ArtifactActor } from "../artifacts/types.js";
+import type { ArtifactActor } from "../artifacts/types.js";
+import { ORG_MAX_FILE_MIB_CEILING } from "../organisations/index.js";
 import { requireVisibleGuild } from "../guilds/access.js";
 import { requireVisibleAgent } from "../agents/access.js";
 import { attachmentDisposition } from "../attachments/index.js";
@@ -139,7 +140,22 @@ function sendBytes(reply: FastifyReply, download: SharedFileDownload): FastifyRe
 }
 
 export async function registerFileRoutes(app: RouteApp, deps: RouteDeps): Promise<void> {
-  const upload = { bodyLimit: FILE_MAX_BYTES + 4096 };
+  // The body may be as large as any organisation's largest file; the route holds each upload to
+  // its own organisation's size: by its declared length before its body is read, and by its bytes.
+  const upload = { bodyLimit: ORG_MAX_FILE_MIB_CEILING * 1024 * 1024 + 4096 };
+
+  /** Refuses, before the body is read, an upload whose declared length is over the organisation's largest file. */
+  async function refuseOversize(request: FastifyRequest): Promise<void> {
+    const declared = Number(request.headers["content-length"]);
+    if (!Number.isFinite(declared)) {
+      return;
+    }
+    const actor = await orgActor(deps, request);
+    const maxBytes = await filesOf(deps).maxFileBytes(actor.orgId);
+    if (declared > maxBytes) {
+      throw new HttpError(422, `file exceeds ${maxBytes / (1024 * 1024)} MiB`);
+    }
+  }
 
   app.get("/api/agents/:agent_id/files", { schema: { params: AgentParams } }, async (request) => {
     const user = await currentUser(deps.db, request, deps);
@@ -160,7 +176,7 @@ export async function registerFileRoutes(app: RouteApp, deps: RouteDeps): Promis
   });
   app.post(
     "/api/org/files",
-    { ...upload, schema: { headers: UploadHeadersSchema } },
+    { ...upload, onRequest: refuseOversize, schema: { headers: UploadHeadersSchema } },
     async (request, reply) => {
       const actor = await orgActor(deps, request);
       const view = await uploadSharedFile(fileWrites(deps), actor, fileUpload(request));

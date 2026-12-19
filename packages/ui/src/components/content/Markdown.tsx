@@ -16,7 +16,7 @@ import { cn } from "../../cn";
 import { CopyButton } from "../actions/CopyButton";
 import { EmbedChip } from "./EmbedChip";
 import { Mention } from "../identity/Mention";
-import { remarkEmbeds, type EmbedMode } from "./embeds";
+import { embedKind, linkOpens, linkedFilePath, remarkEmbeds, type EmbedMode } from "./embeds";
 import { remarkMentions } from "./mentions";
 
 export type MarkdownDensity = "document" | "compact";
@@ -30,6 +30,7 @@ type MarkdownSettings = {
   density: MarkdownDensity;
   tone: MarkdownTone;
   onOpenEmbed: ((path: string) => void) | undefined;
+  onOpenFile: ((path: string) => void) | undefined;
   isBrokenEmbed: ((path: string) => boolean) | undefined;
 };
 
@@ -37,6 +38,7 @@ const Settings = createContext<MarkdownSettings>({
   density: "document",
   tone: "default",
   onOpenEmbed: undefined,
+  onOpenFile: undefined,
   isBrokenEmbed: undefined,
 });
 const ListKind = createContext<{ ordered: boolean; depth: number } | null>(null);
@@ -177,16 +179,43 @@ function Paragraph({ node: _node, className, ...props }: Props<"p">) {
   return <p className={cn(measure[density], className)} {...props} />;
 }
 
-function Link({ node: _node, className, href, ...props }: Props<"a">) {
-  const { tone } = useContext(Settings);
-  const external = href !== undefined && /^https?:\/\//i.test(href);
+/**
+ * A link opens only where its destination is a place: a shared file's display path downloads the
+ * file, and a web or mail address or a part of the same text is an anchor. Any other destination,
+ * such as a path on an agent's machine, shows the link's text alone.
+ */
+function Link({ node: _node, className, href, children, ...props }: Props<"a">) {
+  const { tone, onOpenFile } = useContext(Settings);
+  const file = href ? linkedFilePath(href) : null;
+  if (file !== null && onOpenFile) {
+    return (
+      <button
+        type="button"
+        title={`Download ${file}`}
+        className={cn(link({ tone }), "cursor-pointer text-left", className)}
+        onClick={() => onOpenFile(file)}
+      >
+        {children}
+      </button>
+    );
+  }
+  if (!href || !linkOpens(href)) {
+    return (
+      <span className={className} {...(href ? { title: href } : {})}>
+        {children}
+      </span>
+    );
+  }
+  const external = /^https?:\/\//i.test(href);
   return (
     <a
       href={href}
       className={cn(link({ tone }), className)}
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       {...props}
-    />
+    >
+      {children}
+    </a>
   );
 }
 
@@ -293,8 +322,10 @@ function Rule({ node: _node, className, ...props }: Props<"hr">) {
   return <hr className={cn("h-px border-0", ruleFill[tone], className)} {...props} />;
 }
 
-function Image({ node: _node, className, alt, ...props }: Props<"img">) {
-  return <img alt={alt ?? ""} className={cn("max-w-full rounded-md", className)} {...props} />;
+/** An image whose source is not a web address shows as its description, never as a broken picture. */
+function Image({ node: _node, className, alt, src, ...props }: Props<"img">) {
+  if (!src || !/^https?:\/\//i.test(src)) return <span className={className}>{alt}</span>;
+  return <img src={src} alt={alt ?? ""} className={cn("max-w-full rounded-md", className)} {...props} />;
 }
 
 function Strong({ node: _node, className, ...props }: Props<"strong">) {
@@ -312,18 +343,19 @@ function spanLink(node: Props<"span">["node"]): { path: string; mode: EmbedMode 
 
 /** Spans only come from the embed and mention plugins; raw HTML never reaches the tree. */
 function Span({ node, className, ...props }: Props<"span">) {
-  const { tone, onOpenEmbed, isBrokenEmbed } = useContext(Settings);
+  const { tone, onOpenEmbed, onOpenFile, isBrokenEmbed } = useContext(Settings);
   const handle = node?.properties.dataMention;
   if (handle !== undefined) return <Mention handle={handle} tone={tone} />;
   const link = spanLink(node);
   if (link) {
+    const onOpen = embedKind(link.path) === "file" ? onOpenFile : onOpenEmbed;
     return (
       <EmbedChip
         path={link.path}
         mode={link.mode}
         tone={tone}
         broken={isBrokenEmbed?.(link.path) ?? false}
-        {...(onOpenEmbed ? { onOpen: onOpenEmbed } : {})}
+        {...(onOpen ? { onOpen } : {})}
       />
     );
   }
@@ -421,6 +453,8 @@ export type MarkdownProps = Omit<ComponentProps<"div">, "children"> & {
   tone?: MarkdownTone;
   /** Opens an embedded or referenced note or table; links render as buttons when set. */
   onOpenEmbed?: (path: string) => void;
+  /** Downloads the shared file a `[[path]]` reference or a link names; both render as buttons when set. */
+  onOpenFile?: (path: string) => void;
   /** Marks embeds that are not reachable. */
   isBrokenEmbed?: (path: string) => boolean;
   /** Handles the message tagged; their `@handle` shows as a mention chip. */
@@ -429,12 +463,13 @@ export type MarkdownProps = Omit<ComponentProps<"div">, "children"> & {
   cached?: boolean;
 };
 
-/** Agent- or operator-written Markdown: notes, messages, Task previews. A single line break stays a break; `![[path]]` embeds, `[[path]]` references and tagged `@handles` show as chips. */
+/** Agent- or operator-written Markdown: notes, messages, Task previews. A single line break stays a break; `![[path]]` embeds, `[[path]]` references and tagged `@handles` show as chips. A link whose destination no browser opens shows as its text. */
 export function Markdown({
   children,
   density = "document",
   tone: toneProp,
   onOpenEmbed,
+  onOpenFile,
   isBrokenEmbed,
   mentions,
   cached = false,
@@ -444,8 +479,8 @@ export function Markdown({
   const inheritedTone = useContext(MarkdownToneContext);
   const tone = toneProp ?? inheritedTone;
   const settings = useMemo(
-    () => ({ density, tone, onOpenEmbed, isBrokenEmbed }),
-    [density, tone, onOpenEmbed, isBrokenEmbed],
+    () => ({ density, tone, onOpenEmbed, onOpenFile, isBrokenEmbed }),
+    [density, tone, onOpenEmbed, onOpenFile, isBrokenEmbed],
   );
   return (
     <div className={cn(root({ density, tone }), className)} {...props}>

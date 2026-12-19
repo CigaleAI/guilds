@@ -1,4 +1,4 @@
-import { CircleAlert, FileText, Link2, Table2 } from "lucide-react";
+import { CircleAlert, FileDown, FileText, Link2, Table2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { cn } from "../../cn";
 import { Icon } from "../../primitives/Icon";
@@ -6,7 +6,7 @@ import { tag } from "../../primitives/Tag";
 import { embedKind, embedLabel, type EmbedMode } from "./embeds";
 
 export type EmbedChipProps = Omit<ComponentProps<"span">, "children"> & {
-  /** The linked note's or table's display path. */
+  /** The linked note's, table's or shared file's display path. */
   path: string;
   /** `embed` for `![[path]]`, whose text a run inlines; `reference` for `[[path]]`, which the agent reads when it needs it. */
   mode?: EmbedMode;
@@ -14,7 +14,7 @@ export type EmbedChipProps = Omit<ComponentProps<"span">, "children"> & {
   broken?: boolean;
   /** `tinted` on a soft coloured ground, such as a person's message bubble. */
   tone?: "default" | "tinted";
-  /** Opens the note or table; the chip becomes a button. */
+  /** Opens the note or table, or downloads the file; the chip becomes a button. */
   onOpen?: (path: string) => void;
 };
 
@@ -27,10 +27,11 @@ function chipTone(chip: Pick<EmbedChipProps, "mode" | "broken" | "tone">) {
 function chipTitle(path: string, chip: Pick<EmbedChipProps, "mode" | "broken">): string {
   if (chip.broken)
     return `${embedKind(path) === "table" ? "Table" : "File"} not reachable: ${path}`;
+  if (embedKind(path) === "file") return `Shared file: ${path}`;
   return chip.mode === "reference" ? `Referenced, read by the agent when needed: ${path}` : path;
 }
 
-/** A `![[display-path]]` embed or a `[[display-path]]` reference in a Task or note. */
+/** A `![[display-path]]` embed or a `[[display-path]]` reference in a Task, a note or a message. */
 export function EmbedChip({
   path,
   mode = "embed",
@@ -50,11 +51,13 @@ export function EmbedChip({
   );
   const icon = broken
     ? CircleAlert
-    : mode === "reference"
-      ? Link2
-      : kind === "table"
-        ? Table2
-        : FileText;
+    : kind === "file"
+      ? FileDown
+      : mode === "reference"
+        ? Link2
+        : kind === "table"
+          ? Table2
+          : FileText;
   const content = (
     <>
       <Icon icon={icon} size={14} />

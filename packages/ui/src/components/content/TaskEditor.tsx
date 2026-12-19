@@ -20,7 +20,7 @@ import { Segmented } from "../controls/Segmented";
 export type TaskEditorMode = "edit" | "preview";
 
 /** What the Insert bar offers: a note or a table to link, or a table's column to name. */
-export type InsertKind = EmbedKind | "column";
+export type InsertKind = Exclude<EmbedKind, "file"> | "column";
 
 export type TaskEditorProps = Omit<ComponentProps<"div">, "onChange"> & {
   value: string;

@@ -39,7 +39,8 @@ export const imageGenerate = nativeTool({
     "naming them in references. The image lands in your home at home_path, relative to your home or " +
     `absolute under it; omitted, it lands at ${IMAGE_FOLDER}/<call id> with the image's extension. The ` +
     "result is that path with the image's mime and bytes, not the image itself: you do not see it. To " +
-    "change it, call again with its path in references. To hand it to others, share it with file_put.",
+    "change it, call again with its path in references. To hand it to others, share it with file_put and " +
+    "link the display path it returns; nobody else opens a path in your home.",
   summary: "Make or edit an image with your image model; it lands in your home.",
   parameters: Type.Object({
     prompt: Type.String({ description: "what the image shows, or how to change the references" }),

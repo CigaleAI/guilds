@@ -5,6 +5,7 @@ import { useDeleteFile, useFileSections, useUploadFile } from "../../api/queries
 import type { AccessRow, ItemSections, ReachSubject } from "../../api/types/access";
 import type { FileItem, StoredFile } from "../../api/types/files";
 import { formatSize, relativeTime } from "../../app/format";
+import { useIdentity } from "../../app/identity";
 import { useMediaQuery, visiblePanes, wideScreen } from "../../app/media";
 import {
   Banner,
@@ -514,12 +515,13 @@ type UploadDialogProps = {
  */
 function UploadDialog({ open, onOpenChange, page, guildId, listed, onUploaded }: UploadDialogProps) {
   const upload = useUploadFile();
+  const { org } = useIdentity();
   const pageAccess: AccessRow = { ...page, mode: "write" };
   const [file, setFile] = useState<File | null>(null);
   const [description, setDescription] = useState("");
   const [access, setAccess] = useState<AccessRow>(pageAccess);
   const [touched, setTouched] = useState(false);
-  const problem = uploadProblem(file, description);
+  const problem = uploadProblem(file, description, org.max_file_mib * 1024 * 1024);
   const expectedVersion = file ? uploadExpectedVersion(file.name, listed) : 0;
   const replacing = file !== null && expectedVersion > 0;
 

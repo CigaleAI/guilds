@@ -7,9 +7,6 @@ import { hasFields, isNumber, isJsonObject, isString } from "./wire";
 /** Where every upload goes: the organisation holds every shared file. */
 const uploadPath = "/api/org/files";
 
-/** The largest file the server stores; the picker refuses a bigger one before sending it. */
-export const FILE_MAX_BYTES = 10 * 1024 * 1024;
-
 /**
  * Stores a file's bytes in the organisation with its description, its access list starting with
  * the upload's row and its home the upload's guild; a file of the same name is replaced when the

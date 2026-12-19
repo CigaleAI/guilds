@@ -27,6 +27,7 @@ const identity: Identity = {
     slug: "org",
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
+    max_file_mib: 30,
     role: "owner",
   },
   orgs: [],

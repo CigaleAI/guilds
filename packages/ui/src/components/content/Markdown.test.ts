@@ -56,3 +56,35 @@ test("retained source size stays within budget", () => {
   assert.ok(!hasCachedMarkdownTree(first, ""));
   assert.ok(hasCachedMarkdownTree(`59 ${"b".repeat(40_000)}`, ""));
 });
+
+test("a link opens only where its destination is a place", () => {
+  assert.match(renderMarkdown("[doc](https://example.com/a)", {}), /<a [^>]*href="https:\/\/example\.com\/a"/);
+  assert.match(renderMarkdown("[mail](mailto:a@example.com)", {}), /<a [^>]*href="mailto:a@example\.com"/);
+  for (const source of [
+    "[the video](/home/a_1/videos/v.mp4)",
+    "[the video](videos/v.mp4)",
+    "[the video](sandbox:/home/a_1/videos/v.mp4)",
+    "[the video]()",
+  ]) {
+    const html = renderMarkdown(source, {});
+    assert.doesNotMatch(html, /<a /, source);
+    assert.match(html, />the video<\/span>/, source);
+  }
+});
+
+test("a link or a reference to a shared file is a download button when files open", () => {
+  const source = "[the video](org/o_1/files/clip%20one.mp4) and [[org/o_1/files/b.pdf]] and [[org/o_1/rules.md]]";
+  const open = renderMarkdown(source, { onOpenFile: () => {} });
+  assert.match(open, /<button [^>]*title="Download org\/o_1\/files\/clip one\.mp4"[^>]*>the video<\/button>/);
+  assert.match(open, /<button [^>]*title="Shared file: org\/o_1\/files\/b\.pdf"/);
+  assert.equal(open.match(/<button /g)?.length, 2);
+  const closed = renderMarkdown(source, {});
+  assert.doesNotMatch(closed, /<button |<a /);
+});
+
+test("an image whose source is not a web address shows as its description", () => {
+  assert.match(renderMarkdown("![a cat](https://example.com/cat.png)", {}), /<img [^>]*src="https:\/\/example\.com\/cat\.png"/);
+  const html = renderMarkdown("![a cat](/home/a_1/images/cat.png)", {});
+  assert.doesNotMatch(html, /<img /);
+  assert.match(html, />a cat<\/span>/);
+});

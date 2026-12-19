@@ -49,11 +49,12 @@ test("the selection holds each shown file once, in the page's order, and leaves 
 });
 
 test("an upload needs a non-empty file under the cap and a description", () => {
-  assert.equal(uploadProblem(null, "d"), "Choose a file.");
-  assert.equal(uploadProblem({ size: 0 }, "d"), "The file is empty.");
-  assert.equal(uploadProblem({ size: 11 * 1024 * 1024 }, "d"), "A file is at most 10 MB.");
-  assert.equal(uploadProblem({ size: 10 }, "  "), "Say what the file is.");
-  assert.equal(uploadProblem({ size: 10 }, "The report"), null);
+  const max = 30 * 1024 * 1024;
+  assert.equal(uploadProblem(null, "d", max), "Choose a file.");
+  assert.equal(uploadProblem({ size: 0 }, "d", max), "The file is empty.");
+  assert.equal(uploadProblem({ size: 31 * 1024 * 1024 }, "d", max), "A file is at most 30 MB.");
+  assert.equal(uploadProblem({ size: 10 }, "  ", max), "Say what the file is.");
+  assert.equal(uploadProblem({ size: 10 }, "The report", max), null);
 });
 
 test("a file's meta line names its size, type, author, and time", () => {

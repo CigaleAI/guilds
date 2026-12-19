@@ -22,10 +22,11 @@ import { OrgParams } from "./params.js";
 /** A new organisation: its name and its slug. */
 const OrgDraftSchema = Type.Object({ name: Type.String(), slug: Type.String() });
 
-/** A change to an organisation's name or slug; a field left out keeps its value. */
+/** A change to an organisation's name, slug, or largest shared file in MiB; a field left out keeps its value. */
 const OrgPatchSchema = Type.Object({
   name: Type.Optional(Type.String()),
   slug: Type.Optional(Type.String()),
+  max_file_mib: Type.Optional(Type.Number()),
 });
 
 /** A user added to an organisation, by name or by id, with their role (`member` when left out). */
@@ -89,10 +90,11 @@ export async function registerOrgRoutes(app: RouteApp, deps: AppDeps): Promise<v
     { schema: { params: OrgParams, body: OrgPatchSchema } },
     async (request) => {
       const { membership } = await membershipOf(request, request.params.org_id);
-      const { name, slug } = request.body;
+      const { name, slug, max_file_mib } = request.body;
       const patch: OrgPatch = {
         ...(name === undefined ? {} : { name }),
         ...(slug === undefined ? {} : { slug }),
+        ...(max_file_mib === undefined ? {} : { max_file_mib }),
       };
       return updateOrgSettings(db, notes, membership, patch);
     },

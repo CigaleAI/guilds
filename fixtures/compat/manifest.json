@@ -47,7 +47,7 @@
       "path": "http/routes.json",
       "source": "recorded HTTP request/response pairs",
       "generator_version": "1",
-      "sha256": "5ca34934f0fb62eab64521b0241af06ecb46e06e7983da3d773ac445f55baed3"
+      "sha256": "de3259d20759566b536560ac8eba4cf092a0f6cf119cda71a6611b18cdba7fb7"
     },
     {
       "path": "ids/shape.json",

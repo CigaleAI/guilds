@@ -55,8 +55,13 @@ export const orgs = pgTable(
     updated_at: timestamptz("updated_at").notNull(),
     /** The organisation's default model, `{provider}/{model}`, or null while none is named. */
     default_model: text("default_model"),
+    /** The largest shared file the organisation stores, in MiB. */
+    max_file_mib: integer("max_file_mib").notNull().default(30),
   },
-  (table) => [unique("orgs_slug_key").on(table.slug)],
+  (table) => [
+    unique("orgs_slug_key").on(table.slug),
+    check("orgs_max_file_mib_range", sql`${table.max_file_mib} BETWEEN 1 AND 256`),
+  ],
 );
 
 export const orgMembers = pgTable(

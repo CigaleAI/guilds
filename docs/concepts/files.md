@@ -90,6 +90,25 @@ flowchart LR
 The agent then works on a fetched file with a [script](scripts.md),
 or with its harness when it is a subscription agent.
 
+### A file in a message
+
+An agent gives a reader a file by sharing it with `file_put` and
+writing the display path the tool returns in its message, as
+`[[org/<org_id>/files/<name>]]` or as the destination of a Markdown
+link. In a run's conversation and in the group chat, the reference
+shows as a chip with the file's name and the link as its own text;
+clicking either saves the file, as **Download** does. A path the
+operator does not read, or that names no file, saves nothing: a toast
+says no file the operator can read is at that path.
+
+A path in the agent's home is not such a link: nobody but the agents
+of its machine reaches a home. Wherever the app shows Markdown, a
+link opens only when its destination is a web address, a mail
+address, a part of the same text, or a shared file's display path;
+with any other destination the link's text shows without a link. An
+image shows only from a web address, and as its description
+otherwise.
+
 ### Where a file is not
 
 A file is not searched by its content, only by its name and
@@ -165,7 +184,8 @@ and closed, and says what it holds when it holds nothing.
   chosen file's name is the name of a file in the page's sections,
   the dialog shows **Replaces `<name>`**, saying that file keeps its
   home and access list, in place of the **Home** and the access row.
-  It refuses an empty file, a file over 10 MiB, or no description
+  It refuses an empty file, a file over the organisation's largest
+  file, or no description
   before it sends anything. The dialog reads: "A file of the same name in this list is
   replaced and keeps its access list and home; a name another file of
   the organisation holds is refused." It sends the version of the file
@@ -185,7 +205,7 @@ whatever the file's media type.
 
 | Rule | Value or behaviour |
 |---|---|
-| Size of one file | 10 MiB |
+| Size of one file | the organisation's largest file: 30 MiB until its owners and admins set another, from 1 to 256 MiB, in **Settings**, **General** ([Organisations](organisations.md#the-settings-page)) |
 | Live files of an organisation together | 1 GiB |
 | Live notes and files per organisation | 10 000 together |
 | Name | one file name, no `/` or `\`, not `.` or `..`, no control character, at most 255 characters; unique in the organisation |
@@ -203,7 +223,7 @@ whatever the file's media type.
 |---|---|---|
 | `file_find` | `query`, `limit` (default 20, at most 100) | Searches the files the agent may read by name and description; an empty `query` lists them by name. Returns `{ files }`, each `{ id, display_path, name, description, mime, bytes, version, author, updated_at, access }` |
 | `file_fetch` | `path` (required), `home_path` | Copies the file into the home at `home_path`, default `shared/<name>`. Returns `{ home_path, ...file }` |
-| `file_put` | `home_path`, `description` (required), `name`, `mime` | Copies the file at `home_path` into the store under `name` (default its own name): replaces the organisation's file of that name with `write` on it, else creates it with the agent at `write`. Returns the display path |
+| `file_put` | `home_path`, `description` (required), `name`, `mime` | Copies the file at `home_path` into the store under `name` (default its own name): replaces the organisation's file of that name with `write` on it, else creates it with the agent at `write`. Returns the display path, which a message links as `[[display path]]` |
 | `file_delete` | `path` (required) | Deletes the file. Needs `write` |
 
 Errors:
@@ -213,7 +233,7 @@ Errors:
 | fetching or deleting a file the agent does not reach | 404 `artifact not found` |
 | replacing a file the agent does not write, or deleting one it only reads | 422 `write not allowed` |
 | `home_path` outside the home, a link out of it, a folder, or missing | 422 with the reason |
-| `file_put` of a file over 10 MiB | 422 `file_path is larger than 10485760 bytes` |
+| `file_put` of a file over the organisation's largest file | 422 `file_path is larger than <bytes> bytes` |
 | an empty file | 422 `file is empty` |
 | the organisation's files would exceed 1 GiB | 422 `file storage limit reached` |
 | the organisation already holds 10 000 live notes and files | 422 `artifact limit reached` |
@@ -288,8 +308,10 @@ whatever `X-Home-Guild` names. An `X-Home-Guild` naming a guild that
 does not exist, is outside the organisation, or is a private guild
 the caller does not operate is 404 `unknown guild`, and so is a guild
 deleted between that check and the file's insert. An upload without `X-Filename` or `X-Description` is 422
-`X-Filename and X-Description are required`. An upload over 10 MiB is
-422 `file exceeds 10 MiB`, and an empty one 422 `file is empty`. The
+`X-Filename and X-Description are required`. An upload over the
+organisation's largest file is 422 `file exceeds <n> MiB`, refused
+before its body is read when it declares its length, and an empty one
+422 `file is empty`. The
 guild and agent routes need a guild the caller can see; the
 organisation routes need organisation membership. A file hidden from
 the caller, by its rows

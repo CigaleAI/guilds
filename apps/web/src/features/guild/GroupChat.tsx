@@ -21,6 +21,7 @@ import type { GroupChatState, GroupMessage } from "../../api/types/chat";
 import { agentLook } from "../../app/agents";
 import { isoTime, messageTime } from "../../app/format";
 import { useIdentity } from "../../app/identity";
+import { downloadLinkedFile } from "../files/download";
 import {
   Button,
   IconButton,
@@ -275,7 +276,7 @@ function MessageBubble({
       />
     ) : undefined;
   const body = (
-    <Markdown density="compact" mentions={message.tagged} cached>
+    <Markdown density="compact" mentions={message.tagged} cached onOpenFile={downloadLinkedFile}>
       {message.content}
     </Markdown>
   );

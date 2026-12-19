@@ -8,6 +8,25 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** A message links a shared file. A file's display path
+written as `[[org/<org_id>/files/<name>]]`, or as the destination of a
+Markdown link, saves the file when clicked in a run's conversation and
+in the group chat. `file_put`, `image_generate`, and `video_generate`
+tell the agent to share a file and link that path.
+
+**Added.** An organisation sets its largest shared file. **Largest
+file (MiB)** in Settings, General takes a whole number from 1 to 256,
+30 until set; owners and admins change it. `file_put` and an
+operator's upload are held to it, in place of 10 MiB for every
+organisation. Each organisation of `GET /api/orgs` and
+`GET /api/orgs/:id` carries `max_file_mib`, and `PATCH /api/orgs/:id`
+takes it. A migration adds `orgs.max_file_mib`.
+
+**Changed.** Wherever the app shows Markdown, a link whose destination
+is not a web address, a mail address, a part of the same text, or a
+shared file's display path shows as its text without a link, and an
+image whose source is not a web address shows as its description.
+
 **Added.** An agent makes videos. **Video model** in an agent's
 Settings picks a model among those OpenRouter's Videos API lists, and
 **Longest video** caps the seconds one video may run (8 by default).

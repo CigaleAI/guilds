@@ -38,11 +38,13 @@ export type Org = {
   slug: string;
   created_at: string;
   updated_at: string;
+  /** The largest shared file the organisation stores, in MiB. */
+  max_file_mib: number;
   role: OrgRole;
 };
 
-/** An organisation's new name and slug. */
-export type OrgInput = Pick<Org, "name" | "slug">;
+/** An organisation's new name, slug, and largest shared file. */
+export type OrgInput = Pick<Org, "name" | "slug" | "max_file_mib">;
 
 export type UsageTotals = {
   input_tokens: number;

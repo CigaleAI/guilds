@@ -27,6 +27,7 @@ import {
 } from "@guildsrun/ui";
 import { parseWakeUp } from "../../../api/wire";
 import { askedRequest } from "../../access/secrets";
+import { downloadLinkedFile } from "../../files/download";
 import {
   buildFlowSegments,
   replyUsage,
@@ -186,7 +187,11 @@ function UserTurn({ message }: UserTurnProps) {
     <OperatorMessage author="You" tone={personTone(user.color)} {...messageStamp(message)}>
       <div className="flex flex-col gap-2">
         <OperatorAttachments items={messageAttachments(meta)} />
-        {text.trim() ? <Markdown density="compact">{text}</Markdown> : null}
+        {text.trim() ? (
+          <Markdown density="compact" onOpenFile={downloadLinkedFile}>
+            {text}
+          </Markdown>
+        ) : null}
       </div>
     </OperatorMessage>
   );
@@ -208,7 +213,11 @@ function AgentTurn({ agent, message }: AgentTurnProps) {
     >
       <div className="flex flex-col gap-2">
         {reasoning ? <Reasoning text={reasoning} /> : null}
-        {text.trim() ? <Markdown density="compact">{text}</Markdown> : null}
+        {text.trim() ? (
+          <Markdown density="compact" onOpenFile={downloadLinkedFile}>
+            {text}
+          </Markdown>
+        ) : null}
         {message.metadata.finish_reason === "length" ? (
           <p className="text-xs text-t-ochre-fg">
             Output token limit reached; the reply stops here.
@@ -281,7 +290,11 @@ function LiveReply({ agent, live, generating }: LiveReplyProps) {
     <AgentMessage name={agent.name} {...look} bubble="surface">
       <div className="flex flex-col gap-2">
         {live.reasoning ? <Reasoning text={live.reasoning} streaming={!live.text} /> : null}
-        {live.text ? <Markdown density="compact">{live.text}</Markdown> : null}
+        {live.text ? (
+          <Markdown density="compact" onOpenFile={downloadLinkedFile}>
+            {live.text}
+          </Markdown>
+        ) : null}
         {generating ? (
           <TypingDots role="status" aria-label="Still writing" className="py-1" />
         ) : null}

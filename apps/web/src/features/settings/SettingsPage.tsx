@@ -266,22 +266,30 @@ function ProfileSettings() {
   );
 }
 
-/** The organisation worked in: which one, and its name and slug, which owners and admins change. */
+/** Why a largest file size in MiB cannot be saved; undefined when it can. */
+function maxFileProblem(mib: number): string | undefined {
+  return Number.isInteger(mib) && mib >= 1 && mib <= 256 ? undefined : "A whole number from 1 to 256.";
+}
+
+/** The organisation worked in: which one, and its name, slug and largest shared file, which owners and admins change. */
 function OrganisationSettings() {
   const { org, orgs } = useIdentity();
   const update = useUpdateOrg(org.id);
   const [name, setName] = useState(org.name);
   const [slug, setSlug] = useState(org.slug);
+  const [maxFileMib, setMaxFileMib] = useState(String(org.max_file_mib));
   const canManage = org.role === "owner" || org.role === "admin";
+  const maxFile = Number(maxFileMib);
+  const maxFileError = maxFileProblem(maxFile);
   const slugError = handlePattern.test(slug.trim())
     ? undefined
     : "Lowercase letters, digits and hyphens, starting with a letter.";
 
   const saveOrg = (event: FormEvent) => {
     event.preventDefault();
-    if (slugError || !name.trim()) return;
+    if (slugError || maxFileError || !name.trim()) return;
     update.mutate(
-      { name: name.trim(), slug: slug.trim() },
+      { name: name.trim(), slug: slug.trim(), max_file_mib: maxFile },
       { onSuccess: () => toast({ kind: "success", title: "Organisation saved" }) },
     );
   };
@@ -319,6 +327,20 @@ function OrganisationSettings() {
             onChange={(event) => setSlug(event.currentTarget.value)}
             {...(slugError ? { error: slugError } : {})}
           />
+          <TextField
+            tone="surface"
+            label="Largest file (MiB)"
+            hint="The largest file an agent shares or an operator uploads."
+            type="number"
+            min={1}
+            max={256}
+            step={1}
+            required
+            disabled={!canManage}
+            value={maxFileMib}
+            onChange={(event) => setMaxFileMib(event.currentTarget.value)}
+            {...(maxFileError ? { error: maxFileError } : {})}
+          />
         </div>
         {update.isError ? (
           <Banner tone="error" title="Couldn't save the organisation">
@@ -329,13 +351,16 @@ function OrganisationSettings() {
           <Button
             type="submit"
             className="self-start"
-            disabled={update.isPending || (name.trim() === org.name && slug.trim() === org.slug)}
+            disabled={
+              update.isPending ||
+              (name.trim() === org.name && slug.trim() === org.slug && maxFile === org.max_file_mib)
+            }
           >
             Save
           </Button>
         ) : (
           <p className="text-sm text-muted">
-            Owners and admins change the organisation's name and slug.
+            Owners and admins change the organisation's name, slug and largest file.
           </p>
         )}
       </form>

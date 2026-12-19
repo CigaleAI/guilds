@@ -2,7 +2,7 @@ import type { WorkspaceDir } from "../lib/agent-file.js";
 import path from "node:path";
 import { Type } from "typebox";
 import { ArtifactError } from "../artifacts/errors.js";
-import { FILE_MAX_BYTES, type ArtifactActor } from "../artifacts/types.js";
+import type { ArtifactActor } from "../artifacts/types.js";
 import { ArtifactFiles, mimeForName } from "../artifacts/files.js";
 import { AgentFileError, agentDisplayPath, readAgentFile, writeAgentFile } from "../lib/agent-file.js";
 import { announceItemChange, itemGuilds } from "./artifacts.js";
@@ -96,7 +96,8 @@ export const filePut = nativeTool({
     "replaced when your access to it is write and refused otherwise; a missing one is created, written by " +
     "you alone until an operator shares it. One name is one file across the organisation. name defaults to " +
     "the file's own name. description says what the file is, so others find it with file_find. A file is at " +
-    `most ${FILE_MAX_BYTES / (1024 * 1024)} MiB. Returns the display path.`,
+    "most your organisation's largest file size. Returns the display path. To give a reader the file in a message, write " +
+    "[[<display path>]]: it shows as a download. A path in your home is not a link anyone can open.",
   summary: "Share a file from your home.",
   parameters: Type.Object({
     home_path: Type.String({ description: "the file in your home, relative to it or absolute under it" }),
@@ -106,10 +107,11 @@ export const filePut = nativeTool({
   }),
   async handler(services, run, _hooks, call) {
     const { home_path: homePath, description } = call.arguments;
-    const read = await homeFile(readAgentFile(workspace(run), homePath, FILE_MAX_BYTES));
-    const name = call.arguments.name?.trim() || path.basename(read.path);
     const store = files(services);
-    const row = await store.putFile(actor(run, call), {
+    const putter = actor(run, call);
+    const read = await homeFile(readAgentFile(workspace(run), homePath, await store.maxFileBytes(putter.orgId)));
+    const name = call.arguments.name?.trim() || path.basename(read.path);
+    const row = await store.putFile(putter, {
       name,
       description,
       mime: call.arguments.mime?.trim() || mimeForName(name),

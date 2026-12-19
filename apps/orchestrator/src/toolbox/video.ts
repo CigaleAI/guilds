@@ -31,7 +31,8 @@ export const videoGenerate = nativeTool({
     "video's id and the home_path it will land at. When it is ready, this run takes one more turn " +
     "that opens with a Video message saying where it is and what it cost, or why it failed. Finish " +
     "your other work and end your turn; do not wait or poll. A run has one video being made at a " +
-    "time. You do not see the video. To hand it to others, share it with file_put once it is ready. " +
+    "time. You do not see the video. To hand it to others, share it with file_put once it is ready and " +
+    "link the display path it returns; nobody else opens a path in your home. " +
     "A video costs far more than an image: ask for the shortest clip and lowest resolution that do the job.",
   summary: "Start a video on your video model; you are told when it lands in your home.",
   parameters: Type.Object({

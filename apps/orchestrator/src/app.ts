@@ -75,7 +75,8 @@ export async function buildApp(
     logger: false,
     // Close sockets still held open, so shutdown finishes while a stream or a pane is connected.
     forceCloseConnections: true,
-    // 4 KiB above the 10 MiB file cap, so a slightly oversize upload reaches the route's own check.
+    // 4 KiB above the 10 MiB cap of an attachment, so a slightly oversize one reaches the route's
+    // own check. The file upload route sets its own limit.
     bodyLimit: 10 * 1024 * 1024 + 4096,
     // Keep an incoming X-Request-Id, or mint one. The response echoes it.
     ...fastifyRequestIdOptions(),

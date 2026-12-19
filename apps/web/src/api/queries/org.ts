@@ -71,7 +71,7 @@ export function useRemoveMember(orgId: string) {
   });
 }
 
-/** Renames the organisation or changes its slug; owners and admins only. */
+/** Changes the organisation's name, slug, or largest shared file; owners and admins only. */
 export function useUpdateOrg(orgId: string) {
   const client = useQueryClient();
   return useMutation({

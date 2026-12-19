@@ -148,8 +148,10 @@ test("org and member items", () => {
     role: "owner",
     created_at: "2026-09-15T00:00:00+00:00",
     updated_at: "2026-09-15T00:00:00+00:00",
+    max_file_mib: 30,
   });
   assert.equal(org.role, "owner");
+  assert.equal(org.max_file_mib, 30);
   const member = memberItem({
     user_id: "user_manu",
     name: "manu",

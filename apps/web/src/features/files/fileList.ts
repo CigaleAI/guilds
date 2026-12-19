@@ -1,5 +1,4 @@
 import { ApiError } from "../../api/client";
-import { FILE_MAX_BYTES } from "../../api/files";
 import { formatSize } from "../../app/format";
 import type { ItemSections } from "../../api/types/access";
 import type { FileItem } from "../../api/types/files";
@@ -27,11 +26,18 @@ export function filesInSelection(shown: ItemSections<FileItem>, selectionIds: Re
   });
 }
 
-/** Why an upload cannot be sent, or null when it can: a file is chosen, fits, and is described. */
-export function uploadProblem(file: Pick<File, "size"> | null, description: string): string | null {
+/**
+ * Why an upload cannot be sent, or null when it can: a file is chosen, fits in `maxBytes`, the
+ * organisation's largest file, and is described.
+ */
+export function uploadProblem(
+  file: Pick<File, "size"> | null,
+  description: string,
+  maxBytes: number,
+): string | null {
   if (!file) return "Choose a file.";
   if (file.size === 0) return "The file is empty.";
-  if (file.size > FILE_MAX_BYTES) return `A file is at most ${formatSize(FILE_MAX_BYTES)}.`;
+  if (file.size > maxBytes) return `A file is at most ${formatSize(maxBytes)}.`;
   return description.trim() ? null : "Say what the file is.";
 }
 
