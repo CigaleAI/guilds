@@ -20,6 +20,7 @@ import {
   RECIPIENT_WINDOW,
   classifyGroupRecipients,
   createGroupRouter,
+  defaultGroupRouter,
   selectGroupHistory,
   serializeHistoryDecision,
 } from "../../src/typesafe/group.js";
@@ -730,4 +731,11 @@ test("recipient question wording states the criterion, not genres or examples", 
     question.instructions,
     "Which agent should act on `latest`? `context` is the recent messages before `latest`; use it only to resolve what `latest` refers to. Each option describes an agent's duties. Pick the agent whose duties cover what `latest` asks for. Pick `none` when `latest` asks for nothing.",
   );
+});
+
+test("System One availability is resolved independently for each organisation", async () => {
+  const router = defaultGroupRouter(async (org) => org === "allowed" ? "key" : "");
+  assert.equal((await router.forOrg?.("denied"))?.configured, false);
+  assert.equal((await router.forOrg?.("allowed"))?.configured, true);
+  assert.equal((await router.forOrg?.("denied"))?.configured, false);
 });

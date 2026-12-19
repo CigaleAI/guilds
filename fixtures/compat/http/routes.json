@@ -17412,7 +17412,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -17422,11 +17422,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -17441,7 +17441,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -17463,11 +17463,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -17485,7 +17485,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_list",
-                  "description": "List this agent's schedules, one-line descriptions, and when each fires next (UTC).",
+                  "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
                     "properties": {},
@@ -17538,11 +17538,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new one-line label for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new short markdown for the Schedule wake-up user message"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -18272,7 +18272,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -18282,11 +18282,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -18301,7 +18301,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -18323,11 +18323,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -18345,7 +18345,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_list",
-                  "description": "List this agent's schedules, one-line descriptions, and when each fires next (UTC).",
+                  "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
                     "properties": {},
@@ -18398,11 +18398,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new one-line label for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new short markdown for the Schedule wake-up user message"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -19245,7 +19245,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -19255,11 +19255,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -19274,7 +19274,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -19296,11 +19296,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -19318,7 +19318,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_list",
-                  "description": "List this agent's schedules, one-line descriptions, and when each fires next (UTC).",
+                  "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
                     "properties": {},
@@ -19371,11 +19371,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new one-line label for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new short markdown for the Schedule wake-up user message"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -20106,7 +20106,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -20116,11 +20116,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -20135,7 +20135,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -20157,11 +20157,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -20179,7 +20179,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_list",
-                  "description": "List this agent's schedules, one-line descriptions, and when each fires next (UTC).",
+                  "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
                     "properties": {},
@@ -20232,11 +20232,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new one-line label for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new short markdown for the Schedule wake-up user message"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -20969,7 +20969,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -20979,11 +20979,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -20998,7 +20998,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -21020,11 +21020,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -21042,7 +21042,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_list",
-                  "description": "List this agent's schedules, one-line descriptions, and when each fires next (UTC).",
+                  "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
                     "properties": {},
@@ -21095,11 +21095,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new one-line label for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new short markdown for the Schedule wake-up user message"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -35248,7 +35248,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -35258,11 +35258,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -35277,7 +35277,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -35299,11 +35299,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -35321,7 +35321,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_list",
-                  "description": "List this agent's schedules, one-line descriptions, and when each fires next (UTC).",
+                  "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
                     "properties": {},
@@ -35374,11 +35374,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new one-line label for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new short markdown for the Schedule wake-up user message"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -36110,7 +36110,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -36120,11 +36120,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -36139,7 +36139,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -36161,11 +36161,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -36183,7 +36183,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_list",
-                  "description": "List this agent's schedules, one-line descriptions, and when each fires next (UTC).",
+                  "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
                     "properties": {},
@@ -36236,11 +36236,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new one-line label for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new short markdown for the Schedule wake-up user message"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -36971,7 +36971,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -36981,11 +36981,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -37000,7 +37000,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -37022,11 +37022,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -37044,7 +37044,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_list",
-                  "description": "List this agent's schedules, one-line descriptions, and when each fires next (UTC).",
+                  "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
                     "properties": {},
@@ -37097,11 +37097,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new one-line label for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new short markdown for the Schedule wake-up user message"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -37833,7 +37833,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -37843,11 +37843,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -37862,7 +37862,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -37884,11 +37884,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -37906,7 +37906,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_list",
-                  "description": "List this agent's schedules, one-line descriptions, and when each fires next (UTC).",
+                  "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
                     "properties": {},
@@ -37959,11 +37959,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new one-line label for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new short markdown for the Schedule wake-up user message"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -38694,7 +38694,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -38704,11 +38704,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -38723,7 +38723,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -38745,11 +38745,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -38767,7 +38767,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_list",
-                  "description": "List this agent's schedules, one-line descriptions, and when each fires next (UTC).",
+                  "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
                     "properties": {},
@@ -38820,11 +38820,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new one-line label for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new short markdown for the Schedule wake-up user message"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -39747,7 +39747,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -39757,11 +39757,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -39776,7 +39776,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is a one-line label for the Routine tab and schedule_list. instruction is short markdown stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -39798,11 +39798,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "one-line label for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "short markdown for the Schedule wake-up user message"
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [
@@ -39820,7 +39820,7 @@
                 "type": "function",
                 "function": {
                   "name": "schedule_list",
-                  "description": "List this agent's schedules, one-line descriptions, and when each fires next (UTC).",
+                  "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
                     "properties": {},
@@ -39873,11 +39873,11 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new one-line label for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
                       },
                       "instruction": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new short markdown for the Schedule wake-up user message"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown (up to 6000 characters) for the Schedule wake-up user message"
                       }
                     },
                     "required": [

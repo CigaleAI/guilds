@@ -40,7 +40,7 @@ export type ServerExtension = {
   /** Organisation admission and optional execution targets for placement. */
   policy?(services: { db: Queryable }): OrgPolicy;
   /** The credentials a model provider is called with for an organisation, in place of core's own rows. */
-  modelCredentials?(services: { db: Queryable }): ModelCredentialsProvider;
+  modelCredentials?(services: { db: Queryable; masterKey?: Buffer }): ModelCredentialsProvider;
   /** The identity provider for this configuration, when the extension identifies requests itself. */
   identity?(deps: Pick<AppDeps, "db" | "config">): IdentityProvider | undefined;
   /** Who may administer the instance, in place of core's rule. */
@@ -139,7 +139,7 @@ export function extensionOrgCreated(extensions: readonly ServerExtension[]): Org
 /** The model credentials provider the extensions supply, if one does. */
 export function extensionModelCredentials(
   extensions: readonly ServerExtension[],
-  services: { db: Queryable },
+  services: { db: Queryable; masterKey?: Buffer },
 ): ModelCredentialsProvider | undefined {
   for (const extension of extensions) {
     const credentials = extension.modelCredentials?.(services);

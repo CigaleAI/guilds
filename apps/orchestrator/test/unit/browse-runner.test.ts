@@ -334,6 +334,10 @@ test("the browse service refuses without the System One key, a browser, or a bro
   );
   setInstanceKeys(storeKeys({ "system-one": { api_key: "ts-key" } }));
   await assert.rejects(
+    browseService(fastbrowse, { ...CONNECTED, systemOneKey: async () => "" }).run(run, browserHooks(), toolInvocation("browse"), REQUEST),
+    /needs the System One key/,
+  );
+  await assert.rejects(
     browseService(fastbrowse, CONNECTED).run(run, createToolHooks(), toolInvocation("browse"), REQUEST),
     /needs the agent's browser/,
   );
