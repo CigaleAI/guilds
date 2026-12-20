@@ -8,6 +8,14 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** A record opened from a table's row steps to the records
+either side with **Previous record** and **Next record**, and shows
+its place in the view. The steps follow the view's search, filters,
+and sort, and cross its pages.
+
+**Changed.** In the record dialog, a text field is as tall as its
+text.
+
 **Added.** **Download prompts** in a Studio session's header saves
 the guild as one Markdown file: each agent's Task, Memory, routines,
 and scripts, then the notes, tables, and files of the guild's State.

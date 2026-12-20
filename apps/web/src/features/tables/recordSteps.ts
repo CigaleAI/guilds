@@ -1,9 +1,10 @@
-import type { CollectionRecord } from "../../api/types/tables";
+import { useState } from "react";
+import type { CollectionRecord, RecordsPage } from "../../api/types/tables";
+import type { RecordStepping } from "./RecordDialog";
 
 /** A step from the open record: to a record of the page shown, or to the edge of another page. */
 export type RecordStep =
-  | { record: CollectionRecord }
-  | { offset: number; landing: "first" | "last" };
+  { record: CollectionRecord } | { offset: number; landing: "first" | "last" };
 
 export type RecordSteps = {
   /** The record's place among all the view's records, from 1, and how many they are. */
@@ -44,4 +45,73 @@ export function recordSteps(view: RecordsView, recordId: number): RecordSteps | 
       ? { offset: offset + pageSize, landing: "first" }
       : null;
   return { position: offset + index + 1, total, previous, next };
+}
+
+type RecordSteppingOptions = {
+  /** The saved record the dialog shows, if any. */
+  open: CollectionRecord | null;
+  onOpen: (record: CollectionRecord) => void;
+  /** The read of the page shown, which keeps the page before while another loads. */
+  page: {
+    data: RecordsPage | undefined;
+    isFetching: boolean;
+    isSuccess: boolean;
+    isPlaceholderData: boolean;
+  };
+  offset: number;
+  total: number;
+  pageSize: number;
+  onOffsetChange: (offset: number) => void;
+};
+
+type RecordSteppingState = {
+  stepping: RecordStepping | null;
+  /** Gives up a move to another page that has not landed. */
+  stopStepping: () => void;
+};
+
+type Landing = "first" | "last";
+
+/**
+ * The open record's stepping through its view. A step over the page's edge turns the page, and
+ * the record at that page's near edge opens once it has loaded; a page that fails to load, or
+ * loads empty, leaves the record open.
+ */
+export function useRecordStepping(options: RecordSteppingOptions): RecordSteppingState {
+  const { open, onOpen, page, offset, total, pageSize, onOffsetChange } = options;
+  // The edge of the page being loaded that the dialog moves to once it is there.
+  const [landing, setLanding] = useState<Landing | null>(null);
+  const records = page.data?.records ?? [];
+  const loaded = page.isSuccess && !page.isPlaceholderData;
+
+  if (landing && !page.isFetching) {
+    setLanding(null);
+    const landed = loaded ? records.at(landing === "first" ? 0 : -1) : undefined;
+    if (landed) onOpen(landed);
+  }
+
+  const stopStepping = () => setLanding(null);
+  // While the other page loads, the dialog shows the place it is moving to, and steps nowhere.
+  if (landing) {
+    const position = landing === "first" ? offset + 1 : offset + pageSize;
+    return { stepping: { position, total }, stopStepping };
+  }
+  const steps = open && loaded ? recordSteps({ records, offset, total, pageSize }, open.id) : null;
+  if (!steps) return { stepping: null, stopStepping };
+
+  const take = (step: RecordStep | null) => {
+    if (!step) return undefined;
+    if ("record" in step) return () => onOpen(step.record);
+    return () => {
+      onOffsetChange(step.offset);
+      setLanding(step.landing);
+    };
+  };
+  const stepping: RecordStepping = {
+    position: steps.position,
+    total: steps.total,
+    onPrevious: take(steps.previous),
+    onNext: take(steps.next),
+  };
+  return { stepping, stopStepping };
 }

@@ -270,7 +270,7 @@ description under it and `*` on a required column:
 
 | Column | Field |
 |---|---|
-| `text` | a text box |
+| `text` | a text box as tall as its text |
 | `text` with allowed values, `boolean` | a select, with **(not set)** |
 | `number` | a number input |
 | `datetime` | a local date and time, saved in UTC |
@@ -282,6 +282,14 @@ values in a list it changes, and every required column set. A saved record also 
 changed it last, and the provenance strip
 ([Artifact store](artifacts.md#every-change-is-recorded)). A field
 whose stored value no longer fits its column is flagged.
+
+A record opened from a row shows its place in the view, such as
+`12 of 340`, with **Previous record** and **Next record** beside it.
+They follow the view's search, filters, and sort. A step past the
+page's last record turns to the next page and opens its first record,
+and a step before its first opens the last record of the page before.
+A record with an unsaved change shows **Unsaved changes** and steps
+nowhere until the change is saved or put back.
 
 - **Save changes** sends only the fields that changed.
 - When the server rejects the record, the dialog shows its answer

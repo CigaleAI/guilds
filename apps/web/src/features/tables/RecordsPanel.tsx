@@ -30,8 +30,8 @@ import type { DataTableColumn, DataTableSort } from "@guildsrun/ui";
 import { BulkEditDialog, type BulkEdit } from "./BulkEditDialog";
 import { chosenColumn, recordsInSelection } from "./bulkEdit";
 import { EditableCell } from "./EditableCell";
-import { RecordDialog, type RecordStepping } from "./RecordDialog";
-import { recordSteps, type RecordStep } from "./recordSteps";
+import { RecordDialog } from "./RecordDialog";
+import { useRecordStepping } from "./recordSteps";
 import { fits, whereOf, type ColumnFilter } from "./values";
 
 const pageSize = 50;
@@ -203,8 +203,6 @@ export function RecordsPanel({ collection }: RecordsPanelProps) {
   const [sort, setSort] = useState<DataTableSort>({ columnId: "id", direction: "ascending" });
   const [offset, setOffset] = useState(0);
   const [open, setOpen] = useState<CollectionRecord | "new" | null>(null);
-  // The edge of the page being loaded that the open record's dialog moves to once it is there.
-  const [landing, setLanding] = useState<"first" | "last" | null>(null);
   const [clearing, setClearing] = useState(false);
   const [removing, setRemoving] = useState<CollectionRecord | null>(null);
   const [editing, setEditing] = useState<BulkEdit | null>(null);
@@ -236,47 +234,16 @@ export function RecordsPanel({ collection }: RecordsPanelProps) {
     JSON.stringify([collection.id, query, where, sort, offset]),
   );
 
-  if (landing && !records.isFetching) {
-    setLanding(null);
-    const landed = landing === "first" ? shown[0] : shown.at(-1);
-    if (records.isSuccess && !records.isPlaceholderData && landed) setOpen(landed);
-  }
-
-  const step = (to: RecordStep | null) => {
-    if (!to) return undefined;
-    return () => {
-      if ("record" in to) return setOpen(to.record);
-      setOffset(to.offset);
-      setLanding(to.landing);
-    };
-  };
-  // A ranked search is one page of matches; its records are all the view has.
-  const steps =
-    open && open !== "new" && !records.isPlaceholderData
-      ? recordSteps(
-          {
-            records: shown,
-            offset: query ? 0 : offset,
-            total: query ? shown.length : (records.data?.total ?? 0),
-            pageSize,
-          },
-          open.id,
-        )
-      : null;
-  // While the other page loads, the dialog shows the place it is moving to, and steps nowhere.
-  const stepping: RecordStepping | null = landing
-    ? {
-        position: landing === "first" ? offset + 1 : offset + pageSize,
-        total: records.data?.total ?? 0,
-      }
-    : steps
-      ? {
-          position: steps.position,
-          total: steps.total,
-          onPrevious: step(steps.previous),
-          onNext: step(steps.next),
-        }
-      : null;
+  const { stepping, stopStepping } = useRecordStepping({
+    open: open === "new" ? null : open,
+    onOpen: setOpen,
+    page: records,
+    // A ranked search is one page of matches; its records are all the view has.
+    offset: query ? 0 : offset,
+    total: query ? shown.length : (records.data?.total ?? 0),
+    pageSize,
+    onOffsetChange: setOffset,
+  });
 
   const setFilter = (name: string, filter: ColumnFilter) => {
     setFilters({ ...filters, [name]: filter });
@@ -452,7 +419,7 @@ export function RecordsPanel({ collection }: RecordsPanelProps) {
         stepping={stepping}
         onClose={() => {
           setOpen(null);
-          setLanding(null);
+          stopStepping();
         }}
       />
       <BulkEditDialog collection={collection} edit={editing} onClose={() => setEditing(null)} />
