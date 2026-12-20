@@ -144,10 +144,10 @@ wake-ups run in UTC and random windows run in their own timezone.
 - A switch on each row pauses and resumes it.
 - **Trigger now** on each row starts one extra run
   ([Triggering now](#triggering-now)). It is disabled, with the
-  reason as its tooltip, while a start is pending and while the
-  routine is paused or held. A started run shows a notice naming the
+  reason as its tooltip, while any routine's start is pending and
+  while the routine is paused or held. A started run shows a notice naming the
   routine and the agent, with a link to the run. When the outcome is
-  unknown, such as a lost connection, the notice says to check the
+  unknown, after a server error or a lost connection, the notice says to check the
   agent's run history before triggering again.
 - **Edit routine** opens the routine's form filled with its timing,
   description, and instruction.

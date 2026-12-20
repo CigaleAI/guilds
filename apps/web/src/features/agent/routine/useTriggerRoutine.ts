@@ -10,8 +10,9 @@ export type TriggeredRoutine = { scheduleId: string; title: string; agentId: str
 
 /**
  * Trigger now for a guild's routines: it starts one extra run, says which routine and agent it
- * started with a link to the run, and never retries on its own. `blockedReason` says why a row's
- * button is disabled.
+ * started with a link to the run, and never retries on its own. One start is in flight at a time.
+ * A refusal names its reason; a server error or a lost connection may come after the run started,
+ * so it is reported as uncertain. `blockedReason` says why a row's button is disabled.
  */
 export function useTriggerRoutine(guildId: string) {
   const trigger = useTriggerSchedule();
@@ -45,7 +46,7 @@ export function useTriggerRoutine(guildId: string) {
           }),
         onError: (error) =>
           toast(
-            error instanceof ApiError
+            error instanceof ApiError && error.status < 500
               ? { kind: "error", title: `Couldn't trigger ${routine.title}`, description: error.message }
               : {
                   kind: "warning",
