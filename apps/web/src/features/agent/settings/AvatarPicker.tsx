@@ -64,8 +64,11 @@ function hexOfHsl(hue: number, saturation: number, lightness: number): string {
 /** A random mid-tone colour that is neither a palette colour nor `current`. */
 export function randomAvatarColor(current: string): string {
   for (;;) {
-    const [hue = 0, saturation = 0, lightness = 0] = crypto.getRandomValues(new Uint16Array(3));
-    const hex = hexOfHsl(hue % 360, 0.45 + (saturation % 26) / 100, 0.42 + (lightness % 17) / 100);
+    const hex = hexOfHsl(
+      Math.random() * 360,
+      0.45 + Math.random() * 0.25,
+      0.42 + Math.random() * 0.16,
+    );
     if (hex !== current.trim().toLowerCase() && !identityPresetOf(hex)) return hex;
   }
 }
