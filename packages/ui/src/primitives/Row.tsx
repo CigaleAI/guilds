@@ -46,7 +46,7 @@ export const row = cva("group/row flex min-w-0 items-center gap-2 text-left text
       false: "",
     },
   },
-  compoundVariants: [{ tone: "plain", interactive: true, className: "hover:bg-paper" }],
+  compoundVariants: [{ tone: "plain", interactive: true, selected: false, className: "hover:bg-paper" }],
   defaultVariants: {
     density: "default",
     tone: "plain",

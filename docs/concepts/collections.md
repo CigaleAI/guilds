@@ -294,9 +294,9 @@ whose stored value no longer fits its column is flagged.
 ### What a guild or an agent reaches
 
 The **Tables** sub-tab of the guild's and the agent's **State** lists
-the tables that guild's agents, or that agent, reach. Each shows its
-placement, its mode, its purpose, and its columns with their
-descriptions. **New table** opens the **Tables** page's dialog, with
+the tables that guild's agents, or that agent, reach. Each is one
+link to the table, showing its placement, its purpose, its record
+count, and its mode. **New table** opens the **Tables** page's dialog, with
 the guild as the owner at first. With no table reached, the sub-tab
 says **No tables yet**.
 

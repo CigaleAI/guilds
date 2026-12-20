@@ -27,3 +27,18 @@ test("a selected muted row takes the selected text colour", () => {
   assert.match(markup, /text-on-plum/);
   assert.doesNotMatch(markup, /text-muted/);
 });
+
+test("a selected interactive row keeps its plum fill on hover", () => {
+  for (const tone of ["plain", "paper", "surface"] as const) {
+    const markup = renderToStaticMarkup(
+      createElement(Row, { tone, interactive: true, selected: true, title: "draft" }),
+    );
+    assert.match(markup, /hover:bg-plum/, tone);
+    assert.doesNotMatch(markup, /hover:bg-paper/, tone);
+  }
+});
+
+test("an unselected plain interactive row lightens on hover", () => {
+  const markup = renderToStaticMarkup(createElement(Row, { interactive: true, title: "draft" }));
+  assert.match(markup, /hover:bg-paper(?!-)/);
+});
