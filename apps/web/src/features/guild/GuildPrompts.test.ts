@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { QueryClient } from "@tanstack/react-query";
+import { Window } from "happy-dom";
+import type { Root } from "react-dom/client";
+import type { Agent } from "../../api/types/agents";
+
+function agent(id: string, name: string): Agent {
+  return {
+    id,
+    guild_id: "g1",
+    name,
+    focus: "",
+    avatar_shape: "",
+    avatar_color: "#1fafd1",
+    browser: false,
+    model_source: "key",
+    machine_id: "m1",
+    machine: { id: "m1", name: "default", box: "standard" },
+    generating: false,
+  };
+}
+
+const roster = [
+  agent("a1", "scout"),
+  agent("a2", "writer"),
+  agent("a3", "blank"),
+  agent("a4", "broken"),
+  agent("a5", "fifth"),
+  agent("a6", "sixth"),
+];
+
+const tasks: Record<string, string> = {
+  a1: "Find leads.\nKeep them short.",
+  a2: "Write the digest",
+  a3: "  ",
+  a5: "Fifth task",
+  a6: "Sixth task",
+};
+
+test("the guild's Prompt tab lists every agent's Task in roster order, links each agent to its Prompt view, isolates a failed read, and reads at most four Tasks at once", async () => {
+  const window = new Window({ url: "http://localhost/guilds/g1/state/prompts" });
+  let inFlight = 0;
+  let mostInFlight = 0;
+  const pending: (() => void)[] = [];
+  const fetchTask = async (input: string | URL | Request) => {
+    const id = /\/api\/agents\/([^/]+)\/notes\/task\.md$/.exec(String(input))?.[1] ?? "";
+    inFlight += 1;
+    mostInFlight = Math.max(mostInFlight, inFlight);
+    await new Promise<void>((resolve) => pending.push(resolve));
+    inFlight -= 1;
+    const content = tasks[id];
+    return content === undefined
+      ? new Response(JSON.stringify({ detail: "read failed" }), { status: 500 })
+      : new Response(JSON.stringify({ path: "task.md", content }), {
+          headers: { "content-type": "application/json" },
+        });
+  };
+  const globals = {
+    window,
+    self: window,
+    document: window.document,
+    scrollTo: window.scrollTo.bind(window),
+    fetch: fetchTask,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  const nodeGlobals = Object.keys(globals).map(
+    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
+  );
+  const nodeEnv = process.env.NODE_ENV;
+  let root: Root | null = null;
+  let queries: QueryClient | null = null;
+  try {
+    for (const [name, value] of Object.entries(globals)) {
+      Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    }
+    // The router renders for a browser under Node only in a test environment.
+    process.env.NODE_ENV = "test";
+    const React = await import("react");
+    const { act, createElement } = React;
+    // The design system's components reach React as a global outside Vite.
+    Object.defineProperty(globalThis, "React", { value: React, configurable: true });
+    const { createRoot } = await import("react-dom/client");
+    const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+    const { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } =
+      await import("@tanstack/react-router");
+    const { agentKeys } = await import("../../api/queries/agents");
+    const { GuildPromptsTab } = await import("./GuildPrompts");
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    queries = client;
+    client.setQueryData(agentKeys.agents("g1"), roster);
+    const rootRoute = createRootRoute();
+    const guildRoute = createRoute({ getParentRoute: () => rootRoute, path: "guilds/$guildId" });
+    const routeTree = rootRoute.addChildren([
+      guildRoute.addChildren([
+        createRoute({
+          getParentRoute: () => guildRoute,
+          path: "state/prompts",
+          component: GuildPromptsTab,
+        }),
+        createRoute({ getParentRoute: () => guildRoute, path: "agents/$agentId/prompt" }),
+      ]),
+    ]);
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/guilds/g1/state/prompts"] }),
+    });
+    const container = document.createElement("div");
+    const mounted = createRoot(container);
+    root = mounted;
+    const settle = () =>
+      act(async () => {
+        for (let turn = 0; turn < 5; turn += 1) await new Promise((r) => setTimeout(r, 0));
+      });
+    const answerReads = async () => {
+      for (const resolve of pending.splice(0)) resolve();
+      await settle();
+    };
+
+    await act(async () => {
+      await router.load();
+      mounted.render(
+        createElement(QueryClientProvider, { client }, createElement(RouterProvider, { router })),
+      );
+    });
+    await settle();
+    assert.equal(inFlight, 4, "the first four Tasks are read together");
+    while (pending.length) await answerReads();
+    assert.equal(mostInFlight, 4, "never more than four reads at once");
+
+    const cards = [...container.querySelectorAll("section")];
+    assert.deepEqual(
+      cards.map((card) => card.querySelector('a [role="img"]')?.getAttribute("aria-label")),
+      roster.map((member) => member.name),
+      "one card per agent, in roster order, under its avatar",
+    );
+    assert.deepEqual(
+      cards.map((card) => card.querySelector("a")?.getAttribute("href")),
+      roster.map((member) => `/guilds/g1/agents/${member.id}/prompt`),
+    );
+    assert.equal(cards[0]?.querySelector("p")?.textContent, "Find leads.\nKeep them short.");
+    assert.match(cards[2]?.textContent ?? "", /No Task yet/);
+    assert.match(cards[3]?.textContent ?? "", /Couldn't load this Task/);
+    assert.equal(
+      cards[4]?.querySelector("p")?.textContent,
+      "Fifth task",
+      "a failed read stops no other",
+    );
+  } finally {
+    if (root) {
+      const mounted = root;
+      const { act } = await import("react");
+      await act(async () => mounted.unmount());
+    }
+    queries?.clear();
+    if (nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = nodeEnv;
+    for (const [name, descriptor] of nodeGlobals) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+    Reflect.deleteProperty(globalThis, "React");
+    await window.happyDOM.close();
+  }
+});

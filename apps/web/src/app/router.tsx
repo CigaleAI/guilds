@@ -262,10 +262,7 @@ const agentTablesRoute = createRoute({
 const guildPromptsRoute = createRoute({
   getParentRoute: () => guildStateRoute,
   path: "prompts",
-  component: lazyRouteComponent(
-    () => import("../features/guild/GuildPrompts"),
-    "GuildPromptsTab",
-  ),
+  component: lazyRouteComponent(() => import("../features/guild/GuildPrompts"), "GuildPromptsTab"),
 });
 
 const guildAccessRoute = createRoute({

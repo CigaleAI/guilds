@@ -78,7 +78,7 @@ function StateTables({ subject, guildId }: StateTablesProps) {
 type TableCardProps = { table: ReachedTable; count: number | undefined };
 
 /** One reached table as a link to it: name, purpose, scope, record count while known, and mode. */
-export function TableCard({ table, count }: TableCardProps) {
+function TableCard({ table, count }: TableCardProps) {
   return (
     <Link
       to="/tables/$collectionId"

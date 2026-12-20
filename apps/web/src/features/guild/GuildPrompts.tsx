@@ -68,7 +68,7 @@ type AgentPromptCardProps = {
 };
 
 /** One agent's saved Task under its avatar and name, which link to its Prompt tab. */
-export function AgentPromptCard({ guildId, agent, task, error }: AgentPromptCardProps) {
+function AgentPromptCard({ guildId, agent, task, error }: AgentPromptCardProps) {
   return (
     <section className="flex flex-col overflow-hidden rounded-xl bg-surface">
       <Link

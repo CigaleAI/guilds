@@ -8,6 +8,18 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** A guild's State has a **Prompt** tab: each agent's saved
+Task, read-only, under its avatar and name, in roster order. The
+name opens the agent's Prompt tab to edit it.
+
+**Changed.** The Tables tab of a guild's or an agent's State shows
+each table it reaches as one link to the table, with its scope,
+purpose, record count, and Read or Read & write, in place of its
+columns.
+
+**Fixed.** A selected note or file row hovered in State kept its
+light text on a light fill. It keeps its plum fill.
+
 **Added.** **Trigger now** on a routine starts one extra run of it,
 from the agent's Routine tab and the guild's Routines tab. The run
 gets the routine's instruction and last wake as a wake-up would, and
