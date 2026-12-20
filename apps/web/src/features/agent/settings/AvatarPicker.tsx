@@ -1,13 +1,15 @@
-import { Shuffle } from "lucide-react";
+import { Dices, Shuffle } from "lucide-react";
 import { agentLook } from "../../../app/agents";
 import {
   Button,
   Segmented,
   ToneSwatches,
   Avatar,
+  identityDrawHex,
   identityHex,
-  identityToneOf,
+  identityPresetOf,
   Icon,
+  TextField,
 } from "@guildsrun/ui";
 /** Mascot sets the orchestrator draws; an agent's shape is `<set>:<seed>`. */
 const avatarSets = [
@@ -38,6 +40,39 @@ function setOf(shape: string): string {
   return "clay";
 }
 
+const hexColor = /^#[0-9a-f]{6}$/i;
+
+/** What is wrong with a typed agent colour; nothing for a six-digit hex such as `#1fafd1`. */
+export function avatarColorError(color: string): string | undefined {
+  return hexColor.test(color.trim())
+    ? undefined
+    : "Enter a colour as # and six hex digits, such as #1fafd1";
+}
+
+function hexOfHsl(hue: number, saturation: number, lightness: number): string {
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+  const channel = (n: number) => {
+    const k = (n + hue / 30) % 12;
+    const value = lightness - (chroma / 2) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(value * 255)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${channel(0)}${channel(8)}${channel(4)}`;
+}
+
+/** A random mid-tone colour that is neither a palette colour nor `current`. */
+export function randomAvatarColor(current: string): string {
+  for (;;) {
+    const hex = hexOfHsl(
+      Math.random() * 360,
+      0.45 + Math.random() * 0.25,
+      0.42 + Math.random() * 0.16,
+    );
+    if (hex !== current.trim().toLowerCase() && !identityPresetOf(hex)) return hex;
+  }
+}
+
 type AvatarPickerProps = {
   name: string;
   shape: string;
@@ -45,11 +80,14 @@ type AvatarPickerProps = {
   onChange: (look: { shape: string; color: string }) => void;
 };
 
-/** The agent's mascot: a set, a random variant within it, and one of the six identity colours. */
+/**
+ * The agent's mascot: a set, a random variant within it, and its colour: one of the six identity
+ * colours, a random one, or any hex typed or picked.
+ */
 export function AvatarPicker({ name, shape, color, onChange }: AvatarPickerProps) {
   const look = agentLook({ avatar_shape: shape, avatar_color: color });
   const set = setOf(shape);
-  const tone = identityToneOf(color);
+  const colorError = avatarColorError(color);
 
   return (
     <div className="flex flex-wrap items-start gap-5">
@@ -73,13 +111,46 @@ export function AvatarPicker({ name, shape, color, onChange }: AvatarPickerProps
             Another variant
           </Button>
         </div>
-        <ToneSwatches
-          label="Colour"
-          value={tone}
-          onValueChange={(next) => {
-            if (next) onChange({ shape, color: identityHex[next] });
-          }}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <ToneSwatches
+            label="Colour"
+            value={colorError ? undefined : identityPresetOf(color)}
+            onValueChange={(next) => {
+              if (next) onChange({ shape, color: identityHex[next] });
+            }}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onChange({ shape, color: randomAvatarColor(color) })}
+          >
+            <Icon icon={Dices} size={14} />
+            Random colour
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-start gap-2">
+          <input
+            type="color"
+            aria-label="Pick a custom colour"
+            title="Pick a custom colour"
+            value={identityDrawHex(color)}
+            onChange={(event) => onChange({ shape, color: event.currentTarget.value })}
+            className="mt-6 h-8 w-10 cursor-pointer rounded-md bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          />
+          <TextField
+            tone="surface"
+            label="Custom colour"
+            mono
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={7}
+            placeholder="#1fafd1"
+            value={color}
+            onChange={(event) => onChange({ shape, color: event.currentTarget.value })}
+            {...(colorError ? { error: colorError } : {})}
+            className="w-40"
+          />
+        </div>
       </div>
     </div>
   );

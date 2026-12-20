@@ -8,6 +8,14 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** An agent's avatar takes any colour. Next to the six
+identity colours, the create dialog and agent Settings offer **Random
+colour**, a colour outside them, and **Custom colour**, a colour
+picker with an editable `#RRGGBB` field. The mascot is drawn in the
+stored colour everywhere; the name and tints take the nearest identity
+colour. An agent whose stored colour is outside the palette now shows
+its mascot in that colour instead of the nearest identity colour.
+
 **Added.** A guild's State has a **Prompt** tab: each agent's saved
 Task, read-only, under its avatar and name, in roster order. The
 name opens the agent's Prompt tab to edit it.

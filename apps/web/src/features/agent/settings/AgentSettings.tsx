@@ -30,7 +30,7 @@ import {
 import { focusMax } from "../IdentityFields";
 import { chosenMachine } from "../../machines/machines";
 import { agentHandleError, handleHint } from "../../../app/names";
-import { AvatarPicker } from "./AvatarPicker";
+import { AvatarPicker, avatarColorError } from "./AvatarPicker";
 import { configErrors, configFormOf, configOf, type ConfigForm } from "./configForm";
 import { Group } from "./Group";
 import {
@@ -259,7 +259,8 @@ export function AgentSettings() {
   const machine = chosenMachine(machines.data, form.machine_id);
   const moveTo = machineMove(machine, agent.data.machine_id);
   const nameError = settingsNameError(form.name);
-  const invalid = Boolean(nameError) || Object.keys(errors).length > 0;
+  const identityInvalid = Boolean(nameError) || Boolean(avatarColorError(form.color));
+  const invalid = identityInvalid || Object.keys(errors).length > 0;
   const noProvider = hasConnectedProvider(models.data) === false;
   const step = { form, setConfig, errors, machine };
 
@@ -270,7 +271,7 @@ export function AgentSettings() {
   const problems = readinessProblems(savedKind, harness.data);
   const needsAttention = (key: SettingsSection) =>
     (key === "identity"
-      ? Boolean(nameError)
+      ? identityInvalid
       : sectionHasErrors(sectionErrorKeys(key, kind), errors)) ||
     (key === "harness" && problems.length > 0);
   const flagged = sections.flatMap((key, index) => (needsAttention(key) ? [index] : []));

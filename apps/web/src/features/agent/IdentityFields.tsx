@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { identityHex, TextField } from "@guildsrun/ui";
 import { liveHandleError } from "../../app/names";
-import { AvatarPicker } from "./settings/AvatarPicker";
+import { AvatarPicker, avatarColorError } from "./settings/AvatarPicker";
 
 /** The server's cap on an agent's focus. */
 export const focusMax = 150;
@@ -34,9 +34,13 @@ export function identityNameError(draft: IdentityDraft): string | undefined {
   return liveHandleError(draft.name, draft.nameStarted, "agent");
 }
 
-/** Whether the identity can be sent: a name without errors. */
+/** Whether the identity can be sent: a name without errors and a valid colour. */
 export function identityComplete(draft: IdentityDraft): boolean {
-  return Boolean(draft.name.trim()) && !liveHandleError(draft.name, true, "agent");
+  return (
+    Boolean(draft.name.trim()) &&
+    !liveHandleError(draft.name, true, "agent") &&
+    !avatarColorError(draft.look.color)
+  );
 }
 
 export function useIdentityDraft() {
