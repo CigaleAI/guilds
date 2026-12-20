@@ -131,6 +131,7 @@ not-found page (`features/home/NotFound.tsx`).
 | `/guilds/$guildId/state/files` | Guild State › Files | `path`: open that file |
 | `/guilds/$guildId/state/tables` | Guild State › Tables | |
 | `/guilds/$guildId/state/access` | Guild State › Access | |
+| `/guilds/$guildId/state/prompts` | Guild State › Prompt | |
 | `/guilds/$guildId/routines`, `…/issues`, `…/usage`, `…/tools`, `…/secrets` | Guild tabs | |
 | `/guilds/$guildId/agents/$agentId` | Agent inspector, Chat tab | `run`: one session; with it `call` or `seq` for a step; `history=true` opens the History drawer |
 | `/guilds/$guildId/agents/$agentId/state/files` | Agent State › Files | `path`: open that file |

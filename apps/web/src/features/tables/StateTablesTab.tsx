@@ -3,16 +3,15 @@ import { Database, Plus } from "lucide-react";
 import { useState } from "react";
 import { useCollections } from "../../api/queries/tables";
 import { useReach } from "../../api/queries/access";
-import type { Column } from "../../api/types/tables";
 import type { AccessMode, ReachSubject, ReachedTable } from "../../api/types/access";
 import { Banner, Button, EmptyState, Icon, SkeletonRows, Tag } from "@guildsrun/ui";
 import { CreateTableDialog } from "./CreateTableDialog";
 
 const intros: Record<ReachSubject["type"], string> = {
   guild:
-    "The tables this guild's agents read or write, with the columns they see in State. An agent's own row on a table can widen or narrow it.",
+    "The tables this guild's agents read or write, each linked to its records. An agent's own row on a table can widen or narrow it.",
   agent:
-    "The tables this agent reads or writes, with the columns it sees in State. Change who reaches a table on its Access tab.",
+    "The tables this agent reads or writes, each linked to its records. Change who reaches a table on its Access tab.",
 };
 
 const emptyDescriptions: Record<ReachSubject["type"], string> = {
@@ -37,13 +36,13 @@ export function GuildTablesTab() {
 
 type StateTablesProps = { subject: ReachSubject; guildId: string };
 
-/** The tables a guild's agents, or one agent, reach, each with its columns; empty, it says so. */
+/** The tables a guild's agents, or one agent, reach, each a link to the table; empty, it says so. */
 function StateTables({ subject, guildId }: StateTablesProps) {
   const reach = useReach(subject);
   const collections = useCollections();
   const [creating, setCreating] = useState(false);
-  const columnsOf = (id: string): Column[] =>
-    collections.data?.find((collection) => collection.id === id)?.columns ?? [];
+  const countOf = (id: string): number | undefined =>
+    collections.data?.find((collection) => collection.id === id)?.count;
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-10 md:py-6">
@@ -67,7 +66,7 @@ function StateTables({ subject, guildId }: StateTablesProps) {
           />
         ) : (
           reach.data.tables.map((table) => (
-            <TableCard key={table.id} table={table} columns={columnsOf(table.id)} />
+            <TableCard key={table.id} table={table} count={countOf(table.id)} />
           ))
         )}
       </div>
@@ -76,39 +75,33 @@ function StateTables({ subject, guildId }: StateTablesProps) {
   );
 }
 
-type TableCardProps = { table: ReachedTable; columns: Column[] };
+type TableCardProps = { table: ReachedTable; count: number | undefined };
 
-function TableCard({ table, columns }: TableCardProps) {
+/** One reached table as a link to it: name, purpose, scope, record count while known, and mode. */
+export function TableCard({ table, count }: TableCardProps) {
   return (
-    <section className="flex flex-col overflow-hidden rounded-xl bg-surface">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Link
-            to="/tables/$collectionId"
-            params={{ collectionId: table.id }}
-            className="w-fit font-mono text-sm font-medium hover:underline"
-          >
-            {table.name}
-          </Link>
-          <span className="text-xs text-muted">
-            {table.guild ? `Guild · ${table.guild.name}` : "Organisation"} · {table.purpose}
-          </span>
-        </div>
-        <Tag tone={table.mode === "write" ? "tide" : "signal"} font="sans">
-          {modeLabel[table.mode]}
-        </Tag>
-      </div>
-      {columns.map((column) => (
-        <div
-          key={column.name}
-          className="flex flex-col gap-0.5 border-b border-line px-4 py-2 last:border-b-0"
-        >
-          <span className="font-mono text-xs font-medium">
-            {column.name} <span className="text-muted">· {column.type}</span>
-          </span>
-          <span className="text-xs whitespace-pre-line text-fg-2">{column.description}</span>
-        </div>
-      ))}
-    </section>
+    <Link
+      to="/tables/$collectionId"
+      params={{ collectionId: table.id }}
+      className="flex items-center gap-3 rounded-xl bg-surface px-4 py-3 text-fg transition-colors hover:bg-paper"
+    >
+      <Icon icon={Database} size={16} className="shrink-0 text-muted" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-mono text-sm font-medium">{table.name}</span>
+        <span className="text-xs text-muted">
+          {[table.guild ? `Guild · ${table.guild.name}` : "Organisation", table.purpose]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      </span>
+      {count !== undefined ? (
+        <span className="shrink-0 font-mono text-xs text-fg-2">
+          {count} {count === 1 ? "record" : "records"}
+        </span>
+      ) : null}
+      <Tag tone={table.mode === "write" ? "tide" : "signal"} font="sans">
+        {modeLabel[table.mode]}
+      </Tag>
+    </Link>
   );
 }

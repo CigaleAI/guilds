@@ -1,4 +1,5 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { api } from "../client";
 import type { ItemSections, ReachSubject } from "../types/access";
 import type {
@@ -76,6 +77,28 @@ export function useAgentTask(agentId: string) {
     queryKey: noteKeys.agentTask(agentId),
     queryFn: () => api<TaskFile>(taskPath(agentId)),
   });
+}
+
+/** How many agents' Tasks a guild's Prompt tab reads at once. */
+const taskReadsAtOnce = 4;
+
+/**
+ * Several agents' Tasks, in the given order, sharing each agent's Task cache. Reads run a few at a
+ * time: a Task is read once it is among that many from the first Task not yet read.
+ */
+export function useAgentTasks(agentIds: readonly string[]) {
+  const [readable, setReadable] = useState(taskReadsAtOnce);
+  const tasks = useQueries({
+    queries: agentIds.map((agentId, index) => ({
+      queryKey: noteKeys.agentTask(agentId),
+      queryFn: () => api<TaskFile>(taskPath(agentId)),
+      enabled: index < readable,
+    })),
+  });
+  const firstUnread = tasks.findIndex((task) => task.isPending);
+  const reach = (firstUnread === -1 ? tasks.length : firstUnread) + taskReadsAtOnce;
+  if (reach > readable) setReadable(reach);
+  return tasks;
 }
 
 /**
