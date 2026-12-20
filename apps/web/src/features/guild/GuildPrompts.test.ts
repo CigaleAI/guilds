@@ -38,17 +38,38 @@ const tasks: Record<string, string> = {
   a6: "Sixth task",
 };
 
-test("the guild's Prompt tab lists every agent's Task in roster order, links each agent to its Prompt view, isolates a failed read, and reads at most four Tasks at once", async () => {
+type PromptsTab = {
+  container: HTMLElement;
+  client: QueryClient;
+  readsInFlight: () => number;
+  mostReadsInFlight: () => number;
+  readsAnswered: () => number;
+  answerReads: () => Promise<void>;
+  settle: () => Promise<void>;
+};
+
+/** Mounts the Prompt tab of guild g1 over `roster`, with every Task read held until answered. */
+async function withPromptsTab(
+  cache: { staleTime: number; cachedTasks: boolean },
+  check: (tab: PromptsTab) => Promise<void>,
+) {
   const window = new Window({ url: "http://localhost/guilds/g1/state/prompts" });
   let inFlight = 0;
   let mostInFlight = 0;
+  let answered = 0;
   const pending: (() => void)[] = [];
   const fetchTask = async (input: string | URL | Request) => {
-    const id = /\/api\/agents\/([^/]+)\/notes\/task\.md$/.exec(String(input))?.[1] ?? "";
+    const id = /\/api\/agents\/([^/]+)\/notes\/task\.md$/.exec(String(input))?.[1];
+    if (id === undefined) {
+      return new Response(JSON.stringify(roster), {
+        headers: { "content-type": "application/json" },
+      });
+    }
     inFlight += 1;
     mostInFlight = Math.max(mostInFlight, inFlight);
     await new Promise<void>((resolve) => pending.push(resolve));
     inFlight -= 1;
+    answered += 1;
     const content = tasks[id];
     return content === undefined
       ? new Response(JSON.stringify({ detail: "read failed" }), { status: 500 })
@@ -85,13 +106,22 @@ test("the guild's Prompt tab lists every agent's Task in roster order, links eac
     const { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } =
       await import("@tanstack/react-router");
     const { agentKeys } = await import("../../api/queries/agents");
+    const { noteKeys } = await import("../../api/queries/notes");
     const { GuildPromptsTab } = await import("./GuildPrompts");
 
     const client = new QueryClient({
-      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+      defaultOptions: { queries: { retry: false, staleTime: cache.staleTime } },
     });
     queries = client;
     client.setQueryData(agentKeys.agents("g1"), roster);
+    if (cache.cachedTasks) {
+      for (const member of roster) {
+        client.setQueryData(noteKeys.agentTask(member.id), {
+          path: "task.md",
+          content: `cached ${member.name}`,
+        });
+      }
+    }
     const rootRoute = createRootRoute();
     const guildRoute = createRoute({ getParentRoute: () => rootRoute, path: "guilds/$guildId" });
     const routeTree = rootRoute.addChildren([
@@ -127,9 +157,41 @@ test("the guild's Prompt tab lists every agent's Task in roster order, links eac
       );
     });
     await settle();
-    assert.equal(inFlight, 4, "the first four Tasks are read together");
-    while (pending.length) await answerReads();
-    assert.equal(mostInFlight, 4, "never more than four reads at once");
+    await check({
+      container,
+      client,
+      readsInFlight: () => inFlight,
+      mostReadsInFlight: () => mostInFlight,
+      readsAnswered: () => answered,
+      answerReads,
+      settle,
+    });
+  } finally {
+    if (root) {
+      const mounted = root;
+      const { act } = await import("react");
+      await act(async () => mounted.unmount());
+    }
+    const { focusManager } = await import("@tanstack/react-query");
+    focusManager.setFocused(undefined);
+    queries?.clear();
+    if (nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = nodeEnv;
+    for (const [name, descriptor] of nodeGlobals) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+    Reflect.deleteProperty(globalThis, "React");
+    await window.happyDOM.close();
+  }
+}
+
+test("the guild's Prompt tab lists every agent's Task in roster order, links each agent to its Prompt view, isolates a failed read, and reads at most four Tasks at once", async () => {
+  await withPromptsTab({ staleTime: Infinity, cachedTasks: false }, async (tab) => {
+    const { container, readsInFlight, mostReadsInFlight, readsAnswered, answerReads } = tab;
+    assert.equal(readsInFlight(), 4, "the first four Tasks are read together");
+    while (readsAnswered() < roster.length) await answerReads();
+    assert.equal(mostReadsInFlight(), 4, "never more than four reads at once");
 
     const cards = [...container.querySelectorAll("section")];
     assert.deepEqual(
@@ -149,20 +211,33 @@ test("the guild's Prompt tab lists every agent's Task in roster order, links eac
       "Fifth task",
       "a failed read stops no other",
     );
-  } finally {
-    if (root) {
-      const mounted = root;
-      const { act } = await import("react");
-      await act(async () => mounted.unmount());
-    }
-    queries?.clear();
-    if (nodeEnv === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = nodeEnv;
-    for (const [name, descriptor] of nodeGlobals) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else Reflect.deleteProperty(globalThis, name);
-    }
-    Reflect.deleteProperty(globalThis, "React");
-    await window.happyDOM.close();
-  }
+  });
+});
+
+test("the guild's Prompt tab refreshes stale cached Tasks, on return and on focus, at most four at once", async () => {
+  await withPromptsTab({ staleTime: 0, cachedTasks: true }, async (tab) => {
+    const { container, readsInFlight, mostReadsInFlight, readsAnswered, answerReads, settle } = tab;
+    const shownTasks = () =>
+      [...container.querySelectorAll("section p")].map((text) => text.textContent);
+    assert.equal(readsInFlight(), 4, "four of the six stale Tasks refresh first");
+    assert.deepEqual(
+      shownTasks(),
+      roster.map((member) => `cached ${member.name}`),
+      "cached Tasks stay shown while they refresh",
+    );
+    while (readsAnswered() < roster.length) await answerReads();
+    assert.equal(mostReadsInFlight(), 4, "never more than four refreshes at once");
+    assert.equal(shownTasks()[0], "Find leads.\nKeep them short.");
+
+    const { act } = await import("react");
+    const { focusManager } = await import("@tanstack/react-query");
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await settle();
+    assert.equal(readsInFlight(), 4, "a focus refresh also reads four Tasks first");
+    while (readsAnswered() < 2 * roster.length) await answerReads();
+    assert.equal(mostReadsInFlight(), 4, "never more than four focus refreshes at once");
+  });
 });

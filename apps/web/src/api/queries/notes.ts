@@ -1,5 +1,4 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { api } from "../client";
 import type { ItemSections, ReachSubject } from "../types/access";
 import type {
@@ -81,24 +80,33 @@ export function useAgentTask(agentId: string) {
 
 /** How many agents' Tasks a guild's Prompt tab reads at once. */
 const taskReadsAtOnce = 4;
+let taskReadsRunning = 0;
+const taskReadsWaiting: (() => void)[] = [];
+
+/** Reads an agent's Task once fewer than `taskReadsAtOnce` such reads run, in call order. */
+async function readTaskInTurn(agentId: string): Promise<TaskFile> {
+  if (taskReadsRunning < taskReadsAtOnce) taskReadsRunning += 1;
+  else await new Promise<void>((start) => taskReadsWaiting.push(start));
+  try {
+    return await api<TaskFile>(taskPath(agentId));
+  } finally {
+    const next = taskReadsWaiting.shift();
+    if (next) next();
+    else taskReadsRunning -= 1;
+  }
+}
 
 /**
- * Several agents' Tasks, in the given order, sharing each agent's Task cache. Reads run a few at a
- * time: a Task is read once it is among that many from the first Task not yet read.
+ * Several agents' Tasks, in the given order, sharing each agent's Task cache. Every read, first
+ * load or refresh, waits its turn so at most `taskReadsAtOnce` run at once.
  */
 export function useAgentTasks(agentIds: readonly string[]) {
-  const [readable, setReadable] = useState(taskReadsAtOnce);
-  const tasks = useQueries({
-    queries: agentIds.map((agentId, index) => ({
+  return useQueries({
+    queries: agentIds.map((agentId) => ({
       queryKey: noteKeys.agentTask(agentId),
-      queryFn: () => api<TaskFile>(taskPath(agentId)),
-      enabled: index < readable,
+      queryFn: () => readTaskInTurn(agentId),
     })),
   });
-  const firstUnread = tasks.findIndex((task) => task.isPending);
-  const reach = (firstUnread === -1 ? tasks.length : firstUnread) + taskReadsAtOnce;
-  if (reach > readable) setReadable(reach);
-  return tasks;
 }
 
 /**
