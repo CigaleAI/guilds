@@ -33,7 +33,7 @@ const previousStream = generationLive.streamCompletion;
 /** The last message of each model call, in order. */
 const lastMessages: string[] = [];
 /** While set, every model call waits for it: the agent stays busy. */
-let hold: ReturnType<typeof deferred> | null = null;
+let hold: ReturnType<typeof deferred<void>> | null = null;
 
 let database: Database;
 let app: FastifyInstance;
@@ -229,7 +229,7 @@ test("a paused, held, or already due routine is refused without a run or a chang
 
 test("a busy or disabled agent is refused, and simultaneous presses start one run", { timeout: 60_000 }, async () => {
   const scheduleId = await newRoutine(agentId, { cron: "0 9 * * 1" }, "Busy work.");
-  hold = deferred();
+  hold = deferred<void>();
   const presses = await Promise.all([trigger(agentId, scheduleId), trigger(agentId, scheduleId), trigger(agentId, scheduleId)]);
   assert.deepEqual(presses.map((press) => press.statusCode).sort(), [201, 409, 409]);
   const busy = presses.find((press) => press.statusCode === 409);
