@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-query";
 import { api } from "../client";
 import { guildKeys, guildPath } from "./guilds";
+import { runKeys } from "./runs";
 import type {
   GuildSchedule,
   Schedule,
@@ -12,6 +13,8 @@ import type {
   ScheduleUpdate,
   SchedulePause,
   GuildSchedulePause,
+  ScheduleTrigger,
+  TriggeredRun,
 } from "../types/schedules";
 
 /** Query keys of routines. Identity is fixed for the page's life, so keys carry no user or org. */
@@ -98,6 +101,22 @@ export function useSetGuildSchedulePaused(guildId: string) {
       ),
     onSuccess: (_routine, { agentId }) => {
       void client.invalidateQueries({ queryKey: guildKeys.guildSchedules(guildId) });
+      void client.invalidateQueries({ queryKey: scheduleKeys.agentSchedules(agentId) });
+    },
+  });
+}
+
+/** Starts one extra run of a routine now; its next wake stays as planned. */
+export function useTriggerSchedule() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentId, scheduleId }: ScheduleTrigger) =>
+      api<TriggeredRun>(
+        `/api/agents/${encodeURIComponent(agentId)}/schedules/${encodeURIComponent(scheduleId)}/trigger`,
+        { method: "POST" },
+      ),
+    onSettled: (_run, _error, { agentId }) => {
+      void client.invalidateQueries({ queryKey: runKeys.agentRuns(agentId) });
       void client.invalidateQueries({ queryKey: scheduleKeys.agentSchedules(agentId) });
     },
   });

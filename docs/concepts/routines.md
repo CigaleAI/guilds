@@ -84,6 +84,26 @@ Missed wake-ups are not replayed.
 A recipe apply creates its routines paused. While the apply's
 checklist is open, the guild says so ([Applying recipes](applying-recipes.md)).
 
+### Triggering now
+
+The operator can start one extra run of a routine now, without
+waiting for its wake-up. The run is the one the ticker would start:
+the routine's current instruction and timing, and its last wake as
+the previous run. A started run becomes the routine's last wake. Its
+next planned wake-up, and a random window's count of wake-ups, stay
+as they were.
+
+A trigger is refused, and nothing is queued or changed, when:
+
+- the routine is paused, or the guild's routines are off;
+- the routine is already due: the ticker starts it;
+- the agent is busy with another run, or disabled by an open blocking
+  issue.
+
+Two triggers at once start at most one run: the agent is busy for
+the second. A run that cannot be created leaves the routine as it
+was.
+
 ### Change log
 
 Every create, edit, pause, resume, and delete of a routine is logged:
@@ -122,6 +142,13 @@ wake-ups run in UTC and random windows run in their own timezone.
   **Last wake** (a link to that run), the number of wake-ups so far,
   when it was added, and the instruction.
 - A switch on each row pauses and resumes it.
+- **Trigger now** on each row starts one extra run
+  ([Triggering now](#triggering-now)). It is disabled, with the
+  reason as its tooltip, while any routine's start is pending and
+  while the routine is paused or held. A started run shows a notice naming the
+  routine and the agent, with a link to the run. When the outcome is
+  unknown, after a server error or a lost connection, the notice says to check the
+  agent's run history before triggering again.
 - **Edit routine** opens the routine's form filled with its timing,
   description, and instruction.
 - **Delete routine** asks first. Past wake-ups stay in the Chat tab's
@@ -151,7 +178,8 @@ first, then paused ones. Each agent's name opens its Routine tab.
   in the guild. Its line says that turning it back on plans missed
   ones from now. A count beside it reads, for example, "3 active · 1
   paused", or "3 held · 1 paused" while the switch is off.
-- Each routine row has its own pause switch.
+- Each routine row has its own pause switch and **Trigger now**, as
+  on the agent's Routine tab.
 - Routines are added, edited, and deleted from the agent's Routine tab.
 
 While the switch is off, the guild header shows a **Routines off**
@@ -175,6 +203,7 @@ chip. The guild **Settings** tab edits the same switch
 | Any other outcome, a failed create included | moves to the next planned wake-up and sets the last wake |
 | Guild switch | on by default; off holds every routine |
 | Missed wake-ups | never replayed |
+| Trigger now | one extra run; refused while paused, held, due, busy, or disabled; keeps the next wake-up |
 | Run | one-shot; completes after its generation |
 
 ## Reference
@@ -308,6 +337,7 @@ A proposal writes nothing until the operator applies it
 | `POST /api/agents/:id/schedules` | creates one from `cron` or `window`, `description`, `instruction` | 201 | 422 missing `description` or `instruction`, or an invalid timing, description, or instruction; 404 |
 | `PATCH /api/agents/:id/schedules/:schedule_id` | changes any of `cron` or `window`, `description`, `instruction`, and `paused` ([Changing a routine](#changing-a-routine)) | 200 | 422 an invalid timing, description, or instruction, or a `paused` that is not a boolean; 404 |
 | `DELETE /api/agents/:id/schedules/:schedule_id` | deletes one | 204 | 404 |
+| `POST /api/agents/:id/schedules/:schedule_id/trigger` | starts one extra run now ([Triggering now](#triggering-now)); returns `run_id` | 201 | 409 paused, held, already due, agent busy or disabled; 404 |
 | `GET /api/guilds/:id/schedules` | every schedule in the guild, with its agent | 200 | |
 | `PUT /api/guilds/:id` | `routines_enabled` switches the guild's routines ([Guilds](guilds.md)) | 200 | |
 

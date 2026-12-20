@@ -121,6 +121,24 @@ export async function listSchedules(pool: Queryable, agentId: string): Promise<A
   return result.rows;
 }
 
+/** One routine of the agent, with whether its guild's routines are on; null when the agent has none such. */
+export async function getAgentSchedule(
+  pool: Queryable,
+  agentId: string,
+  scheduleId: string,
+): Promise<AgentScheduleRow | null> {
+  const result = await pool.query<AgentScheduleRow>(
+    `SELECT ${tableColumns(schedules, "s")},
+            g.routines_enabled AS guild_routines_enabled
+     FROM schedules s
+     JOIN agents a ON a.id = s.agent_id
+     JOIN guilds g ON g.id = a.guild_id
+     WHERE s.id = $1 AND s.agent_id = $2`,
+    [scheduleId, agentId],
+  );
+  return result.rows[0] ?? null;
+}
+
 export async function listSchedulesForGuild(
   pool: Queryable,
   guildId: string,
@@ -263,4 +281,12 @@ export async function markScheduleFired(
      WHERE id = $1`,
     [scheduleId, stamp(now), stamp(wake.at), wake.windowFires],
   );
+}
+
+/** Records an extra run of the routine started at `now`; its next wake-up stays as planned. */
+export async function markScheduleTriggered(pool: Queryable, scheduleId: string, now: Date): Promise<void> {
+  await pool.query(`UPDATE schedules SET last_run_at = $2, updated_at = $2 WHERE id = $1`, [
+    scheduleId,
+    stamp(now),
+  ]);
 }

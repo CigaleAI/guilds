@@ -18,6 +18,7 @@ import {
 } from "@guildsrun/ui";
 import type { RoutineState } from "@guildsrun/ui";
 import { GuildPage } from "./GuildPage";
+import { useTriggerRoutine } from "../../agent/routine/useTriggerRoutine";
 
 function timingText(routine: GuildSchedule): string {
   if (routine.cron) return routine.cron;
@@ -93,6 +94,7 @@ export function GuildRoutines() {
   const guild = useGuild(guildId);
   const routines = useGuildSchedules(guildId);
   const setPaused = useSetGuildSchedulePaused(guildId);
+  const trigger = useTriggerRoutine(guildId);
   const on = guild.data?.routines_enabled ?? true;
 
   const groups = useMemo(() => {
@@ -181,6 +183,16 @@ export function GuildRoutines() {
                   )
                 }
                 disabled={setPaused.isPending && setPaused.variables.scheduleId === routine.id}
+                agentName={agent.name}
+                onTrigger={() =>
+                  trigger.start({
+                    scheduleId: routine.id,
+                    title: routine.description.split("\n", 1)[0]!,
+                    agentId: agent.id,
+                    agentName: agent.name,
+                  })
+                }
+                triggerBlocked={trigger.blockedReason(routine.id, stateOf(routine))}
               />
             ))}
           </section>
