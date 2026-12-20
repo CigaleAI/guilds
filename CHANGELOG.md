@@ -8,6 +8,14 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** **Trigger now** on a routine starts one extra run of it,
+from the agent's Routine tab and the guild's Routines tab. The run
+gets the routine's instruction and last wake as a wake-up would, and
+the routine's next wake-up stays as planned. A paused, held, or
+already due routine, and a busy or disabled agent, are refused
+without queueing a run. `POST
+/api/agents/:id/schedules/:schedule_id/trigger` returns the run's id.
+
 **Added.** A message links a shared file. A file's display path
 written as `[[org/<org_id>/files/<name>]]`, or as the destination of a
 Markdown link, saves the file when clicked in a run's conversation and

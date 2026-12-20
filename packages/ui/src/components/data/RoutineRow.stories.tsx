@@ -64,6 +64,10 @@ function RoutineList({ held = false }: { held?: boolean }) {
           selected={selected === id}
           onSelect={() => setSelected(id)}
           onPausedChange={(next) => setPaused((current) => ({ ...current, [id]: next }))}
+          onTrigger={() => undefined}
+          triggerBlocked={
+            paused[id] ? "Paused: resume the routine to trigger it" : held ? "Held: this guild's routines are off" : undefined
+          }
         />
       ))}
     </div>
