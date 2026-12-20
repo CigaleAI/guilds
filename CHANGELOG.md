@@ -20,6 +20,11 @@ columns.
 **Fixed.** A selected note or file row hovered in State kept its
 light text on a light fill. It keeps its plum fill.
 
+**Fixed.** A connector whose authorization server's issuer has a path,
+such as Atlassian's `https://mcp.atlassian.com/v2/mcp`, reads that
+issuer's metadata at the well-known path inserted before the issuer
+path (RFC 8414 §3.1), so its sign-in finds its registration endpoint.
+
 **Added.** **Trigger now** on a routine starts one extra run of it,
 from the agent's Routine tab and the guild's Routines tab. The run
 gets the routine's instruction and last wake as a wake-up would, and
