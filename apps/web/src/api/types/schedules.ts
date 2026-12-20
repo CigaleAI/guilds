@@ -43,5 +43,11 @@ export type SchedulePause = { scheduleId: string; paused: boolean };
 /** A routine paused or resumed, with the agent it wakes. */
 export type GuildSchedulePause = SchedulePause & { agentId: string };
 
+/** The routine to start one extra run of now. */
+export type ScheduleTrigger = { agentId: string; scheduleId: string };
+
+/** The run an accepted trigger started. */
+export type TriggeredRun = { run_id: string };
+
 /** A routine with the agent it wakes, as a guild lists them. */
 export type GuildSchedule = Schedule & { agent: AgentBrief };

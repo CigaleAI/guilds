@@ -8,7 +8,13 @@ import {
   createScheduleRun,
   getRun,
 } from "../db/runs.js";
-import { listDueSchedules, markScheduleFired, type ScheduleRow } from "../db/schedules.js";
+import {
+  getAgentSchedule,
+  listDueSchedules,
+  markScheduleFired,
+  markScheduleTriggered,
+  type ScheduleRow,
+} from "../db/schedules.js";
 import { iso, runItem, type RunView } from "../db/views.js";
 import {
   DeliveryBusyError,
@@ -50,6 +56,8 @@ export type RunsDatabase = {
   completeGroupDelivery: BoundQuery<typeof completeGroupDelivery>;
   listDueSchedules: BoundQuery<typeof listDueSchedules>;
   markScheduleFired: BoundQuery<typeof markScheduleFired>;
+  getAgentSchedule: BoundQuery<typeof getAgentSchedule>;
+  markScheduleTriggered: BoundQuery<typeof markScheduleTriggered>;
 };
 
 /** The db/ functions runs are created and delivered through, on `db`. */
@@ -62,6 +70,8 @@ export function runsDatabase(db: Queryable): RunsDatabase {
     completeGroupDelivery: bindQuery(db, completeGroupDelivery),
     listDueSchedules: bindQuery(db, listDueSchedules),
     markScheduleFired: bindQuery(db, markScheduleFired),
+    getAgentSchedule: bindQuery(db, getAgentSchedule),
+    markScheduleTriggered: bindQuery(db, markScheduleTriggered),
   };
 }
 
@@ -215,8 +225,8 @@ export class Runs {
     );
   }
 
-  /** Creates and starts the run a due schedule wakes its agent with. */
-  async deliverScheduleRun(schedule: ScheduleRow): Promise<void> {
+  /** Creates and starts, as `runId`, the run a schedule wakes its agent with. */
+  async deliverScheduleRun(schedule: ScheduleRow, runId: string = newId("r")): Promise<void> {
     const agentId = schedule.agent_id;
     const prepared = await this.preparedDelivery(agentId, null);
     const instruction = await this.schedules.instructionFor(agentId, schedule);
@@ -228,7 +238,6 @@ export class Runs {
         previousRunAt: schedule.last_run_at ? iso(schedule.last_run_at) : null,
       }),
     ];
-    const runId = newId("r");
     await this.startDelivery(runId, agentId, () =>
       this.db.createScheduleRun(
         {
@@ -245,6 +254,42 @@ export class Runs {
         new Date(),
       ),
     );
+  }
+
+  /**
+   * Starts one extra run of the agent's routine now, the way its wake-up would, and returns the
+   * run's id. A paused routine, one held by its guild, one already due (the scheduler fires it),
+   * and an agent that is busy, disabled, or blocked are refused without queueing anything. Only a
+   * started run moves the routine's last run; its next wake-up stays as planned.
+   */
+  async triggerScheduleRun(agentId: string, scheduleId: string, now: Date = new Date()): Promise<string> {
+    const row = await this.db.getAgentSchedule(agentId, scheduleId);
+    if (row === null) {
+      throw new RunRequestError(404, "schedule not found");
+    }
+    if (row.paused) {
+      throw new RunRequestError(409, "the routine is paused; resume it to trigger it");
+    }
+    if (!row.guild_routines_enabled) {
+      throw new RunRequestError(409, "the guild's routines are off");
+    }
+    if (new Date(row.next_run_at).getTime() <= now.getTime()) {
+      throw new RunRequestError(409, "the routine is already due; the scheduler starts it");
+    }
+    const runId = newId("r");
+    try {
+      await this.deliverScheduleRun(row, runId);
+    } catch (error) {
+      if (error instanceof DeliveryBusyError) {
+        throw new RunRequestError(409, "agent is already generating");
+      }
+      if (error instanceof DeliveryDisabledError || error instanceof DeliveryCreateError) {
+        throw new RunRequestError(409, error.message);
+      }
+      throw error;
+    }
+    await this.db.markScheduleTriggered(row.id, now);
+    return runId;
   }
 
   /**

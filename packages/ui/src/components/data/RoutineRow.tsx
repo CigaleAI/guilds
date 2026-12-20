@@ -1,4 +1,4 @@
-import { Repeat, Shuffle } from "lucide-react";
+import { Play, Repeat, Shuffle } from "lucide-react";
 import type { ComponentProps } from "react";
 import { cn } from "../../cn";
 import { Icon } from "../../primitives/Icon";
@@ -32,6 +32,10 @@ export type RoutineRowProps = Omit<ComponentProps<"div">, "children" | "onSelect
   onSelect?: () => void;
   onPausedChange: (paused: boolean) => void;
   disabled?: boolean;
+  /** Starts one extra run now; left out, the row has no Trigger now button. */
+  onTrigger?: () => void;
+  /** Why Trigger now is unavailable, such as a start already pending; set, the button is disabled. */
+  triggerBlocked?: string | undefined;
 };
 
 /** A routine in a list: what it does, when and whom it wakes, when it fires next, and its On/Off. */
@@ -46,9 +50,12 @@ export function RoutineRow({
   onSelect,
   onPausedChange,
   disabled,
+  onTrigger,
+  triggerBlocked,
   className,
   ...props
 }: RoutineRowProps) {
+  const title = description.split("\n", 1)[0]!.replace(/^#+\s+/, "").replace(/\*\*|__|`/g, "");
   const status =
     state.kind === "active" ? (
       <span className="font-mono text-2xs whitespace-nowrap text-muted group-data-[selected=true]/routine:text-on-plum-muted">
@@ -90,7 +97,7 @@ export function RoutineRow({
           />
         </Tile>
         <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-          <span className="max-w-full truncate text-md font-semibold">{description.split("\n", 1)[0]!.replace(/^#+\s+/, "").replace(/\*\*|__|`/g, "")}</span>
+          <span className="max-w-full truncate text-md font-semibold">{title}</span>
           <span
             className="max-w-full truncate font-mono text-2xs text-muted group-data-[selected=true]/routine:text-on-plum-muted"
             title={scheduleLabel}
@@ -103,6 +110,19 @@ export function RoutineRow({
         </span>
         <span className="hidden shrink-0 @md:flex">{status}</span>
       </button>
+      {onTrigger ? (
+        <button
+          type="button"
+          onClick={onTrigger}
+          disabled={triggerBlocked !== undefined}
+          title={triggerBlocked ?? `Run now: ${title}${agentName ? ` · ${agentName}` : ""}`}
+          aria-label={`Trigger now: ${title}${agentName ? ` on ${agentName}` : ""}`}
+          className="flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50 group-data-[selected=true]/routine:hover:bg-on-plum-hover"
+        >
+          <Icon icon={Play} size={14} />
+          <span className="hidden @md:inline">Trigger now</span>
+        </button>
+      ) : null}
       <OnOffSwitch
         label={`${description} routine`}
         value={state.kind !== "paused"}

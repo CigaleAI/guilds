@@ -25,6 +25,7 @@ import {
 } from "@guildsrun/ui";
 import type { RoutineState } from "@guildsrun/ui";
 import { RoutineForm } from "./RoutineForm";
+import { useTriggerRoutine } from "./useTriggerRoutine";
 
 /** The mono form of a routine's timing: its cron, or its window's span, count and timezone. */
 function timingText(routine: Schedule): string {
@@ -112,6 +113,7 @@ export function AgentRoutines() {
   const routines = useAgentSchedules(agentId);
   const runs = useAgentRuns(agentId);
   const setPaused = useSetSchedulePaused(agentId);
+  const trigger = useTriggerRoutine(guildId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Schedule | null>(null);
@@ -216,6 +218,15 @@ export function AgentRoutines() {
                     )
                   }
                   disabled={setPaused.isPending && setPaused.variables.scheduleId === routine.id}
+                  onTrigger={() =>
+                    trigger.start({
+                      scheduleId: routine.id,
+                      title: routine.description.split("\n", 1)[0]!,
+                      agentId,
+                      agentName,
+                    })
+                  }
+                  triggerBlocked={trigger.blockedReason(routine.id, routineState(routine, guildOn))}
                 />
               ))}
             </div>

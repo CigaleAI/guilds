@@ -1,6 +1,7 @@
 import { Type } from "typebox";
 import { requireVisibleAgent } from "../agents/access.js";
 import { userActor } from "../lib/change-actor.js";
+import { generationLoopOf } from "../generation/operator.js";
 import { requireVisibleGuild } from "../guilds/access.js";
 import { scheduleItem } from "../schedules/item.js";
 import { createRoutine, deleteRoutine, updateRoutine } from "../schedules/operator.js";
@@ -80,6 +81,18 @@ export async function registerScheduleRoutes(app: RouteApp, deps: AppDeps): Prom
       const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
       await deleteRoutine(deps, userActor(user), { agent, scheduleId: request.params.schedule_id });
       return reply.code(204).send();
+    },
+  );
+
+  app.post(
+    "/api/agents/:agent_id/schedules/:schedule_id/trigger",
+    { schema: { params: RoutineParams } },
+    async (request, reply) => {
+      const user = await currentUser(db, request, deps);
+      const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
+      const loop = generationLoopOf({ loop: deps.generation ?? null });
+      const runId = await loop.runs.triggerScheduleRun(agent.id, request.params.schedule_id);
+      return reply.code(201).send({ run_id: runId });
     },
   );
 }
