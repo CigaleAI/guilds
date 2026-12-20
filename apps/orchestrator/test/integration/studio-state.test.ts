@@ -244,6 +244,20 @@ test("studio's State lists the guild's items with who changed and read each one"
     assert.equal(scoutOnly.items.some((row) => row.display_path.includes("idle.md")), false);
     assert.equal((await get("/state?kind=routine")).statusCode, 422);
 
+    // The export: every prompt and the state's items in one document, without another guild's.
+    const exported = await get("/export");
+    assert.equal(exported.statusCode, 200, exported.body);
+    assert.match(String(exported.headers["content-type"]), /^text\/markdown/);
+    assert.match(String(exported.headers["content-disposition"]), /^attachment; filename="state-guild prompts\.md"/);
+    assert.ok(exported.body.startsWith("# state-guild\n"));
+    assert.ok(exported.body.includes("### scout\n"));
+    assert.ok(exported.body.includes("#### Task (version 1)\n\n```markdown\nWork\n```\n"));
+    assert.ok(exported.body.includes("##### Script: tally\n\nCounts\n"));
+    assert.ok(exported.body.includes(`\`${rulesPath}\` · version 2\n\n\`\`\`markdown\nCite every source.\n\`\`\`\n`));
+    assert.ok(exported.body.includes(`\`${leads.display_path}\` · guild state-guild · 0 records\n\nprospects\n`));
+    assert.equal(exported.body.includes("far.md"), false);
+    assert.equal(exported.body.includes("### far\n"), false);
+
     // One item: who changed and read it how, and its history with links.
     const item = await get(`/state/item?path=${encodeURIComponent(leads.display_path)}`);
     assert.equal(item.statusCode, 200, item.body);

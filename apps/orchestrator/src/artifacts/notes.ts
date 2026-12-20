@@ -29,7 +29,7 @@ import {
 import { getRecordOrTombstone } from "../db/collections.js";
 import { recordFileChange, type ChangeTarget } from "../db/file-changes.js";
 import { isUniqueViolation, type Queryable, withTransaction } from "../db/pg.js";
-import { creatorGrant } from "./access.js";
+import { creatorGrants } from "./access.js";
 import { deleteCollection, describeCollection, loadCollectionByName, requireReadable } from "./collections.js";
 import { ArtifactError } from "./errors.js";
 import { requireSubject, writeGrants } from "./grants.js";
@@ -560,7 +560,7 @@ export async function artifactAt(store: ArtifactStore, actor: ArtifactActor, hre
 /**
  * A note as a write sets it: its file name, its title and text, the version it replaces when the
  * writer read one, and the rows its access list starts with when the write creates it; without
- * them, the creator's own row (`creatorGrant`).
+ * them, the creator's starting rows (`creatorGrants`).
  */
 export type NoteDraft = {
   key: string;
@@ -603,7 +603,7 @@ export async function writeNote(store: ArtifactStore, actor: ArtifactActor, note
     title: note.title ?? null,
     contentText: note.content,
     searchText,
-    startingAccess: note.startingAccess ?? [creatorGrant(actor)],
+    startingAccess: note.startingAccess ?? creatorGrants(actor),
     ...(note.expectedVersion !== undefined ? { expectedVersion: note.expectedVersion } : {}),
   });
   return { href: rowDisplayPath(row), row };
@@ -633,7 +633,7 @@ export async function writeNoteAt(store: ArtifactStore, actor: ArtifactActor, hr
     title: live.title,
     contentText: rewrite.content,
     searchText: live.search_text,
-    startingAccess: [creatorGrant(actor)],
+    startingAccess: creatorGrants(actor),
     ...(rewrite.expectedVersion !== undefined ? { expectedVersion: rewrite.expectedVersion } : {}),
   });
   return { href: rowDisplayPath(row), row };

@@ -15,15 +15,18 @@ belongs in a note instead, and structured rows in a
 
 ## When you use it
 
-- An agent produces a PDF, a spreadsheet, or an image another agent or
-  an operator needs: it shares the file, and an operator gives its
-  guild or the operator a row on it.
+- An agent produces a PDF, a spreadsheet, or an image another agent
+  of its guild or an operator needs: it shares the file, and every
+  agent of its guild reads it.
+- An agent's file is needed by another guild: an operator gives that
+  guild a row on it.
 - An operator gives a team a reference file every member may use: an
   upload whose row is the guild.
 - Several guilds use one file: an upload whose row is the
   organisation, or one row per guild.
 - An agent keeps a file its own later runs need: a file it shares,
-  which only it writes until an operator shares it.
+  which only it writes and its guild reads until an operator changes
+  its access.
 
 ## How it works
 
@@ -39,7 +42,7 @@ file's description is required: it is what other agents search for.
 An agent reaches a file through its access list alone, exactly as
 for a note: the agent's own row when it has one, otherwise the better
 of its guild's row and the organisation's row. A file an agent shares
-starts with that agent at `write`. A file an operator uploads starts
+starts with that agent at `write` and its guild at `read`. A file an operator uploads starts
 with the one row the upload names, the organisation at `write` when
 it names none. An operator reads and writes every file that is not
 hidden from them
@@ -223,7 +226,7 @@ whatever the file's media type.
 |---|---|---|
 | `file_find` | `query`, `limit` (default 20, at most 100) | Searches the files the agent may read by name and description; an empty `query` lists them by name. Returns `{ files }`, each `{ id, display_path, name, description, mime, bytes, version, author, updated_at, access }` |
 | `file_fetch` | `path` (required), `home_path` | Copies the file into the home at `home_path`, default `shared/<name>`. Returns `{ home_path, ...file }` |
-| `file_put` | `home_path`, `description` (required), `name`, `mime` | Copies the file at `home_path` into the store under `name` (default its own name): replaces the organisation's file of that name with `write` on it, else creates it with the agent at `write`. Returns the display path, which a message links as `[[display path]]` |
+| `file_put` | `home_path`, `description` (required), `name`, `mime` | Copies the file at `home_path` into the store under `name` (default its own name): replaces the organisation's file of that name with `write` on it, else creates it with the agent at `write` and its guild at `read`. Returns the display path, which a message links as `[[display path]]` |
 | `file_delete` | `path` (required) | Deletes the file. Needs `write` |
 
 Errors:

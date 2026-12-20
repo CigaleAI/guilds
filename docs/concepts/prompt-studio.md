@@ -165,8 +165,19 @@ The dark header (the same as the Builder's) names the guild and shows
 the coach model and temperature, the session status, **Back to
 guild**, **N to approve** while the coach waits on decisions
 ([Studio proposals](studio-proposals.md#where-a-request-shows)),
-**Logins**, **New session**, and **Archive**. A session that
-hit its input-token limit offers **Continue in a new session**.
+**Logins**, **Download prompts**, **New session**, and **Archive**. A
+session that hit its input-token limit offers **Continue in a new
+session**.
+
+**Download prompts** saves the guild as one Markdown file, named
+`<guild> prompts.md`. It holds the guild's short description and
+description, then each agent in roster order with its Task, Memory,
+routines (timing, status, and instruction), and scripts (description,
+parameters, and source), then the notes of the guild's State with
+their text, its tables with their purpose, record count, and columns,
+and its files by path. Each prompt is printed whole in a fenced block.
+The file holds what the operator can open: a note, table, or file
+hidden from them is left out.
 
 Under the header, a section bar switches the inspector between four
 sections:
@@ -764,6 +775,7 @@ POST   /api/studio/sessions/:id/edits/:seq
 POST   /api/studio/sessions/:id/logins/:seq
 GET    /api/studio/guilds/:guild_id/inventory
 GET    /api/studio/sessions/:id/inventory
+GET    /api/studio/sessions/:id/export
 GET    /api/studio/sessions/:id/agents/:agent_id
 GET    /api/studio/sessions/:id/agents/:agent_id/routines
 GET    /api/studio/sessions/:id/agents/:agent_id/runs
@@ -940,6 +952,10 @@ embed of one is a link that does not resolve. Each Task's walk, `hops`, `inlined
 `unreachable_for` are read as that Task's agent, the way its run
 inlines ([Task](task.md#embed-expansion)).
 
+The export returns the guild as `text/markdown`, as an attachment, for
+a live session. It reads the notes, tables, and files with the viewing
+operator's own permissions, as the State list does.
+
 The runs list takes `schedule_id`, `kind`, and `task_prompt_hash` and
 returns run headers (status, generating, hashes, `schedule_id`,
 `instruction_hash`, error count). The routines list
@@ -964,6 +980,7 @@ app also re-reads the session and its messages every 2.5 s
 | `apps/orchestrator/src/studio/system.md` | The coach's system message template |
 | `apps/orchestrator/src/studio/system-message.ts` | The session's stored system message, recomposed from the live roster before each generation |
 | `apps/orchestrator/src/studio/inventory.ts` | The roster as the inventory lists it, with its warnings |
+| `apps/orchestrator/src/studio/export.ts` | The guild as one Markdown document: what it reads, and how it prints it |
 | `apps/orchestrator/src/studio/inspector.ts` | The agent inspector: an agent's prompt sources, runs, routines, and Memory history |
 | `apps/orchestrator/src/conversation/` | The shared conversation runner, and the blocks shared with the Builder: prompt placement, content trust, writing, the Task shape, and what every agent already reads |
 | `apps/orchestrator/src/studio/constants.ts` | The step cap, the default temperature, and the tools' caps |

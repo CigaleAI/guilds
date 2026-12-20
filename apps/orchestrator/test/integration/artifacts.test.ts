@@ -833,12 +833,16 @@ describe("artifact store", { concurrency: 1 }, () => {
     const found = async (actor: typeof north, query: string) =>
       (await findNotes(store, actor, { query })).notes.map((note) => [note.display_path, note.access]);
 
-    // creation writes one row: the agent that creates a note, or the subject the operator names
+    // creation writes the rows the write names, the organisation at write for an operator that names none
     const guildWrite = [{ type: "guild" as const, id: "guild_north", mode: "write" as const }];
     const orgRead = [{ type: "org" as const, id: "org_home", mode: "read" as const }];
     const { row: plan } = await writeNote(store, creator, { key: "plan.md", content: "north plan\n", startingAccess: guildWrite });
     const planPath = String(artifactView(plan).display_path);
-    const { row: own } = await writeNote(store, north, { key: "mine.md", content: "north private\n" });
+    const { row: own } = await writeNote(store, north, {
+      key: "mine.md",
+      content: "north private\n",
+      startingAccess: [{ type: "agent", id: "a_north", mode: "write" }],
+    });
     const ownPath = String(artifactView(own).display_path);
     const { row: handbook } = await writeNote(store, operator, { key: "handbook.md", content: "org handbook\n", startingAccess: orgRead });
     const handbookPath = String(artifactView(handbook).display_path);
@@ -911,9 +915,11 @@ describe("artifact store", { concurrency: 1 }, () => {
     await assert.rejects(() => writeNoteAt(store, late, planPath, { content: "x" }), /artifact not found/);
     await grantAccess(store, operator, { kind: "note", id: plan.id }, { type: "agent", id: "a_north_late", mode: null });
 
-    // by key: a missing note is created, one the agent only reads is refused, one it writes is updated
+    // by key: a missing note is created, written by the agent and read by its guild; one the agent only reads is refused, one it writes is updated
     const { row: fresh } = await writeNote(store, north, { key: "fresh.md", content: "x" });
-    assert.deepEqual(await rowsOf(fresh.id), [["agent", "a_north", "write"]]);
+    assert.deepEqual(await rowsOf(fresh.id), [["guild", "guild_north", "read"], ["agent", "a_north", "write"]]);
+    assert.equal((await getByDisplayPath(store, late, String(artifactView(fresh).display_path))).row?.access, "read");
+    await assert.rejects(() => getByDisplayPath(store, south, String(artifactView(fresh).display_path)), /artifact not found/);
     await assert.rejects(() => writeNote(store, north, { key: "handbook.md", content: "x" }), /write not allowed/);
     await assert.rejects(() => writeNote(store, south, { key: "mine.md", content: "x" }), /write not allowed/);
     await grantAccess(store, operator, { kind: "note", id: handbook.id }, { type: "guild", id: "guild_north", mode: "write" });
@@ -1273,7 +1279,7 @@ describe("artifact store", { concurrency: 1 }, () => {
     ]);
     // the guild's page: its own section holds what is homed in it, reached or not; the shared section what its rows, its agents' rows, or the organisation's row reach
     const guildPage = await listGuildNotes(store, operator, "guild_list");
-    assert.deepEqual(modes(guildPage.own), [["list-agent.md", "some"], ["list-homed.md", "none"]]);
+    assert.deepEqual(modes(guildPage.own), [["list-agent.md", "all_read"], ["list-homed.md", "none"]]);
     assert.deepEqual(modes(guildPage.shared), [["list-guild.md", "all_read"], ["list-org.md", "all_read"], ["list-shut.md", "none"]]);
     assert.deepEqual(guildPage.own[0]?.home, { id: "guild_list", name: "list" });
     assert.equal(guildPage.shared[0]?.home, null);

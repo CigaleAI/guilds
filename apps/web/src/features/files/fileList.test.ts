@@ -79,3 +79,17 @@ test("a refused upload says whether the name was taken or the file moved on, and
   );
   assert.equal(uploadFailure(new ApiError(422, "file storage limit reached"), 0), "file storage limit reached");
 });
+
+test("grouping and range selection follow the filtered sort order across locations", async () => {
+  const {groupFiles,selectRange,allFiles}=await import("./fileView");
+  const a={...item("file10.pdf",""),bytes:500};
+  const b={...item("file2.pdf",""),bytes:200};
+  const c={...item("photo.png",""),mime:"image/png",author:"Editor"};
+  const old={...item("old.pdf",""),updated_at:"2025-01-03T00:00:00Z"};
+  const files={own:[a,old],shared:[b,c]};
+  const now=Date.parse("2026-10-27T00:00:00Z");
+  const groups=groupFiles(files,{group:"kind",sort:{key:"name",descending:false},filters:{...allFiles,recent:true}},now);
+  assert.deepEqual(groups,[["Images",[c]],["PDF",[b,a]]]);
+  assert.deepEqual(selectRange(groups.flatMap(([,rows])=>rows), new Set(),a.id,c.id),new Set([a.id,b.id,c.id]));
+  assert.deepEqual(groupFiles(files,{group:"author",sort:{key:"bytes",descending:true},filters:{...allFiles,location:"shared",kind:"PDF",author:"operator"}},now),[["operator",[b]]]);
+});

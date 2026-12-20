@@ -94,7 +94,7 @@ export const filePut = nativeTool({
   description:
     "Share a file from your home: copy it into the store under a name. An existing file of that name is " +
     "replaced when your access to it is write and refused otherwise; a missing one is created, written by " +
-    "you alone until an operator shares it. One name is one file across the organisation. name defaults to " +
+    "you alone and read by your guild until an operator changes its access. One name is one file across the organisation. name defaults to " +
     "the file's own name. description says what the file is, so others find it with file_find. A file is at " +
     "most your organisation's largest file size. Returns the display path. To give a reader the file in a message, write " +
     "[[<display path>]]: it shows as a download. A path in your home is not a link anyone can open.",

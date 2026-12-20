@@ -17,17 +17,20 @@ export function reachedMode(value: AgentAccessMode | null): AccessMode | null {
 }
 
 /**
- * The row a new note or file starts with when its creator names none: an agent writes what it
- * creates, and what an operator creates is written by the whole organisation.
+ * The rows a new note or file starts with when its creator names none: an agent writes what it
+ * creates and its guild reads it, and what an operator creates is written by the whole organisation.
  */
-export function creatorGrant(actor: Pick<ArtifactActor, "orgId" | "agentId" | "operator">): AccessGrant {
+export function creatorGrants(
+  actor: Pick<ArtifactActor, "orgId" | "guildId" | "agentId" | "operator">,
+): AccessGrant[] {
   if (actor.operator) {
-    return { type: "org", id: actor.orgId, mode: "write" };
+    return [{ type: "org", id: actor.orgId, mode: "write" }];
   }
   if (!actor.agentId) {
     throw new ArtifactError("write not allowed", 422);
   }
-  return { type: "agent", id: actor.agentId, mode: "write" };
+  const own: AccessGrant = { type: "agent", id: actor.agentId, mode: "write" };
+  return actor.guildId ? [own, { type: "guild", id: actor.guildId, mode: "read" }] : [own];
 }
 
 /**

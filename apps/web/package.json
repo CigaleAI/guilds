@@ -51,13 +51,17 @@
     "@guildsrun/ui": "workspace:*",
     "@tanstack/react-query": "^5.105.2",
     "@tanstack/react-router": "^1.170.46",
+    "fflate": "^0.8.4",
     "lucide-react": "^1.66.0",
+    "papaparse": "^5.7.2",
+    "pdfjs-dist": "^6.5.438",
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
+    "@types/papaparse": "^5.5.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.2.1",

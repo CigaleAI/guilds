@@ -59,15 +59,33 @@ export function isStoredFile(value: unknown): value is StoredFile {
 
 /** Fetches a file's bytes as the operator and hands them to the browser to save under its name. */
 export async function downloadFile(id: string, name: string): Promise<void> {
-  const path = `/api/files/${encodeURIComponent(id)}`;
+  await downloadPath(`/api/files/${encodeURIComponent(id)}`, name);
+}
+
+/** Fetches what an API path serves as the operator and hands its bytes to the browser to save as `name`. */
+export async function downloadPath(path: string, name: string): Promise<void> {
+  saveBlob(await fetchBytes(path), name);
+}
+
+/** Fetch a shared file under the current operator identity. */
+export function fileBlob(id: string, signal?: AbortSignal) {
+  return fetchBytes(`/api/files/${encodeURIComponent(id)}`, signal);
+}
+
+async function fetchBytes(path: string, signal?: AbortSignal) {
   const response = await fetch(path, {
+    signal: signal ?? null,
     headers: { Accept: "application/json", "X-Request-Id": requestId(), ...identityHeaders() },
     credentials: "same-origin",
   });
   if (!response.ok) {
     throw await readApiFailure("GET", path, response);
   }
-  const url = URL.createObjectURL(await response.blob());
+  return response.blob();
+}
+
+export function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
   try {
     const anchor = document.createElement("a");
     anchor.href = url;

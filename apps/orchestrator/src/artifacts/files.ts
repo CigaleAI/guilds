@@ -4,7 +4,7 @@ import { formatOperationalTimestamp } from "../db/codecs.js";
 import { isUniqueViolation, withTransaction } from "../db/pg.js";
 import { newId } from "../lib/ids.js";
 import { BlobMissing, type BlobStore } from "../lib/blob-store.js";
-import { creatorGrant } from "./access.js";
+import { creatorGrants } from "./access.js";
 import { ArtifactError } from "./errors.js";
 import { recordFileChange } from "../db/file-changes.js";
 import { FILES_SEGMENT, normalizeFileName, parseDisplayPath } from "./paths.js";
@@ -82,7 +82,7 @@ type FileContent = { description: string; mime: string; bytes: Buffer };
 /**
  * A file as a writer sends it: its name, description, media type and bytes, the version it replaces
  * when the writer read one, and the rows its access list starts with when the put creates it;
- * without them, the creator's own row (`creatorGrant`).
+ * without them, the creator's starting rows (`creatorGrants`).
  */
 export type FileUpload = {
   name: string;
@@ -216,7 +216,7 @@ export class ArtifactFiles {
     if (args.expectedVersion !== undefined && args.expectedVersion !== 0) {
       throw new ArtifactError("version conflict", 409);
     }
-    return this.createFile(actor, name, content, args.startingAccess ?? [creatorGrant(actor)]);
+    return this.createFile(actor, name, content, args.startingAccess ?? creatorGrants(actor));
   }
 
   /** The live file a display path names, with the actor's mode; 404 when it is not one the actor reaches. */

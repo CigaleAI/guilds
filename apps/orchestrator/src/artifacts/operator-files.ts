@@ -1,4 +1,4 @@
-import { creatorGrant, parseGrant, type SubjectEntry } from "./access.js";
+import { creatorGrants, parseGrant, type SubjectEntry } from "./access.js";
 import { guildsToAnnounce } from "./access-lists.js";
 import { loadOperatorActor } from "./actors.js";
 import type { ArtifactFiles, FileView, PageFileView } from "./files.js";
@@ -101,7 +101,7 @@ export async function uploadSharedFile(
 ): Promise<FileView> {
   const { access, expectedVersion, homeGuildId, ...file } = upload;
   const actor = await homedActor(deps.artifacts, operator, homeGuildId);
-  const startingAccess = [access ? parseGrant(access, "access: ") : creatorGrant(actor)];
+  const startingAccess = access ? [parseGrant(access, "access: ")] : creatorGrants(actor);
   const row = await deps.files.putFile(actor, {
     ...file,
     startingAccess,

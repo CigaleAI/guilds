@@ -72,6 +72,7 @@ test("files are selected apart from the open one, and a confirmed delete sends e
     CustomEvent: window.CustomEvent,
     FocusEvent: window.FocusEvent,
     KeyboardEvent: window.KeyboardEvent,
+    MouseEvent: window.MouseEvent,
     PointerEvent: window.PointerEvent,
     fetch: globalThis.fetch,
     IS_REACT_ACT_ENVIRONMENT: true,
@@ -108,6 +109,7 @@ test("files are selected apart from the open one, and a confirmed delete sends e
         stored.shared = stored.shared.filter((item) => item.id !== id);
         return new Response(null, { status: 204 });
       }
+      if (path.startsWith("/api/files/")) return new Response("Preview of "+path);
       if (path === "/api/guilds/g1/files") {
         listFetches += 1;
         return Response.json(stored);
@@ -206,6 +208,23 @@ test("files are selected apart from the open one, and a confirmed delete sends e
     assert.match(openRow(), /a\.txt/);
     assert.equal(toolbar(), null, "nothing is selected at first");
 
+    await until(()=>container.querySelector("pre")?.textContent==="Preview of /api/files/f_a.txt","the open file preview");
+    await press("Hide preview");
+    assert.equal(container.querySelector("pre"),null);
+    await press("Show preview");
+    await press("Select all visible files");
+    assert.equal(toolbar(),"6 selected");
+    await search("a.txt");
+    assert.equal(toolbar(),"1 selected");
+    await press("Select all visible files");
+    assert.equal(toolbar(),null);
+    await search("");
+    await settle(()=>row("a.txt")?.dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true})));
+    await settle(()=>row("c.txt")?.dispatchEvent(new MouseEvent("click",{bubbles:true,shiftKey:true})));
+    assert.equal(toolbar(),"3 selected");
+    assert.match(openRow(),/a\.txt/);
+    await press("Clear selection");
+
     // A box selects without opening; a row opens without selecting.
     await press("Select b.txt");
     assert.equal(toolbar(), "1 selected");
@@ -273,7 +292,7 @@ test("files are selected apart from the open one, and a confirmed delete sends e
     });
     await until(() => dialog() === null, "the dialog closes once every request is answered");
     assert.deepEqual(deletes, ["f_a.txt", "f_b.txt", "f_c.txt"]);
-    assert.ok(listFetches > fetchesBefore, "the list is fetched again");
+    assert.equal(listFetches,fetchesBefore+1,"the batch refreshes the list once");
     await until(() => row("a.txt") === undefined && row("c.txt") === undefined, "the deleted files leave");
     assert.ok(row("b.txt"));
     assert.equal(toolbar(), "1 selected");

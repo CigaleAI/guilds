@@ -635,9 +635,9 @@ Notes, files, and collections share one access list table,
 organisation, a guild, or an agent. A note's or a file's rows are all
 that decides who reaches it. An agent's own row wins, and `none` there
 shuts it out; otherwise it takes the better of its guild's and the
-organisation's `read` or `write`. A new note or file starts with one
-row: the creating agent at `write`, or the subject the operator names,
-the organisation at `write` by default. A new guild collection starts
+organisation's `read` or `write`. A new note or file starts with the
+creating agent at `write` and its guild at `read`, or with the one
+subject the operator names, the organisation at `write` by default. A new guild collection starts
 with its guild at `write`, a new organisation collection with the
 organisation at `read`. A deleted note or file keeps its rows on its
 tombstone. Rows go with the guild or agent they name. A private guild

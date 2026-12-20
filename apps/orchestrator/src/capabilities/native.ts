@@ -5,7 +5,7 @@ export const NATIVE_CAPABILITY_GROUPS = [
     id: "notes",
     label: "Notes",
     description:
-      "Local markdown notes, one per name across the organisation; each note's access list gives the organisation, a guild, or an agent read or write, and a note an agent creates is written by that agent alone until an operator shares it. Use for playbooks, field maps, and working files. Long-lived operator CRMs and wikis stay in a connected system of record.",
+      "Local markdown notes, one per name across the organisation; each note's access list gives the organisation, a guild, or an agent read or write, and a note an agent creates is written by that agent alone and read by its guild until an operator changes its access. Use for playbooks, field maps, and working files. Long-lived operator CRMs and wikis stay in a connected system of record.",
     tools: ["note_find", "note_get", "note_write", "note_delete"],
   },
   {

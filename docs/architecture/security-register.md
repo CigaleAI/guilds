@@ -1149,8 +1149,8 @@ shutting it out, else the better of its guild's and the
 organisation's rows. An item is hidden from an operator when its list
 is not empty and every row names a private guild the operator does
 not operate or an agent of such a guild; an item with no row is hidden
-from no one. Creating an item writes one row: an agent its own at
-`write`, an operator the subject it names. Migration
+from no one. Creating an item writes its starting rows: an agent its own at
+`write` and its guild's at `read`, an operator the subject it names. Migration
 `0020_access_list_only.sql` gives every live agent-level note and file
 a row for its agent at `write`, so no agent loses what it reached.
 A deleted note or file keeps its rows, so its tombstone and its change

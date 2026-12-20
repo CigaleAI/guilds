@@ -140,11 +140,19 @@ describe("shared files", { concurrency: 1 }, () => {
   test("a file follows its access list, and the operator edits that list as for a note", async () => {
     const path_ = "org/org_home/files/figures.csv";
     const row = await files.loadFile(alpha, path_);
+    // the creator's guild reads what it shares; another guild does not reach it
+    await seedAgent("a_alpha_mate", "guild_alpha", "alpha-mate");
+    const mate = agentActor({ orgId: "org_home", guildId: "guild_alpha", agentId: "a_alpha_mate", agentName: "alpha-mate" });
+    assert.equal((await files.loadFile(mate, path_)).access, "read");
+    assert.deepEqual((await files.findFiles(mate, { query: "", limit: 20 })).map((file) => file.name), ["figures.csv"]);
     await assert.rejects(() => files.loadFile(beta, path_), /artifact not found/);
 
     const target = { kind: "file" as const, id: row.id };
     const access = await accessList(store, operator, target);
-    assert.deepEqual(access.subjects.map((entry) => [entry.type, entry.id, entry.mode]), [["agent", "a_alpha", "write"]]);
+    assert.deepEqual(access.subjects.map((entry) => [entry.type, entry.id, entry.mode]), [
+      ["guild", "guild_alpha", "read"],
+      ["agent", "a_alpha", "write"],
+    ]);
     // a name is one file across the organisation: beta cannot replace a file it does not reach
     await assert.rejects(
       () => files.putFile(beta, { name: "figures.csv", description: "Beta's own figures", mime: "", bytes: Buffer.from("x") }),
@@ -188,7 +196,7 @@ describe("shared files", { concurrency: 1 }, () => {
     assert.deepEqual(modes(betaPage.shared), [["beta-brief.txt", "all_read"], ["figures.csv", "all_read"], ["logo.png", "all_write"]]);
     // the agent made figures.csv, so it is homed in the agent's guild
     const alphaPage = await files.listGuildFiles(operator, "guild_alpha");
-    assert.deepEqual(modes(alphaPage.own), [["figures.csv", "some"]]);
+    assert.deepEqual(modes(alphaPage.own), [["figures.csv", "all_read"]]);
     assert.deepEqual(alphaPage.own[0]?.home, { id: "guild_alpha", name: "alpha" });
     assert.deepEqual(modes(alphaPage.shared), [["logo.png", "all_write"]]);
     assert.equal("access" in (alphaPage.own[0] ?? {}), false);
@@ -236,7 +244,7 @@ describe("shared files", { concurrency: 1 }, () => {
     const putRow = await files.loadFile(alpha, put);
     assert.deepEqual(
       (await accessList(store, operator, { kind: "file", id: putRow.id })).subjects.map((entry) => [entry.type, entry.id, entry.mode]),
-      [["agent", "a_alpha", "write"]],
+      [["guild", "guild_alpha", "read"], ["agent", "a_alpha", "write"]],
     );
 
     const found = JSON.parse(await call("file_find", { query: "quarterly report" })) as { files: Array<{ name: string; mime: string; bytes: number }> };
@@ -327,8 +335,9 @@ describe("shared files", { concurrency: 1 }, () => {
     const sealed = agentActor({ orgId: "org_home", guildId: "guild_sealed", agentId: "a_sealed", agentName: "sealed" });
     const goneOperator = { ...operator, guildId: "guild_gone" };
     const upload = { description: "Left behind", mime: "", bytes: Buffer.from("left") };
-    const agentFile = await files.putFile(gone, { name: "left.txt", ...upload });
-    const agentOnly = await files.putFile(gone, { name: "gone-own.txt", ...upload });
+    const ownRow = [{ type: "agent" as const, id: "a_gone", mode: "write" as const }];
+    const agentFile = await files.putFile(gone, { name: "left.txt", ...upload, startingAccess: ownRow });
+    const agentOnly = await files.putFile(gone, { name: "gone-own.txt", ...upload, startingAccess: ownRow });
     const guildFile = await files.putFile(goneOperator, {
       name: "gone-guild.txt",
       ...upload,

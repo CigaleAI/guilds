@@ -7,6 +7,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { api } from "../client";
+import { downloadPath } from "../files";
 import { generatingPollMs } from "./runs";
 import { tableKeys } from "./tables";
 import { accessKeys } from "./access";
@@ -59,6 +60,16 @@ export const studioKeys = {
 };
 
 const studioPath = (id: string) => `/api/studio/sessions/${encodeURIComponent(id)}`;
+
+/**
+ * Saves the session's guild as one Markdown document: each agent's Task, Memory, routines, and
+ * scripts, and the notes, tables, and files of its state.
+ */
+export function useDownloadStudioExport(id: string) {
+  return useMutation({
+    mutationFn: (guildName: string) => downloadPath(`${studioPath(id)}/export`, `${guildName} prompts.md`),
+  });
+}
 
 /** The operator's Studio sessions, newest first. */
 export function useStudioSessions() {

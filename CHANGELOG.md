@@ -8,6 +8,11 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** **Download prompts** in a Studio session's header saves
+the guild as one Markdown file: each agent's Task, Memory, routines,
+and scripts, then the notes, tables, and files of the guild's State.
+The file holds only what the operator can open.
+
 **Added.** An agent's avatar takes any colour. Next to the six
 identity colours, the create dialog and agent Settings offer **Random
 colour**, a colour outside them, and **Custom colour**, a colour
@@ -19,6 +24,12 @@ its mascot in that colour instead of the nearest identity colour.
 **Added.** A guild's State has a **Prompt** tab: each agent's saved
 Task, read-only, under its avatar and name, in roster order. The
 name opens the agent's Prompt tab to edit it.
+
+**Changed.** A note or a file an agent creates starts with two rows:
+the agent at `write` and its guild at `read`. Every agent of the
+guild finds and fetches it; another guild reaches it once an operator
+gives that guild a row. Notes and files that already exist keep their
+access lists.
 
 **Changed.** The Tables tab of a guild's or an agent's State shows
 each table it reaches as one link to the table, with its scope,

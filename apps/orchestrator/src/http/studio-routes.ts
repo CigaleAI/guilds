@@ -33,6 +33,8 @@ import {
   withdrawSessionConnection,
 } from "../studio/connections.js";
 import { listGuildInventory, listSessionInventory } from "../studio/inventory.js";
+import { exportFileName, loadGuildExport, renderGuildExport } from "../studio/export.js";
+import { attachmentDisposition } from "../attachments/store.js";
 import { assertLive, listSessionMessages, viewSession } from "../studio/session.js";
 import { requireGuildAgent } from "../studio/source-guild.js";
 import { findOrgDraft, listOrphanDrafts, listSessionDrafts, publishDraft, viewDraft } from "../studio/drafts.js";
@@ -304,6 +306,22 @@ export async function registerStudioRoutes(app: RouteApp, deps: AppDeps): Promis
       const studio: StudioService = studioOf(deps);
       const session = await studio.openSession(request.params.session_id, user, org);
       return await listSessionInventory(studio.deps.db, session);
+    },
+  );
+
+  app.get(
+    "/api/studio/sessions/:session_id/export",
+    { schema: { params: SessionParams } },
+    async (request, reply) => {
+      const user = await currentUser(db, request, deps);
+      const org = await currentOrg(db, request, user);
+      const studio: StudioService = studioOf(deps);
+      const session = await studio.openSession(request.params.session_id, user, org);
+      const exported = await loadGuildExport(studio.deps, session, user, new Date());
+      return reply
+        .header("content-disposition", attachmentDisposition(exportFileName(exported.guild.name)))
+        .type("text/markdown; charset=utf-8")
+        .send(renderGuildExport(exported));
     },
   );
 

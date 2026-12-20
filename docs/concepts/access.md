@@ -195,7 +195,7 @@ rows, shown and changed like any other:
 
 | The item | Starting rows |
 | --- | --- |
-| A note or a file an agent creates | that agent at `write` |
+| A note or a file an agent creates | that agent at `write` and its guild at `read` |
 | A note or a file an operator creates | the one row the operator names, which the app's dialogs start at the page's guild or agent at `write`; the organisation at `write` when they name none |
 | A recipe's note | the rows the recipe states; the new guild at `write` when it states none ([Recipe format](recipe-format.md#notes)) |
 | A collection placed in a guild | that guild at `write` |
@@ -374,7 +374,7 @@ Each item opens where its access is changed:
 | An agent's mode on a note, a collection, or a file | Its own row when it has one; otherwise the better of its guild's row and the organisation's row; no row is no access |
 | `none` | Agent rows only |
 | What decides who reaches a note or a file | Its access list alone |
-| Starting rows of a note or a file | One row: the creating agent at `write`, or the subject the operator names (the organisation at `write` by default) |
+| Starting rows of a note or a file | The creating agent at `write` and its guild at `read`, or the one subject the operator names (the organisation at `write` by default) |
 | Starting rows of a collection | Placed in a guild: the guild at `write`. Placed at the organisation: the organisation at `read` |
 | Always reached by an agent | Its own Memory, Task, and scripts |
 | Hidden from an operator | A note or a file homed in a private guild they do not operate, whatever its rows; or one with no home whose rows all name private guilds they do not operate or those guilds' agents. Never one homed in a guild they can see, nor one with no home and no row |
@@ -577,10 +577,11 @@ An agent reaches its own Memory, Task, and scripts without a row.
 They never have rows. A note or a file is reached through its rows
 alone, the agent that created it included.
 
-Creating a note or a file writes its one starting row in the same
-transaction: the creating agent at `write`, or the subject and mode
-the operator's write names, the organisation at `write` when it names
-none (`creatorGrant` in `apps/orchestrator/src/artifacts/access.ts`).
+Creating a note or a file writes its starting rows in the same
+transaction: the creating agent at `write` and its guild at `read`,
+or the subject and mode the operator's write names, the organisation
+at `write` when it names none (`creatorGrants` in
+`apps/orchestrator/src/artifacts/access.ts`).
 Creating a collection writes `guild` at `write` for a guild's own
 collection and `org` at `read` for an organisation collection.
 Changing a collection's owner leaves its rows as they are.

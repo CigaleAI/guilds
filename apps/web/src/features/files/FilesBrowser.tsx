@@ -1,7 +1,17 @@
-import { ArrowLeft, Download, FileUp, Paperclip, ShieldCheck, Trash2 } from "lucide-react";
-import type { UseQueryResult } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { FileFilters, FileSearch } from "./FileFilters";
+import { ArrowLeft, Download, Paperclip, ShieldCheck, Trash2 } from "lucide-react";
+import { FileHeader, FileRow } from "./FileRows";
+import { FilePreview } from "./FilePreview";
+import { allFiles, groupFiles, selectRange, type Group, type Sort } from "./fileView";
 import { useRef, useState, type FormEvent } from "react";
-import { useDeleteFile, useFileSections, useUploadFile } from "../../api/queries/files";
+import {
+  deleteFile,
+  fileKeys,
+  useDeleteFile,
+  useFileSections,
+  useUploadFile,
+} from "../../api/queries/files";
 import type { AccessRow, ItemSections, ReachSubject } from "../../api/types/access";
 import type { FileItem, StoredFile } from "../../api/types/files";
 import { formatSize, relativeTime } from "../../app/format";
@@ -10,7 +20,6 @@ import { useMediaQuery, visiblePanes, wideScreen } from "../../app/media";
 import {
   Banner,
   Button,
-  Checkbox,
   ConfirmDialog,
   Dialog,
   DialogBody,
@@ -22,8 +31,6 @@ import {
   Icon,
   IconButton,
   ModeTag,
-  Row,
-  SearchField,
   SectionList,
   SkeletonRows,
   TextField,
@@ -38,9 +45,19 @@ import { StartingAccessField } from "../access/StartingAccessField";
 import { UnlistedItem } from "../access/UnlistedItem";
 import { useOpenItem } from "../access/useOpenItem";
 import { LatestChange, type OpenChangeStep } from "../notes/LatestChange";
-import { deleteFilesInTurn, fileDeletionFailureToast, type FileDeletionOutcome } from "./deleteFiles";
-import { attemptFileDownload } from "./download";
-import { fileMeta, filesInSelection, searchFiles, uploadExpectedVersion, uploadFailure, uploadProblem } from "./fileList";
+import {
+  deleteFilesInTurn,
+  fileDeletionFailureToast,
+  type FileDeletionOutcome,
+} from "./deleteFiles";
+import { attemptFileDownload, downloadSelection } from "./download";
+import {
+  filesInSelection,
+  searchFiles,
+  uploadExpectedVersion,
+  uploadFailure,
+  uploadProblem,
+} from "./fileList";
 
 type FilesBrowserProps = {
   /** The guild's or agent's page whose files the browser lists; a file uploaded from it starts with a row for it. */
@@ -58,7 +75,7 @@ const noFiles: ItemSections<FileItem> = { own: [], shared: [] };
 const fileAccessIntro = "Who reads and writes this file.";
 
 /**
- * A guild's or an agent's shared files in two sections, the guild's own and those shared with it,
+ * A guild's or an agent's files grouped by location, author, type or date,
  * beside the open file with its facts and actions. A greyed file, which no row reaches for the
  * page, opens its access list.
  */
@@ -71,24 +88,51 @@ export function FilesBrowser({ page, guildId, onOpenStep, initialPath }: FilesBr
   const [accessItem, setAccessItem] = useState<FileItem | null>(null);
   const [selectionIds, setSelectionIds] = useState<ReadonlySet<string>>(new Set());
 
-  const sections = list.data ?? noFiles;
+  const { data: sections = noFiles } = list;
   const listed = listedItems(sections);
-  const shown = searchFiles(sections, query);
+  const [sort, setSort] = useState<Sort>({ key: "updated_at", descending: true });
+  const [group, setGroup] = useState<Group>("home");
+  const [filters, setFilters] = useState(allFiles);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(new Set<string>());
+  const [preview, setPreview] = useState(true);
+
+  const anchor = useRef<string | null>(null);
+  const groups = groupFiles(
+    searchFiles(sections, query),
+    { filters, group, sort },
+    list.dataUpdatedAt,
+  );
+  const rows = groups.flatMap(([label, files]) => (collapsed.has(label) ? [] : files));
+  const shown = { own: rows, shared: [] };
+  const copy = sectionCopy("file", page.type);
+  const shared = new Set(sections.shared);
+  const filtered = Object.values(filters).some(Boolean);
+  const toggleAll = () =>
+    setSelectionIds(new Set(selection.length === rows.length ? [] : rows.map((item) => item.id)));
   const selection = filesInSelection(shown, selectionIds);
-  if (selection.length !== selectionIds.size) setSelectionIds(new Set(selection.map((item) => item.id)));
+  if (selection.length !== selectionIds.size)
+    setSelectionIds(new Set(selection.map((item) => item.id)));
   const { opened, open, choose } = useOpenItem(sections, initialPath);
   const panes = visiblePanes(wide, listOpen, opened.state !== "none");
-  const showList = wide ? undefined : () => setListOpen(true);
+  const showList = () => setListOpen(true);
   const pickFile = (path: string) => {
     choose(path);
+    setPreview(true);
     setListOpen(false);
   };
-  const toggleSelection = (item: FileItem) =>
+  const toggleSelection = (item: FileItem, range: boolean) => {
+    if (range && anchor.current && rows.some((row) => row.id === anchor.current)) {
+      setSelectionIds(selectRange(rows, selectionIds, anchor.current, item.id));
+      return;
+    }
+    anchor.current = item.id;
     setSelectionIds((ids) => {
       const next = new Set(ids);
       if (!next.delete(item.id)) next.add(item.id);
       return next;
     });
+  };
   const settleDeletion = ({ deleted }: FileDeletionOutcome) => {
     const deletedIds = new Set(deleted.map((item) => item.id));
     setSelectionIds((ids) => new Set([...ids].filter((id) => !deletedIds.has(id))));
@@ -99,68 +143,133 @@ export function FilesBrowser({ page, guildId, onOpenStep, initialPath }: FilesBr
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+    <div className="flex min-h-0 flex-1 flex-col md:flex-row min-w-0">
       <aside
+        tabIndex={0}
+        aria-label="Files"
+        onKeyDown={(e) => {
+          if (
+            (e.target instanceof Element && e.target.matches("input,select,textarea")) ||
+            !(e.target instanceof Node) ||
+            !e.currentTarget.contains(e.target)
+          )
+            return;
+          if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
+            e.preventDefault();
+            setSelectionIds(new Set(rows.map((item) => item.id)));
+          }
+          if (e.key === "Escape") setSelectionIds(new Set());
+        }}
         className={cn(
-          "min-h-0 flex-col gap-3 border-b border-line p-4 md:flex md:w-80 md:flex-none md:border-r md:border-b-0",
+          "@container min-w-0 min-h-0 flex-col gap-3 p-4",
           panes.list ? "flex flex-1" : "hidden",
         )}
       >
-        <div className="flex items-center gap-2">
-          <SearchField
-            className="min-w-0 flex-1"
-            tone="surface"
-            label="Search files"
-            placeholder="Search files…"
-            value={query}
-            onValueChange={setQuery}
+        <FileSearch
+          query={query}
+          setQuery={setQuery}
+          filtered={filtered}
+          filterOpen={filterOpen}
+          setFilterOpen={setFilterOpen}
+          wide={wide}
+          preview={preview}
+          setPreview={setPreview}
+          onUpload={() => setUploading(true)}
+        />
+        {filterOpen ? (
+          <FileFilters
+            group={group}
+            sort={sort}
+            filters={filters}
+            setGroup={(value) => {
+              setGroup(value);
+              setCollapsed(new Set());
+            }}
+            setSort={setSort}
+            setFilters={setFilters}
+            listed={listed}
+            copy={copy}
           />
-          <IconButton icon={FileUp} label="Upload a file" variant="surface" onClick={() => setUploading(true)} />
-        </div>
+        ) : null}
+        {filtered ? (
+          <Button
+            size="xs"
+            variant="ghost"
+            className="self-start"
+            onClick={() => setFilters(allFiles)}
+          >
+            Clear filters
+          </Button>
+        ) : null}
         <FileSelectionBar
           selection={selection}
           onClear={() => setSelectionIds(new Set())}
           onDeletionSettled={settleDeletion}
         />
-        <div className="-mx-2 min-h-0 flex-1 overflow-y-auto">
-          <FileListContent
-            page={page}
-            list={list}
-            shown={shown}
-            searching={Boolean(query.trim())}
-            selectedPath={open?.display_path ?? null}
-            selectionIds={selectionIds}
-            onPick={(item) => (isUnreached(item) ? setAccessItem(item) : pickFile(item.display_path))}
-            onToggleSelection={toggleSelection}
-          />
+        <FileHeader
+          count={rows.length}
+          selected={selection.length}
+          onAll={toggleAll}
+          sort={sort}
+          onSort={setSort}
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <FileResults list={list} empty={groups.length === 0} noMatch={copy.noMatch}>
+            {groups.map(([label, items]) => (
+              <SectionList
+                className="mb-3"
+                key={group + label}
+                label={
+                  group === "home" ? (label === "own" ? copy.ownLabel : copy.sharedLabel) : label
+                }
+                count={items.length}
+                open={!collapsed.has(label)}
+                onOpenChange={(value) => {
+                  const next = new Set(collapsed);
+                  if (value) next.delete(label);
+                  else next.add(label);
+                  setCollapsed(next);
+                }}
+              >
+                {items.map((item) => (
+                  <FileRow
+                    key={item.id}
+                    item={item}
+                    home={shared.has(item) ? homeLabel(item) : null}
+                    current={item.id === open?.id}
+                    selected={selectionIds.has(item.id)}
+                    onToggle={(range) => toggleSelection(item, range)}
+                    onPick={() => {
+                      anchor.current = item.id;
+                      if (isUnreached(item)) setAccessItem(item);
+                      else pickFile(item.display_path);
+                    }}
+                  />
+                ))}
+              </SectionList>
+            ))}
+          </FileResults>
         </div>
       </aside>
 
-      <section className={cn("min-h-0 min-w-0 flex-1 flex-col", panes.item ? "flex" : "hidden")}>
-        {open ? (
-          <FileView
-            key={open.display_path}
-            item={open}
-            guildId={guildId}
-            onOpenStep={onOpenStep}
-            onAccess={() => setAccessItem(open)}
-            onBack={showList}
-            onDeleted={() => {
-              choose(undefined);
-              setListOpen(true);
-            }}
-          />
-        ) : !list.isSuccess ? null : (
-          <div className="grid flex-1 place-items-center p-6">
-            <NoOpenFile
-              opened={opened}
-              listed={listed.length > 0}
-              onUpload={() => setUploading(true)}
-              onShowList={showList}
-            />
-          </div>
-        )}
-      </section>
+      {panes.item ? (
+        <PreviewPanel
+          wide={wide}
+          preview={preview}
+          opened={opened}
+          loaded={list.isSuccess}
+          listed={listed.length > 0}
+          guildId={guildId}
+          onOpenStep={onOpenStep}
+          onAccess={setAccessItem}
+          onBack={showList}
+          onUpload={() => setUploading(true)}
+          onDeleted={() => {
+            choose(undefined);
+            setListOpen(true);
+          }}
+        />
+      ) : null}
 
       {accessItem ? (
         <AccessListDialog
@@ -179,6 +288,116 @@ export function FilesBrowser({ page, guildId, onOpenStep, initialPath }: FilesBr
         onUploaded={(file) => pickFile(file.display_path)}
       />
     </div>
+  );
+}
+
+type ResultsProps = {
+  list: ReturnType<typeof useFileSections>;
+  empty: boolean;
+  noMatch: string;
+  children: React.ReactNode;
+};
+function FileResults({ list, empty, noMatch, children }: ResultsProps) {
+  if (list.isPending) return <SkeletonRows rows={5} label="Loading files" />;
+  if (list.isError)
+    return <Banner tone="error" title="Couldn't load the files" meta={list.error.message} />;
+  if (empty)
+    return (
+      <p className="p-3 text-sm text-muted">
+        {list.data.own.length || list.data.shared.length ? noMatch : "No files yet"}
+      </p>
+    );
+  return children;
+}
+
+type PreviewPanelProps = Pick<FileViewProps, "guildId" | "onOpenStep" | "onBack" | "onDeleted"> & {
+  wide: boolean;
+  preview: boolean;
+  opened: OpenItem<FileItem>;
+  loaded: boolean;
+  listed: boolean;
+  onAccess: (item: FileItem) => void;
+  onUpload: () => void;
+};
+function PreviewPanel({
+  wide,
+  preview,
+  opened,
+  loaded,
+  listed,
+  guildId,
+  onOpenStep,
+  onAccess,
+  onBack,
+  onUpload,
+  onDeleted,
+}: PreviewPanelProps) {
+  const [width, setWidth] = useState(308);
+  if (wide && !preview) return null;
+  const open = opened.state === "open" ? opened.item : undefined;
+  return (
+    <>
+      {wide ? (
+        <div
+          role="separator"
+          aria-label="Preview width"
+          aria-orientation="vertical"
+          aria-valuenow={width}
+          aria-valuemin={240}
+          aria-valuemax={560}
+          tabIndex={0}
+          className="w-1.5 shrink-0 cursor-col-resize touch-none border-r border-line hover:bg-well focus:bg-well"
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+              e.preventDefault();
+              setWidth(Math.min(560, Math.max(240, width + (e.key === "ArrowLeft" ? 20 : -20))));
+            }
+          }}
+          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerMove={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId))
+              setWidth(
+                Math.min(
+                  560,
+                  Math.max(
+                    240,
+                    Math.round(
+                      (e.currentTarget.parentElement?.getBoundingClientRect().right ?? 0) -
+                        e.clientX,
+                    ),
+                  ),
+                ),
+              );
+          }}
+        />
+      ) : null}
+      <section
+        aria-label="File preview"
+        style={wide ? { width, maxWidth: "44%" } : undefined}
+        className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-none"
+      >
+        {open ? (
+          <FileView
+            key={open.id}
+            item={open}
+            guildId={guildId}
+            onOpenStep={onOpenStep}
+            onAccess={() => onAccess(open)}
+            onBack={wide ? undefined : onBack}
+            onDeleted={onDeleted}
+          />
+        ) : !loaded ? null : (
+          <div className="grid flex-1 place-items-center p-6">
+            <NoOpenFile
+              opened={opened}
+              listed={listed}
+              onUpload={onUpload}
+              onShowList={wide ? undefined : onBack}
+            />
+          </div>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -232,16 +451,22 @@ type FileSelectionBarProps = {
  * at a time, and a second confirm while it runs sends nothing more.
  */
 function FileSelectionBar({ selection, onClear, onDeletionSettled }: FileSelectionBarProps) {
-  const remove = useDeleteFile();
+  const client = useQueryClient();
+  const remove = useMutation({
+    mutationFn: (files: readonly FileItem[]) => deleteFilesInTurn(files, deleteFile),
+    onSettled: () => client.invalidateQueries({ queryKey: fileKeys.fileLists }),
+  });
   const [confirming, setConfirming] = useState<readonly FileItem[] | null>(null);
+  const [saving, setSaving] = useState(false);
   const running = useRef<Promise<void> | null>(null);
 
   const deleteConfirmed = (files: readonly FileItem[]) => {
-    running.current ??= deleteFilesInTurn(files, (id) => remove.mutateAsync(id)).then((outcome) => {
+    running.current ??= remove.mutateAsync(files).then((outcome) => {
       running.current = null;
       onDeletionSettled(outcome);
       const deleted = outcome.deleted.length;
-      if (deleted > 0) toast({ kind: "success", title: `${deleted} ${deleted === 1 ? "file" : "files"} deleted` });
+      if (deleted > 0)
+        toast({ kind: "success", title: `${deleted} ${deleted === 1 ? "file" : "files"} deleted` });
       if (outcome.failed.length > 0) toast(fileDeletionFailureToast(outcome.failed));
     });
     return running.current;
@@ -250,10 +475,30 @@ function FileSelectionBar({ selection, onClear, onDeletionSettled }: FileSelecti
   return (
     <>
       {selection.length > 0 ? (
-        <div className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 text-sm">{selection.length} selected</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-auto text-sm">{selection.length} selected</span>
           <Button variant="ghost" size="xs" onClick={onClear}>
             Clear selection
+          </Button>
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={saving}
+            onClick={() => {
+              setSaving(true);
+              void downloadSelection(selection)
+                .catch((error: Error) =>
+                  toast({
+                    kind: "error",
+                    title: "Couldn't download files",
+                    description: error.message,
+                  }),
+                )
+                .finally(() => setSaving(false));
+            }}
+          >
+            <Icon icon={Download} size={14} />
+            {saving ? "Downloading…" : selection.length > 1 ? "Download ZIP" : "Download selected"}
           </Button>
           <Button variant="outline" size="xs" onClick={() => setConfirming(selection)}>
             <Icon icon={Trash2} size={14} />
@@ -276,8 +521,8 @@ function FileSelectionBar({ selection, onClear, onDeletionSettled }: FileSelecti
               </span>
             ))}
             <span className="mt-2 block">
-              Each file and its bytes are removed, for every guild and agent it is shared with. Agents that fetched one
-              keep their copies.
+              Each file and its bytes are removed, for every guild and agent it is shared with.
+              Agents that fetched one keep their copies.
             </span>
           </>
         }
@@ -285,130 +530,6 @@ function FileSelectionBar({ selection, onClear, onDeletionSettled }: FileSelecti
         onConfirm={() => (confirming ? deleteConfirmed(confirming) : undefined)}
       />
     </>
-  );
-}
-
-type FileListContentProps = {
-  page: ReachSubject;
-  list: UseQueryResult<ItemSections<FileItem>>;
-  /** The page's files that match the search. */
-  shown: ItemSections<FileItem>;
-  /** Whether a search is typed, so an empty section says no file matches. */
-  searching: boolean;
-  selectedPath: string | null;
-  /** The ids of the files in the selection, which bulk actions act on. */
-  selectionIds: ReadonlySet<string>;
-  /** Opens a file, or the access list of a greyed one. */
-  onPick: (item: FileItem) => void;
-  /** Adds a file to the selection, or takes it out; the open file is unchanged. */
-  onToggleSelection: (item: FileItem) => void;
-};
-
-/** The page's files as they load: the two sections, or a failure. */
-function FileListContent({
-  page,
-  list,
-  shown,
-  searching,
-  selectedPath,
-  selectionIds,
-  onPick,
-  onToggleSelection,
-}: FileListContentProps) {
-  if (list.isPending) return <SkeletonRows rows={5} label="Loading files" />;
-  if (list.isError) {
-    return <Banner tone="error" title="Couldn't load the files" meta={list.error.message} />;
-  }
-  const copy = sectionCopy("file", page.type);
-  return (
-    <div className="flex flex-col gap-3">
-      <SectionList
-        label={copy.ownLabel}
-        count={shown.own.length}
-        empty={searching ? copy.noMatch : copy.ownEmpty}
-      >
-        {shown.own.map((item) => (
-          <FileRow
-            key={item.id}
-            item={item}
-            selected={item.display_path === selectedPath}
-            inSelection={selectionIds.has(item.id)}
-            onPick={onPick}
-            onToggleSelection={onToggleSelection}
-          />
-        ))}
-      </SectionList>
-      <SectionList
-        label={copy.sharedLabel}
-        count={shown.shared.length}
-        empty={searching ? copy.noMatch : copy.sharedEmpty}
-      >
-        {shown.shared.map((item) => (
-          <FileRow
-            key={item.id}
-            item={item}
-            home={homeLabel(item)}
-            selected={item.display_path === selectedPath}
-            inSelection={selectionIds.has(item.id)}
-            onPick={onPick}
-            onToggleSelection={onToggleSelection}
-          />
-        ))}
-      </SectionList>
-    </div>
-  );
-}
-
-type FileRowProps = {
-  item: FileItem;
-  /** Where a shared file is homed, before its facts. */
-  home?: string;
-  selected: boolean;
-  inSelection: boolean;
-  onPick: (item: FileItem) => void;
-  onToggleSelection: (item: FileItem) => void;
-};
-
-/**
- * One listed file: its box in the selection, then its name, description and facts, and how the
- * page reaches it, greyed when no row does. The box selects; the row opens.
- */
-function FileRow({ item, home, selected, inSelection, onPick, onToggleSelection }: FileRowProps) {
-  const unreached = isUnreached(item);
-  const facts = fileMeta(item, relativeTime(item.updated_at));
-  return (
-    <div className="flex min-w-0 items-center gap-1 pl-2">
-      <Checkbox
-        aria-label={`Select ${item.name}`}
-        checked={inSelection}
-        onCheckedChange={() => onToggleSelection(item)}
-      />
-      <Row
-        className="min-w-0 flex-1"
-        asChild
-        interactive
-        density="compact"
-        mono
-        muted={unreached}
-        selected={selected}
-        lead={<Icon icon={Paperclip} size={14} />}
-        title={item.name}
-        meta={
-          <>
-            <span className="block truncate">{item.description}</span>
-            <span className="block truncate">{home ? `${home} · ${facts}` : facts}</span>
-          </>
-        }
-        trail={<ModeTag mode={item.viewer_mode} />}
-      >
-        <button
-          type="button"
-          aria-current={selected ? "true" : undefined}
-          title={unreached ? "No row reaches it for this page: open its access list" : undefined}
-          onClick={() => onPick(item)}
-        />
-      </Row>
-    </div>
   );
 }
 
@@ -438,10 +559,18 @@ function FileView({ item, guildId, onOpenStep, onAccess, onBack, onDeleted }: Fi
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 md:p-5">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-2">
-        {onBack ? <IconButton icon={ArrowLeft} label="Back to files" variant="ghost" size={28} onClick={onBack} /> : null}
-        <span className="min-w-0 flex-1 truncate font-mono text-sm">{item.name}</span>
+        {onBack ? (
+          <IconButton
+            icon={ArrowLeft}
+            label="Back to files"
+            variant="ghost"
+            size={28}
+            onClick={onBack}
+          />
+        ) : null}
+
         <Button variant="outline" size="xs" onClick={onAccess}>
           <Icon icon={ShieldCheck} size={14} />
           Access
@@ -450,11 +579,27 @@ function FileView({ item, guildId, onOpenStep, onAccess, onBack, onDeleted }: Fi
           <Icon icon={Download} size={14} />
           {downloading ? "Downloading…" : "Download"}
         </Button>
-        <IconButton icon={Trash2} label={`Delete ${item.name}`} variant="ghost" size={28} onClick={() => setDeleting(true)} />
+        <IconButton
+          icon={Trash2}
+          label={`Delete ${item.name}`}
+          variant="ghost"
+          size={28}
+          onClick={() => setDeleting(true)}
+        />
       </div>
-      <LatestChange displayPath={item.display_path} guildId={guildId} {...(onOpenStep ? { onOpenStep } : {})} />
+      <h3 className="font-mono text-sm">{item.name}</h3>
+      <FilePreview key={item.version} item={item} />
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+        <ModeTag mode={item.viewer_mode} />
+        {item.author} · {relativeTime(item.updated_at)}
+      </div>
+      <LatestChange
+        displayPath={item.display_path}
+        guildId={guildId}
+        {...(onOpenStep ? { onOpenStep } : {})}
+      />
 
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted">Description</dt>
         <dd className="min-w-0 break-words">{item.description}</dd>
         <dt className="text-muted">Type</dt>
@@ -464,11 +609,11 @@ function FileView({ item, guildId, onOpenStep, onAccess, onBack, onDeleted }: Fi
         <dt className="text-muted">Version</dt>
         <dd>{item.version}</dd>
         <dt className="text-muted">Display path</dt>
-        <dd className="min-w-0 break-all font-mono text-xs">{item.display_path}</dd>
+        <dd className="min-w-0 font-mono text-xs">{item.display_path}</dd>
       </dl>
       <p className="text-sm text-muted">
-        Agents fetch this file into their home with <code>file_fetch</code> and replace it with <code>file_put</code>.
-        Its bytes never reach a model.
+        Agents fetch this file into their home with <code>file_fetch</code> and replace it with{" "}
+        <code>file_put</code>. Its bytes never reach a model.
       </p>
 
       <ConfirmDialog
@@ -485,7 +630,11 @@ function FileView({ item, guildId, onOpenStep, onAccess, onBack, onDeleted }: Fi
               toast({ kind: "success", title: `${item.name} deleted` });
             },
             (error: Error) => {
-              toast({ kind: "error", title: "Couldn't delete the file", description: error.message });
+              toast({
+                kind: "error",
+                title: "Couldn't delete the file",
+                description: error.message,
+              });
               throw error;
             },
           )
@@ -513,7 +662,14 @@ type UploadDialogProps = {
  * same name in the page's list is replaced over the version the list loaded and keeps its home;
  * any other upload only creates.
  */
-function UploadDialog({ open, onOpenChange, page, guildId, listed, onUploaded }: UploadDialogProps) {
+function UploadDialog({
+  open,
+  onOpenChange,
+  page,
+  guildId,
+  listed,
+  onUploaded,
+}: UploadDialogProps) {
   const upload = useUploadFile();
   const { org } = useIdentity();
   const pageAccess: AccessRow = { ...page, mode: "write" };
@@ -592,7 +748,11 @@ function UploadDialog({ open, onOpenChange, page, guildId, listed, onUploaded }:
               ) : (
                 <>
                   <HomeGuildField guildId={guildId} />
-                  <StartingAccessField value={access} onChange={setAccess} disabled={upload.isPending} />
+                  <StartingAccessField
+                    value={access}
+                    onChange={setAccess}
+                    disabled={upload.isPending}
+                  />
                 </>
               )}
               {upload.isError ? (

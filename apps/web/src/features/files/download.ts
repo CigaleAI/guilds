@@ -1,6 +1,6 @@
 import { toast } from "@guildsrun/ui";
 import { api } from "../../api/client";
-import { downloadFile } from "../../api/files";
+import { downloadFile, fileBlob, saveBlob } from "../../api/files";
 import type { StoredFile } from "../../api/types/files";
 
 /** How a download ended: the browser has the file to save, or the reason it does not. */
@@ -42,4 +42,27 @@ export function downloadLinkedFile(displayPath: string): void {
       toast({ kind: "error", title: "Couldn't download the file", description: outcome.reason });
     }
   });
+}
+
+class ArchiveSizeError extends Error {}
+
+/** Prepare a single archive so the browser only needs to accept one download. */
+export async function downloadSelection(files: readonly StoredFile[]) {
+  if (files.length === 1 && files[0]) return downloadFile(files[0].id, files[0].name);
+  const { zipSync } = await import("fflate");
+  const entries: Record<string, Uint8Array> = Object.create(null);
+  let total = 0;
+  for (const file of files) {
+    const limit = 256 * 1024 * 1024;
+    if (total + file.bytes > limit)
+      throw new ArchiveSizeError("Choose files totaling up to 256 MB per ZIP.");
+    const blob = await fileBlob(file.id);
+    total += blob.size;
+    if (total > limit) throw new ArchiveSizeError("Choose files totaling up to 256 MB per ZIP.");
+    const base = file.name.replace(/[\\/:]/g, "_").replace(/^\.+$/, "file");
+    let name = base;
+    for (let i = 2; Object.hasOwn(entries, name); i++) name = `${i}-${base}`;
+    entries[name] = new Uint8Array(await blob.arrayBuffer());
+  }
+  saveBlob(new Blob([zipSync(entries, { level: 0 })], { type: "application/zip" }), "files.zip");
 }

@@ -16,7 +16,8 @@ runs to remember in its [Memory](memory.md).
 ## When you use it
 
 - An agent keeps long-form knowledge for its own work: a note it
-  creates, which only it writes until an operator shares it.
+  creates, which only it writes and its guild reads until an operator
+  changes its access.
 - A team shares knowledge every member needs: a note with a row for
   the guild.
 - Several guilds share knowledge: a note with a row for each guild,
@@ -67,11 +68,11 @@ the organisation's row. No row is no access
 The agent that created a note reaches it through the row its creation
 wrote, like any other.
 
-A new note starts with one row:
+A new note starts with these rows:
 
-| Created by | Starting row |
+| Created by | Starting rows |
 |---|---|
-| an agent, with `note_write` | that agent at `write` |
+| an agent, with `note_write` | that agent at `write` and its guild at `read` |
 | an operator, in the app | the subject and mode the **New note** dialog names, the page's guild or agent at `write` by default |
 | an operator, over HTTP | the `access` row the write names, the organisation at `write` when it names none |
 | a recipe | the rows the recipe states, the new guild at `write` when it states none ([Recipe format](recipe-format.md#notes)) |
@@ -259,7 +260,7 @@ or a note's deletion. The operator applies or declines each one
 | `note_find` results | 20 by default, 100 at most |
 | Who reaches a note | the subjects on its access list, and every operator it is not hidden from |
 | Home guild | the guild the note is made in, or none; no write changes it; groups the lists and hides the note from operators who cannot see that guild; never decides an agent's reach |
-| Starting access | one row: the creating agent at `write`, or the subject the operator names (the organisation at `write` by default) |
+| Starting access | the creating agent at `write` and its guild at `read`, or the one subject the operator names (the organisation at `write` by default) |
 | Changing a note's access list | operators only |
 | Deleting a note a live Task embeds | refused (409) |
 | Embed depth | two levels from the Task |

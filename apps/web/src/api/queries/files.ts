@@ -46,6 +46,11 @@ export function useUploadFile() {
   });
 }
 
+/** Delete by id. Bulk actions refresh lists once after all requests settle. */
+export function deleteFile(id: string) {
+  return api<undefined>(`/api/files/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 /**
  * Deletes a shared file by id. Every files list is refreshed either way, so a refused delete sees
  * the file as it now is; the delete settles once they have refetched.
@@ -53,7 +58,7 @@ export function useUploadFile() {
 export function useDeleteFile() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api<undefined>(`/api/files/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    mutationFn: deleteFile,
     onSettled: () => client.invalidateQueries({ queryKey: fileKeys.fileLists }),
   });
 }

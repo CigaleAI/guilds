@@ -53,6 +53,19 @@ export const Sans: Story = {
   ),
 };
 
+export const Grow: Story = {
+  render: () => (
+    <TextAreaField
+      label="Notes"
+      font="sans"
+      rows={2}
+      grow
+      defaultValue={description}
+      hint="The field is as tall as its text."
+    />
+  ),
+};
+
 export const Invalid: Story = {
   render: () => (
     <TextAreaField

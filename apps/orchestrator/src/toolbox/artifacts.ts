@@ -189,7 +189,7 @@ export const noteGet = nativeTool({
 const NOTE_WRITE_DESCRIPTION =
   "Create or update a Markdown note. With key, write the note of that name: an existing note is " +
   "updated when your access to it is write and refused otherwise, and a missing one is created, " +
-  "written by you alone until an operator shares it. With path, rewrite the existing note that display " +
+  "written by you alone and read by your guild until an operator changes its access. With path, rewrite the existing note that display " +
   "path names, when your access to it is write. key is the .md file name (for example queries.md); " +
   "notes have no folders, and one name is one note across the organisation. Do not pass org, guild, or agent ids.";
 

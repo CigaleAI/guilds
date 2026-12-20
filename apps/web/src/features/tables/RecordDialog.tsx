@@ -1,4 +1,4 @@
-import { TriangleAlert } from "lucide-react";
+import { ChevronDown, ChevronUp, TriangleAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useAddRecord, useDeleteRecord, useUpdateRecord } from "../../api/queries/tables";
 import type { Collection, CollectionRecord, Column } from "../../api/types/tables";
@@ -17,6 +17,7 @@ import {
   DialogHeader,
   toast,
   Icon,
+  IconButton,
   type FormFieldText,
 } from "@guildsrun/ui";
 import { fieldText, fits, parseField, recordChanges, recordErrors } from "./values";
@@ -30,10 +31,19 @@ type RecordFieldProps = {
   onChange: (text: string) => void;
   error: string | undefined;
   disabled?: boolean;
+  /** Free text grows to show all of it, where the field has the room. */
+  grow?: boolean;
 };
 
 /** A column's field: a pick among its values, a text area for free text, or a typed input. */
-export function RecordField({ column, text, onChange, error, disabled = false }: RecordFieldProps) {
+export function RecordField({
+  column,
+  text,
+  onChange,
+  error,
+  disabled = false,
+  grow = false,
+}: RecordFieldProps) {
   const label = column.required ? `${column.name} *` : column.name;
   const labels = { label, hint: column.description, ...(error ? { error } : {}) };
   if (column.type === "boolean" || (column.type === "text" && column.values?.length)) {
@@ -53,6 +63,7 @@ export function RecordField({ column, text, onChange, error, disabled = false }:
         tone="surface"
         font="sans"
         rows={2}
+        grow={grow}
         {...labels}
         value={text}
         disabled={disabled}
@@ -142,41 +153,103 @@ export function toastRecordSaved(recordId: number, warnings: readonly string[]) 
   });
 }
 
+/** Stepping from the open record through the records of the view it was opened from. */
+export type RecordStepping = {
+  /** The record's place in the view, from 1, and how many records the view has. */
+  position: number;
+  total: number;
+  /** Opens the record before or after; absent at an end of the view, and while one loads. */
+  onPrevious?: (() => void) | undefined;
+  onNext?: (() => void) | undefined;
+};
+
 type RecordDialogProps = {
   collection: Collection;
   /** The record to edit; "new" for a new one; null keeps the dialog closed. */
   record: CollectionRecord | "new" | null;
+  /** Shows the record's place in its view, with buttons to the ones either side. */
+  stepping?: RecordStepping | null;
   onClose: () => void;
 };
 
-/** One record: a field per column, with who last changed it, to add, save or delete. */
-export function RecordDialog({ collection, record, onClose }: RecordDialogProps) {
+/**
+ * One record: a field per column, with who last changed it, to add, save or delete. A record
+ * opened from a view steps to its neighbours, once it has no unsaved change.
+ */
+export function RecordDialog({ collection, record, stepping, onClose }: RecordDialogProps) {
+  const [dirty, setDirty] = useState(false);
+  const close = () => {
+    setDirty(false);
+    onClose();
+  };
+  const steps = record && record !== "new" ? (stepping ?? null) : null;
   return (
-    <Dialog open={record !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={record !== null} onOpenChange={(open) => !open && close()}>
       <DialogContent size="lg">
         {record ? (
           <RecordForm
             key={record === "new" ? "new" : `${record.id}:${record.version}`}
             collection={collection}
             record={record}
-            onClose={onClose}
+            stepped={Boolean(steps)}
+            onDirtyChange={setDirty}
+            onClose={close}
           />
         ) : null}
+        {steps ? <RecordSteps stepping={steps} dirty={dirty} /> : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+type RecordStepsProps = { stepping: RecordStepping; dirty: boolean };
+
+/**
+ * The record's place in its view and the buttons to its neighbours, beside the close button.
+ * They sit after the form, so opening the dialog still focuses its first field.
+ */
+function RecordSteps({ stepping, dirty }: RecordStepsProps) {
+  const { position, total, onPrevious, onNext } = stepping;
+  return (
+    <div className="absolute top-5 right-17 flex h-8 items-center gap-1">
+      <span className="mr-1 text-sm text-muted max-sm:hidden" aria-live="polite">
+        {dirty ? "Unsaved changes" : `${position} of ${total}`}
+      </span>
+      <IconButton
+        icon={ChevronUp}
+        label="Previous record"
+        variant="surface"
+        size={32}
+        disabled={dirty || !onPrevious}
+        onClick={onPrevious}
+      />
+      <IconButton
+        icon={ChevronDown}
+        label="Next record"
+        variant="surface"
+        size={32}
+        disabled={dirty || !onNext}
+        onClick={onNext}
+      />
+    </div>
   );
 }
 
 type RecordFormHeaderProps = {
   collection: Collection;
   record: CollectionRecord | "new";
+  /** Leaves room beside the close button for the steps to the record's neighbours. */
+  stepped: boolean;
 };
 
 /** Which record the form holds, and for a saved one who changed it last, when, and its version. */
-function RecordFormHeader({ collection, record }: RecordFormHeaderProps) {
+function RecordFormHeader({ collection, record, stepped }: RecordFormHeaderProps) {
   if (record === "new") return <DialogHeader title="New record" description={collection.name} />;
   return (
     <DialogHeader
+      className={
+        stepped ? "group-data-closable/dialog:pr-36 sm:group-data-closable/dialog:pr-68" : undefined
+      }
       title={`Record #${record.id}`}
       description={`${collection.name} · updated ${messageTime(record.updated_at)}${record.updated_by ? ` by ${record.updated_by}` : ""} · v${record.version}`}
     />
@@ -186,10 +259,13 @@ function RecordFormHeader({ collection, record }: RecordFormHeaderProps) {
 type RecordFormProps = {
   collection: Collection;
   record: CollectionRecord | "new";
+  stepped: boolean;
+  /** Told whether any field differs from the record as it opened. */
+  onDirtyChange: (dirty: boolean) => void;
   onClose: () => void;
 };
 
-function RecordForm({ collection, record, onClose }: RecordFormProps) {
+function RecordForm({ collection, record, stepped, onDirtyChange, onClose }: RecordFormProps) {
   const creating = record === "new";
   const add = useAddRecord(collection.id);
   const update = useUpdateRecord(collection.id);
@@ -203,6 +279,12 @@ function RecordForm({ collection, record, onClose }: RecordFormProps) {
   );
   const [texts, setTexts] = useState<Record<string, string>>(initial);
   const [tried, setTried] = useState(false);
+
+  const setText = (name: string, text: string) => {
+    const next = { ...texts, [name]: text };
+    setTexts(next);
+    onDirtyChange(collection.columns.some((column) => next[column.name] !== initial[column.name]));
+  };
 
   const parsed = collection.columns.map((column) => ({
     column,
@@ -251,7 +333,7 @@ function RecordForm({ collection, record, onClose }: RecordFormProps) {
 
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-col">
-      <RecordFormHeader collection={collection} record={record} />
+      <RecordFormHeader collection={collection} record={record} stepped={stepped} />
       <DialogBody>
         {!creating && record.display_path ? (
           <LatestChange
@@ -267,8 +349,9 @@ function RecordForm({ collection, record, onClose }: RecordFormProps) {
             <RecordField
               column={column}
               text={texts[column.name] ?? ""}
-              onChange={(text) => setTexts({ ...texts, [column.name]: text })}
+              onChange={(text) => setText(column.name, text)}
               error={tried ? errors[column.name] : undefined}
+              grow
             />
             {!creating && !fits(record[column.name], column) ? (
               <span className="flex items-center gap-1.5 text-xs text-t-ochre-fg">

@@ -1,9 +1,10 @@
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { Archive, ArrowLeft, Plus } from "lucide-react";
+import { Archive, ArrowLeft, Download, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import {
   useArchiveStudio,
   useContinueStudio,
+  useDownloadStudioExport,
   useSetStudioTarget,
   useStudioDrafts,
   useStudioInventory,
@@ -219,11 +220,13 @@ type SessionHeaderProps = { session: StudioSession; onArchive: () => void };
 
 /**
  * The session's guild, coach and state, with the way back to the guild, Continue for a session
- * blocked by its input limit, the requests and logins of a live one, a new session, and Archive.
+ * blocked by its input limit, the requests, logins, and prompts download of a live one, a new
+ * session, and Archive.
  */
 function SessionHeader({ session, onArchive }: SessionHeaderProps) {
   const navigate = useNavigate();
   const continueSession = useContinueStudio(session.id);
+  const exportGuild = useDownloadStudioExport(session.id);
   return (
     <WorkspaceHeader
       eyebrow="Studio"
@@ -265,6 +268,26 @@ function SessionHeader({ session, onArchive }: SessionHeaderProps) {
           ) : null}
           {session.status === "active" ? <ApprovalTray /> : null}
           {session.status === "active" ? <LoginsPopover session={session} /> : null}
+          {session.status === "active" ? (
+            <Button
+              variant="on-panel"
+              size="sm"
+              disabled={exportGuild.isPending}
+              onClick={() =>
+                exportGuild.mutate(session.source_guild?.name ?? "guild", {
+                  onError: (error) =>
+                    toast({
+                      kind: "error",
+                      title: "Couldn't download the prompts",
+                      description: error.message,
+                    }),
+                })
+              }
+            >
+              <Icon icon={Download} size={14} />
+              Download prompts
+            </Button>
+          ) : null}
           <Button asChild variant="on-panel" size="sm">
             <Link to="/studio" search={{ guild: session.source_guild_id }}>
               <Icon icon={Plus} size={14} />

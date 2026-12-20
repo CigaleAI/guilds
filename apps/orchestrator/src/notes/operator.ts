@@ -1,6 +1,6 @@
 import { requireVisibleAgent } from "../agents/access.js";
 import { loadOperatorActor } from "../artifacts/actors.js";
-import { creatorGrant, parseGrant, type SubjectEntry } from "../artifacts/access.js";
+import { creatorGrants, parseGrant, type SubjectEntry } from "../artifacts/access.js";
 import { guildsToAnnounce } from "../artifacts/access-lists.js";
 import type { ArtifactActor } from "../artifacts/types.js";
 import {
@@ -189,7 +189,7 @@ export async function writeOrgNote(
 ): Promise<HostFilePayload> {
   const operator = await loadOperatorActor(services.db, user, { orgId });
   const actor = await homedActor(services.artifacts, operator, write.homeGuildId);
-  const startingAccess = [write.access ? parseGrant(write.access, "access: ") : creatorGrant(actor)];
+  const startingAccess = write.access ? [parseGrant(write.access, "access: ")] : creatorGrants(actor);
   const hostServices = { store: services.artifacts, db: services.db };
   const hostWrite = { path: write.path, content: write.content, expectedVersion: write.expectedVersion, startingAccess };
   const written = await writeHostNote(hostServices, actor, hostWrite);
