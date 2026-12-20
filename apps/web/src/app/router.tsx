@@ -228,7 +228,7 @@ const guildUsageRoute = createRoute({
   component: lazyRouteComponent(() => import("../features/guild/pages/GuildUsage"), "GuildUsage"),
 });
 
-/** The State tab: notes, files, tables and access as sub-tabs, one route each. */
+/** The State tab: notes, files, tables, access and prompts as sub-tabs, one route each. */
 const guildStateRoute = createRoute({
   getParentRoute: () => guildRoute,
   path: "state",
@@ -257,6 +257,12 @@ const agentTablesRoute = createRoute({
     () => import("../features/tables/StateTablesTab"),
     "AgentTablesTab",
   ),
+});
+
+const guildPromptsRoute = createRoute({
+  getParentRoute: () => guildStateRoute,
+  path: "prompts",
+  component: lazyRouteComponent(() => import("../features/guild/GuildPrompts"), "GuildPromptsTab"),
 });
 
 const guildAccessRoute = createRoute({
@@ -499,6 +505,7 @@ export const router = createRouter({
         guildFilesRoute,
         guildTablesRoute,
         guildAccessRoute,
+        guildPromptsRoute,
       ]),
       guildRoutinesRoute,
       guildIssuesRoute,

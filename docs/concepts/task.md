@@ -168,6 +168,11 @@ An embed the agent cannot reach is also marked on the agent's row in
 the sidebar and in the agent inspector's header (**Not reachable from
 the Task**).
 
+The guild's **State › Prompt** tab shows every agent's saved Task,
+read-only, in the guild's roster order. Each sits under the agent's
+avatar and name, which open its **Prompt** tab. An agent whose Task
+fails to load shows the error in its place; the others still show.
+
 Prompt Studio drafts Task changes for the operator to review and
 publish ([Prompt Studio](prompt-studio.md)).
 

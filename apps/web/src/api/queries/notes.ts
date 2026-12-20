@@ -78,6 +78,37 @@ export function useAgentTask(agentId: string) {
   });
 }
 
+/** How many agents' Tasks a guild's Prompt tab reads at once. */
+const taskReadsAtOnce = 4;
+let taskReadsRunning = 0;
+const taskReadsWaiting: (() => void)[] = [];
+
+/** Reads an agent's Task once fewer than `taskReadsAtOnce` such reads run, in call order. */
+async function readTaskInTurn(agentId: string): Promise<TaskFile> {
+  if (taskReadsRunning < taskReadsAtOnce) taskReadsRunning += 1;
+  else await new Promise<void>((start) => taskReadsWaiting.push(start));
+  try {
+    return await api<TaskFile>(taskPath(agentId));
+  } finally {
+    const next = taskReadsWaiting.shift();
+    if (next) next();
+    else taskReadsRunning -= 1;
+  }
+}
+
+/**
+ * Several agents' Tasks, in the given order, sharing each agent's Task cache. Every read, first
+ * load or refresh, waits its turn so at most `taskReadsAtOnce` run at once.
+ */
+export function useAgentTasks(agentIds: readonly string[]) {
+  return useQueries({
+    queries: agentIds.map((agentId) => ({
+      queryKey: noteKeys.agentTask(agentId),
+      queryFn: () => readTaskInTurn(agentId),
+    })),
+  });
+}
+
 /**
  * Saves the Task. With `expected_version`, the server refuses (409) a save over a version someone
  * else wrote since; saving the same text keeps the version.
