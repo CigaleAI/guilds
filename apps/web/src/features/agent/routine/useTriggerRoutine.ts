@@ -1,4 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
+import { useRef } from "react";
 import { toast } from "@guildsrun/ui";
 import type { RoutineState } from "@guildsrun/ui";
 import { ApiError } from "../../../api/client";
@@ -15,11 +16,18 @@ export type TriggeredRoutine = { scheduleId: string; title: string; agentId: str
 export function useTriggerRoutine(guildId: string) {
   const trigger = useTriggerSchedule();
   const navigate = useNavigate();
+  /** Whether a start is in flight; a second press can land before the pending render disables the button. */
+  const starting = useRef(false);
 
-  const start = (routine: TriggeredRoutine) =>
+  const start = (routine: TriggeredRoutine) => {
+    if (starting.current) return;
+    starting.current = true;
     trigger.mutate(
       { agentId: routine.agentId, scheduleId: routine.scheduleId },
       {
+        onSettled: () => {
+          starting.current = false;
+        },
         onSuccess: ({ run_id }) =>
           toast({
             kind: "success",
@@ -47,9 +55,12 @@ export function useTriggerRoutine(guildId: string) {
           ),
       },
     );
+  };
 
   const blockedReason = (scheduleId: string, state: RoutineState): string | undefined => {
-    if (trigger.isPending && trigger.variables.scheduleId === scheduleId) return "Starting…";
+    if (trigger.isPending) {
+      return trigger.variables.scheduleId === scheduleId ? "Starting…" : "Another routine is starting";
+    }
     if (state.kind === "paused") return "Paused: resume the routine to trigger it";
     if (state.kind === "held") return "Held: this guild's routines are off";
     return undefined;
