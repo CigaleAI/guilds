@@ -449,9 +449,11 @@ function resourceMetadataUrls(mcpUrl: string): string[] {
   return seen;
 }
 
+/** Where an issuer publishes its metadata (RFC 8414 §3.1): the well-known path inserted between its origin and its path. */
 function authServerMetadataUrl(issuer: string): string {
-  const parsed = new URL(issuer.replace(/\/+$/, ""));
-  return `${parsed.origin}/.well-known/oauth-authorization-server`;
+  const parsed = new URL(issuer);
+  const path = parsed.pathname.replace(/\/$/, "");
+  return `${parsed.origin}/.well-known/oauth-authorization-server${path}`;
 }
 
 /** The JSON object `text` holds, or null when it is not JSON or holds anything else. */

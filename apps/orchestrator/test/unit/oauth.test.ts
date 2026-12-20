@@ -330,6 +330,56 @@ test("discover skips metadata that is not a JSON object and refuses a resource w
   });
 });
 
+test("discover reads the issuer's metadata at the well-known path inserted before the issuer path", async () => {
+  const cases: [issuer: string, metadataUrl: string][] = [
+    ["https://auth.example", "https://auth.example/.well-known/oauth-authorization-server"],
+    ["https://auth.example/", "https://auth.example/.well-known/oauth-authorization-server"],
+    ["https://auth.example/tenants/a%2Fb/v2", "https://auth.example/.well-known/oauth-authorization-server/tenants/a%2Fb/v2"],
+    ["https://auth.example/tenants/a%2Fb/v2/", "https://auth.example/.well-known/oauth-authorization-server/tenants/a%2Fb/v2"],
+  ];
+  for (const [issuer, metadataUrl] of cases) {
+    const requested: string[] = [];
+    const client = mockFetch((url) => {
+      if (url.includes("oauth-protected-resource")) {
+        return { status: 200, json: { authorization_servers: [issuer] } };
+      }
+      requested.push(url);
+      if (url === metadataUrl) {
+        return {
+          status: 200,
+          json: {
+            authorization_endpoint: `${metadataUrl}/authorize`,
+            token_endpoint: `${metadataUrl}/token`,
+            registration_endpoint: `${metadataUrl}/register`,
+          },
+        };
+      }
+      return { status: 404 };
+    });
+    const discovery = await discover("https://mcp.example/mcp", { client });
+    assert.deepEqual(requested, [metadataUrl], issuer);
+    assert.equal(discovery.authorization_endpoint, `${metadataUrl}/authorize`, issuer);
+    assert.equal(discovery.token_endpoint, `${metadataUrl}/token`, issuer);
+    assert.equal(discovery.registration_endpoint, `${metadataUrl}/register`, issuer);
+  }
+});
+
+test("discover refuses a path issuer whose metadata is missing instead of reading another issuer's", async () => {
+  const requested: string[] = [];
+  const client = mockFetch((url) => {
+    if (url.includes("oauth-protected-resource")) {
+      return { status: 200, json: { authorization_servers: ["https://auth.example/v2"] } };
+    }
+    requested.push(url);
+    if (url === "https://auth.example/.well-known/oauth-authorization-server") {
+      return { status: 200, json: { authorization_endpoint: "https://auth.example/authorize", token_endpoint: "https://auth.example/token" } };
+    }
+    return { status: 404 };
+  });
+  await assert.rejects(discover("https://mcp.example/mcp", { client }), { name: "OAuthError", message: "discovery failed: 404" });
+  assert.deepEqual(requested, ["https://auth.example/.well-known/oauth-authorization-server/v2"]);
+});
+
 test("register exchange and refresh", async () => {
   const client = mockFetch((url, init) => {
     const path = new URL(url).pathname;
