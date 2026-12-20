@@ -22,6 +22,13 @@ test("a styled shape draws that style in the identity colour", () => {
   );
 });
 
+test("a colour outside the palette draws the mascot as stored and takes the nearest tone", () => {
+  assert.deepEqual(agentLook({ avatar_shape: "clay:ab12", avatar_color: "#00C8FF" }), {
+    tone: "signal",
+    src: "/avatars/clay.svg?seed=ab12&color=00c8ff",
+  });
+});
+
 test("a bare seed is clay; an empty shape shows initials", () => {
   assert.equal(
     agentLook({ avatar_shape: "teardrop", avatar_color: "#a3e635" }).src,

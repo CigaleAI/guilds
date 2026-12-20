@@ -206,7 +206,8 @@ is disabled once the guild is full. Each agent row shows:
 
 1. **Identity**: the name (it can change later in Settings), an
    optional focus, and an avatar picker: a mascot set, a random
-   variant, and one of six identity colours.
+   variant, and a colour: one of six identity colours, **Random
+   colour**, or any `#RRGGBB` picked or typed under **Custom colour**.
 2. **Model**: it starts with **Model source**: **Model on a key** or **Subscription**. Under
    **Subscription** a line reads "The harness runs every turn on your
    own subscription, with its own tools and the guild's tools this
@@ -469,7 +470,14 @@ renderer uses `clay`. The stored default is `teardrop` (clay).
 The create dialog starts on a random `critters:<seed>` in the signal
 identity colour (`#1fafd1`). The create dialog and agent Settings pick
 critters, cameo, clay, cutouts, voxel-bot, or bottts-neutral, a random
-seed, and one of six identity colours. Stored `pixelbot:` shapes still
+seed, and a colour: one of six identity colours, a random colour
+outside them, or any `#RRGGBB` picked or typed. A typed colour that is
+not `#` and six hex digits shows an error and the agent cannot be
+saved or created until it is fixed. Changing the colour keeps the
+mascot, and **Another variant** keeps the colour. The mascot is drawn
+in the stored colour; a colour of the earlier palette is drawn in its
+identity colour. The name and tints take the nearest identity colour,
+so they stay readable in both themes. Stored `pixelbot:` shapes still
 render. A builder write picks one mascot family for the guild and a
 unique variant and identity colour for each role.
 

@@ -69,13 +69,20 @@ function distance([r1, g1, b1]: [number, number, number], [r2, g2, b2]: [number,
   return Math.sqrt((2 + mean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - mean) / 256) * db * db);
 }
 
+/** The palette tone a stored colour is, in this palette or the earlier one; none for any other hex. */
+export function identityPresetOf(color: string): IdentityTone | undefined {
+  const hex = color.trim().toLowerCase();
+  return (
+    identityTones.find((tone) => identityHex[tone] === hex) ??
+    identityTones.find((tone) => earlierHex[tone] === hex)
+  );
+}
+
 /** The identity tone for an agent's stored colour; any other hex takes the nearest palette colour. */
 export function identityToneOf(color: string): IdentityTone {
-  const hex = color.trim().toLowerCase();
-  const exact =
-    identityTones.find((tone) => identityHex[tone] === hex) ??
-    identityTones.find((tone) => earlierHex[tone] === hex);
+  const exact = identityPresetOf(color);
   if (exact) return exact;
+  const hex = color.trim().toLowerCase();
   const rgb = rgbOf(hex);
   if (!rgb) return "dusk";
   let nearest: IdentityTone = "dusk";
@@ -89,6 +96,17 @@ export function identityToneOf(color: string): IdentityTone {
     }
   }
   return nearest;
+}
+
+/**
+ * The hex an agent's mascot is drawn in: a palette colour's current hex, any other valid hex as
+ * stored, and the nearest tone's hex for text that is not a colour.
+ */
+export function identityDrawHex(color: string): string {
+  const preset = identityPresetOf(color);
+  if (preset) return identityHex[preset];
+  const hex = color.trim().toLowerCase();
+  return rgbOf(hex) ? hex : identityHex[identityToneOf(hex)];
 }
 
 /** A person's tone: none until they choose a colour. */

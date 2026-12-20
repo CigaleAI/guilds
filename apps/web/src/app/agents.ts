@@ -1,6 +1,6 @@
 import type { Agent, AgentBrief } from "../api/types/agents";
 import type { Issue } from "../api/types/issues";
-import { identityHex, identityToneOf } from "@guildsrun/ui";
+import { identityDrawHex, identityToneOf } from "@guildsrun/ui";
 import type { AgentState, IdentityTone } from "@guildsrun/ui";
 type Styled = Pick<Agent | AgentBrief, "avatar_shape" | "avatar_color">;
 
@@ -33,12 +33,12 @@ function mascotOf(shape: string): Mascot {
 /** How an agent looks everywhere: its identity colour, and the image of its mascot drawn in it. */
 export type AgentLook = { tone: IdentityTone; src?: string };
 
-/** How an agent looks everywhere: its identity colour and its mascot, drawn in that colour. */
+/** How an agent looks everywhere: its identity tone and its mascot, drawn in its own colour. */
 export function agentLook(agent: Styled): AgentLook {
   const tone = identityToneOf(agent.avatar_color);
   const { style, seed } = mascotOf(agent.avatar_shape);
   if (!seed) return { tone };
-  const color = identityHex[tone].slice(1);
+  const color = identityDrawHex(agent.avatar_color).slice(1);
   return { tone, src: `/avatars/${style}.svg?seed=${encodeURIComponent(seed)}&color=${color}` };
 }
 
