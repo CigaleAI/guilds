@@ -12,6 +12,7 @@ import {
   isColumnType,
   isNewTableReady,
   isTableTab,
+  newTableProblems,
   parseField,
   recordChanges,
   recordErrors,
@@ -36,6 +37,22 @@ test("a new table needs a valid name, a purpose and columns that save", () => {
   assert.equal(isNewTableReady("scores", " ", columns), false);
   assert.equal(isNewTableReady("scores", "Track scores", []), false);
   assert.equal(isNewTableReady("scores", "Track scores", [column("id", "number")]), false);
+});
+
+test("a new table's problems are one line each: its name, its purpose, its columns", () => {
+  assert.deepEqual(newTableProblems("scores", "Track scores", [column("score", "number")]), []);
+  assert.deepEqual(
+    newTableProblems("Scores", " ", [column("score", "number"), column("id", "number")]),
+    [
+      "Name: Lowercase letters, digits, _ and -, starting with a letter.",
+      "Purpose: say what the table tracks.",
+      'Column 2 (id): "id" is reserved.',
+    ],
+  );
+  assert.deepEqual(newTableProblems("scores", "p".repeat(401), []), [
+    "Purpose: at most 400 characters.",
+    "Columns: at least one.",
+  ]);
 });
 
 test("a column type is one the server stores", () => {

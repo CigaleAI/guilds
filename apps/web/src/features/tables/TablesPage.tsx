@@ -15,6 +15,7 @@ import { useMediaQuery, wideScreen } from "../../app/media";
 import {
   cn,
   Button,
+  CopyButton,
   IconButton,
   Segmented,
   TextAreaField,
@@ -40,6 +41,7 @@ import { ColumnsEditor } from "./ColumnsEditor";
 import { CreateTableDialog } from "./CreateTableDialog";
 import { RecordsPanel } from "./RecordsPanel";
 import { TablesByAccess } from "./TablesByAccess";
+import { columnsJson, parseTableJson, tableJson } from "./tableJson";
 import { orgScope, TableScopeSelect } from "./TableScope";
 import {
   columnErrors,
@@ -269,6 +271,12 @@ function TableDetail({ id, onBack }: TableDetailProps) {
             variant="surface"
             onClick={() => setEditing(true)}
           />
+          <CopyButton
+            text={tableJson(collection)}
+            what="table as JSON"
+            variant="surface"
+            size={36}
+          />
           <Button asChild variant="outline" size="md">
             <a
               href={`/api/collections/${encodeURIComponent(id)}/export`}
@@ -363,11 +371,24 @@ export function ColumnsTab({ collection }: ColumnsTabProps) {
   const update = useUpdateDatabase(collection.id);
   const [draft, setDraft] = useState<ColumnInput[] | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // The JSON text while the columns are edited as JSON; the draft follows it whenever it parses.
+  const [json, setJson] = useState<string | null>(null);
   const columns = draft ?? columnsOf(collection);
   const errors = columnErrors(columns);
   const changes = describeChanges(collection.columns, columns);
   const dirty = draft !== null && changes.length > 0;
-  const saveReasons = columnsSaveDisabledReasons(columns, errors, dirty, update.isPending);
+  const parsed = json === null ? null : parseTableJson(json, collection.columns);
+  const jsonError = parsed && "error" in parsed ? parsed.error : undefined;
+  const jsonEdited = json !== null && json !== columnsJson(collection.columns);
+  const saveReasons =
+    jsonError !== undefined && !update.isPending
+      ? [`JSON: ${jsonError}`]
+      : columnsSaveDisabledReasons(columns, errors, dirty, update.isPending);
+  const editJson = (text: string) => {
+    setJson(text);
+    const next = parseTableJson(text, collection.columns);
+    if (!("error" in next)) setDraft(next.columns);
+  };
   const saveReasonsId = useId();
   const reshapes =
     (collection.count ?? 0) > 0 &&
@@ -377,8 +398,9 @@ export function ColumnsTab({ collection }: ColumnsTabProps) {
 
   const columnsUpdate = { columns: columnsForSave(columns) };
   const saveToasts = {
-    onSuccess: () => {
+    onSuccess: (saved: Collection) => {
       setDraft(null);
+      setJson((text) => (text === null ? null : columnsJson(saved.columns)));
       toast({ kind: "success", title: "Columns saved" });
     },
     onError: (error: Error) =>
@@ -387,7 +409,33 @@ export function ColumnsTab({ collection }: ColumnsTabProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <ColumnsEditor columns={columns} onChange={setDraft} errors={errors} />
+      <Segmented
+        size="sm"
+        fill="paper"
+        label="Edit the columns as"
+        className="self-start"
+        value={json === null ? "form" : "json"}
+        onValueChange={(mode) => setJson(mode === "json" ? columnsJson(columns) : null)}
+        options={[
+          { value: "form", label: "Form", disabled: jsonError !== undefined },
+          { value: "json", label: "JSON" },
+        ]}
+      />
+      {json === null ? (
+        <ColumnsEditor columns={columns} onChange={setDraft} errors={errors} />
+      ) : (
+        <TextAreaField
+          tone="surface"
+          label="Columns as JSON"
+          grow
+          rows={12}
+          spellCheck={false}
+          hint="A list of columns, or a whole table, whose columns are taken. A column under a new name is removed and added again, losing its values, unless it carries rename_from with its current name."
+          value={json}
+          onChange={(event) => editJson(event.currentTarget.value)}
+          {...(jsonError ? { error: jsonError } : {})}
+        />
+      )}
       <div className="sticky bottom-0 flex flex-col gap-2 rounded-lg bg-surface px-4 py-3">
         <div className="flex items-center justify-end gap-2">
           {dirty ? (
@@ -395,8 +443,11 @@ export function ColumnsTab({ collection }: ColumnsTabProps) {
           ) : null}
           <Button
             variant="ghost"
-            disabled={!dirty || update.isPending}
-            onClick={() => setDraft(null)}
+            disabled={(!dirty && !jsonEdited) || update.isPending}
+            onClick={() => {
+              setDraft(null);
+              setJson((text) => (text === null ? null : columnsJson(collection.columns)));
+            }}
           >
             Discard
           </Button>

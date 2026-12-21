@@ -4,6 +4,7 @@ import { useCreateDatabase } from "../../api/queries/tables";
 import type { ColumnInput } from "../../api/types/tables";
 import {
   Button,
+  Segmented,
   TextAreaField,
   TextField,
   Banner,
@@ -16,7 +17,18 @@ import {
 } from "@guildsrun/ui";
 import { blankColumn, ColumnsEditor } from "./ColumnsEditor";
 import { orgScope, TableScopeSelect } from "./TableScope";
-import { columnErrors, columnsForSave, isNewTableReady, tableNameError } from "./values";
+import { parseTableJson, tableJson } from "./tableJson";
+import {
+  columnErrors,
+  columnsForSave,
+  columnTypes,
+  maxPurpose,
+  newTableProblems,
+  tableNameError,
+} from "./values";
+
+/** How the dialog edits the table: field by field, or as its JSON. */
+type EditMode = "form" | "json";
 
 type CreateTableDialogProps = {
   open: boolean;
@@ -34,10 +46,26 @@ export function CreateTableDialog({ open, onOpenChange, guildId }: CreateTableDi
   const [scope, setScope] = useState(guildId ?? orgScope);
   const [columns, setColumns] = useState<ColumnInput[]>([blankColumn()]);
   const [tried, setTried] = useState(false);
+  // The JSON text while the table is edited as JSON; the fields follow it whenever it parses.
+  const [json, setJson] = useState<string | null>(null);
 
   const nameError = name.trim() ? tableNameError(name) : undefined;
   const errors = columnErrors(columns);
-  const invalid = !isNewTableReady(name, purpose, columns);
+  const parsed = json === null ? null : parseTableJson(json);
+  const jsonError = parsed && "error" in parsed ? parsed.error : undefined;
+  const problems = newTableProblems(name, purpose, columns);
+  const invalid = jsonError !== undefined || problems.length > 0;
+
+  const showMode = (mode: EditMode) =>
+    setJson(mode === "json" ? tableJson({ name, purpose, columns }) : null);
+  const editJson = (text: string) => {
+    setJson(text);
+    const next = parseTableJson(text);
+    if ("error" in next) return;
+    setName(next.name);
+    setPurpose(next.purpose);
+    setColumns(next.columns);
+  };
 
   const close = () => {
     setName("");
@@ -45,6 +73,7 @@ export function CreateTableDialog({ open, onOpenChange, guildId }: CreateTableDi
     setScope(guildId ?? orgScope);
     setColumns([blankColumn()]);
     setTried(false);
+    setJson(null);
     create.reset();
     onOpenChange(false);
   };
@@ -81,19 +110,33 @@ export function CreateTableDialog({ open, onOpenChange, guildId }: CreateTableDi
             description="Records with typed columns that agents search and write."
           />
           <DialogBody>
+            <Segmented
+              size="sm"
+              fill="paper"
+              label="Edit the table as"
+              className="self-start"
+              value={json === null ? "form" : "json"}
+              onValueChange={showMode}
+              options={[
+                { value: "form", label: "Form", disabled: jsonError !== undefined },
+                { value: "json", label: "JSON" },
+              ]}
+            />
             <div className="grid gap-4 md:grid-cols-2">
-              <TextField
-                tone="surface"
-                label="Name"
-                mono
-                required
-                autoFocus
-                maxLength={63}
-                placeholder="degen-projects"
-                value={name}
-                onChange={(event) => setName(event.currentTarget.value)}
-                {...(nameError ? { error: nameError } : {})}
-              />
+              {json === null ? (
+                <TextField
+                  tone="surface"
+                  label="Name"
+                  mono
+                  required
+                  autoFocus
+                  maxLength={63}
+                  placeholder="degen-projects"
+                  value={name}
+                  onChange={(event) => setName(event.currentTarget.value)}
+                  {...(nameError ? { error: nameError } : {})}
+                />
+              ) : null}
               <TableScopeSelect
                 hint={
                   scope === orgScope
@@ -104,29 +147,53 @@ export function CreateTableDialog({ open, onOpenChange, guildId }: CreateTableDi
                 onValueChange={setScope}
               />
             </div>
-            <TextAreaField
-              tone="surface"
-              label="Purpose"
-              font="sans"
-              required
-              rows={2}
-              maxLength={400}
-              showCount
-              placeholder="What this table tracks, for the agents that use it"
-              value={purpose}
-              onChange={(event) => setPurpose(event.currentTarget.value)}
-            />
-            <div className="flex flex-col gap-2">
-              <span className="text-sm font-semibold">Columns</span>
-              <ColumnsEditor
-                columns={columns}
-                onChange={setColumns}
-                errors={tried ? errors : new Map()}
+            {json === null ? (
+              <>
+                <TextAreaField
+                  tone="surface"
+                  label="Purpose"
+                  font="sans"
+                  required
+                  rows={2}
+                  maxLength={maxPurpose}
+                  showCount
+                  placeholder="What this table tracks, for the agents that use it"
+                  value={purpose}
+                  onChange={(event) => setPurpose(event.currentTarget.value)}
+                />
+                <div className="flex flex-col gap-2">
+                  <span className="text-sm font-semibold">Columns</span>
+                  <ColumnsEditor
+                    columns={columns}
+                    onChange={setColumns}
+                    errors={tried ? errors : new Map()}
+                  />
+                </div>
+              </>
+            ) : (
+              <TextAreaField
+                tone="surface"
+                label="Table as JSON"
+                rows={16}
+                spellCheck={false}
+                autoFocus
+                hint={`name, purpose and columns. A column has name, type (${columnTypes.join(", ")}), description, required, unique, and values for the texts it allows.`}
+                value={json}
+                onChange={(event) => editJson(event.currentTarget.value)}
+                {...(jsonError ? { error: jsonError } : {})}
               />
-            </div>
+            )}
             {tried && invalid && !create.isError ? (
               <Banner tone="warning" title="Some fields need attention">
-                Give the table a name, a purpose and at least one complete column.
+                {json === null ? (
+                  "Give the table a name, a purpose and at least one complete column."
+                ) : (
+                  <ul className="list-disc pl-5">
+                    {(jsonError ? [jsonError] : problems).map((problem) => (
+                      <li key={problem}>{problem}</li>
+                    ))}
+                  </ul>
+                )}
               </Banner>
             ) : null}
             {create.isError ? (

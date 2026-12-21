@@ -8,6 +8,11 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** A table is written as JSON: **New table** and a table's
+**Columns** tab switch between **Form** and **JSON**, which holds the
+name, the purpose, and the columns as one text over the same unsaved
+changes. **Copy table as JSON** in a table's header copies that text.
+
 **Added.** A record opened from a table's row steps to the records
 either side with **Previous record** and **Next record**, and shows
 its place in the view. The steps follow the view's search, filters,

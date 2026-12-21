@@ -156,6 +156,15 @@ how the table starts: an organisation table with every agent reading
 it, a guild table with that guild's agents reading and writing it.
 Both are changed on the **Access** tab.
 
+**Form** and **JSON** at the top of the dialog choose how the table is
+written. **JSON** holds the name, the purpose, and the columns as one
+text ([the format](#a-table-as-json)); **Belongs to** stays a select.
+The two views edit the same table, so a switch keeps what was written.
+While the text is not a table, the reason shows under it and **Form**
+is off. **Create table** on a text that cannot be created lists every
+problem: the name's, the purpose's, and each column's by position and
+name.
+
 A collection opens at `/tables/<id>` on **Records**.
 `?tab=columns` and `?tab=access` open the other two views:
 
@@ -235,6 +244,17 @@ A collection opens at `/tables/<id>` on **Records**.
   - **Discard** drops the unsaved changes.
   - A column that cannot become unique because values repeat is
     refused by the server, with the duplicates listed.
+  - **Form** and **JSON** choose how the columns are edited. **JSON**
+    holds them as one text ([the format](#a-table-as-json)), a list of
+    columns or a whole table, whose columns are taken. Both views edit
+    the same unsaved changes, checked, confirmed, and saved the same
+    way. While the text is not a list of columns, the reason shows
+    under it and below **Save columns**, and **Form** is off.
+    **Discard** puts the saved columns back in the text.
+  - In the JSON text a column keeps its values while it keeps its
+    name. A column under a new name is removed and added again, which
+    deletes its values, unless it carries `rename_from` with its
+    current name.
 - **Access**: the **Access** panel of the collection, with the
   number of rows as the tab's count. It lists the organisation, the
   guilds, and the agents on its access list, each with its mode, and
@@ -248,6 +268,8 @@ counts, and the purpose. It also has:
   between the organisation and a guild. When the owner changes, a
   banner says that only the placement changes and the access list
   stays.
+- **Copy table as JSON**, which copies the name, the purpose, and the
+  columns in [the format](#a-table-as-json) the JSON views take.
 - **Export**, which downloads the records as JSONL.
 - **Delete**, which confirms with the record count and the name typed
   out, and removes its access list with it.
@@ -298,6 +320,47 @@ nowhere until the change is saved or put back.
   one (`Merged into record #N`) and which values still do not fit
   their columns.
 - **Delete record** removes the record at once.
+
+### A table as JSON
+
+The JSON views of **New table** and of **Columns**, and **Copy table
+as JSON**, share one format:
+
+```json
+{
+  "name": "leads",
+  "purpose": "People to contact, one per email address",
+  "columns": [
+    {
+      "name": "email",
+      "type": "text",
+      "description": "The lead's email address",
+      "required": true,
+      "unique": true
+    },
+    {
+      "name": "status",
+      "type": "text",
+      "description": "Where the lead stands",
+      "required": false,
+      "unique": false,
+      "values": ["new", "contacted", "won"]
+    }
+  ]
+}
+```
+
+- A column needs `type`. `required` and `unique` left out are false,
+  and `values` left out allows any value. The
+  [column rules](#columns) apply as in the form.
+- A list of columns alone is accepted in place of the object.
+- The fields the API returns with a table (`id`, `display_path`,
+  `scope`, `guild`, `access`, `created_at`, `updated_at`, `count`) are
+  ignored, so a table read from the API pastes as it is. Any other
+  field is refused and named.
+- The owner and the access list are not part of the text.
+- `rename_from` on a column names the saved column it renames. It is
+  refused when no saved column has that name.
 
 ### What a guild or an agent reaches
 

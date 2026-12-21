@@ -33,6 +33,8 @@ const reservedColumns = ["id", "created_at", "updated_at", "created_by", "update
 const columnName = /^[a-z][a-z0-9_]{0,63}$/;
 const tableName = /^[a-z][a-z0-9_-]{0,62}$/;
 export const maxColumns = 64;
+/** A table's purpose, in characters. */
+export const maxPurpose = 400;
 export const maxValues = 50;
 /** A column's description is instructions every agent that reads the table gets in State. */
 export const maxColumnDescription = 1000;
@@ -246,8 +248,25 @@ export function columnErrors(columns: readonly ColumnInput[]): Map<number, strin
 }
 
 /**
+ * `columnErrors`'s errors as lines, in column order: each named by its column's position and name,
+ * the column count's by the table.
+ */
+export function columnErrorLines(
+  columns: readonly ColumnInput[],
+  errors: ReadonlyMap<number, string>,
+): string[] {
+  return [...errors]
+    .sort(([a], [b]) => a - b)
+    .map(([index, error]) =>
+      index === maxColumns && columns.length > maxColumns
+        ? error
+        : `Column ${index + 1} (${columns[index]?.name.trim() || "unnamed"}): ${error}`,
+    );
+}
+
+/**
  * Why a columns edit cannot be saved, one short phrase each; empty when it can. The errors are
- * `columnErrors`'s, each named by its column's position and name, the column count's by the table.
+ * `columnErrorLines`'s.
  */
 export function columnsSaveDisabledReasons(
   columns: readonly ColumnInput[],
@@ -256,13 +275,7 @@ export function columnsSaveDisabledReasons(
   saving: boolean,
 ): string[] {
   if (saving) return ["Saving columns…"];
-  const reasons = [...errors]
-    .sort(([a], [b]) => a - b)
-    .map(([index, error]) =>
-      index === maxColumns && columns.length > maxColumns
-        ? error
-        : `Column ${index + 1} (${columns[index]?.name.trim() || "unnamed"}): ${error}`,
-    );
+  const reasons = columnErrorLines(columns, errors);
   return changed ? reasons : ["No column changes to save.", ...reasons];
 }
 
@@ -273,18 +286,29 @@ export function tableNameError(name: string): string | undefined {
     : "Lowercase letters, digits, _ and -, starting with a letter.";
 }
 
+/** Why a new table cannot be created, one line each, its fields first; empty when it can. */
+export function newTableProblems(
+  name: string,
+  purpose: string,
+  columns: readonly ColumnInput[],
+): string[] {
+  const nameError = tableNameError(name);
+  return [
+    ...(nameError ? [`Name: ${nameError}`] : []),
+    ...(purpose.trim() === "" ? ["Purpose: say what the table tracks."] : []),
+    ...(purpose.trim().length > maxPurpose ? [`Purpose: at most ${maxPurpose} characters.`] : []),
+    ...(columns.length === 0 ? ["Columns: at least one."] : []),
+    ...columnErrorLines(columns, columnErrors(columns)),
+  ];
+}
+
 /** Whether a new table has what creating it needs: a name, a purpose and columns that save. */
 export function isNewTableReady(
   name: string,
   purpose: string,
   columns: readonly ColumnInput[],
 ): boolean {
-  return (
-    tableNameError(name) === undefined &&
-    purpose.trim() !== "" &&
-    columns.length > 0 &&
-    columnErrors(columns).size === 0
-  );
+  return newTableProblems(name, purpose, columns).length === 0;
 }
 
 /** What a columns edit changes, in words, to confirm before it reshapes existing records. */

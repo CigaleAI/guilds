@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { QueryClient } from "@tanstack/react-query";
 import { Window } from "happy-dom";
 import type { Root } from "react-dom/client";
-import type { Collection, Column } from "../../api/types/tables";
+import type { Collection, Column, ColumnInput } from "../../api/types/tables";
 
 function column(name: string, type: Column["type"], extra: Partial<Column> = {}): Column {
   return {
@@ -29,7 +29,7 @@ const saved: Collection = {
   count: 3,
 };
 
-test("Save columns says below it why it is off: no change, each column's error by position and name, or a save running; the reasons follow edits, fixes, discard, success and failure, a held save sends once, and a reshape still asks first", async () => {
+test("Save columns says below it why it is off: no change, each column's error by position and name, or a save running; the reasons follow edits, fixes, discard, success and failure, a held save sends once, and a reshape still asks first; the JSON view edits the same draft: a text that is not JSON keeps Save and the Form view off, pasted columns are checked as the form's, and a column under a new name is removed and added unless rename_from names it", async () => {
   const window = new Window({ url: "http://localhost/" });
   const globals = {
     window,
@@ -81,8 +81,11 @@ test("Save columns says below it why it is off: no change, each column's error b
         patches.push(String(init.body));
         if (gate) await gate;
         if (refuse) return Response.json({ detail: "Values repeat" }, { status: 409 });
-        const body = JSON.parse(String(init.body)) as { columns: Column[] };
-        stored = { ...stored, columns: body.columns };
+        const body = JSON.parse(String(init.body)) as { columns: ColumnInput[] };
+        stored = {
+          ...stored,
+          columns: body.columns.map(({ rename_from: _from, ...column }) => column),
+        };
         return Response.json(stored);
       }
       gets += 1;
@@ -282,6 +285,67 @@ test("Save columns says below it why it is off: no change, each column's error b
     assert.equal(patches.length, 2);
     await press("Discard");
     assert.deepEqual(reasons(), noChanges);
+
+    // The JSON view holds the saved columns, with nothing to save or discard.
+    const json = (text: string) => type("Columns as JSON", "textarea", 0, text);
+    const jsonText = () => container.querySelector<HTMLTextAreaElement>("textarea")?.value ?? "";
+    await press("JSON");
+    const savedColumns = JSON.parse(jsonText()) as Column[];
+    assert.deepEqual(
+      savedColumns.map((item) => item.name),
+      ["status", "score", "notes"],
+    );
+    assert.deepEqual(reasons(), noChanges);
+    assert.equal(button("Discard")?.disabled, true);
+
+    // A text that is not JSON is Save's one reason, keeps the Form view off, and is discarded.
+    await json("[{");
+    assert.equal(save().disabled, true);
+    assert.equal(reasons().length, 1);
+    assert.match(reasons()[0] ?? "", /^JSON: Not JSON: /);
+    assert.equal(button("Form")?.disabled, true);
+    await press("Discard");
+    assert.deepEqual(JSON.parse(jsonText()), savedColumns);
+    assert.deepEqual(reasons(), noChanges);
+    assert.equal(button("Form")?.disabled, false);
+
+    // Pasted columns are checked as the form's are, by position and name.
+    await json(JSON.stringify([...savedColumns, { name: "id", type: "number", description: "d" }]));
+    assert.deepEqual(reasons(), ['Column 4 (id): "id" is reserved.']);
+
+    // A column under a new name is a removal and an addition, and asks first on a table with records.
+    const [status, ...others] = savedColumns;
+    await json(JSON.stringify([{ ...status, name: "state" }, ...others]));
+    assert.deepEqual(reasons(), []);
+    await press("Save columns");
+    await until(
+      () => document.querySelector('[role="alertdialog"], [role="dialog"]') !== null,
+      "the reshape confirmation",
+    );
+    assert.match(document.body.textContent ?? "", /Add state \(text\)/);
+    assert.match(document.body.textContent ?? "", /Remove status and its values/);
+    await press("Cancel");
+
+    // With rename_from it is a rename, sent as one; the saved text then drops the rename.
+    await json(JSON.stringify([{ ...status, name: "state", rename_from: "status" }, ...others]));
+    await press("Save columns");
+    await until(
+      () => document.querySelector('[role="alertdialog"], [role="dialog"]') !== null,
+      "the reshape confirmation",
+    );
+    assert.match(document.body.textContent ?? "", /Rename status to state/);
+    assert.doesNotMatch(document.body.textContent ?? "", /Remove status/);
+    await press("Apply");
+    await until(() => patches.length === 3, "the rename sent");
+    const [renamed] = (JSON.parse(patches[2] ?? "") as { columns: ColumnInput[] }).columns;
+    assert.equal(renamed?.name, "state");
+    assert.equal(renamed?.rename_from, "status");
+    await until(() => !jsonText().includes("rename_from"), "the saved columns as JSON");
+    await until(() => reasons().join() === noChanges.join(), "nothing left to save");
+
+    // The Form view shows what the JSON view saved.
+    await press("Form");
+    assert.equal(container.querySelector<HTMLInputElement>("input")?.value, "state");
   } finally {
     if (root) {
       const leftover: Root = root;
