@@ -15,7 +15,7 @@ export const COLUMN_DESCRIPTION_MAX = 1000;
 export const COLUMN_VALUES_MAX = 50;
 export const COLUMN_VALUE_MAX = 64;
 export const ARRAY_ITEMS_MAX = 50;
-export const ARRAY_ITEM_MAX = 200;
+export const ARRAY_ITEM_MAX = 2000;
 
 const COLUMN_FIELDS = new Set(["name", "type", "description", "required", "unique", "values"]);
 const DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;

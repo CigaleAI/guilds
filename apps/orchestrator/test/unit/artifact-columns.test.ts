@@ -151,7 +151,7 @@ test("an array column stores a list of text and names the rule an item breaks", 
   );
   assert.match(
     validateAdd(columns, { email: "a@b.c", status: "new", tags: ["x".repeat(ARRAY_ITEM_MAX + 1)] }).problems[0] ?? "",
-    /at most 200 characters/,
+    /at most 2000 characters/,
   );
 });
 

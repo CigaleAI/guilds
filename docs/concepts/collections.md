@@ -457,7 +457,7 @@ A value is accepted by its column's type only:
 - an ISO 8601 string with a timezone for `datetime` (stored
   normalised to UTC)
 - a JSON list of distinct non-empty strings for `array` (at most 50
-  items, each at most 200 characters; one of `values` when the
+  items, each at most 2,000 characters; one of `values` when the
   column lists them)
 
 `[]` is a value, not a missing column. There is no coercion (`"42"`

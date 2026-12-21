@@ -8,6 +8,9 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Changed.** An item of an `array` column holds at most 2,000
+characters.
+
 **Added.** A table is written as JSON: **New table** and a table's
 **Columns** tab switch between **Form** and **JSON**, which holds the
 name, the purpose, and the columns as one text over the same unsaved
