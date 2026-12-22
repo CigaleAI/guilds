@@ -3,11 +3,9 @@ import {
   AbortError,
   Fastbrowse,
   FastbrowseError,
-  type BrowserEvent,
   type RunOptions,
   type RunResult,
   type StartOptions,
-  type StepEvent,
 } from "fastbrowse";
 import type { BrowserUsageMetadata } from "../db/schema/index.js";
 import { errorMessage, errorName, writeLog, type LogFields } from "../observability/log.js";
@@ -32,7 +30,7 @@ export type BrowseRequest = {
   task: string;
   /** The http or https address to start on; null to continue from the current page or infer one from the task. */
   start: string | null;
-  /** Whether the run may take irreversible actions without stopping at `needs_confirmation`. */
+  /** Whether the run may take irreversible actions without stopping at `needs_input`. */
   authorize: boolean;
   /** The fields to extract; null when none were asked for. */
   output: BrowseOutputSchema | null;
@@ -99,6 +97,9 @@ function fastbrowseLog(fields: LogFields): Writable {
   });
 }
 
+/** An event fastbrowse sends while a run goes on: the browser opening, a step, or a warning. */
+type RunEvent = Parameters<NonNullable<RunOptions["onEvent"]>>[0];
+
 /** The outcome of a run `signal` stopped: past its time limit, or cancelled with the run. */
 function stoppedOutcome(signal: AbortSignal, steps: number): BrowseOutcome {
   if (signal.reason instanceof DOMException && signal.reason.name === "TimeoutError") {
@@ -137,7 +138,8 @@ function runOptions(request: BrowseRequest): RunOptions {
 
 /**
  * Runs the task on a started fastbrowse, reporting each step in order, and reads its result. A
- * step that fails to report is logged and the run goes on. A run its signal stops counts no
+ * step that fails to report is logged and the run goes on. A browser warning is logged by its
+ * operation and failure codes. A run its signal stops counts no
  * usage, since fastbrowse answers no result, and its spend is logged as uncounted.
  */
 async function runTask(
@@ -147,7 +149,15 @@ async function runTask(
 ): Promise<BrowseOutcome> {
   let steps = 0;
   let reported = Promise.resolve(true);
-  const onEvent = (event: StepEvent | BrowserEvent): void => {
+  const onEvent = (event: RunEvent): void => {
+    if (event.type === "browser_warning") {
+      writeLog("warn", `fastbrowse's ${event.operation} failed: ${event.failure}`, {
+        ...context.log,
+        operation: "browse.browser_warning",
+        error_type: event.failure,
+      });
+      return;
+    }
     if (event.type !== "step") {
       return;
     }

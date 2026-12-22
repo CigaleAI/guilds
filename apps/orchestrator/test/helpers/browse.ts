@@ -28,9 +28,12 @@ export function runResult(overrides: Partial<RunResult> = {}): RunResult {
     artifacts: [],
     citations: [],
     error: null,
+    failure_kind: null,
     final_url: null,
     recordings: [],
     wall: null,
+    browser: null,
+    retryable: false,
     ...overrides,
   };
 }
@@ -42,6 +45,7 @@ export function stepResult(overrides: Partial<StepResult> = {}): StepResult {
     operation: "click",
     decided_by: "jev",
     outcome: "executed",
+    failure: null,
     url: "https://shop.test/cart",
     target: null,
     confidence: null,

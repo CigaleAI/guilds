@@ -76,7 +76,7 @@ test("script_run schema from type hints", () => {
   assert.match(String(REGISTRY.group_post!.description), /only for coordination/);
   assert.match(String(REGISTRY.group_post!.description), /@operator-name/);
   assert.match(String(REGISTRY.browse!.description), /authorize false/);
-  assert.match(String(REGISTRY.browse!.description), /needs_confirmation/);
+  assert.match(String(REGISTRY.browse!.description), /needs_input whose Failure starts with Confirm/);
   assert.deepEqual(schemaRequired("report_issue"), ["summary", "detail", "kind"]);
   const severity = REGISTRY.report_issue!.schema.function.parameters.properties?.severity;
   assert.ok(typeof severity === "object");

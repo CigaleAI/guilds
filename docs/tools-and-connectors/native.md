@@ -241,7 +241,7 @@ take over there at any time.
 |---|---|---|
 | `task` | Yes | The goal, the output wanted, constraints, and any values to fill |
 | `start` | No | An `http` or `https` URL to start on; without it the run continues from the current page or infers one from the task |
-| `authorize` | No | Allows irreversible actions (submit, pay, delete, send); default `false`, which stops at `needs_confirmation` before them |
+| `authorize` | No | Allows irreversible actions (submit, pay, delete, send); default `false`, which stops at `needs_input` before them |
 | `fields` | No | A flat object of field name to `{ type, description? }`, `type` one of `string`, `number`, `integer`, `boolean`; at most 20 fields, names `^[a-z][a-z0-9_]{0,39}$`; every field is extracted and backed by a page quote |
 | `max_steps` | No | 1 to 100 browser actions; default 40 |
 | `max_seconds` | No | 10 to 600 seconds; default 300 |
@@ -249,10 +249,10 @@ take over there at any time.
 The result is text, one part per line, each present only when it has
 something:
 
-- `Status:` one of `complete`, `unverified`, `needs_confirmation`,
-  `needs_login`, `blocked`, `needs_input`, `stuck`, `budget_exceeded`,
-  `observation_limit`, `unavailable`, `error`. Only `complete` is
-  verified.
+- `Status:` one of `complete`, `needs_login`, `blocked`,
+  `needs_input`, `budget_exceeded`, `cancelled`, `error`. Only
+  `complete` is verified. A run that stops before an irreversible
+  action ends `needs_input`.
 - `Final URL:` the page the run ended on.
 - `Answer:` the answer, its facts marked `[n]`.
 - `Citations:` one line per marker, `[n] "quote" — url`.
@@ -261,6 +261,10 @@ something:
   stopped at: its kind, origin, and the fields it asked for.
 - `Budget:` the limit a `budget_exceeded` run reached.
 - `Error:` what went wrong.
+- `Failure:` the kind of what ended a run short of `complete`, such as
+  `Confirm/irreversible` for a pending irreversible action.
+- `Retryable: yes` when an `error` run changed nothing on any site and
+  may pass when run again.
 
 While it runs, each step (`click "Sign in" at https://…`) is the
 call's progress in the run view, and keeps the agent's Chrome and

@@ -17,7 +17,7 @@ export class BrowseModelError extends Error {
  * Jev's source is `typesafe`, the System One key's API, and Chrome is never headed, since the
  * run attaches to the agent's Chrome. The variables with no value that reads as unset are not
  * here, and none carries a key or an endpoint: `FASTBROWSE_PROFILE`, which fastbrowse refuses
- * beside an attached Chrome, and `FASTBROWSE_LLM_STRICT` and `FASTBROWSE_LLM_REASONING*`.
+ * beside an attached Chrome, and `FASTBROWSE_LLM_STRICT` and `FASTBROWSE_LLM_REASONING`.
  */
 export const FASTBROWSE_PINNED_ENV = {
   TYPESAFE_API_KEY: "",
@@ -39,23 +39,15 @@ export const FASTBROWSE_PINNED_ENV = {
   PERPLEXITY_API_KEY: "",
   FASTBROWSE_LLM_PROVIDER: "",
   FASTBROWSE_LLM_MODEL: "",
-  FASTBROWSE_LLM_MODEL_PLAN: "",
-  FASTBROWSE_LLM_MODEL_READ: "",
-  FASTBROWSE_LLM_MODEL_FIELD_TEXT: "",
-  FASTBROWSE_LLM_MODEL_SHORTCUT: "",
-  FASTBROWSE_LLM_MODEL_RECOVER: "",
-  FASTBROWSE_LLM_MODEL_COMPOSE: "",
-  FASTBROWSE_LLM_MODEL_VERIFY: "",
   FASTBROWSE_LLM_BASE_URL: "",
   FASTBROWSE_LLM_API_KEY: "",
   FASTBROWSE_LLM_EXTRA_BODY: "",
   FASTBROWSE_DECISION_SOURCE: "typesafe",
-  FASTBROWSE_JEV_SOURCE: "typesafe",
   FASTBROWSE_DECISION_BASE_URL: "",
-  FASTBROWSE_JEV_BASE_URL: "",
   FASTBROWSE_DECISION_MODEL: "",
-  FASTBROWSE_JEV_MODEL: "",
   FASTBROWSE_DECISION_API_KEY: "",
+  FASTBROWSE_API_KEY: "",
+  FASTBROWSE_BASE_URL: "",
   FASTBROWSE_MCP_TOKEN: "",
   FASTBROWSE_CHROME: "",
   FASTBROWSE_HEADED: "false",

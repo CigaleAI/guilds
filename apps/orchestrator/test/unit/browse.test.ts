@@ -59,11 +59,7 @@ test("the pinned environment blanks every key, endpoint, and model, routes Jev t
       assert.equal(value, "", name);
     }
   }
-  for (const purpose of ["PLAN", "READ", "FIELD_TEXT", "SHORTCUT", "RECOVER", "COMPOSE", "VERIFY"]) {
-    assert.equal(PINNED.get(`FASTBROWSE_LLM_MODEL_${purpose}`), "");
-  }
   assert.equal(FASTBROWSE_PINNED_ENV.FASTBROWSE_DECISION_SOURCE, "typesafe");
-  assert.equal(FASTBROWSE_PINNED_ENV.FASTBROWSE_JEV_SOURCE, "typesafe");
   assert.equal(FASTBROWSE_PINNED_ENV.FASTBROWSE_HEADED, "false");
   assert.equal(FASTBROWSE_PINNED_ENV.FASTBROWSE_BINARY, "");
 });
@@ -189,7 +185,7 @@ test("a complete result reads as its status, final URL, answer with markers, cit
       final_url: "https://shop.test/item/7",
       answer: "The kettle costs £10.69 [1].",
       citations: [
-        { id: 1, text: "price", requirement_id: null, url: "https://shop.test/item/7", quote: "£10.69", deep_link: "" },
+        { id: 1, text: "price", url: "https://shop.test/item/7", quote: "£10.69", deep_link: "" },
       ],
       data: { price: 10.69 },
     }),
@@ -239,7 +235,20 @@ test("a wall with no fields and a run with nothing else read as their status lin
     formatBrowseResult(runResult({ status: "blocked", wall: { kind: "bot_check", origin: "https://x.test", fields: [], seen_at_ms: 1 } })),
     "Status: blocked\nWall: bot_check at https://x.test",
   );
-  assert.equal(formatBrowseResult(runResult({ status: "needs_confirmation" })), "Status: needs_confirmation");
+  assert.equal(formatBrowseResult(runResult({ status: "needs_input" })), "Status: needs_input");
+});
+
+test("a run stopped short names its failure kind, and an error that may pass later reads as retryable", () => {
+  assert.equal(
+    formatBrowseResult(
+      runResult({ status: "needs_input", error: "Post is pending", failure_kind: "Confirm/irreversible" }),
+    ),
+    "Status: needs_input\nError: Post is pending\nFailure: Confirm/irreversible",
+  );
+  assert.equal(
+    formatBrowseResult(runResult({ status: "error", failure_kind: "Failed/Page.navigate", retryable: true })),
+    "Status: error\nFailure: Failed/Page.navigate\nRetryable: yes",
+  );
 });
 
 test("a step reads as its operation, target, page, outcome when not executed, and note", () => {

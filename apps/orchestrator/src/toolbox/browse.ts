@@ -11,13 +11,15 @@ const DESCRIPTION =
   "rather than single clicks. Returns status, the final URL, and an answer whose facts cite " +
   "the page. Leave authorize false for read-only work and whenever your Task does not " +
   "explicitly authorize submitting, paying, deleting, or sending on that site. A result with " +
-  "status needs_confirmation names the pending action: read it and ask the operator before " +
+  "status needs_input whose Failure starts with Confirm names the pending action: read it " +
+  "and ask the operator before " +
   "you call browse again with authorize true, in your reply in a direct run or in the group " +
   "chat when that is coordination, unless your Task explicitly authorizes that action without " +
   "asking. On needs_login or blocked the page stays open in the Browser tab: ask the operator " +
   "to open it and sign in or clear the challenge, or call report_issue in a schedule run. " +
   "Only a complete result is verified against page evidence: keep its citations when you " +
-  "report its facts, and label findings from an unverified or stuck result as partial.";
+  "report its facts, and label findings from any other result as partial. An error result " +
+  "marked Retryable changed nothing on the site and may pass when run again.";
 
 const MAX_FIELDS = 20;
 const FIELD_NAME = "^[a-z][a-z0-9_]{0,39}$";
@@ -52,7 +54,7 @@ export const BrowseParameters = Type.Object({
   authorize: Type.Optional(
     Type.Boolean({
       description:
-        "Allow irreversible actions (submit, pay, delete, send). Default false: the run stops at needs_confirmation before them.",
+        "Allow irreversible actions (submit, pay, delete, send). Default false: the run stops at needs_input before them.",
     }),
   ),
   fields: Type.Optional(

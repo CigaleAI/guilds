@@ -8,7 +8,7 @@
 // TYPESAFE_API_KEY is its Jev key, and it plans and reads with BROWSER_MODEL, else the agent's
 // browser_model, on BROWSER_MODEL_API_KEY at BROWSER_MODEL_BASE_URL when set. The script reads the
 // agent and does not migrate the database.
-import { Fastbrowse, type BrowserEvent, type StepEvent } from "fastbrowse";
+import { Fastbrowse, type RunOptions } from "fastbrowse";
 import { openCdpBridge, type CdpBridge } from "../src/browse/bridge.js";
 import { fastbrowseEnv } from "../src/browse/env.js";
 import { loadToolConfig } from "../src/config/index.js";
@@ -36,9 +36,17 @@ function spikeFastbrowseEnv(browserModel: string | null): Record<string, string>
   });
 }
 
-function printEvent(event: StepEvent | BrowserEvent): void {
+function printEvent(event: Parameters<NonNullable<RunOptions["onEvent"]>>[0]): void {
   if (event.type === "browser") {
     print(`browser open (live_url ${event.live_url ?? "-"})`);
+    return;
+  }
+  if (event.type === "browser_warning") {
+    print(`browser warning ${event.operation}: ${event.failure}`);
+    return;
+  }
+  if (event.type === "images_held") {
+    print(`images held: ${event.reason}`);
     return;
   }
   const { step } = event;

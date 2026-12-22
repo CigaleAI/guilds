@@ -54,8 +54,8 @@ importers:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
       fastbrowse:
-        specifier: ^0.9.0
-        version: 0.9.0
+        specifier: ^0.13.1
+        version: 0.13.1
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
@@ -828,28 +828,28 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fastbrowse/darwin-arm64@0.9.0':
-    resolution: {integrity: sha512-j8ftnesoHnwzplmZkHm7GSzyfwc+ErQy+dz3NnrZdARLYTTGXld97U/lXFQwgTkXfEGJ82gCrZT3XIpq+qdx1w==}
+  '@fastbrowse/darwin-arm64@0.13.1':
+    resolution: {integrity: sha512-SLvHQEwNNswxrNCD5RtpyROiQwHGLVFEvS2rLwja4RetZLWfym/45rUV7io4zsgymq/zKKGGABbeel09Rr5wzg==}
     cpu: [arm64]
     os: [darwin]
 
-  '@fastbrowse/darwin-x64@0.9.0':
-    resolution: {integrity: sha512-GEr0GJDj8OTX27G7WDqs5qDtSJDaLZKGcMwLYQupu9DYoHCWlTIsjnuXS81wakrIc/7Pnw24WXpFLgQjk/c6JA==}
+  '@fastbrowse/darwin-x64@0.13.1':
+    resolution: {integrity: sha512-H2R06YCO9djOsHRjd+Hm0vkJLTdT3dajg8aUjKYlSlmHG1BPAfwR7hPz1s/UOfYT1xIfl1t3Q9PiDpk+DAVZtw==}
     cpu: [x64]
     os: [darwin]
 
-  '@fastbrowse/linux-arm64@0.9.0':
-    resolution: {integrity: sha512-1P/FM1feiBYRlmRfKR8RRiVqWWyS+4HKiSdZ9VwNszfZE4BLIj3KmzjAIx9ewWSQ0WZxj7b1ufsiba1wOytS0g==}
+  '@fastbrowse/linux-arm64@0.13.1':
+    resolution: {integrity: sha512-l867wYVucl3ySh2JnLBrsiSgIZWXCGBRwTsKRU25BtXN6/vx2OuKOZJO6dWuT56pewr2qxB6QKZmgTGKT9osiw==}
     cpu: [arm64]
     os: [linux]
 
-  '@fastbrowse/linux-x64@0.9.0':
-    resolution: {integrity: sha512-uK73DJvG7kJlcsViS1Z87fsspfcE2stcVxI2tdSgZBGRsysBMCjT+puGgxfMLgmSwW4bS1oIZaSkj7Y1K49k8g==}
+  '@fastbrowse/linux-x64@0.13.1':
+    resolution: {integrity: sha512-VS3WBUnT3EgElL4C+jlH+/jeEXXKRCZzDqZVjC0bPRipc2WktsRINzFid4saQNcCsc0eGjds4MVYrh30CSF+Qw==}
     cpu: [x64]
     os: [linux]
 
-  '@fastbrowse/win32-x64@0.9.0':
-    resolution: {integrity: sha512-o1LozY9MuSdWT3sVjJqMvJNf/HSfCeLDdUfFT6ojYJezWJ5gXhYZIcbY9E8cuDlPDSplbdpn8vOqNM4EOKkvww==}
+  '@fastbrowse/win32-x64@0.13.1':
+    resolution: {integrity: sha512-tZ4STjK4aZ7C/JU/PHCSY4/04PVGbl3ZCkYTRbVQJd35X0ZjHmf8H1XVntntrGkuN1CAVGCKPhaNT0ufSMN9kQ==}
     cpu: [x64]
     os: [win32]
 
@@ -3141,8 +3141,8 @@ packages:
   fast-uri@4.2.3:
     resolution: {integrity: sha512-I1PXwP5eAhlNlcdpjt9CgB59op2ZvZfxw+BkqGFVIUOgNpCVTcTqp3HhTX7brxj5vsip+nSY4nTvff+eIA76hg==}
 
-  fastbrowse@0.9.0:
-    resolution: {integrity: sha512-CIONptrSTgDfz/kSNFyHPbt1ceBmFP64nyg3ORTvZC8+Xt1O5gi06DfklxP2tmZSGsaBXbm5dANcZ7Tcgd3J8A==}
+  fastbrowse@0.13.1:
+    resolution: {integrity: sha512-kgnajfqmzkD0J4MuJWqXphjC1yIctQRMke/wGHEuEp0qAZwLEMbj5hwaOpPVXITuq5ZQqZbMHv04XFUG+s+QYw==}
     engines: {node: '>=20'}
 
   fastify-plugin@6.0.1:
@@ -4709,19 +4709,19 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@fastbrowse/darwin-arm64@0.9.0':
+  '@fastbrowse/darwin-arm64@0.13.1':
     optional: true
 
-  '@fastbrowse/darwin-x64@0.9.0':
+  '@fastbrowse/darwin-x64@0.13.1':
     optional: true
 
-  '@fastbrowse/linux-arm64@0.9.0':
+  '@fastbrowse/linux-arm64@0.13.1':
     optional: true
 
-  '@fastbrowse/linux-x64@0.9.0':
+  '@fastbrowse/linux-x64@0.13.1':
     optional: true
 
-  '@fastbrowse/win32-x64@0.9.0':
+  '@fastbrowse/win32-x64@0.13.1':
     optional: true
 
   '@fastify/accept-negotiator@2.1.2': {}
@@ -6766,13 +6766,13 @@ snapshots:
 
   fast-uri@4.2.3: {}
 
-  fastbrowse@0.9.0:
+  fastbrowse@0.13.1:
     optionalDependencies:
-      '@fastbrowse/darwin-arm64': 0.9.0
-      '@fastbrowse/darwin-x64': 0.9.0
-      '@fastbrowse/linux-arm64': 0.9.0
-      '@fastbrowse/linux-x64': 0.9.0
-      '@fastbrowse/win32-x64': 0.9.0
+      '@fastbrowse/darwin-arm64': 0.13.1
+      '@fastbrowse/darwin-x64': 0.13.1
+      '@fastbrowse/linux-arm64': 0.13.1
+      '@fastbrowse/linux-x64': 0.13.1
+      '@fastbrowse/win32-x64': 0.13.1
 
   fastify-plugin@6.0.1: {}
 

@@ -200,15 +200,15 @@ test("a browse run whose fastbrowse does not start still closes the bridge", asy
 });
 
 test("a browse run with no start and no fields sends neither", async () => {
-  const fastbrowse = new FakeFastbrowse(async () => runResult({ status: "needs_confirmation" }));
+  const fastbrowse = new FakeFastbrowse(async () => runResult({ status: "needs_input" }));
   const outcome = await runBrowse(fastbrowse, browseContext(), { ...REQUEST, start: null, output: null, authorize: true });
   const [ran] = fastbrowse.runs;
   assert.ok(ran);
   assert.equal("start" in ran.options, false);
   assert.equal("output" in ran.options, false);
   assert.deepEqual(ran.options.authorization, { irreversibleActions: true });
-  assert.equal(outcome.text, "Status: needs_confirmation");
-  assert.equal(outcome.metadata.status, "needs_confirmation");
+  assert.equal(outcome.text, "Status: needs_input");
+  assert.equal(outcome.metadata.status, "needs_input");
 });
 
 test("a cancelled browse run closes fastbrowse and answers that it was cancelled, with no usage", async () => {

@@ -8,7 +8,10 @@ function formatCitations(result: RunResult): string[] {
   return ["Citations:", ...result.citations.map((citation) => `[${citation.id}] "${citation.quote}" — ${citation.url}`)];
 }
 
-/** Where a run that stopped was stopped: the wall it met, the budget it spent, and its error. */
+/**
+ * Where a run that stopped was stopped: the wall it met, the budget it spent, its error, the kind
+ * of what ended it, and whether the same run later may pass.
+ */
 function formatStop(result: RunResult): string[] {
   const lines: string[] = [];
   if (result.wall !== null) {
@@ -21,13 +24,19 @@ function formatStop(result: RunResult): string[] {
   if (result.error) {
     lines.push(`Error: ${result.error}`);
   }
+  if (result.failure_kind) {
+    lines.push(`Failure: ${result.failure_kind}`);
+  }
+  if (result.retryable) {
+    lines.push("Retryable: yes");
+  }
   return lines;
 }
 
 /**
  * A browse run's result as the model reads it: its status, the page it ended on, the answer with
  * the `[n]` markers fastbrowse wrote, the quotes those markers cite, the extracted data, and the
- * wall, budget, or error it stopped at.
+ * wall, budget, error, and failure kind it stopped at.
  */
 export function formatBrowseResult(result: RunResult): string {
   const lines = [`Status: ${result.status}`];
