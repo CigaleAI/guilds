@@ -8,6 +8,10 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Changed.** A guild's **State › Prompt** tab lists its agents'
+prompts as files, one folder per agent: the Task and each routine's
+instruction. Opening a file edits it in a dialog.
+
 **Changed.** An item of an `array` column holds at most 2,000
 characters.
 

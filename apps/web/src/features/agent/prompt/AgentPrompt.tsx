@@ -1,6 +1,6 @@
 import { useBlocker, useParams } from "@tanstack/react-router";
 import { History, RotateCcw } from "lucide-react";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { ApiError } from "../../../api/client";
 import {
   useAgentTask,
@@ -27,7 +27,7 @@ import {
   toast,
   Icon,
 } from "@guildsrun/ui";
-import type { InsertKind } from "@guildsrun/ui";
+import type { InsertKind, TaskEditorMode } from "@guildsrun/ui";
 import { EmbedPreview } from "../../notes/EmbedPreview";
 import { embedIsBroken } from "../../notes/embeds";
 import { InsertPicker } from "../../notes/InsertPicker";
@@ -273,12 +273,41 @@ function RestoreVersionDialog({
   );
 }
 
-/**
- * The agent's Task: the part of its system prompt an operator writes. Saving keeps the previous
- * version; any earlier version can be read, compared with the live one, and restored.
- */
+/** The agent's Prompt tab: its Task, filling the inspector. */
 export function AgentPrompt() {
   const { guildId, agentId } = useParams({ from: "/guilds/$guildId/agents/$agentId" });
+  const [draft, setDraft] = useState<TaskDraft | null>(null);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-7 py-6">
+      <div className="mx-auto flex min-h-0 w-full max-w-240 flex-1 flex-col gap-4">
+        <AgentTask guildId={guildId} agentId={agentId} draft={draft} onDraftChange={setDraft} />
+      </div>
+    </div>
+  );
+}
+
+type AgentTaskProps = {
+  guildId: string;
+  agentId: string;
+  /** What the operator is writing; null while the editor shows the saved Task. */
+  draft: TaskDraft | null;
+  onDraftChange: Dispatch<SetStateAction<TaskDraft | null>>;
+  /** The view the editor opens in; Preview unless given. */
+  defaultMode?: TaskEditorMode;
+};
+
+/**
+ * The agent's Task: the part of its system prompt an operator writes. Saving keeps the previous
+ * version; any earlier version can be read, compared with the live one, and restored. Its blocks
+ * stack in the flex column that holds it, and the editor takes the height left.
+ */
+export function AgentTask({
+  guildId,
+  agentId,
+  draft,
+  onDraftChange: setDraft,
+  defaultMode = "preview",
+}: AgentTaskProps) {
   const { org } = useIdentity();
   const task = useAgentTask(agentId);
   const save = useSaveTask(agentId, guildId);
@@ -286,7 +315,6 @@ export function AgentPrompt() {
   const collections = useCollections();
   const embedStatus = useEmbedStatus(guildId);
 
-  const [draft, setDraft] = useState<TaskDraft | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
   const [pastView, setPastView] = useState<PastView>("text");
   const [picking, setPicking] = useState<InsertKind | null>(null);
@@ -376,26 +404,19 @@ export function AgentPrompt() {
     toast({ kind: "success", title: `Restored as v${next.version ?? ""}` });
   };
 
-  if (task.isPending)
-    return (
-      <TabFrame>
-        <SkeletonRows rows={8} label="Loading the Task" />
-      </TabFrame>
-    );
+  if (task.isPending) return <SkeletonRows rows={8} label="Loading the Task" />;
   if (task.isError) {
     return (
-      <TabFrame>
-        <Banner
-          tone="error"
-          title="Couldn't load the Task"
-          meta={task.error.message}
-          action={
-            <Button variant="outline" size="sm" onClick={() => void task.refetch()}>
-              Retry
-            </Button>
-          }
-        />
-      </TabFrame>
+      <Banner
+        tone="error"
+        title="Couldn't load the Task"
+        meta={task.error.message}
+        action={
+          <Button variant="outline" size="sm" onClick={() => void task.refetch()}>
+            Retry
+          </Button>
+        }
+      />
     );
   }
 
@@ -407,7 +428,7 @@ export function AgentPrompt() {
   const versioned = current.version !== undefined;
 
   return (
-    <TabFrame>
+    <>
       <TaskIntro versioned={versioned} />
       <BrokenEmbeds paths={serverBroken} />
 
@@ -461,7 +482,7 @@ export function AgentPrompt() {
           onPickInsert={pickInsert}
           onOpenEmbed={setPreviewPath}
           isBrokenEmbed={isBroken}
-          defaultMode="preview"
+          defaultMode={defaultMode}
         />
       )}
 
@@ -505,16 +526,6 @@ export function AgentPrompt() {
         cancelLabel="Keep editing"
         onConfirm={() => blocker.proceed?.()}
       />
-    </TabFrame>
-  );
-}
-type TabFrameProps = { children: ReactNode };
-
-/** The tab fills the inspector; the editor takes the height left, so its Save bar stays in view. */
-function TabFrame({ children }: TabFrameProps) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-7 py-6">
-      <div className="mx-auto flex min-h-0 w-full max-w-240 flex-1 flex-col gap-4">{children}</div>
-    </div>
+    </>
   );
 }

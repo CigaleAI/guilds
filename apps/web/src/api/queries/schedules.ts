@@ -13,6 +13,7 @@ import type {
   ScheduleUpdate,
   SchedulePause,
   GuildSchedulePause,
+  GuildScheduleInstruction,
   ScheduleTrigger,
   TriggeredRun,
 } from "../types/schedules";
@@ -101,6 +102,24 @@ export function useSetGuildSchedulePaused(guildId: string) {
       ),
     onSuccess: (_routine, { agentId }) => {
       void client.invalidateQueries({ queryKey: guildKeys.guildSchedules(guildId) });
+      void client.invalidateQueries({ queryKey: scheduleKeys.agentSchedules(agentId) });
+    },
+  });
+}
+
+/** Saves a routine's instruction; its timing, description and planned wake stay. */
+export function useSaveGuildScheduleInstruction(guildId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentId, scheduleId, instruction }: GuildScheduleInstruction) =>
+      api<Schedule>(
+        `/api/agents/${encodeURIComponent(agentId)}/schedules/${encodeURIComponent(scheduleId)}`,
+        { method: "PATCH", body: { instruction } },
+      ),
+    onSuccess: (saved, { agentId }) => {
+      client.setQueryData<GuildSchedule[]>(guildKeys.guildSchedules(guildId), (routines) =>
+        routines?.map((routine) => (routine.id === saved.id ? { ...routine, ...saved } : routine)),
+      );
       void client.invalidateQueries({ queryKey: scheduleKeys.agentSchedules(agentId) });
     },
   });

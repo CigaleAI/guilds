@@ -168,10 +168,15 @@ An embed the agent cannot reach is also marked on the agent's row in
 the sidebar and in the agent inspector's header (**Not reachable from
 the Task**).
 
-The guild's **State › Prompt** tab shows every agent's saved Task,
-read-only, in the guild's roster order. Each sits under the agent's
-avatar and name, which open its **Prompt** tab. An agent whose Task
-fails to load shows the error in its place; the others still show.
+The guild's **State › Prompt** tab holds every prompt of the guild's
+agents as files, one folder per agent in the guild's roster order. A
+folder holds the agent's Task as `task.md` and, under `routines`, one
+file per routine, named from the routine's description, for the
+instruction the routine wakes the agent with. Opening a file edits it
+in a dialog: the Task with its versions, as on the agent's **Prompt**
+tab, or the routine's instruction. Closing the dialog with unsaved
+edits asks first. An agent whose Task fails to load says so on its
+`task.md`; the others still show.
 
 Prompt Studio drafts Task changes for the operator to review and
 publish ([Prompt Studio](prompt-studio.md)).

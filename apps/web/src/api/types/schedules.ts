@@ -43,6 +43,9 @@ export type SchedulePause = { scheduleId: string; paused: boolean };
 /** A routine paused or resumed, with the agent it wakes. */
 export type GuildSchedulePause = SchedulePause & { agentId: string };
 
+/** A routine's new instruction, with the agent it wakes. */
+export type GuildScheduleInstruction = { agentId: string; scheduleId: string; instruction: string };
+
 /** The routine to start one extra run of now. */
 export type ScheduleTrigger = { agentId: string; scheduleId: string };
 

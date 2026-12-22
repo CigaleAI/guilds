@@ -22,7 +22,7 @@ type Mode = "cron" | "window";
 
 /** The server's limits on a routine's text. */
 const descriptionMax = 1200;
-const instructionMax = 6000;
+export const instructionMax = 6000;
 
 const timezones = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC")];
 

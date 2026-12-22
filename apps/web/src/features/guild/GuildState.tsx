@@ -10,7 +10,7 @@ const stateTabs = [
   { route: "/guilds/$guildId/state/prompts", label: "Prompt", icon: ScrollText },
 ] as const;
 
-/** The guild's State tab: shared notes and files, the tables its agents reach, their access and their Tasks, one route per sub-tab. */
+/** The guild's State tab: shared notes and files, the tables its agents reach, their access and their prompts, one route per sub-tab. */
 export function GuildState() {
   const { guildId } = useParams({ from: "/guilds/$guildId" });
   return (

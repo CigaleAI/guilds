@@ -38,6 +38,30 @@ const tasks: Record<string, string> = {
   a6: "Sixth task",
 };
 
+function routine(id: string, agentId: string, description: string, instruction: string) {
+  return {
+    id,
+    agent_id: agentId,
+    agent: { id: agentId, name: "scout", avatar_shape: "", avatar_color: "#1fafd1" },
+    cron: "0 9 * * 1",
+    window: null,
+    label: "Mondays at 09:00",
+    description,
+    instruction,
+    instruction_hash: "h",
+    paused: false,
+    next_run_at: null,
+    last_run_at: null,
+    created_at: `2026-01-0${id.slice(1)}T00:00:00Z`,
+    updated_at: "2026-01-01T00:00:00Z",
+  };
+}
+
+const routines = [
+  routine("r2", "a1", "Weekly digest!\nMore", "Send the digest."),
+  routine("r1", "a1", "Check the inbox", "## Inbox\nRead new mail."),
+];
+
 type PromptsTab = {
   container: HTMLElement;
   client: QueryClient;
@@ -60,6 +84,11 @@ async function withPromptsTab(
   const pending: (() => void)[] = [];
   const fetchTask = async (input: string | URL | Request) => {
     const id = /\/api\/agents\/([^/]+)\/notes\/task\.md$/.exec(String(input))?.[1];
+    if (String(input).endsWith("/schedules")) {
+      return new Response(JSON.stringify(routines), {
+        headers: { "content-type": "application/json" },
+      });
+    }
     if (id === undefined) {
       return new Response(JSON.stringify(roster), {
         headers: { "content-type": "application/json" },
@@ -82,6 +111,21 @@ async function withPromptsTab(
     self: window,
     document: window.document,
     scrollTo: window.scrollTo.bind(window),
+    // The folders and the dialog measure, observe, focus and dispatch their own events through these.
+    getComputedStyle: window.getComputedStyle.bind(window),
+    MutationObserver: window.MutationObserver,
+    ResizeObserver: window.ResizeObserver,
+    requestAnimationFrame: window.requestAnimationFrame.bind(window),
+    cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
+    Node: window.Node,
+    NodeFilter: window.NodeFilter,
+    Element: window.Element,
+    HTMLElement: window.HTMLElement,
+    Event: window.Event,
+    CustomEvent: window.CustomEvent,
+    FocusEvent: window.FocusEvent,
+    KeyboardEvent: window.KeyboardEvent,
+    PointerEvent: window.PointerEvent,
     fetch: fetchTask,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
@@ -186,31 +230,64 @@ async function withPromptsTab(
   }
 }
 
-test("the guild's Prompt tab lists every agent's Task in roster order, links each agent to its Prompt view, isolates a failed read, and reads at most four Tasks at once", async () => {
+/** Each folder's file rows, as their text. */
+function fileRows(folder: Element): string[] {
+  return [...folder.querySelectorAll("li > button")].map((row) => row.textContent ?? "");
+}
+
+test("the guild's Prompt tab shows one folder per agent in roster order, holding its Task and its routines' instructions as files, isolates a failed read, and reads at most four Tasks at once", async () => {
   await withPromptsTab({ staleTime: Infinity, cachedTasks: false }, async (tab) => {
     const { container, readsInFlight, mostReadsInFlight, readsAnswered, answerReads } = tab;
     assert.equal(readsInFlight(), 4, "the first four Tasks are read together");
     while (readsAnswered() < roster.length) await answerReads();
     assert.equal(mostReadsInFlight(), 4, "never more than four reads at once");
 
-    const cards = [...container.querySelectorAll("section")];
+    const folders = [...container.querySelectorAll("section")];
     assert.deepEqual(
-      cards.map((card) => card.querySelector('a [role="img"]')?.getAttribute("aria-label")),
+      folders.map((folder) => folder.querySelector('[role="img"]')?.getAttribute("aria-label")),
       roster.map((member) => member.name),
-      "one card per agent, in roster order, under its avatar",
+      "one folder per agent, in roster order, under its avatar",
     );
     assert.deepEqual(
-      cards.map((card) => card.querySelector("a")?.getAttribute("href")),
-      roster.map((member) => `/guilds/g1/agents/${member.id}/prompt`),
+      fileRows(folders[0]!),
+      [
+        "task.mdFind leads.",
+        "check-the-inbox.mdInboxMondays at 09:00",
+        "weekly-digest.mdSend the digest.Mondays at 09:00",
+      ],
+      "the Task, then the routines oldest first, each named from its description",
     );
-    assert.equal(cards[0]?.querySelector("p")?.textContent, "Find leads.\nKeep them short.");
-    assert.match(cards[2]?.textContent ?? "", /No Task yet/);
-    assert.match(cards[3]?.textContent ?? "", /Couldn't load this Task/);
+    assert.deepEqual(fileRows(folders[1]!), ["task.mdWrite the digest"], "no routines, no folder");
+    assert.deepEqual(fileRows(folders[2]!), ["task.mdEmpty"]);
+    assert.deepEqual(fileRows(folders[3]!), ["task.mdCouldn't load this Task"]);
+    assert.deepEqual(fileRows(folders[4]!), ["task.mdFifth task"], "a failed read stops no other");
+  });
+});
+
+test("opening a routine's file edits its instruction in a modal, and collapsing a folder hides its files", async () => {
+  await withPromptsTab({ staleTime: Infinity, cachedTasks: true }, async (tab) => {
+    const { container, settle } = tab;
+    const { act } = await import("react");
+    const folder = container.querySelector("section")!;
+    const file = folder.querySelector<HTMLButtonElement>('button[aria-label^="Edit scout\'s routine: Check"]');
+    assert.ok(file, "the routine's file row");
+    await act(async () => file.click());
+    await settle();
+    const dialog = document.querySelector('[role="dialog"]');
+    assert.match(dialog?.textContent ?? "", /scout \/ routines \/ check-the-inbox\.md/);
     assert.equal(
-      cards[4]?.querySelector("p")?.textContent,
-      "Fifth task",
-      "a failed read stops no other",
+      dialog?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Instruction"]')?.value,
+      "## Inbox\nRead new mail.",
+      "the instruction opens ready to edit",
     );
+
+    await act(async () => dialog?.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click());
+    await settle();
+    assert.equal(document.querySelector('[role="dialog"]'), null, "unedited, it closes at once");
+
+    await act(async () => folder.querySelector<HTMLButtonElement>("button[aria-expanded]")?.click());
+    await settle();
+    assert.deepEqual(fileRows(folder), []);
   });
 });
 
@@ -218,16 +295,16 @@ test("the guild's Prompt tab refreshes stale cached Tasks, on return and on focu
   await withPromptsTab({ staleTime: 0, cachedTasks: true }, async (tab) => {
     const { container, readsInFlight, mostReadsInFlight, readsAnswered, answerReads, settle } = tab;
     const shownTasks = () =>
-      [...container.querySelectorAll("section p")].map((text) => text.textContent);
+      [...container.querySelectorAll("section")].map((folder) => fileRows(folder)[0]);
     assert.equal(readsInFlight(), 4, "four of the six stale Tasks refresh first");
     assert.deepEqual(
       shownTasks(),
-      roster.map((member) => `cached ${member.name}`),
+      roster.map((member) => `task.mdcached ${member.name}`),
       "cached Tasks stay shown while they refresh",
     );
     while (readsAnswered() < roster.length) await answerReads();
     assert.equal(mostReadsInFlight(), 4, "never more than four refreshes at once");
-    assert.equal(shownTasks()[0], "Find leads.\nKeep them short.");
+    assert.equal(shownTasks()[0], "task.mdFind leads.");
 
     const { act } = await import("react");
     const { focusManager } = await import("@tanstack/react-query");
