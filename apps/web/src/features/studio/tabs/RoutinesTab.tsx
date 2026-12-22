@@ -153,7 +153,7 @@ function RoutineDetail({ agent, routine }: RoutineDetailProps) {
       />
       {routine.guild_routines_enabled === false ? (
         <Banner tone="info" title="The guild's routines are off">
-          This routine is held and does not fire until they are turned back on.
+          Automatic wake-ups are on hold. You can still trigger unpaused routines manually.
         </Banner>
       ) : null}
       <section className="flex flex-col gap-2">

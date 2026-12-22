@@ -97,13 +97,20 @@ function routine(id: string, agentId: string, description: string, instruction: 
 }
 
 const routines = [
-  routine("r2", "a1", "Weekly digest!\nMore", "Send the digest. [[org/o1/plan.md]]"),
-  routine("r1", "a1", "Check the inbox", "## Inbox\nRead new mail."),
+  {
+    ...routine("r2", "a1", "Weekly digest!\nMore", "Send the digest. [[org/o1/plan.md]]"),
+    paused: true,
+  },
+  {
+    ...routine("r1", "a1", "Check the inbox", "## Inbox\nRead new mail."),
+    guild_routines_enabled: false,
+  },
 ];
 
 type PromptsTab = {
   container: HTMLElement;
   client: QueryClient;
+  triggers: string[];
   readsInFlight: () => number;
   mostReadsInFlight: () => number;
   readsAnswered: () => number;
@@ -121,7 +128,15 @@ async function withPromptsTab(
   let mostInFlight = 0;
   let answered = 0;
   const pending: (() => void)[] = [];
-  const fetchTask = async (input: string | URL | Request) => {
+  const triggers: string[] = [];
+  const fetchTask = async (input: string | URL | Request, options?: RequestInit) => {
+    if (String(input).endsWith("/trigger")) {
+      triggers.push(`${options?.method} ${input}`);
+      return Response.json({ run_id: "run1" }, { status: 201 });
+    }
+    if (String(input).endsWith("/embed-status")) return Response.json({ agents: [] });
+    if (String(input).endsWith("/org/notes/plan.md"))
+      return Response.json({ ...linked, path: linked.key });
     const id = /\/api\/agents\/([^/]+)\/notes\/task\.md$/.exec(String(input))?.[1];
     if (String(input).endsWith("/schedules")) {
       return new Response(JSON.stringify(routines), {
@@ -205,7 +220,10 @@ async function withPromptsTab(
     const { GuildPromptsTab } = await import("./GuildPrompts");
 
     const client = new QueryClient({
-      defaultOptions: { queries: { retry: false, staleTime: cache.staleTime } },
+      defaultOptions: {
+        queries: { retry: false, staleTime: cache.staleTime },
+        mutations: { gcTime: Infinity },
+      },
     });
     queries = client;
     client.setQueryData(agentKeys.agents("g1"), roster);
@@ -263,6 +281,7 @@ async function withPromptsTab(
     await check({
       container,
       client,
+      triggers,
       readsInFlight: () => inFlight,
       mostReadsInFlight: () => mostInFlight,
       readsAnswered: () => answered,
@@ -316,7 +335,7 @@ test("the map shows Tasks in roster order, isolates failed reads and shares link
     );
     assert.deepEqual(
       [...container.querySelectorAll('button[aria-label*="routine:"]')].map((el) => el.textContent),
-      ["Check the inboxMondays at 09:00", "Weekly digest!Mondays at 09:00"],
+      ["Check the inboxOn hold", "Weekly digest!Paused"],
     );
     assert.equal(container.querySelectorAll('[aria-label="Edit note plan.md"]').length, 1);
     assert.ok(container.querySelector('[aria-label="Preview table leads"]'));
@@ -325,7 +344,61 @@ test("the map shows Tasks in roster order, isolates failed reads and shares link
   });
 });
 
-test("a routine opens in edit mode and offers the waking agent's notes and tables", async () => {
+test("manual triggers work from the map during a guild hold, with individually paused routines disabled", async () => {
+  await withPromptsTab(
+    { staleTime: Infinity, cachedTasks: true },
+    async ({ container, triggers, settle }) => {
+      const { act } = await import("react");
+      const start = container.querySelector<HTMLButtonElement>(
+        'button[aria-label^="Trigger now: Check the inbox"]',
+      )!;
+      const paused = container.querySelector<HTMLButtonElement>(
+        'button[aria-label^="Trigger now: Weekly digest"]',
+      )!;
+      assert.equal(start.disabled, false);
+      assert.equal(paused.disabled, true);
+      await act(async () => {
+        start.click();
+        start.click();
+      });
+      await settle();
+      assert.deepEqual(triggers, ["POST /api/agents/a1/schedules/r1/trigger"]);
+      assert.equal(document.querySelector('[role="dialog"]'), null);
+    },
+  );
+});
+
+test("Tasks and shared notes reopen in Preview after switching to Edit", async () => {
+  await withPromptsTab(
+    { staleTime: Infinity, cachedTasks: true },
+    async ({ container, settle }) => {
+      const { act } = await import("react");
+      for (const selector of [
+        'button[aria-label$=" Task"]',
+        'button[aria-label="Edit note plan.md"]',
+      ]) {
+        const icon = container.querySelector<HTMLButtonElement>(selector)!;
+        for (let i = 0; i < 2; i++) {
+          await act(async () => icon.click());
+          await settle();
+          const dialog = document.querySelector('[role="dialog"]')!;
+          assert.equal(dialog.querySelector("textarea"), null);
+          const edit = [...dialog.querySelectorAll("button")].find(
+            (b) => b.textContent === "Edit",
+          )!;
+          await act(async () => edit.click());
+          assert.ok(dialog.querySelector("textarea"));
+          await act(async () =>
+            dialog.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click(),
+          );
+          await settle();
+        }
+      }
+    },
+  );
+});
+
+test("a routine opens in Preview, can run its saved instruction and offers the agent's notes and tables", async () => {
   await withPromptsTab({ staleTime: Infinity, cachedTasks: true }, async (tab) => {
     const { container, settle } = tab;
     const { act } = await import("react");
@@ -337,10 +410,18 @@ test("a routine opens in edit mode and offers the waking agent's notes and table
     await settle();
     const dialog = document.querySelector('[role="dialog"]');
     assert.match(dialog?.textContent ?? "", /scout \/ Check the inbox/);
+    assert.equal(dialog?.querySelector("textarea"), null);
+    assert.match(dialog?.textContent ?? "", /Read new mail/);
+    const controls = [...dialog!.querySelectorAll<HTMLButtonElement>("button")];
+    const trigger = controls.find((b) => b.textContent === "Trigger now")!;
+    await act(async () => trigger.click());
+    await settle();
+    assert.deepEqual(tab.triggers, ["POST /api/agents/a1/schedules/r1/trigger"]);
+    await act(async () => controls.find((b) => b.textContent === "Edit")!.click());
     assert.equal(
       dialog?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Instruction"]')?.value,
       "## Inbox\nRead new mail.",
-      "the instruction opens ready to edit",
+      "Edit shows the instruction source",
     );
 
     const buttons = [...dialog!.querySelectorAll<HTMLButtonElement>("button")];
@@ -366,6 +447,7 @@ test("a routine opens in edit mode and offers the waking agent's notes and table
       dialog!.querySelector<HTMLTextAreaElement>("textarea")!.value,
       /!\[\[org\/o1\/plan.md\]\]/,
     );
+    assert.equal(trigger.disabled, true, "unsaved edits must not run a stale instruction");
     await act(async () =>
       dialog?.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click(),
     );

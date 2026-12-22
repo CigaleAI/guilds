@@ -201,7 +201,7 @@ test("another agent's, a missing, or an unseen routine is not found", { timeout:
   assert.equal((await scheduleOf(otherAgentId, neighbor)).last_run_at, null);
 });
 
-test("a paused, held, or already due routine is refused without a run or a change", { timeout: 60_000 }, async () => {
+test("a paused routine or one due for automatic delivery is refused without a run or a change", { timeout: 60_000 }, async () => {
   const scheduleId = await newRoutine(agentId, { cron: "0 9 * * 1" }, "Refused work.");
   const refusedWith = async (pattern: RegExp) => {
     const before = await scheduleOf(agentId, scheduleId);
@@ -216,16 +216,45 @@ test("a paused, held, or already due routine is refused without a run or a chang
   await refusedWith(/paused/);
   await database.pool.query("UPDATE schedules SET paused = false WHERE id = $1", [scheduleId]);
 
-  await database.pool.query("UPDATE guilds SET routines_enabled = false WHERE id = $1", [guildId]);
-  await refusedWith(/routines are off/);
-  await database.pool.query("UPDATE guilds SET routines_enabled = true WHERE id = $1", [guildId]);
-
   await database.pool.query("UPDATE schedules SET next_run_at = $2 WHERE id = $1", [scheduleId, "2020-01-01T00:00:00.000Z"]);
   await refusedWith(/already due/);
   await loop.runs.fireDueSchedules(new Date());
   await idle(agentId);
   assert.equal((await scheduleRunIds(scheduleId)).length, 1, "the scheduler fires the due routine once");
   assert.ok(new Date((await scheduleOf(agentId, scheduleId)).next_run_at).getTime() > Date.now());
+});
+
+test("a guild hold skips automatic wakes and permits manual runs even after the planned time", { timeout: 60_000 }, async () => {
+  const id = await newRoutine(agentId, { window: WINDOW }, "Manual work.");
+  const planned = await scheduleOf(agentId, id);
+  await database.pool.query("UPDATE guilds SET routines_enabled = false WHERE id = $1", [guildId]);
+  try {
+    const first = await trigger(agentId, id);
+    assert.equal(first.statusCode, 201, first.body);
+    await idle(agentId);
+    assert.equal((await scheduleOf(agentId, id)).next_run_at, planned.next_run_at);
+
+    await database.pool.query("UPDATE schedules SET next_run_at = $2, window_fires = 3 WHERE id = $1", [id, "2020-01-01T00:00:00Z"]);
+    const due = await scheduleOf(agentId, id);
+    await loop.runs.fireDueSchedules(new Date());
+    assert.deepEqual(await scheduleRunIds(id), [first.json().run_id]);
+    const second = await trigger(agentId, id);
+    assert.equal(second.statusCode, 201, second.body);
+    await idle(agentId);
+    const after = await scheduleOf(agentId, id);
+    assert.ok(after.last_run_at);
+    assert.equal(after.next_run_at, due.next_run_at);
+    assert.equal(after.window_fires, 3);
+    await loop.runs.fireDueSchedules(new Date());
+    assert.deepEqual(await scheduleRunIds(id), [first.json().run_id, second.json().run_id]);
+
+    await database.pool.query("UPDATE schedules SET paused = true WHERE id = $1", [id]);
+    const paused = await trigger(agentId, id);
+    assert.equal(paused.statusCode, 409);
+    assert.match(String(paused.json().detail), /paused/);
+  } finally {
+    await database.pool.query("UPDATE guilds SET routines_enabled = true WHERE id = $1", [guildId]);
+  }
 });
 
 test("a busy or disabled agent is refused, and simultaneous presses start one run", { timeout: 60_000 }, async () => {

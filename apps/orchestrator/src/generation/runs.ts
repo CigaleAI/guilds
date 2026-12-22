@@ -262,9 +262,8 @@ export class Runs {
 
   /**
    * Starts one extra run of the agent's routine now, the way its wake-up would, and returns the
-   * run's id. A paused routine, one held by its guild, one already due (the scheduler fires it),
-   * and an agent that is busy, disabled, or blocked are refused without queueing anything. Only a
-   * started run moves the routine's last run; its next wake-up stays as planned.
+   * run's id. The guild switch controls automatic runs. A due routine is reserved for the
+   * scheduler only while that switch is on. A manual run updates only the last wake-up.
    */
   async triggerScheduleRun(agentId: string, scheduleId: string, now: Date = new Date()): Promise<string> {
     const row = await this.db.getAgentSchedule(agentId, scheduleId);
@@ -274,10 +273,7 @@ export class Runs {
     if (row.paused) {
       throw new RunRequestError(409, "the routine is paused; resume it to trigger it");
     }
-    if (!row.guild_routines_enabled) {
-      throw new RunRequestError(409, "the guild's routines are off");
-    }
-    if (new Date(row.next_run_at).getTime() <= now.getTime()) {
+    if (row.guild_routines_enabled && new Date(row.next_run_at).getTime() <= now.getTime()) {
       throw new RunRequestError(409, "the routine is already due; the scheduler starts it");
     }
     const runId = newId("r");

@@ -1,5 +1,5 @@
 import { useParams } from "@tanstack/react-router";
-import { Waypoints } from "lucide-react";
+import { Play, Waypoints } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useCollections } from "../../api/queries/tables";
 import { useIdentity } from "../../app/identity";
@@ -23,12 +23,14 @@ import {
   DialogContent,
   DialogHeader,
   EmptyState,
+  Icon,
   SkeletonRows,
   TaskEditor,
   toast,
 } from "@guildsrun/ui";
 import { AgentTask } from "../agent/prompt/AgentPrompt";
 import { taskEdit, type TaskDraft } from "../agent/prompt/taskContext";
+import { useTriggerRoutine, type RoutineTrigger } from "../agent/routine/useTriggerRoutine";
 import { instructionMax } from "../agent/routine/RoutineForm";
 
 /** The guild's State sub-tab: agents' Tasks, routines and the resources they link. */
@@ -73,6 +75,7 @@ function GuildMap({ guildId, agents }: GuildMapProps) {
   const shown = selected ? [selected] : agents;
   const tasks = useAgentTasks(shown.map((agent) => agent.id));
   const routines = useGuildSchedules(guildId);
+  const triggerFor = useTriggerRoutine(guildId);
   const notes = useEmbeddableNotes();
   const collections = useCollections();
   const map = promptMap({
@@ -115,9 +118,16 @@ function GuildMap({ guildId, agents }: GuildMapProps) {
         selected={selectedId}
         onSelect={setFilter}
         onOpen={setOpen}
+        triggerFor={triggerFor}
       />
       {open && open.kind !== "preview" ? (
-        <OpenEditor guildId={guildId} target={open} routines={routines.data} onClose={close} />
+        <OpenEditor
+          triggerFor={triggerFor}
+          guildId={guildId}
+          target={open}
+          routines={routines.data}
+          onClose={close}
+        />
       ) : null}
       {open?.kind === "preview" ? (
         <EmbedPreview
@@ -135,24 +145,28 @@ function GuildMap({ guildId, agents }: GuildMapProps) {
 }
 
 type EditorProps = {
+  triggerFor: ReturnType<typeof useTriggerRoutine>;
   guildId: string;
   target: Exclude<PromptTarget, { kind: "preview" }>;
   routines: readonly GuildSchedule[] | undefined;
   onClose: () => void;
 };
 
-function OpenEditor({ guildId, target, routines, onClose }: EditorProps) {
+function OpenEditor({ guildId, target, routines, triggerFor, onClose }: EditorProps) {
   switch (target.kind) {
     case "task":
       return <TaskDialog guildId={guildId} agent={target.agent} onClose={onClose} />;
-    case "routine":
+    case "routine": {
+      const routine = routines?.find((r) => r.id === target.routine.id) ?? target.routine;
       return (
         <RoutineDialog
           guildId={guildId}
-          routine={routines?.find((r) => r.id === target.routine.id) ?? target.routine}
+          routine={routine}
+          trigger={triggerFor(routine, routine.agent.name)}
           onClose={onClose}
         />
       );
+    }
     case "note":
       return <NoteDialog path={target.key} displayPath={target.path} onClose={onClose} />;
   }
@@ -177,7 +191,7 @@ function NoteDialog({ path, displayPath, onClose }: NoteDialogProps) {
         draft={draft ?? undefined}
         onDraft={setDraft}
         onSaved={(value) => setDraft((current) => draftAfterSave(current, value))}
-        defaultMode="edit"
+        defaultMode="preview"
       />
     </PromptDialog>
   );
@@ -251,21 +265,31 @@ function TaskDialog({ guildId, agent, onClose }: TaskDialogProps) {
         agentId={agent.id}
         draft={draft}
         onDraftChange={setDraft}
-        defaultMode="edit"
+        defaultMode="preview"
       />
     </PromptDialog>
   );
 }
 
-type RoutineDialogProps = { guildId: string; routine: GuildSchedule; onClose: () => void };
+type RoutineDialogProps = {
+  guildId: string;
+  routine: GuildSchedule;
+  trigger: RoutineTrigger;
+  onClose: () => void;
+};
 
 /** A routine's instruction in the editor; its timing and description are edited from the agent's Routine tab. */
-function RoutineDialog({ guildId, routine, onClose }: RoutineDialogProps) {
+function RoutineDialog({ guildId, routine, trigger, onClose }: RoutineDialogProps) {
   const links = useAgentLinks(routine.agent_id);
   const save = useSaveGuildScheduleInstruction(guildId);
   const [draft, setDraft] = useState<string | null>(null);
   const saved = routine.instruction;
   const value = draft ?? saved;
+  const blocked =
+    trigger.triggerBlocked ??
+    (value !== saved || save.isPending
+      ? "Save or discard your edits before triggering this routine."
+      : undefined);
 
   const onSave = () => {
     const problem = instructionProblem(value);
@@ -298,12 +322,21 @@ function RoutineDialog({ guildId, routine, onClose }: RoutineDialogProps) {
       dirty={value !== saved}
       onClose={onClose}
     >
-      <p className="text-sm text-fg-2">
-        The instruction sent to {routine.agent.name} as the wake-up message, each time this routine
-        fires.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="min-w-40 flex-1 text-sm text-fg-2">
+          {blocked ??
+            (routine.guild_routines_enabled === false
+              ? "Automatic wake-ups are on hold. Trigger now starts one run and keeps the hold in place."
+              : `Run this instruction once on ${routine.agent.name} without changing the schedule.`)}
+        </p>
+        <Button size="sm" onClick={trigger.onTrigger} disabled={!!blocked}>
+          <Icon icon={Play} size={14} />
+          Trigger now
+        </Button>
+      </div>
       <TaskEditor
         className="min-h-80 flex-1"
+        defaultMode="preview"
         label="Instruction"
         placeholder="Say what to do on each wake-up…"
         emptyText="The instruction is empty."

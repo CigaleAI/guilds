@@ -58,7 +58,7 @@ function RoutinesSwitch({ guildId, routines }: RoutinesSwitchProps) {
       <div className="flex min-w-60 flex-1 flex-col gap-0.5">
         <span className="text-md font-semibold">{on ? "Routines on" : "Routines off"}</span>
         <span className="text-sm text-fg-2">
-          Turn off to hold every wake-up in this guild; turning back on plans missed ones from now.
+          Turn off automatic wake-ups and use Trigger now to run routines manually.
         </span>
       </div>
       {summary ? <span className="type-meta text-muted">{summary}</span> : null}
@@ -94,7 +94,7 @@ export function GuildRoutines() {
   const guild = useGuild(guildId);
   const routines = useGuildSchedules(guildId);
   const setPaused = useSetGuildSchedulePaused(guildId);
-  const trigger = useTriggerRoutine(guildId);
+  const triggerFor = useTriggerRoutine(guildId);
   const on = guild.data?.routines_enabled ?? true;
 
   const groups = useMemo(() => {
@@ -184,15 +184,7 @@ export function GuildRoutines() {
                 }
                 disabled={setPaused.isPending && setPaused.variables.scheduleId === routine.id}
                 agentName={agent.name}
-                onTrigger={() =>
-                  trigger.start({
-                    scheduleId: routine.id,
-                    title: routine.description.split("\n", 1)[0]!,
-                    agentId: agent.id,
-                    agentName: agent.name,
-                  })
-                }
-                triggerBlocked={trigger.blockedReason(routine.id, stateOf(routine))}
+                {...triggerFor(routine, agent.name)}
               />
             ))}
           </section>

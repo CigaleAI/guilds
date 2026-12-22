@@ -76,7 +76,7 @@ switch holds routines only: a wake-up still fires while it is off.
 Each routine can be paused on its own. A paused routine never fires.
 Resuming plans its next wake-up from now.
 
-The guild's routine switch holds every routine of the guild. While it
+The guild's routine switch controls automatic wake-ups. While it
 is off, the ticker skips them all. Turning it back on plans the next
 wake-up from now for each unpaused routine that is already due.
 Missed wake-ups are not replayed.
@@ -93,10 +93,13 @@ the previous run. A started run becomes the routine's last wake. Its
 next planned wake-up, and a random window's count of wake-ups, stay
 as they were.
 
+**Trigger now** works while the guild's automatic wake-ups are off,
+even if the next wake-up time has passed. The switch stays off.
+
 A trigger is refused, and nothing is queued or changed, when:
 
-- the routine is paused, or the guild's routines are off;
-- the routine is already due: the ticker starts it;
+- the routine itself is paused,
+- automatic wake-ups are on and the routine is already due, or
 - the agent is busy with another run, or disabled by an open blocking
   issue.
 
@@ -154,7 +157,7 @@ wake-ups run in UTC and random windows run in their own timezone.
 - **Trigger now** on each row starts one extra run
   ([Triggering now](#triggering-now)). It is disabled, with the
   reason as its tooltip, while any routine's start is pending and
-  while the routine is paused or held. A started run shows a notice naming the
+  while the routine itself is paused. A started run shows a notice naming the
   routine and the agent, with a link to the run. When the outcome is
   unknown, after a server error or a lost connection, the notice says to check the
   agent's run history before triggering again.
@@ -175,7 +178,7 @@ wake-ups run in UTC and random windows run in their own timezone.
   ask the agent in chat.
 - While the guild's routines are off, a banner says that the wake-ups
   are held and links to the guild's Routines tab. Routines that are
-  not paused on their own show as held and do not fire.
+  not paused on their own show as held and can still run manually.
 
 The Chat tab's **History** lists each routine run as a schedule
 wake-up ([Runs](runs.md#in-the-app)), and its
@@ -187,9 +190,8 @@ The guild's **Routines** tab lists every routine in the guild, grouped
 by agent. Within an agent, running routines come first, soonest wake
 first, then paused ones. Each agent's name opens its Routine tab.
 
-- A switch, **Routines on** or **Routines off**, holds every wake-up
-  in the guild. Its line says that turning it back on plans missed
-  ones from now. A count beside it reads, for example, "3 active · 1
+- A switch, **Routines on** or **Routines off**, controls automatic
+  wake-ups across the guild. A count beside it reads, for example, "3 active · 1
   paused", or "3 held · 1 paused" while the switch is off.
 - Each routine row has its own pause switch and **Trigger now**, as
   on the agent's Routine tab.
@@ -214,9 +216,9 @@ chip. The guild **Settings** tab edits the same switch
 | Busy agent | skipped this tick, stays due |
 | Agent disabled by a blocking issue | stays due until the issue is resolved |
 | Any other outcome, a failed create included | moves to the next planned wake-up and sets the last wake |
-| Guild switch | on by default; off holds every routine |
+| Guild switch | On by default. Turning it off holds automatic wake-ups. |
 | Missed wake-ups | never replayed |
-| Trigger now | one extra run; refused while paused, held, due, busy, or disabled; keeps the next wake-up |
+| Trigger now | One extra run keeps the next wake-up. A paused routine, a due automatic wake-up or a busy or disabled agent blocks the run. |
 | Run | one-shot; completes after its generation |
 
 ## Reference
@@ -350,9 +352,9 @@ A proposal writes nothing until the operator applies it
 | `POST /api/agents/:id/schedules` | creates one from `cron` or `window`, `description`, `instruction` | 201 | 422 missing `description` or `instruction`, or an invalid timing, description, or instruction; 404 |
 | `PATCH /api/agents/:id/schedules/:schedule_id` | changes any of `cron` or `window`, `description`, `instruction`, and `paused` ([Changing a routine](#changing-a-routine)) | 200 | 422 an invalid timing, description, or instruction, or a `paused` that is not a boolean; 404 |
 | `DELETE /api/agents/:id/schedules/:schedule_id` | deletes one | 204 | 404 |
-| `POST /api/agents/:id/schedules/:schedule_id/trigger` | starts one extra run now ([Triggering now](#triggering-now)); returns `run_id` | 201 | 409 paused, held, already due, agent busy or disabled; 404 |
+| `POST /api/agents/:id/schedules/:schedule_id/trigger` | starts one extra run now ([Triggering now](#triggering-now)) and returns `run_id` | 201 | 409 routine paused, automatic wake-up due, agent busy or disabled, 404 |
 | `GET /api/guilds/:id/schedules` | every schedule in the guild, with its agent | 200 | |
-| `PUT /api/guilds/:id` | `routines_enabled` switches the guild's routines ([Guilds](guilds.md)) | 200 | |
+| `PUT /api/guilds/:id` | `routines_enabled` controls the guild's automatic wake-ups ([Guilds](guilds.md)) | 200 | |
 
 In both bodies `description` and `instruction` are strings, `cron` a
 string or null, and `window` null or an object with string

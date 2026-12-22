@@ -1,12 +1,14 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
 import { toast } from "@guildsrun/ui";
-import type { RoutineState } from "@guildsrun/ui";
+import type { Schedule } from "../../../api/types/schedules";
 import { ApiError } from "../../../api/client";
 import { useTriggerSchedule } from "../../../api/queries/schedules";
 
-/** The routine a Trigger now press starts: its id, its title, and the agent it wakes. */
-export type TriggeredRoutine = { scheduleId: string; title: string; agentId: string; agentName: string };
+export type RoutineTrigger = {
+  onTrigger: () => void;
+  triggerBlocked: string | undefined;
+};
 
 /**
  * Trigger now for a guild's routines: it starts one extra run, says which routine and agent it
@@ -15,16 +17,17 @@ export type TriggeredRoutine = { scheduleId: string; title: string; agentId: str
  * so it is reported as uncertain. `blockedReason` says why a row's button is disabled.
  */
 export function useTriggerRoutine(guildId: string) {
-  const trigger = useTriggerSchedule();
+  const trigger = useTriggerSchedule(guildId);
   const navigate = useNavigate();
   /** Whether a start is in flight; a second press can land before the pending render disables the button. */
   const starting = useRef(false);
 
-  const start = (routine: TriggeredRoutine) => {
-    if (starting.current) return;
+  const start = (routine: Schedule, agentName: string) => {
+    if (routine.paused || starting.current) return;
+    const title = routine.description.split("\n", 1)[0] || "routine";
     starting.current = true;
     trigger.mutate(
-      { agentId: routine.agentId, scheduleId: routine.scheduleId },
+      { agentId: routine.agent_id, scheduleId: routine.id },
       {
         onSettled: () => {
           starting.current = false;
@@ -32,14 +35,14 @@ export function useTriggerRoutine(guildId: string) {
         onSuccess: ({ run_id }) =>
           toast({
             kind: "success",
-            title: `Started ${routine.title} on ${routine.agentName}`,
-            description: "The run is under way; its result shows in the run.",
+            title: `Started ${title} on ${agentName}`,
+            description: "Open the run to follow its progress.",
             action: {
               label: "Open run",
               onClick: () =>
                 void navigate({
                   to: "/guilds/$guildId/agents/$agentId",
-                  params: { guildId, agentId: routine.agentId },
+                  params: { guildId, agentId: routine.agent_id },
                   search: { run: run_id },
                 }),
             },
@@ -47,25 +50,29 @@ export function useTriggerRoutine(guildId: string) {
         onError: (error) =>
           toast(
             error instanceof ApiError && error.status < 500
-              ? { kind: "error", title: `Couldn't trigger ${routine.title}`, description: error.message }
+              ? { kind: "error", title: `Couldn't trigger ${title}`, description: error.message }
               : {
                   kind: "warning",
-                  title: `Not sure ${routine.title} started`,
-                  description: `Check ${routine.agentName}'s run history before triggering it again.`,
+                  title: `Not sure ${title} started`,
+                  description: `Check ${agentName}'s run history before triggering it again.`,
                 },
           ),
       },
     );
   };
 
-  const blockedReason = (scheduleId: string, state: RoutineState): string | undefined => {
+  const blockedReason = (routine: Schedule): string | undefined => {
     if (trigger.isPending) {
-      return trigger.variables.scheduleId === scheduleId ? "Starting…" : "Another routine is starting";
+      return trigger.variables.scheduleId === routine.id
+        ? "Starting…"
+        : "Another routine is starting";
     }
-    if (state.kind === "paused") return "Paused: resume the routine to trigger it";
-    if (state.kind === "held") return "Held: this guild's routines are off";
+    if (routine.paused) return "Resume this routine to trigger it";
     return undefined;
   };
 
-  return { start, blockedReason };
+  return (routine: Schedule, agentName: string): RoutineTrigger => ({
+    onTrigger: () => start(routine, agentName),
+    triggerBlocked: blockedReason(routine),
+  });
 }

@@ -126,7 +126,7 @@ export function useSaveGuildScheduleInstruction(guildId: string) {
 }
 
 /** Starts one extra run of a routine now; its next wake stays as planned. */
-export function useTriggerSchedule() {
+export function useTriggerSchedule(guildId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ agentId, scheduleId }: ScheduleTrigger) =>
@@ -136,6 +136,7 @@ export function useTriggerSchedule() {
       ),
     onSettled: (_run, _error, { agentId }) => {
       void client.invalidateQueries({ queryKey: runKeys.agentRuns(agentId) });
+      void client.invalidateQueries({ queryKey: guildKeys.guildSchedules(guildId) });
       void client.invalidateQueries({ queryKey: scheduleKeys.agentSchedules(agentId) });
     },
   });

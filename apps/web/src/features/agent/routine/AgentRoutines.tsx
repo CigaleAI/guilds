@@ -114,7 +114,7 @@ export function AgentRoutines() {
   const routines = useAgentSchedules(agentId);
   const runs = useAgentRuns(agentId);
   const setPaused = useSetSchedulePaused(agentId);
-  const trigger = useTriggerRoutine(guildId);
+  const triggerFor = useTriggerRoutine(guildId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Schedule | null>(null);
@@ -166,7 +166,7 @@ export function AgentRoutines() {
               </Button>
             }
           >
-            These wake-ups are held until an operator turns the guild's routines back on.
+            Automatic wake-ups are on hold. You can still trigger a routine manually.
           </Banner>
         ) : null}
 
@@ -219,15 +219,7 @@ export function AgentRoutines() {
                     )
                   }
                   disabled={setPaused.isPending && setPaused.variables.scheduleId === routine.id}
-                  onTrigger={() =>
-                    trigger.start({
-                      scheduleId: routine.id,
-                      title: routine.description.split("\n", 1)[0]!,
-                      agentId,
-                      agentName,
-                    })
-                  }
-                  triggerBlocked={trigger.blockedReason(routine.id, routineState(routine, guildOn))}
+                  {...triggerFor(routine, agentName)}
                 />
               ))}
             </div>

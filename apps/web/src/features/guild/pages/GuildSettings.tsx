@@ -356,7 +356,7 @@ function BehaviourGroup({ form, admin, onChange }: BehaviourGroupProps) {
           onCheckedChange={(checked) => onChange({ routines: checked === true })}
         />
         <p className="pl-7 text-sm text-fg-2">
-          Turn this off to hold every routine; paused routines stay paused.
+          Turn this off to hold automatic wake-ups. You can still trigger unpaused routines manually.
         </p>
       </div>
       {admin ? (

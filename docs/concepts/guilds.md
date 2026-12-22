@@ -96,7 +96,7 @@ visibility.
 
 ### Other guild settings
 
-- **Routines** can be held for the whole guild with one switch
+- One switch controls automatic wake-ups for the whole guild
   ([Routines](routines.md)).
 - **Agent turns in a row** is how many agent messages the group chat
   takes before an operator must post
@@ -233,7 +233,8 @@ The guild's **Settings** tab, in this order:
   agent count; **Agent turns in a row**; and **Keep tool results**.
   **Keep tool results** is read-only for anyone but an admin.
 - **Behaviour**: **Routines fire on schedule**. Turning it off holds
-  every routine; paused routines stay paused. For admins, **Private**.
+  automatic wake-ups. Operators can still trigger any routine that
+  isn't individually paused. For admins, **Private**.
 - **Operators**: the roster ([Operators](operators.md)).
 - **Git**: **Commit author email**, with a hint that empty uses each
   agent's platform address.

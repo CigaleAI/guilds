@@ -9,8 +9,13 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 ## Unreleased
 
 **Changed.** A guild's **State › Prompt map** connects agents and
-their routines to shared notes and tables. Open icons to edit Tasks,
-instructions and notes, or to preview tables.
+their routines to shared notes and tables. Icons open in **Preview**.
+Choose **Edit** to change Tasks, instructions and notes. Use the play
+button to run a routine once.
+
+**Changed.** Turning off a guild's automatic wake-ups still allows
+manual runs from the prompt map and the routine tabs. Individually
+paused routines stay paused.
 
 **Added.** Routine instructions support note and table links. Each
 wake-up resolves embeds using the agent's access.

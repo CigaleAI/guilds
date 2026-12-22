@@ -181,9 +181,13 @@ Drag the background to pan, zoom in or out, or choose **Fit map**.
 Select an agent from **All agents** to focus on its prompts. Hover
 over an icon or focus it with the keyboard to highlight its links.
 
-Open an agent's avatar to edit its Task and browse versions. Open a
-routine to edit its instruction, a note to edit its text, or a table
-to preview it. Closing an editor with unsaved changes asks first.
+Each icon opens in **Preview**. Choose **Edit** to change an agent's
+Task, a routine's instruction or a note. The Task also has a version
+history. Closing an editor with unsaved changes asks first.
+
+Use the play button on a routine or **Trigger now** in its preview to
+[run it once](routines.md#triggering-now), even while automatic wake-ups
+are off. Save or discard any instruction edits before starting the run.
 
 Prompt Studio drafts Task changes for the operator to review and
 publish ([Prompt Studio](prompt-studio.md)).

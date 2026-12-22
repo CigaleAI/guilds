@@ -1,7 +1,17 @@
 import { useId, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
-import { CalendarClock, FileText, Link2Off, Maximize, Minus, Plus, Table2 } from "lucide-react";
+import {
+  CalendarClock,
+  FileText,
+  Link2Off,
+  Maximize,
+  Minus,
+  Play,
+  Plus,
+  Table2,
+} from "lucide-react";
 import { Avatar, cn, Icon, IconButton, Select } from "@guildsrun/ui";
 import type { Agent } from "../../api/types/agents";
+import type { useTriggerRoutine } from "../agent/routine/useTriggerRoutine";
 import { agentLook } from "../../app/agents";
 import {
   edgePath,
@@ -39,6 +49,7 @@ function MapSymbol({ node }: SymbolProps) {
 }
 
 type MapItemProps = {
+  triggerFor: ReturnType<typeof useTriggerRoutine>;
   node: MapNode;
   faded: boolean;
   description: string;
@@ -46,36 +57,52 @@ type MapItemProps = {
   onOpen: (target: PromptTarget) => void;
 };
 
-function MapItem({ node, faded, description, onFocus, onOpen }: MapItemProps) {
+function MapItem({ node, faded, description, onFocus, onOpen, triggerFor }: MapItemProps) {
+  const routine = node.target.kind === "routine" ? node.target.routine : null;
+  const trigger = routine && triggerFor(routine, routine.agent.name);
   return (
-    <button
-      type="button"
-      aria-label={node.label}
-      aria-description={description}
-      title={`${node.label}\n${node.detail}`}
+    <div
       style={{ left: node.x, top: node.y - 32 }}
       onPointerEnter={() => onFocus(node.id)}
       onPointerLeave={() => onFocus(null)}
       onFocus={() => onFocus(node.id)}
       onBlur={() => onFocus(null)}
-      onClick={() => onOpen(node.target)}
-      className={cn(
-        "group absolute flex w-48 -translate-x-1/2 cursor-pointer flex-col items-center rounded-xl transition-opacity",
-        faded && "opacity-35",
-      )}
+      className={cn("absolute w-48 -translate-x-1/2 transition-opacity", faded && "opacity-35")}
     >
-      <span className="flex h-16 items-center transition-transform group-hover:scale-105">
-        <MapSymbol node={node} />
-      </span>
-      <span className="mt-1 max-w-full truncate rounded-md px-2 py-0.5 text-md font-semibold group-hover:bg-ink-fill group-hover:text-on-ink group-focus-visible:bg-ink-fill group-focus-visible:text-on-ink">
-        {node.name}
-      </span>
-      <span
-        className={cn("max-w-full truncate text-sm", node.warning ? "text-error" : "text-muted")}
+      <button
+        type="button"
+        aria-label={node.label}
+        aria-description={description}
+        title={`${node.label}\n${node.detail}`}
+        onClick={() => onOpen(node.target)}
+        className="group flex w-full cursor-pointer flex-col items-center rounded-xl"
       >
-        {node.detail}
-      </span>
-    </button>
+        <span className="flex h-16 items-center transition-transform group-hover:scale-105">
+          <MapSymbol node={node} />
+        </span>
+        <span className="mt-1 max-w-full truncate rounded-md px-2 py-0.5 text-md font-semibold group-hover:bg-ink-fill group-hover:text-on-ink group-focus-visible:bg-ink-fill group-focus-visible:text-on-ink">
+          {node.name}
+        </span>
+        <span
+          className={cn("max-w-full truncate text-sm", node.warning ? "text-error" : "text-muted")}
+        >
+          {node.detail}
+        </span>
+      </button>
+      {routine && trigger ? (
+        <IconButton
+          icon={Play}
+          size={32}
+          round
+          variant="ink"
+          className="absolute -top-2 left-1/2 ml-3 ring-2 ring-paper"
+          label={`Trigger now: ${node.name} on ${routine.agent.name}`}
+          title={trigger.triggerBlocked ?? `Trigger ${node.name} now`}
+          disabled={!!trigger.triggerBlocked}
+          onClick={trigger.onTrigger}
+        />
+      ) : null}
+    </div>
   );
 }
 
@@ -127,7 +154,7 @@ function Connections({ map, focus }: ConnectionsProps) {
   );
 }
 
-type DiagramProps = { map: PromptMap; onOpen: MapItemProps["onOpen"] };
+type DiagramProps = Pick<MapItemProps, "onOpen" | "triggerFor"> & { map: PromptMap };
 
 /** Speak the relationships drawn by the arrows when navigating by keyboard. */
 function descriptions(map: PromptMap) {
@@ -144,7 +171,7 @@ function descriptions(map: PromptMap) {
   return links;
 }
 
-function Diagram({ map, onOpen }: DiagramProps) {
+function Diagram({ map, onOpen, triggerFor }: DiagramProps) {
   const [focus, setFocus] = useState<string | null>(null);
   const labels = descriptions(map);
   const lit = new Set([focus]);
@@ -163,6 +190,7 @@ function Diagram({ map, onOpen }: DiagramProps) {
           faded={!!focus && !lit.has(node.id)}
           onFocus={setFocus}
           onOpen={onOpen}
+          triggerFor={triggerFor}
         />
       ))}
     </>
@@ -259,7 +287,7 @@ type CanvasProps = DiagramProps & {
   onSelect: (id: string) => void;
 };
 
-export function PromptCanvas({ map, agents, selected, onSelect, onOpen }: CanvasProps) {
+export function PromptCanvas({ map, agents, selected, onSelect, onOpen, triggerFor }: CanvasProps) {
   const { viewport, scale, setZoom, start, move, fitMap, pan, size } = useMapViewport(map);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -341,7 +369,7 @@ export function PromptCanvas({ map, agents, selected, onSelect, onOpen }: Canvas
               className="absolute origin-top-left"
               style={{ width: map.width, height: map.height, transform: `scale(${scale})` }}
             >
-              <Diagram map={map} onOpen={onOpen} />
+              <Diagram map={map} onOpen={onOpen} triggerFor={triggerFor} />
             </div>
           </div>
         </div>

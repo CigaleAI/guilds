@@ -21,7 +21,7 @@ export type Schedule = {
   instruction: string;
   instruction_hash: string;
   paused: boolean;
-  /** False while the guild's routines are off: the routine is held and does not fire. */
+  /** False while the guild holds automatic wake-ups. */
   guild_routines_enabled?: boolean;
   next_run_at: string | null;
   last_run_at: string | null;
