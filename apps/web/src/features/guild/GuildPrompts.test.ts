@@ -3,7 +3,46 @@ import { test } from "node:test";
 import type { QueryClient } from "@tanstack/react-query";
 import { Window } from "happy-dom";
 import type { Root } from "react-dom/client";
+import type { Identity } from "../../api/identity";
 import type { Agent } from "../../api/types/agents";
+
+const identity: Identity = {
+  mode: "compat-cookie",
+  user: {
+    id: "u1",
+    name: "Ada",
+    email: null,
+    image: null,
+    timezone: null,
+    color: null,
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+    issue_alert_severity: "low",
+    platform_admin: false,
+  },
+  org: {
+    id: "o1",
+    name: "Org",
+    slug: "org",
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+    max_file_mib: 30,
+    role: "owner",
+  },
+  orgs: [],
+};
+
+const linked = {
+  id: "n1",
+  key: "plan.md",
+  display_path: "org/o1/plan.md",
+  title: "Plan",
+  kind: "note",
+  content: "![[org/o1/collections/leads]]",
+  viewer_mode: "read",
+  home: null,
+  version: 1,
+};
 
 function agent(id: string, name: string): Agent {
   return {
@@ -31,7 +70,7 @@ const roster = [
 ];
 
 const tasks: Record<string, string> = {
-  a1: "Find leads.\nKeep them short.",
+  a1: "Find leads.\nKeep them short. ![[org/o1/plan.md]]",
   a2: "Write the digest",
   a3: "  ",
   a5: "Fifth task",
@@ -58,7 +97,7 @@ function routine(id: string, agentId: string, description: string, instruction: 
 }
 
 const routines = [
-  routine("r2", "a1", "Weekly digest!\nMore", "Send the digest."),
+  routine("r2", "a1", "Weekly digest!\nMore", "Send the digest. [[org/o1/plan.md]]"),
   routine("r1", "a1", "Check the inbox", "## Inbox\nRead new mail."),
 ];
 
@@ -72,7 +111,7 @@ type PromptsTab = {
   settle: () => Promise<void>;
 };
 
-/** Mounts the Prompt tab of guild g1 over `roster`, with every Task read held until answered. */
+/** Mounts the prompt map of guild g1 over `roster`, with every Task read held until answered. */
 async function withPromptsTab(
   cache: { staleTime: number; cachedTasks: boolean },
   check: (tab: PromptsTab) => Promise<void>,
@@ -89,6 +128,12 @@ async function withPromptsTab(
         headers: { "content-type": "application/json" },
       });
     }
+    if (String(input).includes("/embeddable-notes")) {
+      const list = String(input).includes("agent_id=") ? { own: [linked], shared: [] } : [linked];
+      return Response.json(list);
+    }
+    if (String(input).endsWith("/collections"))
+      return Response.json([{ name: "leads", purpose: "Contacts", columns: [] }]);
     if (id === undefined) {
       return new Response(JSON.stringify(roster), {
         headers: { "content-type": "application/json" },
@@ -111,7 +156,7 @@ async function withPromptsTab(
     self: window,
     document: window.document,
     scrollTo: window.scrollTo.bind(window),
-    // The folders and the dialog measure, observe, focus and dispatch their own events through these.
+    // The map and the dialog measure, observe, focus and dispatch their own events through these.
     getComputedStyle: window.getComputedStyle.bind(window),
     MutationObserver: window.MutationObserver,
     ResizeObserver: window.ResizeObserver,
@@ -121,6 +166,10 @@ async function withPromptsTab(
     NodeFilter: window.NodeFilter,
     Element: window.Element,
     HTMLElement: window.HTMLElement,
+    HTMLFormElement: window.HTMLFormElement,
+    HTMLSelectElement: window.HTMLSelectElement,
+    HTMLInputElement: window.HTMLInputElement,
+    DocumentFragment: window.DocumentFragment,
     Event: window.Event,
     CustomEvent: window.CustomEvent,
     FocusEvent: window.FocusEvent,
@@ -151,6 +200,8 @@ async function withPromptsTab(
       await import("@tanstack/react-router");
     const { agentKeys } = await import("../../api/queries/agents");
     const { noteKeys } = await import("../../api/queries/notes");
+    const { IdentityContext } = await import("../../app/identity");
+    const { TooltipProvider } = await import("@guildsrun/ui");
     const { GuildPromptsTab } = await import("./GuildPrompts");
 
     const client = new QueryClient({
@@ -197,7 +248,15 @@ async function withPromptsTab(
     await act(async () => {
       await router.load();
       mounted.render(
-        createElement(QueryClientProvider, { client }, createElement(RouterProvider, { router })),
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(
+            IdentityContext.Provider,
+            { value: identity },
+            createElement(TooltipProvider, null, createElement(RouterProvider, { router })),
+          ),
+        ),
       );
     });
     await settle();
@@ -230,81 +289,104 @@ async function withPromptsTab(
   }
 }
 
-/** Each folder's file rows, as their text. */
-function fileRows(folder: Element): string[] {
-  return [...folder.querySelectorAll("li > button")].map((row) => row.textContent ?? "");
+function taskLabels(container: Element) {
+  return [...container.querySelectorAll('button[aria-label$=" Task"]')].map(
+    (node) => node.lastElementChild?.textContent,
+  );
 }
 
-test("the guild's Prompt tab shows one folder per agent in roster order, holding its Task and its routines' instructions as files, isolates a failed read, and reads at most four Tasks at once", async () => {
+test("the map shows Tasks in roster order, isolates failed reads and shares link targets across prompts", async () => {
   await withPromptsTab({ staleTime: Infinity, cachedTasks: false }, async (tab) => {
     const { container, readsInFlight, mostReadsInFlight, readsAnswered, answerReads } = tab;
     assert.equal(readsInFlight(), 4, "the first four Tasks are read together");
     while (readsAnswered() < roster.length) await answerReads();
     assert.equal(mostReadsInFlight(), 4, "never more than four reads at once");
 
-    const folders = [...container.querySelectorAll("section")];
+    assert.deepEqual(taskLabels(container), [
+      "Find leads.",
+      "Write the digest",
+      "Empty task",
+      "Couldn't load this Task",
+      "Fifth task",
+      "Sixth task",
+    ]);
     assert.deepEqual(
-      folders.map((folder) => folder.querySelector('[role="img"]')?.getAttribute("aria-label")),
+      [...container.querySelectorAll('[role="img"]')].map((el) => el.getAttribute("aria-label")),
       roster.map((member) => member.name),
-      "one folder per agent, in roster order, under its avatar",
     );
     assert.deepEqual(
-      fileRows(folders[0]!),
-      [
-        "task.mdFind leads.",
-        "check-the-inbox.mdInboxMondays at 09:00",
-        "weekly-digest.mdSend the digest.Mondays at 09:00",
-      ],
-      "the Task, then the routines oldest first, each named from its description",
+      [...container.querySelectorAll('button[aria-label*="routine:"]')].map((el) => el.textContent),
+      ["Check the inboxMondays at 09:00", "Weekly digest!Mondays at 09:00"],
     );
-    assert.deepEqual(fileRows(folders[1]!), ["task.mdWrite the digest"], "no routines, no folder");
-    assert.deepEqual(fileRows(folders[2]!), ["task.mdEmpty"]);
-    assert.deepEqual(fileRows(folders[3]!), ["task.mdCouldn't load this Task"]);
-    assert.deepEqual(fileRows(folders[4]!), ["task.mdFifth task"], "a failed read stops no other");
+    assert.equal(container.querySelectorAll('[aria-label="Edit note plan.md"]').length, 1);
+    assert.ok(container.querySelector('[aria-label="Preview table leads"]'));
+    assert.equal(container.querySelectorAll("path[marker-end]").length, 5);
+    assert.equal(container.querySelectorAll("path[stroke-dasharray]").length, 1);
   });
 });
 
-test("opening a routine's file edits its instruction in a modal, and collapsing a folder hides its files", async () => {
+test("a routine opens in edit mode and offers the waking agent's notes and tables", async () => {
   await withPromptsTab({ staleTime: Infinity, cachedTasks: true }, async (tab) => {
     const { container, settle } = tab;
     const { act } = await import("react");
-    const folder = container.querySelector("section")!;
-    const file = folder.querySelector<HTMLButtonElement>('button[aria-label^="Edit scout\'s routine: Check"]');
-    assert.ok(file, "the routine's file row");
+    const file = container.querySelector<HTMLButtonElement>(
+      'button[aria-label^="Edit scout\'s routine: Check"]',
+    );
+    assert.ok(file, "the routine icon");
     await act(async () => file.click());
     await settle();
     const dialog = document.querySelector('[role="dialog"]');
-    assert.match(dialog?.textContent ?? "", /scout \/ routines \/ check-the-inbox\.md/);
+    assert.match(dialog?.textContent ?? "", /scout \/ Check the inbox/);
     assert.equal(
       dialog?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Instruction"]')?.value,
       "## Inbox\nRead new mail.",
       "the instruction opens ready to edit",
     );
 
-    await act(async () => dialog?.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click());
+    const buttons = [...dialog!.querySelectorAll<HTMLButtonElement>("button")];
+    assert.ok(buttons.some((b) => b.textContent === "Table"));
+    assert.ok(buttons.some((b) => b.textContent === "Column"));
+    await act(async () => buttons.find((b) => b.textContent === "Note")!.click());
     await settle();
-    assert.equal(document.querySelector('[role="dialog"]'), null, "unedited, it closes at once");
-
-    await act(async () => folder.querySelector<HTMLButtonElement>("button[aria-expanded]")?.click());
+    const picker = document.querySelectorAll('[role="dialog"]')[1];
+    assert.match(picker?.textContent ?? "", /Insert a note/);
+    const choice = [...picker!.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      b.textContent?.includes("plan.md"),
+    );
+    assert.ok(choice);
+    await act(async () => choice.click());
     await settle();
-    assert.deepEqual(fileRows(folder), []);
+    const insert = [...picker!.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      b.textContent?.startsWith("Insert"),
+    );
+    assert.ok(insert);
+    await act(async () => insert.click());
+    await settle();
+    assert.match(
+      dialog!.querySelector<HTMLTextAreaElement>("textarea")!.value,
+      /!\[\[org\/o1\/plan.md\]\]/,
+    );
+    await act(async () =>
+      dialog?.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click(),
+    );
+    await settle();
+    assert.match(document.body.textContent ?? "", /Close without saving/);
   });
 });
 
-test("the guild's Prompt tab refreshes stale cached Tasks, on return and on focus, at most four at once", async () => {
+test("the prompt map refreshes stale cached Tasks, on return and on focus, at most four at once", async () => {
   await withPromptsTab({ staleTime: 0, cachedTasks: true }, async (tab) => {
     const { container, readsInFlight, mostReadsInFlight, readsAnswered, answerReads, settle } = tab;
-    const shownTasks = () =>
-      [...container.querySelectorAll("section")].map((folder) => fileRows(folder)[0]);
+    const shownTasks = () => taskLabels(container);
     assert.equal(readsInFlight(), 4, "four of the six stale Tasks refresh first");
     assert.deepEqual(
       shownTasks(),
-      roster.map((member) => `task.mdcached ${member.name}`),
+      roster.map((member) => `cached ${member.name}`),
       "cached Tasks stay shown while they refresh",
     );
     while (readsAnswered() < roster.length) await answerReads();
     assert.equal(mostReadsInFlight(), 4, "never more than four refreshes at once");
-    assert.equal(shownTasks()[0], "task.mdFind leads.");
+    assert.equal(shownTasks()[0], "Find leads.");
 
     const { act } = await import("react");
     const { focusManager } = await import("@tanstack/react-query");
@@ -317,4 +399,70 @@ test("the guild's Prompt tab refreshes stale cached Tasks, on return and on focu
     while (readsAnswered() < 2 * roster.length) await answerReads();
     assert.equal(mostReadsInFlight(), 4, "never more than four focus refreshes at once");
   });
+});
+
+test("the map traces cyclic note links once, keeps missing targets and recognises table columns", async () => {
+  const { promptMap, edgePath } = await import("./promptMap");
+  const shared = {
+    ...linked,
+    kind: "note" as const,
+    updated_at: "",
+    author: null,
+    content: "[[org/o1/guide.md]]",
+  };
+  const guide = {
+    ...shared,
+    key: "guide.md",
+    display_path: "org/o1/guide.md",
+    content: "See org/o1/plan.md.",
+  };
+  const map = promptMap({
+    agents: [roster[0]!],
+    tasks: [
+      {
+        data: {
+          path: "task.md",
+          content:
+            "[[org/o1/plan.md]] ![[org/o1/plan.md]] ![[org/o1/gone.md]] [[org/o1/files/archive.zip]]",
+        },
+        error: null,
+      },
+    ],
+    routines: [routine("r3", "a1", "Review", "Use `leads.status`")],
+    orgId: "o1",
+    notes: { kind: "list", notes: [shared, guide] },
+    collections: [
+      {
+        id: "c",
+        name: "leads",
+        display_path: "org/o1/collections/leads",
+        purpose: "Lead list",
+        columns: [
+          { name: "status", type: "text", description: "Status", required: false, unique: false },
+        ],
+        scope: "org",
+        guild: null,
+        created_at: "",
+        updated_at: "",
+      },
+    ],
+  });
+  assert.equal(map.nodes.length, 6);
+  assert.deepEqual(
+    map.nodes.filter((node) => node.warning).map((node) => node.name),
+    ["gone.md"],
+  );
+  assert.deepEqual(
+    map.edges.map(({ from, to, kind }) => [from.name, to.name, kind]),
+    [
+      ["scout", "Review", "routine"],
+      ["scout", "plan.md", "embed"],
+      ["scout", "gone.md", "embed"],
+      ["Review", "leads", "reference"],
+      ["plan.md", "guide.md", "reference"],
+      ["guide.md", "plan.md", "reference"],
+    ],
+  );
+  assert.equal(new Set(map.nodes.map((node) => [node.x, node.y].join(","))).size, map.nodes.length);
+  for (const edge of map.edges) assert.doesNotMatch(edgePath(edge), /NaN|undefined/);
 });

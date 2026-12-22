@@ -1,20 +1,20 @@
 import { useParams } from "@tanstack/react-router";
-import { ChevronDown, ChevronRight, FileText, Folder, ScrollText } from "lucide-react";
-import { Collapsible } from "radix-ui";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { Waypoints } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { useCollections } from "../../api/queries/tables";
+import { useIdentity } from "../../app/identity";
+import { useAgentLinks } from "../notes/usePromptLinks";
+import { NoteEditor } from "../notes/NotesBrowser";
+import { EmbedPreview } from "../notes/EmbedPreview";
+import { promptMap, firstLine, type PromptTarget } from "./promptMap";
+import { PromptCanvas } from "./PromptCanvas";
 import { useGuildAgents } from "../../api/queries/agents";
-import { useAgentTask, useAgentTasks } from "../../api/queries/notes";
-import {
-  useGuildSchedules,
-  useSaveGuildScheduleInstruction,
-} from "../../api/queries/schedules";
+import { useAgentTask, useAgentTasks, useEmbeddableNotes, useNote } from "../../api/queries/notes";
+import { useGuildSchedules, useSaveGuildScheduleInstruction } from "../../api/queries/schedules";
 import type { Agent } from "../../api/types/agents";
-import type { TaskFile } from "../../api/types/notes";
 import type { GuildSchedule } from "../../api/types/schedules";
-import { agentLook } from "../../app/agents";
 import { draftAfterSave } from "../../app/drafts";
 import {
-  Avatar,
   Banner,
   Button,
   ConfirmDialog,
@@ -23,7 +23,6 @@ import {
   DialogContent,
   DialogHeader,
   EmptyState,
-  Icon,
   SkeletonRows,
   TaskEditor,
   toast,
@@ -32,34 +31,10 @@ import { AgentTask } from "../agent/prompt/AgentPrompt";
 import { taskEdit, type TaskDraft } from "../agent/prompt/taskContext";
 import { instructionMax } from "../agent/routine/RoutineForm";
 
-/** The guild's State sub-tab: every prompt its agents run on, as one folder of files per agent. */
+/** The guild's State sub-tab: agents' Tasks, routines and the resources they link. */
 export function GuildPromptsTab() {
   const { guildId } = useParams({ from: "/guilds/$guildId" });
   return <GuildPrompts key={guildId} guildId={guildId} />;
-}
-
-/** The prompt file open in the editor: an agent's Task, or a routine's instruction. */
-type OpenPrompt = { kind: "task"; agentId: string } | { kind: "routine"; scheduleId: string };
-
-/** The file name of the Task in an agent's folder. */
-const taskFileName = "task.md";
-
-/** A routine's file name: its description's first line as a slug. */
-function routineFileName(routine: GuildSchedule): string {
-  const firstLine = routine.description.split("\n", 1)[0] ?? "";
-  const slug = firstLine
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48)
-    .replace(/-+$/, "");
-  return `${slug || "routine"}.md`;
-}
-
-/** The first line of a prompt that says something, without its heading marks. */
-function firstLine(text: string): string {
-  const line = text.split("\n").find((candidate) => candidate.trim() !== "") ?? "";
-  return line.trim().replace(/^#+\s*/, "");
 }
 
 /** Why an instruction cannot be saved; null when it can. */
@@ -74,236 +49,137 @@ type GuildPromptsProps = { guildId: string };
 
 function GuildPrompts({ guildId }: GuildPromptsProps) {
   const agents = useGuildAgents(guildId);
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-10 md:py-6">
-      <div className="mx-auto flex max-w-240 flex-col gap-4">
-        <p className="text-sm text-fg-2">
-          Every prompt in this guild, by agent: the Task sent on every run, and the instruction each
-          routine wakes the agent with. Open a file to edit it.
-        </p>
-        {agents.isPending ? (
-          <SkeletonRows rows={4} label="Loading agents" />
-        ) : agents.isError ? (
-          <Banner tone="error" title="Couldn't load the agents" meta={agents.error.message} />
-        ) : agents.data.length === 0 ? (
-          <EmptyState
-            icon={ScrollText}
-            title="No agents yet"
-            description="This guild has no agent, so no prompt to show."
-          />
-        ) : (
-          <PromptTree guildId={guildId} agents={agents.data} />
-        )}
-      </div>
-    </div>
-  );
+  if (agents.isPending) return <SkeletonRows className="p-5" rows={4} label="Loading agents" />;
+  if (agents.isError)
+    return <Banner tone="error" title="Couldn't load the agents" meta={agents.error.message} />;
+  if (!agents.data.length)
+    return (
+      <EmptyState
+        icon={Waypoints}
+        title="No agents yet"
+        description="Add an agent to start the prompt map."
+      />
+    );
+  return <GuildMap guildId={guildId} agents={agents.data} />;
 }
 
-type PromptTreeProps = { guildId: string; agents: readonly Agent[] };
+type GuildMapProps = { guildId: string; agents: readonly Agent[] };
 
-/** One folder per agent in roster order, and the editor of the file opened from them. */
-function PromptTree({ guildId, agents }: PromptTreeProps) {
-  const tasks = useAgentTasks(agents.map((agent) => agent.id));
+function GuildMap({ guildId, agents }: GuildMapProps) {
+  const { org } = useIdentity();
+  const [filter, setFilter] = useState("all");
+  const [open, setOpen] = useState<PromptTarget | null>(null);
+  const selected = agents.find((agent) => agent.id === filter);
+  const shown = selected ? [selected] : agents;
+  const tasks = useAgentTasks(shown.map((agent) => agent.id));
   const routines = useGuildSchedules(guildId);
-  const [open, setOpen] = useState<OpenPrompt | null>(null);
-
-  const routinesByAgent = useMemo(() => {
-    const byAgent = new Map<string, GuildSchedule[]>();
-    for (const routine of routines.data ?? []) {
-      byAgent.set(routine.agent_id, [...(byAgent.get(routine.agent_id) ?? []), routine]);
-    }
-    for (const list of byAgent.values()) list.sort((a, b) => a.created_at.localeCompare(b.created_at));
-    return byAgent;
-  }, [routines.data]);
-
-  const openAgent =
-    open?.kind === "task" ? agents.find((agent) => agent.id === open.agentId) : undefined;
-  const openRoutine =
-    open?.kind === "routine"
-      ? routines.data?.find((routine) => routine.id === open.scheduleId)
-      : undefined;
+  const notes = useEmbeddableNotes();
+  const collections = useCollections();
+  const map = promptMap({
+    agents: shown,
+    tasks,
+    routines: routines.data ?? [],
+    notes: notes.data,
+    collections: collections.data,
+    orgId: org.id,
+  });
   const close = () => setOpen(null);
-
+  const selectedId = selected?.id ?? "all";
+  const errors = [
+    { name: "routines", query: routines },
+    { name: "notes", query: notes },
+    { name: "tables", query: collections },
+  ];
   return (
     <>
-      {routines.isError ? (
-        <Banner
-          tone="error"
-          title="Couldn't load the routines"
-          meta={routines.error.message}
-          action={
-            <Button variant="outline" size="sm" onClick={() => void routines.refetch()}>
-              Retry
-            </Button>
-          }
+      {errors.map(
+        ({ name, query }) =>
+          query.isError && (
+            <Banner
+              key={name}
+              tone="error"
+              title={`Couldn't load the ${name}`}
+              meta={query.error.message}
+              action={
+                <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+                  Retry
+                </Button>
+              }
+            />
+          ),
+      )}
+      <PromptCanvas
+        key={selectedId}
+        map={map}
+        agents={agents}
+        selected={selectedId}
+        onSelect={setFilter}
+        onOpen={setOpen}
+      />
+      {open && open.kind !== "preview" ? (
+        <OpenEditor guildId={guildId} target={open} routines={routines.data} onClose={close} />
+      ) : null}
+      {open?.kind === "preview" ? (
+        <EmbedPreview
+          path={open.path}
+          notes={notes.data}
+          notesError={notes.error}
+          collections={collections.data}
+          collectionsError={collections.error}
+          orgId={org.id}
+          onClose={close}
         />
       ) : null}
-      {agents.map((agent, index) => {
-        const task = tasks[index];
-        return (
-          <AgentFolder
-            key={agent.id}
-            agent={agent}
-            task={task?.data}
-            taskError={task?.error ?? null}
-            routines={routinesByAgent.get(agent.id) ?? []}
-            routinesLoading={routines.isPending}
-            onOpen={setOpen}
-          />
-        );
-      })}
-      {openAgent ? (
-        <TaskDialog key={openAgent.id} guildId={guildId} agent={openAgent} onClose={close} />
-      ) : null}
-      {openRoutine ? (
-        <RoutineDialog key={openRoutine.id} guildId={guildId} routine={openRoutine} onClose={close} />
-      ) : null}
     </>
   );
 }
 
-type AgentFolderProps = {
-  agent: Agent;
-  task: TaskFile | undefined;
-  taskError: Error | null;
-  routines: readonly GuildSchedule[];
-  routinesLoading: boolean;
-  onOpen: (prompt: OpenPrompt) => void;
+type EditorProps = {
+  guildId: string;
+  target: Exclude<PromptTarget, { kind: "preview" }>;
+  routines: readonly GuildSchedule[] | undefined;
+  onClose: () => void;
 };
 
-/** An agent's folder: its Task, then a `routines` folder with one file per routine. */
-function AgentFolder({
-  agent,
-  task,
-  taskError,
-  routines,
-  routinesLoading,
-  onOpen,
-}: AgentFolderProps) {
-  const [expanded, setExpanded] = useState(true);
-  const bodyId = useId();
-  const files = 1 + routines.length;
-  return (
-    <Collapsible.Root asChild open={expanded} onOpenChange={setExpanded}>
-      <section aria-label={agent.name} className="flex flex-col overflow-hidden rounded-xl bg-surface">
-        <Collapsible.Trigger
-          className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left hover:bg-paper"
-          aria-controls={expanded ? bodyId : undefined}
-        >
-          <Icon icon={expanded ? ChevronDown : ChevronRight} size={14} className="text-muted" />
-          <Avatar name={agent.name} size={24} {...agentLook(agent)} />
-          <span className="min-w-0 truncate font-mono text-sm font-medium">{agent.name}</span>
-          <span className="ml-auto text-xs whitespace-nowrap text-muted tabular-nums">
-            {files} file{files === 1 ? "" : "s"}
-          </span>
-        </Collapsible.Trigger>
-        <Collapsible.Content id={bodyId}>
-          <ul className="ml-5 flex flex-col border-l border-line py-1 pr-2 pl-2">
-            <li>
-              <TaskRow agent={agent} task={task} error={taskError} onOpen={onOpen} />
-            </li>
-            {routinesLoading ? (
-              <li className="px-2 py-1.5 text-xs text-muted">Loading routines…</li>
-            ) : routines.length ? (
-              <li>
-                <RoutinesFolder agent={agent} routines={routines} onOpen={onOpen} />
-              </li>
-            ) : null}
-          </ul>
-        </Collapsible.Content>
-      </section>
-    </Collapsible.Root>
-  );
+function OpenEditor({ guildId, target, routines, onClose }: EditorProps) {
+  switch (target.kind) {
+    case "task":
+      return <TaskDialog guildId={guildId} agent={target.agent} onClose={onClose} />;
+    case "routine":
+      return (
+        <RoutineDialog
+          guildId={guildId}
+          routine={routines?.find((r) => r.id === target.routine.id) ?? target.routine}
+          onClose={onClose}
+        />
+      );
+    case "note":
+      return <NoteDialog path={target.key} displayPath={target.path} onClose={onClose} />;
+  }
 }
 
-type TaskRowProps = {
-  agent: Agent;
-  task: TaskFile | undefined;
-  error: Error | null;
-  onOpen: (prompt: OpenPrompt) => void;
-};
+type NoteDialogProps = { path: string; displayPath: string; onClose: () => void };
 
-/** The Task's file row: its first line and version, or where its read stands. */
-function TaskRow({ agent, task, error, onOpen }: TaskRowProps) {
-  const summary = error
-    ? "Couldn't load this Task"
-    : task === undefined
-      ? "Loading…"
-      : firstLine(task.content) || "Empty";
+function NoteDialog({ path, displayPath, onClose }: NoteDialogProps) {
+  const file = useNote(path);
+  const [draft, setDraft] = useState<string | null>(null);
   return (
-    <PromptFile
-      name={taskFileName}
-      summary={summary}
-      tone={error ? "error" : "plain"}
-      meta={task?.version !== undefined ? `v${task.version}` : null}
-      label={`${agent.name}'s Task`}
-      onOpen={() => onOpen({ kind: "task", agentId: agent.id })}
-    />
-  );
-}
-
-type RoutinesFolderProps = {
-  agent: Agent;
-  routines: readonly GuildSchedule[];
-  onOpen: (prompt: OpenPrompt) => void;
-};
-
-/** The `routines` folder of an agent: one file per routine, oldest first. */
-function RoutinesFolder({ agent, routines, onOpen }: RoutinesFolderProps) {
-  return (
-    <>
-      <div className="flex items-center gap-2 px-2 py-1.5">
-        <Icon icon={Folder} size={14} className="shrink-0 text-muted" />
-        <span className="font-mono text-sm">routines</span>
-      </div>
-      <ul className="ml-3.5 flex flex-col border-l border-line pl-2">
-        {routines.map((routine) => (
-          <li key={routine.id}>
-            <PromptFile
-              name={routineFileName(routine)}
-              summary={firstLine(routine.instruction)}
-              tone="plain"
-              meta={routine.paused ? "Paused" : routine.label}
-              label={`${agent.name}'s routine: ${firstLine(routine.description)}`}
-              onOpen={() => onOpen({ kind: "routine", scheduleId: routine.id })}
-            />
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
-type PromptFileProps = {
-  name: string;
-  /** What the file says in one line, or where its read stands. */
-  summary: string;
-  tone: "plain" | "error";
-  /** A short fact at the row's end: the Task's version, the routine's timing. */
-  meta: string | null;
-  /** The row's accessible name. */
-  label: string;
-  onOpen: () => void;
-};
-
-/** One prompt as a file row; opening it edits the prompt. */
-function PromptFile({ name, summary, tone, meta, label, onOpen }: PromptFileProps) {
-  return (
-    <button
-      type="button"
-      aria-label={`Edit ${label}`}
-      onClick={onOpen}
-      className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-paper focus-visible:bg-paper"
+    <PromptDialog
+      folder="Notes"
+      file={path}
+      description={displayPath}
+      dirty={draft !== null}
+      onClose={onClose}
     >
-      <Icon icon={FileText} size={14} className="shrink-0 text-muted" />
-      <span className="shrink-0 font-mono text-sm">{name}</span>
-      <span
-        className={`min-w-0 flex-1 truncate text-xs ${tone === "error" ? "text-error" : "text-muted"}`}
-      >
-        {summary}
-      </span>
-      {meta ? <span className="shrink-0 text-xs whitespace-nowrap text-muted">{meta}</span> : null}
-    </button>
+      <NoteEditor
+        item={{ path, display_path: displayPath }}
+        file={file}
+        draft={draft ?? undefined}
+        onDraft={setDraft}
+        onSaved={(value) => setDraft((current) => draftAfterSave(current, value))}
+        defaultMode="edit"
+      />
+    </PromptDialog>
   );
 }
 
@@ -333,7 +209,7 @@ function PromptDialog({ folder, file, description, dirty, onClose, children }: P
       <DialogContent className="h-full max-w-240">
         <DialogHeader
           title={
-            <span className="font-mono text-lg">
+            <span className="line-clamp-2 font-mono text-lg wrap-anywhere">
               <span className="text-muted">{folder} / </span>
               {file}
             </span>
@@ -347,7 +223,7 @@ function PromptDialog({ folder, file, description, dirty, onClose, children }: P
         onOpenChange={setConfirming}
         kind="destructive"
         title="Close without saving?"
-        description="Your changes to this prompt are lost."
+        description="Your unsaved changes will be lost."
         confirmLabel="Discard changes"
         cancelLabel="Keep editing"
         onConfirm={onClose}
@@ -365,7 +241,7 @@ function TaskDialog({ guildId, agent, onClose }: TaskDialogProps) {
   return (
     <PromptDialog
       folder={agent.name}
-      file={taskFileName}
+      file="Task"
       description={`${agent.name}'s Task.`}
       dirty={taskEdit(draft, task.data).dirty}
       onClose={onClose}
@@ -385,6 +261,7 @@ type RoutineDialogProps = { guildId: string; routine: GuildSchedule; onClose: ()
 
 /** A routine's instruction in the editor; its timing and description are edited from the agent's Routine tab. */
 function RoutineDialog({ guildId, routine, onClose }: RoutineDialogProps) {
+  const links = useAgentLinks(routine.agent_id);
   const save = useSaveGuildScheduleInstruction(guildId);
   const [draft, setDraft] = useState<string | null>(null);
   const saved = routine.instruction;
@@ -415,9 +292,9 @@ function RoutineDialog({ guildId, routine, onClose }: RoutineDialogProps) {
 
   return (
     <PromptDialog
-      folder={`${routine.agent.name} / routines`}
-      file={routineFileName(routine)}
-      description={`${firstLine(routine.description)} · ${routine.label}${routine.paused ? " · paused" : ""}`}
+      folder={routine.agent.name}
+      file={firstLine(routine.description) || "Routine"}
+      description={`${routine.label}${routine.paused ? " · paused" : ""}`}
       dirty={value !== saved}
       onClose={onClose}
     >
@@ -436,7 +313,9 @@ function RoutineDialog({ guildId, routine, onClose }: RoutineDialogProps) {
         onSave={onSave}
         onDiscard={() => setDraft(null)}
         saving={save.isPending}
+        {...links.editor}
       />
+      {links.dialogs}
     </PromptDialog>
   );
 }

@@ -128,6 +128,15 @@ With Memory on, the agent may update its
 then completes and takes no further messages, unless the operator
 resumes it ([Runs](runs.md#cancel-interrupt-resume)).
 
+### Links in instructions
+
+Each wake-up resolves embeds using the agent's current access. As in a
+[Task](task.md#embeds), `![[display-path]]` inserts a note's current
+text or a table's name. A note linked with `[[display-path]]` stays a
+reference for the agent to read when needed. The instruction has its
+own two-level, 64 KB embed limit. An inaccessible embed becomes a
+marker. Exceeding the limit prevents the run from starting.
+
 ## In the app
 
 ### Routine tab
@@ -151,6 +160,10 @@ wake-ups run in UTC and random windows run in their own timezone.
   agent's run history before triggering again.
 - **Edit routine** opens the routine's form filled with its timing,
   description, and instruction.
+- In **Instruction**, use **Insert** to embed or reference a note,
+  embed a table, or name a column. **Preview** opens links for
+  inspection. You can also edit instructions from the guild's
+  [prompt map](task.md#guild-prompt-map).
 - **Delete routine** asks first. Past wake-ups stay in the Chat tab's
   **History**.
 - **New routine** opens a form: **Timing** is **Cron** (UTC) or
@@ -301,13 +314,13 @@ Schedule wake-up: {
 }
 ```
 
-`instruction` is the Markdown on the schedule row. `previous_run_at`
+`instruction` is the saved Markdown with embeds resolved for this wake. `previous_run_at`
 is the schedule's `last_run_at` at the moment it fires, null on the
 first wake.
 
 The run records the routine on `runs.schedule_id`. Its metadata
-carries `instruction_hash`, the hash of the instruction it fired
-with. Run views expose both, so a routine's runs can be listed and a
+carries `instruction_hash`, the hash of the saved instruction before
+expansion. Run views expose both, so a routine's runs can be listed and a
 run that fired with an older instruction can be told apart.
 
 Writing Memory is the agent's call: the run ends when the agent

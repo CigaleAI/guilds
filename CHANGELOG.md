@@ -8,9 +8,12 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
-**Changed.** A guild's **State › Prompt** tab lists its agents'
-prompts as files, one folder per agent: the Task and each routine's
-instruction. Opening a file edits it in a dialog.
+**Changed.** A guild's **State › Prompt map** connects agents and
+their routines to shared notes and tables. Open icons to edit Tasks,
+instructions and notes, or to preview tables.
+
+**Added.** Routine instructions support note and table links. Each
+wake-up resolves embeds using the agent's access.
 
 **Changed.** An item of an `array` column holds at most 2,000
 characters.

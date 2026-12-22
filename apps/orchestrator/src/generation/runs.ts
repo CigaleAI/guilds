@@ -1,3 +1,4 @@
+import { ArtifactError } from "../artifacts/errors.js";
 import { PolicyError } from "../policy/index.js";
 import type { AttachmentRef } from "../attachments/index.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
@@ -25,7 +26,7 @@ import {
 import { groupChatUserMessage, wakeMessage } from "../groupchat/wake.js";
 import { newId } from "../lib/ids.js";
 import { sleep } from "../lib/event.js";
-import { instructionHash, scheduleWakeUserMessage } from "../schedules/item.js";
+import { scheduleWakeUserMessage } from "../schedules/item.js";
 import type { Schedules } from "../schedules/service.js";
 import { planAfterFire, rowTiming } from "../schedules/timing.js";
 import type { ActiveGenerations } from "./active-generations.js";
@@ -230,14 +231,17 @@ export class Runs {
     const agentId = schedule.agent_id;
     const prepared = await this.preparedDelivery(agentId, null);
     const instruction = await this.schedules.instructionFor(agentId, schedule);
-    const projected = [
-      scheduleWakeUserMessage({
-        id: schedule.id,
-        timing: rowTiming(schedule),
-        instruction,
-        previousRunAt: schedule.last_run_at ? iso(schedule.last_run_at) : null,
-      }),
-    ];
+    const expanded = await this.preparation.routineInstruction(prepared.agent, instruction).catch((error: Error) => {
+      if (error instanceof ArtifactError) throw new DeliveryCreateError(error.message);
+      throw error;
+    });
+    const wake = scheduleWakeUserMessage({
+      id: schedule.id,
+      timing: rowTiming(schedule),
+      instruction,
+      expanded,
+      previousRunAt: schedule.last_run_at ? iso(schedule.last_run_at) : null,
+    });
     await this.startDelivery(runId, agentId, () =>
       this.db.createScheduleRun(
         {
@@ -246,10 +250,10 @@ export class Runs {
           configSnapshot: preparedSnapshot(prepared, "schedule"),
           systemContent: prepared.system,
           taskContent: prepared.task,
-          projected,
+          projected: [wake],
           ...preparedPromptHashes(prepared),
           scheduleId: schedule.id,
-          runMetadata: { ...(preparedRunMetadata(prepared) ?? {}), instruction_hash: instructionHash(instruction) },
+          runMetadata: { ...(preparedRunMetadata(prepared) ?? {}), instruction_hash: wake[1].instruction_hash },
         },
         new Date(),
       ),

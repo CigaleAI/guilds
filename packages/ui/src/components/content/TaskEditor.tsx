@@ -193,22 +193,7 @@ export function TaskEditor({
     >
       <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2">
         {onPickInsert ? (
-          <>
-            <span className="mr-1 text-xs text-muted">Insert</span>
-            {insertChoices.map((choice) => (
-              <button
-                key={choice.kind}
-                type="button"
-                className={insertChip}
-                disabled={mode !== "edit"}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => void insert(choice.kind)}
-              >
-                <Icon icon={choice.icon} size={14} />
-                {choice.label}
-              </button>
-            ))}
-          </>
+          <InsertButtons disabled={mode !== "edit"} onInsert={(kind) => void insert(kind)} />
         ) : null}
         <span className="flex-1" />
         <Segmented
@@ -314,5 +299,29 @@ export function TaskEditor({
         </Button>
       </div>
     </div>
+  );
+}
+
+type InsertButtonsProps = { disabled?: boolean; onInsert: (kind: InsertKind) => void };
+
+/** The Markdown editor's note, table and column insertion controls. */
+export function InsertButtons({ disabled, onInsert }: InsertButtonsProps) {
+  return (
+    <>
+      <span className="mr-1 text-xs text-muted">Insert</span>
+      {insertChoices.map((choice) => (
+        <button
+          key={choice.kind}
+          type="button"
+          className={insertChip}
+          disabled={disabled}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onInsert(choice.kind)}
+        >
+          <Icon icon={choice.icon} size={14} />
+          {choice.label}
+        </button>
+      ))}
+    </>
   );
 }

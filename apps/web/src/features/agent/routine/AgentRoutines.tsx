@@ -1,3 +1,4 @@
+import { useAgentLinks } from "../../notes/usePromptLinks";
 import { Link, useParams } from "@tanstack/react-router";
 import { Pencil, Plus, Repeat, Trash2 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
@@ -299,6 +300,7 @@ function Facts({ items }: FactsProps) {
 /** One routine in full: its timing in words, its instruction, and its wake-ups so far. */
 function RoutineDetail({ routine, wakes, guildId, agentId, onEdit, onDelete }: RoutineDetailProps) {
   const last = wakes[0];
+  const links = useAgentLinks(agentId);
   return (
     <section
       aria-label={routine.description}
@@ -342,7 +344,10 @@ function RoutineDetail({ routine, wakes, guildId, agentId, onEdit, onDelete }: R
       <div className="flex flex-col gap-1.5">
         <span className="type-label text-muted">Instruction</span>
         <div className="rounded-md bg-paper px-3 py-2.5">
-          <Markdown density="compact">{routine.instruction}</Markdown>
+          <Markdown density="compact" {...links.preview}>
+            {routine.instruction}
+          </Markdown>
+          {links.dialogs}
         </div>
       </div>
       <div className="flex flex-wrap gap-2">

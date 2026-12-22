@@ -1,9 +1,9 @@
+import { usePromptLinks } from "./usePromptLinks";
 import { useBlocker } from "@tanstack/react-router";
 import { ArrowLeft, Copy, FilePlus, FileText, Pin, RotateCw, ShieldCheck, Trash2 } from "lucide-react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
-import { useCollections } from "../../api/queries/tables";
 import {
   useDeleteNote,
   useEmbeddableNotes,
@@ -12,10 +12,9 @@ import {
   useSaveNote,
 } from "../../api/queries/notes";
 import type { AccessRow, ItemSections, ReachSubject } from "../../api/types/access";
-import type { EmbeddableNoteList, FileContent, NoteItem } from "../../api/types/notes";
+import type { FileContent, NoteItem } from "../../api/types/notes";
 import { copyText } from "../../app/clipboard";
 import { draftAfterSave } from "../../app/drafts";
-import { useIdentity } from "../../app/identity";
 import { useMediaQuery, visiblePanes, wideScreen } from "../../app/media";
 import {
   cn,
@@ -40,7 +39,6 @@ import {
   DialogHeader,
   toast,
 } from "@guildsrun/ui";
-import type { InsertKind } from "@guildsrun/ui";
 import { itemsByAccess } from "../access/accessGroups";
 import { AccessListDialog } from "../access/AccessListDialog";
 import { HomeGuildField } from "../access/HomeGuildField";
@@ -50,9 +48,6 @@ import { StartingAccessField } from "../access/StartingAccessField";
 import { UnlistedItem } from "../access/UnlistedItem";
 import { useAccessReads } from "../access/useAccessReads";
 import { useOpenItem } from "../access/useOpenItem";
-import { EmbedPreview } from "./EmbedPreview";
-import { embedIsBroken } from "./embeds";
-import { InsertPicker } from "./InsertPicker";
 import { newNotePath, searchNotes } from "./noteList";
 import { LatestChange, type OpenChangeStep } from "./LatestChange";
 
@@ -384,33 +379,9 @@ function NoteView({
   onSaved,
   onDeleted,
 }: NoteViewProps) {
-  const { org } = useIdentity();
   const file = useNote(item.path);
-  const save = useSaveNote();
   const remove = useDeleteNote();
-  const notes = useEmbeddableNotes();
-  const collections = useCollections();
-  const [picking, setPicking] = useState<InsertKind | null>(null);
-  const resolvePick = useRef<((markup: string | null) => void) | null>(null);
-  const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-
-  const otherNotes = useMemo<EmbeddableNoteList | undefined>(
-    () =>
-      notes.data && {
-        kind: "list",
-        notes: notes.data.notes.filter((note) => note.display_path !== item.display_path),
-      },
-    [notes.data, item.display_path],
-  );
-  const isBroken = (path: string) =>
-    embedIsBroken(path, {
-      serverBroken: [],
-      notes: notes.data,
-      collections: collections.data,
-      orgId: org.id,
-    });
-
   const saved = file.data?.content ?? "";
   const value = draft ?? saved;
 
@@ -460,83 +431,13 @@ function NoteView({
       </div>
       <LatestChange displayPath={item.display_path} guildId={guildId} onOpenStep={onOpenStep} />
 
-      {file.isPending ? (
-        <SkeletonRows rows={6} label="Loading the note" />
-      ) : file.isError ? (
-        <Banner tone="error" title="Couldn't read the note" meta={file.error.message} />
-      ) : (
-        <TaskEditor
-          className="min-h-0 flex-1"
-          label="Note"
-          emptyText="This note is empty."
-          placeholder="Write in markdown…"
-          defaultMode="preview"
-          sourceKey={item.display_path}
-          value={value}
-          savedValue={saved}
-          onChange={(text) => onDraft(text === saved ? null : text)}
-          onDiscard={() => onDraft(null)}
-          onSave={() =>
-            save.mutate(
-              {
-                path: item.path,
-                content: value,
-                ...(file.data?.version !== undefined ? { expected_version: file.data.version } : {}),
-              },
-              {
-                onSuccess: (_file, { content }) => {
-                  onSaved(content);
-                  toast({ kind: "success", title: `${item.path} saved` });
-                },
-                onError: (error) => {
-                  if (!(error instanceof ApiError && error.status === 409)) {
-                    toast({ kind: "error", title: "Couldn't save the note", description: error.message });
-                    return;
-                  }
-                  void file.refetch();
-                  toast({
-                    kind: "warning",
-                    title: "Someone saved the note while you were editing",
-                    description: "Your text is kept. Compare it with theirs before saving.",
-                  });
-                },
-              },
-            )
-          }
-          {...(file.data?.version !== undefined ? { revision: file.data.version } : {})}
-          saving={save.isPending}
-          onPickInsert={(kind) =>
-            new Promise<string | null>((resolve) => {
-              resolvePick.current = resolve;
-              setPicking(kind);
-            })
-          }
-          onOpenEmbed={setPreviewPath}
-          isBrokenEmbed={isBroken}
-        />
-      )}
-
-      <InsertPicker
-        kind={picking}
-        notes={otherNotes}
-        notesError={notes.error}
-        collections={collections.data}
-        collectionsError={collections.error}
-        orgId={org.id}
-        onPick={(markup) => {
-          setPicking(null);
-          resolvePick.current?.(markup);
-          resolvePick.current = null;
-        }}
-      />
-      <EmbedPreview
-        path={previewPath}
-        notes={notes.data}
-        notesError={notes.error}
-        collections={collections.data}
-        collectionsError={collections.error}
-        orgId={org.id}
-        onClose={() => setPreviewPath(null)}
+      <NoteEditor
+        item={item}
+        file={file}
+        draft={draft}
+        onDraft={onDraft}
+        onSaved={onSaved}
+        defaultMode="preview"
       />
       <ConfirmDialog
         kind="destructive"
@@ -656,5 +557,73 @@ function NewNoteDialog({ open, onOpenChange, page, guildId, onCreated }: NewNote
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+type NoteEditorProps = Pick<NoteViewProps, "draft" | "onDraft" | "onSaved"> & {
+  item: Pick<NoteItem, "display_path" | "path">;
+  file: UseQueryResult<FileContent>;
+  defaultMode: "preview" | "edit";
+};
+
+/** The same version-checked note editor in the browser and the guild prompt map. */
+export function NoteEditor({ item, file, draft, onDraft, onSaved, defaultMode }: NoteEditorProps) {
+  const save = useSaveNote();
+  const notes = useEmbeddableNotes();
+  const links = usePromptLinks(notes, [], item.display_path);
+  const saved = file.data?.content ?? "";
+  const value = draft ?? saved;
+  return (
+    <>
+      {file.isPending ? (
+        <SkeletonRows rows={6} label="Loading the note" />
+      ) : file.isError ? (
+        <Banner tone="error" title="Couldn't read the note" meta={file.error.message} />
+      ) : (
+        <TaskEditor
+          className="min-h-0 flex-1"
+          label="Note"
+          emptyText="This note is empty."
+          placeholder="Write in markdown…"
+          defaultMode={defaultMode}
+          sourceKey={item.display_path}
+          value={value}
+          savedValue={saved}
+          onChange={(text) => onDraft(text === saved ? null : text)}
+          onDiscard={() => onDraft(null)}
+          onSave={() =>
+            save.mutate(
+              {
+                path: item.path,
+                content: value,
+                ...(file.data?.version !== undefined ? { expected_version: file.data.version } : {}),
+              },
+              {
+                onSuccess: (_file, { content }) => {
+                  onSaved(content);
+                  toast({ kind: "success", title: `${item.path} saved` });
+                },
+                onError: (error) => {
+                  if (!(error instanceof ApiError && error.status === 409)) {
+                    toast({ kind: "error", title: "Couldn't save the note", description: error.message });
+                    return;
+                  }
+                  void file.refetch();
+                  toast({
+                    kind: "warning",
+                    title: "Someone saved the note while you were editing",
+                    description: "Your text is kept. Compare it with theirs before saving.",
+                  });
+                },
+              },
+            )
+          }
+          {...(file.data?.version !== undefined ? { revision: file.data.version } : {})}
+          saving={save.isPending}
+          {...links.editor}
+        />
+      )}
+      {links.dialogs}
+    </>
   );
 }

@@ -40,12 +40,13 @@ import { RunRequestError } from "./errors.js";
 import type { AgentMachines } from "./machines.js";
 import { runOffer, type PreparedRun, type RunOffer } from "./snapshot.js";
 import { collectionCatalog, type CatalogCollection } from "../artifacts/collections.js";
-import { agentTask, taskSnapshot } from "../artifacts/task.js";
+import { agentTask, expandTaskText, taskSnapshot } from "../artifacts/task.js";
 import type { ArtifactStore } from "../artifacts/store.js";
 import { toolArtifacts, type ToolArtifacts } from "../toolbox/artifacts.js";
 
 /** The artifact functions a generation calls: its tools', and the reads of its prompts. */
 export type GenerationArtifacts = ToolArtifacts & {
+  expandTaskText: BoundQuery<typeof expandTaskText>;
   agentTask: BoundQuery<typeof agentTask>;
   taskSnapshot: BoundQuery<typeof taskSnapshot>;
   collectionCatalog: BoundQuery<typeof collectionCatalog>;
@@ -55,6 +56,7 @@ export type GenerationArtifacts = ToolArtifacts & {
 export function generationArtifacts(store: ArtifactStore): GenerationArtifacts {
   return {
     ...toolArtifacts(store),
+    expandTaskText: bindQuery(store, expandTaskText),
     agentTask: bindQuery(store, agentTask),
     taskSnapshot: bindQuery(store, taskSnapshot),
     collectionCatalog: bindQuery(store, collectionCatalog),
@@ -180,6 +182,13 @@ function isDir(value: string): boolean {
  */
 export class RunPreparation {
   constructor(private readonly services: RunPreparationServices) {}
+
+  /** Resolve the wake-up text with the same permissions and embed limits as this agent's Task. */
+  async routineInstruction(agent: AgentRow, text: string): Promise<string> {
+    const { artifacts } = this.services;
+    if (!artifacts || !agent.org_id) return text;
+    return artifacts.expandTaskText(agent, text);
+  }
 
   /**
    * A run of the agent about to be created. A group run sees the chat through `throughSeq`;

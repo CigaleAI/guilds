@@ -1,17 +1,15 @@
+import { useAgentLinks } from "../../notes/usePromptLinks";
 import { useBlocker, useParams } from "@tanstack/react-router";
 import { History, RotateCcw } from "lucide-react";
-import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { ApiError } from "../../../api/client";
 import {
   useAgentTask,
-  useAgentEmbeddableNotes,
   useEmbedStatus,
   useSaveTask,
 } from "../../../api/queries/notes";
-import { useCollections } from "../../../api/queries/tables";
 import type { TaskFile, TaskInput, TaskRevision } from "../../../api/types/notes";
 import { messageTime } from "../../../app/format";
-import { useIdentity } from "../../../app/identity";
 import {
   Button,
   DiffView,
@@ -27,10 +25,7 @@ import {
   toast,
   Icon,
 } from "@guildsrun/ui";
-import type { InsertKind, TaskEditorMode } from "@guildsrun/ui";
-import { EmbedPreview } from "../../notes/EmbedPreview";
-import { embedIsBroken } from "../../notes/embeds";
-import { InsertPicker } from "../../notes/InsertPicker";
+import type { TaskEditorMode } from "@guildsrun/ui";
 import { taskDraftAfterSave, taskEdit, type TaskDraft } from "./taskContext";
 import { LatestChange } from "../../notes/LatestChange";
 
@@ -308,18 +303,12 @@ export function AgentTask({
   onDraftChange: setDraft,
   defaultMode = "preview",
 }: AgentTaskProps) {
-  const { org } = useIdentity();
   const task = useAgentTask(agentId);
   const save = useSaveTask(agentId, guildId);
-  const notes = useAgentEmbeddableNotes(agentId);
-  const collections = useCollections();
   const embedStatus = useEmbedStatus(guildId);
 
   const [viewing, setViewing] = useState<number | null>(null);
   const [pastView, setPastView] = useState<PastView>("text");
-  const [picking, setPicking] = useState<InsertKind | null>(null);
-  const resolvePick = useRef<((markup: string | null) => void) | null>(null);
-  const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [restoring, setRestoring] = useState<TaskRevision | null>(null);
 
   const { saved, value, dirty, conflict } = taskEdit(draft, task.data);
@@ -334,19 +323,7 @@ export function AgentTask({
     () => embedStatus.data?.agents.find((agent) => agent.id === agentId)?.broken_embeds ?? [],
     [embedStatus.data, agentId],
   );
-  const isBroken = (path: string) =>
-    embedIsBroken(path, {
-      serverBroken,
-      notes: notes.data,
-      collections: collections.data,
-      orgId: org.id,
-    });
-
-  const pickInsert = (kind: InsertKind) =>
-    new Promise<string | null>((resolve) => {
-      resolvePick.current = resolve;
-      setPicking(kind);
-    });
+  const links = useAgentLinks(agentId, serverBroken);
 
   /** Tells why the Task did not save: someone saved it meanwhile, or the error it failed with. */
   const reportSaveFailure = (error: Error) => {
@@ -464,8 +441,7 @@ export function AgentTask({
           view={pastView}
           saved={saved}
           liveVersion={current.version}
-          onOpenEmbed={setPreviewPath}
-          isBrokenEmbed={isBroken}
+          {...links.preview}
         />
       ) : (
         <TaskEditor
@@ -479,37 +455,14 @@ export function AgentTask({
           onDiscard={() => setDraft(null)}
           {...(current.version !== undefined ? { revision: current.version } : {})}
           saving={save.isPending}
-          onPickInsert={pickInsert}
-          onOpenEmbed={setPreviewPath}
-          isBrokenEmbed={isBroken}
+          {...links.editor}
           defaultMode={defaultMode}
         />
       )}
 
       <NoEarlierVersions task={current} />
 
-      <InsertPicker
-        kind={picking}
-        notes={notes.data}
-        notesError={notes.error}
-        collections={collections.data}
-        collectionsError={collections.error}
-        orgId={org.id}
-        onPick={(markup) => {
-          setPicking(null);
-          resolvePick.current?.(markup);
-          resolvePick.current = null;
-        }}
-      />
-      <EmbedPreview
-        path={previewPath}
-        notes={notes.data}
-        notesError={notes.error}
-        collections={collections.data}
-        collectionsError={collections.error}
-        orgId={org.id}
-        onClose={() => setPreviewPath(null)}
-      />
+      {links.dialogs}
       <RestoreVersionDialog
         revision={restoring}
         liveVersion={current.version}

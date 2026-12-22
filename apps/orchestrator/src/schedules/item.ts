@@ -75,6 +75,8 @@ export type ScheduleWake = {
   id: string;
   timing: ScheduleTiming;
   instruction: string;
+  /** The message uses the live expansion. Its hash identifies the saved instruction across runs. */
+  expanded?: string;
   previousRunAt: string | null;
 };
 
@@ -82,7 +84,7 @@ export function scheduleWakeUserMessage(wake: ScheduleWake): [UserMessage, Sched
   const info = {
     id: wake.id,
     ...(wake.timing.cron ? { cron: wake.timing.cron } : { window: wake.timing.window }),
-    instruction: wake.instruction,
+    instruction: wake.expanded ?? wake.instruction,
     previous_run_at: wake.previousRunAt,
   };
   return [

@@ -12,6 +12,7 @@ import { sleep } from "../../src/lib/event.js";
 import { mcpPool } from "../../src/mcp/pool.js";
 import { NotesStore } from "../../src/notes/store.js";
 import { agentScripts } from "../../src/scripts/catalog.js";
+import { instructionHash } from "../../src/schedules/item.js";
 import { agentSchedules } from "../../src/schedules/service.js";
 import { connect } from "../../src/seed/connect.js";
 import { HEX_MASTER_KEY, tempDir } from "../helpers/env.js";
@@ -271,4 +272,33 @@ test("a run that cannot be created leaves the routine unchanged and the agent fr
   assert.deepEqual(await scheduleOf(agentId, scheduleId), before);
   assert.deepEqual(await scheduleRunIds(scheduleId), []);
   assert.equal(loop.isAgentBusy(agentId), false);
+});
+
+test("a wake reads live embeds as its agent and keeps references and the saved instruction intact", async () => {
+  const write = async (name: string, id: string, content: string) => {
+    const response = await app.inject({
+      method: "PUT",
+      url: `/api/org/notes/${name}.md`,
+      headers: OWNER,
+      payload: { content, access: { type: "agent", id, mode: "read" } },
+    });
+    assert.ok(response.statusCode < 300, response.body);
+    return String(response.json().display_path);
+  };
+  const path = await write("brief", agentId, "Original brief");
+  const hidden = await write("restricted", otherAgentId, "Private draft");
+  const instruction = `![[${path}]] [[${path}]] ![[${hidden}]]`;
+  const id = await newRoutine(agentId, { cron: "0 9 * * 1" }, instruction);
+  await write("brief", agentId, "Updated brief");
+  const started = await trigger(agentId, id);
+  assert.equal(started.statusCode, 201, started.body);
+  await idle(agentId);
+  const message = lastMessages[0] ?? "";
+  assert.match(message, /Updated brief/);
+  assert.ok(message.includes(`[[${path}]]`));
+  assert.match(message, /not reachable/);
+  assert.doesNotMatch(message, /Private draft|Original brief/);
+  assert.equal((await scheduleOf(agentId, id)).instruction, instruction);
+  const run = await app.inject({ method: "GET", url: `/api/runs/${started.json().run_id}`, headers: OWNER });
+  assert.equal(run.json().instruction_hash, instructionHash(instruction));
 });

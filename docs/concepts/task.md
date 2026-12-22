@@ -168,15 +168,22 @@ An embed the agent cannot reach is also marked on the agent's row in
 the sidebar and in the agent inspector's header (**Not reachable from
 the Task**).
 
-The guild's **State › Prompt** tab holds every prompt of the guild's
-agents as files, one folder per agent in the guild's roster order. A
-folder holds the agent's Task as `task.md` and, under `routines`, one
-file per routine, named from the routine's description, for the
-instruction the routine wakes the agent with. Opening a file edits it
-in a dialog: the Task with its versions, as on the agent's **Prompt**
-tab, or the routine's instruction. Closing the dialog with unsaved
-edits asks first. An agent whose Task fails to load says so on its
-`task.md`; the others still show.
+### Guild prompt map
+
+Open **State › Prompt map** to see agents, their routines and the
+notes and tables their prompts link to. A shared note appears once,
+with arrows from each prompt that uses it. Solid lines show routines
+and embeds in the colours of the legend. Dashed lines show references.
+The map follows links in notes, including those beyond the two levels
+a run inlines.
+
+Drag the background to pan, zoom in or out, or choose **Fit map**.
+Select an agent from **All agents** to focus on its prompts. Hover
+over an icon or focus it with the keyboard to highlight its links.
+
+Open an agent's avatar to edit its Task and browse versions. Open a
+routine to edit its instruction, a note to edit its text, or a table
+to preview it. Closing an editor with unsaved changes asks first.
 
 Prompt Studio drafts Task changes for the operator to review and
 publish ([Prompt Studio](prompt-studio.md)).
@@ -194,7 +201,7 @@ run creation, embeds inlined
 | Earlier versions kept | 50 |
 | Saving the same text | nothing changes, no version is added |
 | Embed depth | the Task's embeds and one more hop |
-| Embedded text per run | 64 KB in total; references do not count |
+| Embedded text per Task | 64 KB in total, excluding references |
 | An embed the agent cannot reach | the run starts with a marker in its place |
 | More than 64 KB of embedded text | the agent cannot start a run |
 | Deleting a note a live Task embeds | refused |

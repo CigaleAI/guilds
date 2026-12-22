@@ -15,7 +15,7 @@ import {
   DialogHeader,
   toast,
 } from "@guildsrun/ui";
-import { RoutineMarkdown } from "./RoutineMarkdown";
+import { RoutineInstruction, RoutineMarkdown } from "./RoutineMarkdown";
 import { describeCron, describeWindow } from "./describeTiming";
 
 type Mode = "cron" | "window";
@@ -237,7 +237,8 @@ export function RoutineForm({ agentId, agentName, routine, open, onOpenChange }:
               onChange={(description) => setDraft({ ...draft, description })}
               hint="Shown in the routine list and details."
             />
-            <RoutineMarkdown
+            <RoutineInstruction
+              agentId={agentId}
               label="Instruction"
               limit={instructionMax}
               value={draft.instruction}

@@ -66,15 +66,16 @@ prompt. Do not treat them as the same document.
 ## Linking files
 
 A bare filename or "inlined from: foo.md" does nothing. A `[[name]]`
-that is not a display path is ordinary text. A Task links a file in one
-of two forms:
+that is not a display path is ordinary text. Tasks and routine
+instructions support both embeds and references.
 
 - `![[display-path]]` embeds it: hydration includes its text.
 - `[[display-path]]` references it: the run keeps the link as written,
   and the agent reads the note with `note_get` when its work needs it.
 
-Hydration is depth 2, as the agent, with a 64 KB budget. An embed
-resolves only to a note or collection whose access list gives the agent,
+Each prompt resolves embeds as the agent, to depth 2 with a 64 KB
+budget. An embed resolves only to a note or collection whose access
+list gives the agent,
 its guild, or the organisation read or write. The first embed of a note
 is replaced in place by the note body. A later embed of the same path
 becomes the note title. A collection path

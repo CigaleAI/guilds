@@ -1,7 +1,18 @@
 import { useRef, useState } from "react";
-import { Button, Markdown, Segmented, TextAreaField } from "@guildsrun/ui";
+import {
+  Button,
+  InsertButtons,
+  toast,
+  type InsertKind,
+  Markdown,
+  Segmented,
+  TextAreaField,
+} from "@guildsrun/ui";
+
+import { useAgentLinks } from "../../notes/usePromptLinks";
 
 type Props = {
+  links?: ReturnType<typeof useAgentLinks>;
   label: string;
   hint: string;
   limit: number;
@@ -18,9 +29,27 @@ const formats = [
 ] as const;
 
 /** Keep the Markdown source intact when switching between editing and preview. */
-export function RoutineMarkdown({ label, hint, limit, value, onChange }: Props) {
+export function RoutineMarkdown({ links, label, hint, limit, value, onChange }: Props) {
   const [view, setView] = useState<"write" | "preview">("write");
   const field = useRef<HTMLTextAreaElement>(null);
+
+  async function insert(kind: InsertKind) {
+    const area = field.current;
+    if (!area || !links) return;
+    const { selectionStart: start, selectionEnd: end } = area;
+    const markup = await links.editor.onPickInsert(kind);
+    if (!markup) return;
+    const next = value.slice(0, start) + markup + value.slice(end);
+    if (next.length > limit) {
+      toast({ kind: "error", title: `This link would exceed the ${limit} character limit` });
+      return;
+    }
+    onChange(next);
+    requestAnimationFrame(() => {
+      area.focus();
+      area.setSelectionRange(start + markup.length, start + markup.length);
+    });
+  }
 
   function format(prefix: string, suffix: string) {
     const area = field.current;
@@ -33,7 +62,9 @@ export function RoutineMarkdown({ label, hint, limit, value, onChange }: Props) 
     if (next.length > limit) return;
     onChange(next);
     area.focus();
-    requestAnimationFrame(() => area.setSelectionRange(from + prefix.length, from + prefix.length + content.length));
+    requestAnimationFrame(() =>
+      area.setSelectionRange(from + prefix.length, from + prefix.length + content.length),
+    );
   }
 
   return (
@@ -53,13 +84,28 @@ export function RoutineMarkdown({ label, hint, limit, value, onChange }: Props) 
       </div>
       {view === "write" ? (
         <>
-          <div className="flex flex-wrap gap-1" role="group" aria-label={label + " formatting"}>
+          <div
+            className="flex flex-wrap items-center gap-1"
+            role="group"
+            aria-label={label + " formatting"}
+          >
             {formats.map(([name, prefix, suffix]) => (
-              <Button key={name} type="button" size="sm" variant="ghost" onClick={() => format(prefix, suffix)}>
+              <Button
+                key={name}
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => format(prefix, suffix)}
+              >
                 {name}
               </Button>
             ))}
           </div>
+          {links ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <InsertButtons onInsert={(kind) => void insert(kind)} />
+            </div>
+          ) : null}
           <TextAreaField
             ref={field}
             aria-label={label}
@@ -75,9 +121,21 @@ export function RoutineMarkdown({ label, hint, limit, value, onChange }: Props) 
         </>
       ) : (
         <div className="min-h-24 overflow-auto rounded-lg bg-surface px-4 py-3">
-          {value.trim() ? <Markdown>{value}</Markdown> : <p className="text-sm text-muted">Nothing written yet.</p>}
+          {value.trim() ? (
+            <Markdown {...links?.preview}>{value}</Markdown>
+          ) : (
+            <p className="text-sm text-muted">Nothing written yet.</p>
+          )}
         </div>
       )}
+      {links?.dialogs}
     </div>
   );
+}
+
+type InstructionProps = Omit<Props, "links"> & { agentId: string };
+
+export function RoutineInstruction({ agentId, ...props }: InstructionProps) {
+  const links = useAgentLinks(agentId);
+  return <RoutineMarkdown {...props} links={links} />;
 }
