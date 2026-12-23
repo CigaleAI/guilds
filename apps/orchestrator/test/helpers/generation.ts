@@ -153,6 +153,7 @@ export function agentRow(overrides: Partial<AgentRow> = {}): AgentRow {
     workspace_mib: null,
     harness_logins: {},
     instance_ordinal: 1,
+    instance_state: "ready",
     instance_workspace_mib: null,
     ...AGENT_MACHINE,
     machine_box: "standard",

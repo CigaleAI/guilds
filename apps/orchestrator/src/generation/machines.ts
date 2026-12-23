@@ -179,7 +179,7 @@ export class AgentMachines {
    */
   async sandboxForGeneration(agent: AgentRow): Promise<SandboxHandle> {
     const machine = agentMachine(agent);
-    const shared = this.generations.isMachineBusy(machine.id, agent.id)
+    const shared = this.generations.isMachineBusy(machine.id, agent.instance_id)
       ? await this.sandboxes.connectRunning(machine.id)
       : null;
     let sandbox = shared;
@@ -331,10 +331,14 @@ export class AgentMachines {
     if (!config.browser) {
       throw new RunRequestError(409, "browser is not enabled");
     }
-    const sandbox = await this.wakeSandbox(agentId);
-    this.touched.set(agentId, agent.machine_id);
-    await this.startAgentBrowser(agent, sandbox);
-    return sandbox;
+    // A browser start takes the agent's lifecycle lock shared, so it never starts on a profile
+    // that an add, a removal, a login copy, or a move replaces.
+    return this.generations.withLifecycle(agentId, "shared", async () => {
+      const sandbox = await this.wakeSandbox(agentId);
+      this.touched.set(agentId, agent.machine_id);
+      await this.startAgentBrowser(agent, sandbox);
+      return sandbox;
+    });
   }
 
   /** Starts the agent's Chrome on its machine and arms its idle stop. */
@@ -537,6 +541,11 @@ export class AgentMachines {
     machineId: string,
     limits: AgentMoveLimits = {},
   ): Promise<void> {
+    await this.generations.withLifecycle(agentId, "exclusive", () => this.moveAgentLocked(agentId, machineId, limits));
+  }
+
+  /** Moves the agent under its exclusive lifecycle lock. */
+  private async moveAgentLocked(agentId: string, machineId: string, limits: AgentMoveLimits): Promise<void> {
     const agent = await this.db.getAgent(agentId);
     if (agent === null) {
       throw new RunRequestError(404, "agent not found");

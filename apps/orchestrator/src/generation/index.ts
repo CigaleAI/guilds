@@ -402,13 +402,18 @@ export class GenerationLoop implements GroupRunner {
     if (agent === null) {
       throw new RunRequestError(404, "agent not found");
     }
-    this.generations.holdAgent(agentId);
+    const unlock = await this.generations.lockLifecycle(agentId, "exclusive");
     try {
-      logOperationFailure(await this.machines.removeAgent(agent));
-      await this.notes.deleteAgent(agent.org_slug, agent.guild_name, agent.name);
-      await this.db.deleteAgent(agentId);
+      this.generations.holdAgent(agentId);
+      try {
+        logOperationFailure(await this.machines.removeAgent(agent));
+        await this.notes.deleteAgent(agent.org_slug, agent.guild_name, agent.name);
+        await this.db.deleteAgent(agentId);
+      } finally {
+        this.generations.releaseAgent(agentId);
+      }
     } finally {
-      this.generations.releaseAgent(agentId);
+      unlock();
     }
   }
 
@@ -425,7 +430,16 @@ export class GenerationLoop implements GroupRunner {
       throw new RunRequestError(409, "guild group chat is delivering");
     }
     const agentIds = (await this.db.listAgents(guildId)).map((row) => row.id);
-    this.generations.holdGuild(guildId, agentIds);
+    const unlocks: Array<() => void> = [];
+    for (const agentId of [...agentIds].sort()) {
+      unlocks.push(await this.generations.lockLifecycle(agentId, "exclusive"));
+    }
+    try {
+      this.generations.holdGuild(guildId, agentIds);
+    } catch (error) {
+      unlocks.forEach((unlock) => unlock());
+      throw error;
+    }
     try {
       for (const agentId of agentIds) {
         const agent = await this.db.getAgent(agentId);
@@ -437,6 +451,7 @@ export class GenerationLoop implements GroupRunner {
       await this.db.deleteGuild(guildId);
     } finally {
       this.generations.releaseGuild(guildId, agentIds);
+      unlocks.forEach((unlock) => unlock());
     }
   }
 
@@ -469,7 +484,7 @@ export class GenerationLoop implements GroupRunner {
   ): Promise<RunDetailView> {
     const run = await this.runTakingMessages(runId);
     try {
-      await this.beginGeneration(runId, run.agent_id);
+      await this.beginGeneration(runId, run.agent_id, run.instance_id ?? undefined);
     } catch (error) {
       if (isAdmissionRefusal(error)) {
         throw new RunRequestError(409, error.message);
@@ -607,8 +622,8 @@ export class GenerationLoop implements GroupRunner {
   }
 
   /** Admits a generation of the run on its agent; the agent's machine stops counting down to its idle stop. */
-  async beginGeneration(runId: string, agentId: string): Promise<void> {
-    const machineId = await this.generations.begin(runId, agentId);
+  async beginGeneration(runId: string, agentId: string, instanceId?: string): Promise<void> {
+    const machineId = await this.generations.start(runId, agentId, instanceId);
     const orgId = this.generations.orgOf(runId);
     if (orgId && this.policy !== OPEN_POLICY) {
       this.accessWatches.set(runId, watchExecution(this.policy, orgId, () => {

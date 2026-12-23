@@ -678,7 +678,7 @@ describe("generation", { concurrency: 1 }, () => {
 
   test("a_machine_stays_up_while_another_agent_on_it_generates", async () => {
     const db = new FakeDB({});
-    const other = { ...db.agent, id: "a_2", machine_slot: 1 };
+    const other = { ...db.agent, id: "a_2", instance_id: asInstanceId("a_2"), machine_slot: 1 };
     const getAgent = db.getAgent.bind(db);
     db.getAgent = async (agentId: string) => (agentId === "a_2" ? other : getAgent(agentId));
     const sandboxes = new FakeSandboxes();
@@ -2317,7 +2317,7 @@ describe("generation", { concurrency: 1 }, () => {
     const db = new FakeDB({});
     const agents: Record<string, Record<string, unknown>> = {
       a_1: { ...db.agent, id: "a_1", org_id: "org_1" },
-      a_2: { ...db.agent, id: "a_2", org_id: "org_1" },
+      a_2: { ...db.agent, id: "a_2", instance_id: "a_2", org_id: "org_1" },
     };
     db.getAgent = async (agentId: string) => agents[agentId] ?? null;
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), {}, {

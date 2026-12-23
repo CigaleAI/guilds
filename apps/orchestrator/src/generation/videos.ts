@@ -239,7 +239,7 @@ export class RunVideos {
       return;
     }
     try {
-      await starter.beginGeneration(run.id, run.agent_id);
+      await starter.beginGeneration(run.id, run.agent_id, run.instance_id ?? undefined);
     } catch (error) {
       if (error instanceof ConflictError || error instanceof AgentDisabledError || error instanceof PolicyError) {
         return;
