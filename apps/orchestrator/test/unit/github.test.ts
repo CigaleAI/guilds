@@ -1,4 +1,4 @@
-import { primaryInstanceId } from "../../src/db/instances.js";
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import assert from "node:assert/strict";
 import type { IdentifiedGithubRepository, McpConnectionRow } from "../../src/db/mcp.js";
 import type { RepositorySelection } from "../../src/db/schema/index.js";

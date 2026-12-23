@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { asAgentId, asInstanceId, primaryInstanceId } from "../../src/db/instances.js";
+import { asAgentId, primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

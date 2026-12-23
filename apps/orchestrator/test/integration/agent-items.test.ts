@@ -1,4 +1,4 @@
-import { primaryInstanceId } from "../../src/db/instances.js";
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { buildApp } from "../../src/app.js";

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { asAgentId, asInstanceId, primaryInstanceId } from "../../src/db/instances.js";
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";

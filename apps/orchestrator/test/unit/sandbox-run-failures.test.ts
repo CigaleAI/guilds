@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { asAgentId, asInstanceId, primaryInstanceId } from "../../src/db/instances.js";
+import { asAgentId, primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";

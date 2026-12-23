@@ -17,14 +17,14 @@ export type SweepEntry = {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+/** A folder a machine's directory keeps: its machine and its name there. */
+export type KeptFolder = { machineId: string; folder: string };
+
 /**
  * The folders each machine's directory keeps, from `protectedHomes()`: every machine listed, even
  * with no folder, and every owned folder under its machine. The sweep reads nothing else.
  */
-export function keptFolders(
-  machineIds: readonly string[],
-  homes: ReadonlyArray<{ machineId: string; folder: string }>,
-): Map<string, Set<string>> {
+export function keptFolders(machineIds: readonly string[], homes: readonly KeptFolder[]): Map<string, Set<string>> {
   const kept = new Map<string, Set<string>>(machineIds.map((id) => [id, new Set<string>()]));
   for (const home of homes) {
     const folders = kept.get(home.machineId) ?? new Set<string>();

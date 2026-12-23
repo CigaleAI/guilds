@@ -8,15 +8,33 @@ export type AgentId = string & { readonly [agentIdBrand]: true };
 /** An instance's id: what names one home. The primary's equals its agent's id, as a different type. */
 export type InstanceId = string & { readonly [instanceIdBrand]: true };
 
+// Every string can name an agent or an instance; the brand only says which one a value stands for.
+function namesAgent(_id: string): _id is AgentId {
+  return true;
+}
+
+function namesInstance(_id: string): _id is InstanceId {
+  return true;
+}
+
+class UnbrandedId extends Error {
+  constructor(id: string) {
+    super(`id ${id} could not be branded`);
+    this.name = "UnbrandedId";
+  }
+}
+
 export function asAgentId(id: string): AgentId {
-  return id as AgentId;
+  if (namesAgent(id)) return id;
+  throw new UnbrandedId(id);
 }
 
 export function asInstanceId(id: string): InstanceId {
-  return id as InstanceId;
+  if (namesInstance(id)) return id;
+  throw new UnbrandedId(id);
 }
 
 /** The primary instance of an agent: the one that carries the agent's id as its own. */
 export function primaryInstanceId(agentId: string): InstanceId {
-  return agentId as InstanceId;
+  return asInstanceId(agentId);
 }

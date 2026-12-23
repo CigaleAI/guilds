@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { asAgentId, asInstanceId, primaryInstanceId } from "../../src/db/instances.js";
+import { asAgentId, primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { test } from "node:test";
 import { agentHome } from "../../src/lib/agent-file.js";
 import { slotPorts } from "../../src/machines/index.js";

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { asAgentId, asInstanceId, primaryInstanceId } from "../../src/db/instances.js";
+import { asAgentId, primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { test } from "node:test";
 import { slotPorts } from "../../src/machines/index.js";
 import { CLI_ENTRYPOINT, RunSandboxes, type AgentSeat } from "../../src/sandbox/index.js";

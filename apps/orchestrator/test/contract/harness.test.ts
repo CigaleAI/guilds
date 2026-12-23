@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { asAgentId, asInstanceId, primaryInstanceId } from "../../src/db/instances.js";
+import { asAgentId, primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Harness } from "../../src/db/schema/index.js";

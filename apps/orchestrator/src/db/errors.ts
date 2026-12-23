@@ -90,3 +90,11 @@ export class InstanceNotReady extends Error {
     this.instanceId = instanceId;
   }
 }
+
+/** A single-instance operation asked of an agent with several instances. */
+export class AgentHasInstances extends Error {
+  constructor(agentId: string) {
+    super(`agent ${agentId} has several instances; they move together`);
+    this.name = "AgentHasInstances";
+  }
+}

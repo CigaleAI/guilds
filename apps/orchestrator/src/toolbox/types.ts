@@ -1,5 +1,5 @@
 import type { WorkspaceDir } from "../lib/agent-file.js";
-import { primaryInstanceId, type InstanceId } from "../db/instances.js";
+import { primaryInstanceId, type InstanceId } from "../lib/instance-ids.js";
 import type { Static, TObject } from "typebox";
 import { DEFAULT_MAX_SCRIPTS, DEFAULT_MAX_WAKE_UPS } from "../agents/config.js";
 import type { Harness, Effort, ReportedToolMetadata } from "../db/schema/index.js";

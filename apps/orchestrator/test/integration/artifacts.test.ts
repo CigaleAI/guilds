@@ -1,4 +1,4 @@
-import { primaryInstanceId } from "../../src/db/instances.js";
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import type pg from "pg";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";

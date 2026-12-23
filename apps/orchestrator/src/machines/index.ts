@@ -1,4 +1,4 @@
-import { asAgentId, primaryInstanceId, type AgentId, type InstanceId } from "../db/instances.js";
+import { type InstanceId } from "../lib/instance-ids.js";
 import path from "node:path";
 import { Type, type Static } from "typebox";
 import { NAME_RE } from "../lib/names.js";

@@ -1,5 +1,5 @@
 import type { CleanupTarget } from "../db/machine-cleanup.js";
-import { type InstanceId } from "../db/instances.js";
+import { type InstanceId } from "../lib/instance-ids.js";
 import type { Queryable } from "../db/pg.js";
 import { SandboxError } from "./sdk.js";
 import { cp, lstat, mkdir, rename, rm } from "node:fs/promises";

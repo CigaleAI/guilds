@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { primaryInstanceId } from "../../src/db/instances.js";
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import path from "node:path";
 import {
   PLATFORM_SEED_TOOLS,

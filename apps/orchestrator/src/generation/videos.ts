@@ -1,5 +1,5 @@
 import { PolicyError } from "../policy/index.js";
-import { primaryInstanceId } from "../db/instances.js";
+import { primaryInstanceId } from "../lib/instance-ids.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import {
   bindQuery,

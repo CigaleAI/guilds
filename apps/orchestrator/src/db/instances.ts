@@ -5,15 +5,15 @@
  */
 import type { InferSelectModel } from "drizzle-orm";
 import { newId } from "../lib/ids.js";
+import { RowMissing } from "./errors.js";
 import { type Queryable, stamp } from "./pg.js";
 import { agentInstances, type InstanceState } from "./schema/index.js";
 
-export { asAgentId, asInstanceId, primaryInstanceId, type AgentId, type InstanceId } from "../lib/instance-ids.js";
-import type { InstanceId } from "../lib/instance-ids.js";
+import { asInstanceId, type InstanceId } from "../lib/instance-ids.js";
 
 /** A new instance id, for an instance other than the primary. */
 export function newInstanceId(): InstanceId {
-  return newId("inst") as InstanceId;
+  return asInstanceId(newId("inst"));
 }
 
 /** The most instances one agent may have, whatever its policy says. */
@@ -57,7 +57,7 @@ export async function insertInstance(db: Queryable, instance: InstanceInsert, no
     ],
   );
   if (!result.rowCount) {
-    throw new Error("instance insert failed: agent not found");
+    throw new RowMissing("instance insert failed: agent not found");
   }
 }
 
@@ -119,10 +119,10 @@ export function stagingFolder(instanceId: InstanceId): string {
  * any state; each instance of a move under way, under both machines; and the staging folder of a
  * login copy under way. The workspace sweeper and the boot layout read this and nothing else.
  */
-export async function protectedHomes(
-  db: Queryable,
-  stagings: ReadonlyArray<{ machineId: string; instanceId: InstanceId }> = [],
-): Promise<ProtectedHome[]> {
+/** A login copy under way: the machine and the instance whose staging folder it fills. */
+export type StagingCopy = { machineId: string; instanceId: InstanceId };
+
+export async function protectedHomes(db: Queryable, stagings: readonly StagingCopy[] = []): Promise<ProtectedHome[]> {
   const result = await db.query<{ machine_id: string; folder: string; reason: "instance" | "moving" }>(
     `SELECT i.machine_id, i.id AS folder, 'instance' AS reason FROM agent_instances i
      UNION ALL

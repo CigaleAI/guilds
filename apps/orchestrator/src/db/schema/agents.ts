@@ -385,6 +385,9 @@ export const agentInstances = pgTable(
   ],
 );
 
+/** The worker that holds the homes of a move: which workspace provider, and its identity there. */
+export type AgentMoveWorker = { provider: string; id: string };
+
 /** A move of an agent's instances to another machine, under way: boot resumes it on `worker`. */
 export const agentMoves = pgTable(
   "agent_moves",
@@ -392,7 +395,7 @@ export const agentMoves = pgTable(
     agent_id: text("agent_id").primaryKey(),
     from_machine_id: text("from_machine_id").notNull(),
     to_machine_id: text("to_machine_id").notNull(),
-    worker: jsonb("worker").$type<Record<string, unknown>>().notNull(),
+    worker: jsonb("worker").$type<AgentMoveWorker>().notNull(),
     created_at: timestamptz("created_at").notNull(),
   },
   (table) => [

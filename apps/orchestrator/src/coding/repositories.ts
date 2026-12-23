@@ -1,5 +1,5 @@
 import { iso } from "../db/views.js";
-import { type InstanceId } from "../db/instances.js";
+import { type InstanceId } from "../lib/instance-ids.js";
 import { parseGithubUrl } from "../github/index.js";
 import { remoteIdOf, githubRepositoriesOf } from "../github/repositories.js";
 import { agentHome } from "../lib/agent-file.js";

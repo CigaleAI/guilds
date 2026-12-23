@@ -1,6 +1,6 @@
 import type { InferSelectModel } from "drizzle-orm";
 import { InstanceNotReady, RowMissing } from "./errors.js";
-import type { InstanceId } from "./instances.js";
+import type { InstanceId } from "../lib/instance-ids.js";
 import { formatJsonb } from "./codecs.js";
 import { type Queryable, stamp, withTransaction } from "./pg.js";
 import { messages, runs, type MessageMetadata, type MessagePayload, type RunError, type RunMetadata, type RunScriptSnapshot, type SecretRef } from "./schema/index.js";

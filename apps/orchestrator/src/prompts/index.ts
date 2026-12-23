@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { primaryInstanceId, type InstanceId } from "../db/instances.js";
+import { primaryInstanceId, type InstanceId } from "../lib/instance-ids.js";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { renderMemorySection } from "../memory/index.js";

@@ -1,7 +1,7 @@
 import type { InferSelectModel } from "drizzle-orm";
 import { newId } from "../lib/ids.js";
 import { pickColumns } from "./columns.js";
-import { RowMissing } from "./errors.js";
+import { AgentHasInstances, RowMissing } from "./errors.js";
 import { type Queryable, stamp } from "./pg.js";
 import {
   DEFAULT_MACHINE_BOX,
@@ -310,7 +310,7 @@ export async function setAgentMachine(
     agentId,
   ]);
   if (others.rowCount) {
-    throw new Error("an agent with several instances moves all of them at once");
+    throw new AgentHasInstances(agentId);
   }
   await db.query(`UPDATE agents SET machine_id = $2 WHERE id = $1`, [agentId, machineId]);
   await db.query(`UPDATE agent_instances SET machine_id = $2, machine_slot = $3 WHERE id = $1`, [

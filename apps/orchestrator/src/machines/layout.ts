@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, renameSync } from "node:fs";
-import { asInstanceId } from "../db/instances.js";
+import { asInstanceId } from "../lib/instance-ids.js";
 import path from "node:path";
 import { writeLog } from "../observability/log.js";
 import { agentDirectory } from "./index.js";

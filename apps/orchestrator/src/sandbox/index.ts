@@ -1,4 +1,4 @@
-import { asAgentId, primaryInstanceId, type AgentId, type InstanceId } from "../db/instances.js";
+import { type AgentId, type InstanceId } from "../lib/instance-ids.js";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -79,7 +79,6 @@ export function browserNeedsBlankReset(pagesJson: string): boolean {
       && (HOST_HOME_RE.test(page.url ?? "") || HOST_HOME_RE.test(page.title ?? "")),
   );
 }
-
 
 /** An instance's runtime files in its machine: `/run/guilds/<instance id>`. */
 export function agentRunDir(instanceId: InstanceId): string {
@@ -296,7 +295,6 @@ export function endpointUrl(endpoint: Pick<SandboxEndpoint, "endpoint">, protoco
 export function requestHeaders(endpoint: SandboxEndpoint, config: ConnectionConfig): Record<string, string> {
   return endpointHeaders(endpoint, config);
 }
-
 
 /** The command's result; null when the sandbox could not run it. */
 async function runOrNull(sandbox: SandboxHandle, command: string, timeoutSeconds: number): Promise<CommandResult | null> {
