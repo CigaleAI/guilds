@@ -113,7 +113,7 @@ export function findBinding(
 }
 
 /** A binding at one scope changes what every narrower scope inherits, so every access read refreshes. */
-function useAccessRefresh() {
+export function useAccessRefresh() {
   const client = useQueryClient();
   return () => void client.invalidateQueries({ queryKey: accessKeys.accessAll });
 }

@@ -281,8 +281,9 @@ dialog: X labels its key a bearer token, and Qonto asks for a login
 and a secret key. A connector with settings adds its settings form
 below, its searchable fields searched with the keys typed so far.
 
-Notion, Gmail, Sentry, and Drive open a browser sign-in. A login that
-still needs its settings, such as Drive's one folder, reads signed
+Notion, Gmail, Sentry, and Drive open a browser sign-in. The dialog
+closes and the card updates in place once the sign-in completes. A
+login that still needs its settings, such as Drive's one folder, reads signed
 in, and its card shows the settings form with **Save and connect**.
 
 A login's settings show on its card from the connector's schema, with
