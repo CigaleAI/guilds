@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asAgentId, asInstanceId, primaryInstanceId } from "../../src/db/instances.js";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,7 +29,7 @@ import {
 import { openSandboxSdk, SandboxError, wrapOpenSandbox } from "../../src/sandbox/sdk.js";
 
 const STANDARD: MachineSpec = { id: "mach_1", orgId: "org_1", box: "standard", cpu: 1, memoryMib: 2048 };
-const SEAT: AgentSeat = { agentId: "a_1", machineId: "mach_1", slot: 2, browserLanguage: "fr-FR" };
+const SEAT: AgentSeat = { agentId: asAgentId("a_1"), instanceId: primaryInstanceId("a_1"), machineId: "mach_1", slot: 2, browserLanguage: "fr-FR" };
 
 test("connectionConfig parses a compose URL", () => {
   const config = connectionConfig("http://opensandbox:8080", "guilds-dev");
@@ -102,18 +103,18 @@ test("a container of another tier, size, or image is not the machine's", () => {
 
 test("prepareBrowserWorkspace lays the agent's home out in its machine's directory and keeps its profile", () => {
   const root = mkdtempSync(path.join(tmpdir(), "guilds-sandbox-"));
-  const home = prepareBrowserWorkspace(root, "mach_1", "a_1");
+  const home = prepareBrowserWorkspace(root, "mach_1", primaryInstanceId("a_1"));
   assert.equal(home, path.join(root, "mach_1", "a_1"));
-  assert.equal(home, agentDirectory(root, "mach_1", "a_1"));
+  assert.equal(home, agentDirectory(root, "mach_1", primaryInstanceId("a_1")));
   writeFileSync(path.join(home, ".browser", "cookies"), "keep");
-  assert.equal(prepareBrowserWorkspace(root, "mach_1", "a_1"), home);
+  assert.equal(prepareBrowserWorkspace(root, "mach_1", primaryInstanceId("a_1")), home);
   assert.equal(readFileSync(path.join(home, ".browser", "cookies"), "utf8"), "keep");
 });
 
 test("prepareWorkspace lays the agent's home out without a browser profile", () => {
   const root = mkdtempSync(path.join(tmpdir(), "guilds-sandbox-"));
-  const plain = prepareWorkspace(root, "mach_1", "a_2");
-  assert.equal(plain, agentDirectory(root, "mach_1", "a_2"));
+  const plain = prepareWorkspace(root, "mach_1", primaryInstanceId("a_2"));
+  assert.equal(plain, agentDirectory(root, "mach_1", primaryInstanceId("a_2")));
   assert.equal(existsSync(path.join(plain, "scripts")), true);
   assert.equal(existsSync(path.join(plain, ".browser")), false);
 });

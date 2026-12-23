@@ -1,4 +1,5 @@
 import { existsSync, statSync } from "node:fs";
+import { primaryInstanceId } from "../db/instances.js";
 import { agentLogins, agentRuntime, type RuntimeAccess } from "../access/runtime.js";
 import type { ModelCredentialsProvider } from "../llm/credentials.js";
 import { resolveAgentConfig } from "../agents/config.js";
@@ -229,7 +230,7 @@ export class RunPreparation {
       scripts: caps.scripts ? await scripts.catalog(agent.id) : [],
       maxToolCalls: config.max_tool_calls,
       connectors: await this.connectorState(agent),
-      repositories: caps.repositories ? stateRepositories(repositories, agent.id) : null,
+      repositories: caps.repositories ? stateRepositories(repositories, primaryInstanceId(agent.id)) : null,
     });
     return {
       agent,

@@ -37,7 +37,7 @@ export function maintenanceRun(runId: string, agent: AgentRow, sandbox: SandboxH
     run_id: runId,
     agent_id: agent.id,
     guild_id: agent.guild_id,
-    sandbox: agentSandbox(sandbox, agentHome(seat.agentId), seatEnvironment(seat)),
+    sandbox: agentSandbox(sandbox, agentHome(seat.instanceId), seatEnvironment(seat)),
     secrets: {},
   });
 }

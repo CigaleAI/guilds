@@ -1,4 +1,5 @@
 import type { CleanupTarget } from "../db/machine-cleanup.js";
+import { type InstanceId } from "../db/instances.js";
 import type { Queryable } from "../db/pg.js";
 import { SandboxError } from "./sdk.js";
 import { cp, lstat, mkdir, rename, rm } from "node:fs/promises";
@@ -54,8 +55,8 @@ async function ensure(dir: string): Promise<void> {
 }
 
 /** Worker-side file operations preserve the checked file API and hide physical paths. */
-export function workerFiles(home: string, agentId: string): AgentFiles {
-  return new AgentFiles(agentId, {
+export function workerFiles(home: string, instanceId: InstanceId): AgentFiles {
+  return new AgentFiles(instanceId, {
     async read(file, limit) {
       const row = await readAgentFile(home, file, limit);
       return { ...row, path: agentDisplayPath(home, row.path) };

@@ -400,7 +400,7 @@ export class RunGenerator {
     try {
       const machine = await machines.sandboxForGeneration(gen.agent);
       const seat = agentSeat(gen.agent);
-      const home = agentHome(seat.agentId);
+      const home = agentHome(seat.instanceId);
       const agent = agentSandbox(machine, home, { ...env, ...seatEnvironment(seat) });
       if (gen.agent.config.scripting) {
         const pinned = gen.snapshot.scripts ?? (await scripts.snapshot(gen.agent.id));
@@ -515,7 +515,7 @@ export class RunGenerator {
       agent_name: agent.name,
       org_slug: agent.org_slug,
       cancel_event: generations.cancelEvent(runId),
-      agent_home: agentHome(seat.agentId),
+      agent_home: agentHome(seat.instanceId),
       cdp_port: snapshot.browser ? slotPorts(seat.slot).cdp : null,
       run_kind: gen.run.kind,
       secret_names: secrets.refs.map((ref) => ref.name),

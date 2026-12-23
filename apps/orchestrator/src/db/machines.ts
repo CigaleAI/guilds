@@ -347,7 +347,7 @@ export async function listMachinePlacements(
   pool: Queryable,
 ): Promise<Array<{ machineId: string; agentId: string }>> {
   const result = await pool.query<{ machine_id: string; id: string }>(
-    `SELECT machine_id, id FROM agents ORDER BY machine_id, machine_slot`,
+    `SELECT machine_id, id FROM agent_instances ORDER BY machine_id, machine_slot`,
   );
   return result.rows.map((row) => ({
     machineId: row.machine_id,

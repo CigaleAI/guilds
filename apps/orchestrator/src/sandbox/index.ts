@@ -1,3 +1,4 @@
+import { asAgentId, primaryInstanceId, type AgentId, type InstanceId } from "../db/instances.js";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -80,21 +81,21 @@ export function browserNeedsBlankReset(pagesJson: string): boolean {
 }
 
 
-/** An agent's runtime files in its machine: `/run/guilds/<agent id>`. */
-export function agentRunDir(agentId: string): string {
-  return `${AGENT_RUN_ROOT}/${agentId}`;
+/** An instance's runtime files in its machine: `/run/guilds/<instance id>`. */
+export function agentRunDir(instanceId: InstanceId): string {
+  return `${AGENT_RUN_ROOT}/${instanceId}`;
 }
 
 /** The agent's home with its scripts directory. */
-export function prepareWorkspace(workspaceRoot: string, machineId: string, agentId: string): string {
-  const workspace = agentDirectory(workspaceRoot, machineId, agentId);
+export function prepareWorkspace(workspaceRoot: string, machineId: string, instanceId: InstanceId): string {
+  const workspace = agentDirectory(workspaceRoot, machineId, instanceId);
   mkdirSync(path.join(workspace, SCRIPTS_DIR), { recursive: true });
   return workspace;
 }
 
 /** The home of an agent with a browser: its scripts directory and its browser profile. */
-export function prepareBrowserWorkspace(workspaceRoot: string, machineId: string, agentId: string): string {
-  const workspace = prepareWorkspace(workspaceRoot, machineId, agentId);
+export function prepareBrowserWorkspace(workspaceRoot: string, machineId: string, instanceId: InstanceId): string {
+  const workspace = prepareWorkspace(workspaceRoot, machineId, instanceId);
   mkdirSync(path.join(workspace, BROWSER_PROFILE), { recursive: true });
   return workspace;
 }
@@ -130,9 +131,13 @@ export function machineSpec(machine: Pick<MachineRow, "id" | "org_id" | "box" | 
   return { id: machine.id, orgId: machine.org_id, box: machine.box, cpu: size.cpu, memoryMib: size.memory_mib };
 }
 
-/** An agent's seat on its machine: its slot, which sets its display and ports, and Chrome's language. */
+/**
+ * An instance's seat on its machine: the agent it works for, the instance whose home, runtime
+ * folder, and processes it reaches, its slot, which sets its display and ports, and Chrome's language.
+ */
 export type AgentSeat = {
-  agentId: string;
+  agentId: AgentId;
+  instanceId: InstanceId;
   machineId: string;
   slot: number;
   browserLanguage: string;
@@ -155,7 +160,7 @@ export type SeatEnvironment = {
 };
 
 export function seatEnvironment(seat: AgentSeat): SeatEnvironment {
-  const home = agentHome(seat.agentId);
+  const home = agentHome(seat.instanceId);
   const ports = slotPorts(seat.slot);
   return {
     HOME: home,
@@ -484,7 +489,7 @@ export class RunSandboxes {
   async startBrowser(sandbox: SandboxHandle, seat: AgentSeat): Promise<void> {
     const ports = seatPorts(seat);
     const command =
-      `${BROWSER_START} ${seat.agentId} ${ports.display} ${ports.vnc} ${ports.cdp} ${ports.cdpRelay} `
+      `${BROWSER_START} ${seat.instanceId} ${ports.display} ${ports.vnc} ${ports.cdp} ${ports.cdpRelay} `
       + `${ports.novnc} ${seat.browserLanguage}`;
     // A start the sandbox cannot run is not reported here: the wait reports why the browser does not answer.
     await runOrNull(sandbox, command, this.readySeconds + 5);
@@ -506,10 +511,10 @@ export class RunSandboxes {
   }
 
   private async runStop(sandbox: SandboxHandle, seat: AgentSeat, mode: "browser" | "purge"): Promise<void> {
-    const result = await sandbox.commands.run(`${AGENT_STOP} ${seat.agentId} ${mode}`, { timeoutSeconds: 30 });
+    const result = await sandbox.commands.run(`${AGENT_STOP} ${seat.instanceId} ${mode}`, { timeoutSeconds: 30 });
     const code = exitCodeOf(result);
     if (code !== undefined && code !== 0) {
-      throw new SandboxError(`agent ${seat.agentId} processes did not stop (${mode}, exit ${code})`);
+      throw new SandboxError(`instance ${seat.instanceId} processes did not stop (${mode}, exit ${code})`);
     }
   }
 
@@ -542,7 +547,7 @@ export class RunSandboxes {
     let result: CommandResult;
     try {
       const ports = seatPorts(seat);
-      const command = `${CLI_ENTRYPOINT} ${seat.agentId} ${ports.ttyd} ${ports.portsFrom} ${ports.portsTo}`;
+      const command = `${CLI_ENTRYPOINT} ${seat.instanceId} ${ports.ttyd} ${ports.portsFrom} ${ports.portsTo}`;
       result = await sandbox.commands.run(command, {
         timeoutSeconds: CLI_START_SECONDS,
       });
@@ -615,7 +620,7 @@ export class RunSandboxes {
       sandbox,
       `curl -sf -o /dev/null -w '%{http_code}' http://127.0.0.1:${ports.cdpRelay}/json/version || echo down`,
     );
-    const log = await this.runText(sandbox, `tail -n 80 ${agentRunDir(seat.agentId)}/browser.log || true`);
+    const log = await this.runText(sandbox, `tail -n 80 ${agentRunDir(seat.instanceId)}/browser.log || true`);
     const parts = [`vnc=${vnc || "down"}`, `cdp=${cdp || "down"}`, `relay=${relay || "down"}`];
     if (log) {
       parts.push(log);

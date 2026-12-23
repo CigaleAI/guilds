@@ -396,7 +396,7 @@ export class FakeDB {
   }
 
   /** Sizes, logins and harness lists a generation stores are dropped until a test records them. */
-  async setAgentWorkspaceMib(_agentId: string, _mib: number): Promise<void> {}
+  async setInstanceWorkspaceMib(_agentId: string, _mib: number): Promise<void> {}
 
   async setMachineWorkspaceMib(_machineId: string, _mib: number): Promise<void> {}
 
@@ -658,7 +658,7 @@ export class RecordingDB {
   }
 
   /** Sizes, logins and harness lists a generation stores are dropped until a test records them. */
-  async setAgentWorkspaceMib(_agentId: string, _mib: number): Promise<void> {}
+  async setInstanceWorkspaceMib(_agentId: string, _mib: number): Promise<void> {}
 
   async setMachineWorkspaceMib(_machineId: string, _mib: number): Promise<void> {}
 

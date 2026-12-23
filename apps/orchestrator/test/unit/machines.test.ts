@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asAgentId, asInstanceId, primaryInstanceId } from "../../src/db/instances.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -276,5 +277,5 @@ test("a machine body: each refusal names what is wrong", () => {
 
 test("a machine's directory is under the workspace root, and an agent's home in its machine's", () => {
   assert.equal(machineDirectory("/srv/workspaces", "mach_1"), path.join("/srv/workspaces", "mach_1"));
-  assert.equal(agentDirectory("/srv/workspaces", "mach_1", "a_1"), path.join("/srv/workspaces", "mach_1", "a_1"));
+  assert.equal(agentDirectory("/srv/workspaces", "mach_1", primaryInstanceId("a_1")), path.join("/srv/workspaces", "mach_1", "a_1"));
 });

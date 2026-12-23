@@ -1,3 +1,4 @@
+import { asAgentId, primaryInstanceId, type AgentId, type InstanceId } from "../db/instances.js";
 import path from "node:path";
 import { Type, type Static } from "typebox";
 import { NAME_RE } from "../lib/names.js";
@@ -397,7 +398,7 @@ export function machineDirectory(workspaceRoot: string, machineId: string): stri
   return path.join(workspaceRoot, machineId);
 }
 
-/** An agent's home on the host: its folder in its machine's directory. */
-export function agentDirectory(workspaceRoot: string, machineId: string, agentId: string): string {
-  return path.join(workspaceRoot, machineId, agentId);
+/** An instance's home on the host: its folder, named after the instance, in its machine's directory. */
+export function agentDirectory(workspaceRoot: string, machineId: string, instanceId: InstanceId): string {
+  return path.join(workspaceRoot, machineId, instanceId);
 }

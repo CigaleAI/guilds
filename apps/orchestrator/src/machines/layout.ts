@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, renameSync } from "node:fs";
+import { primaryInstanceId } from "../db/instances.js";
 import path from "node:path";
 import { writeLog } from "../observability/log.js";
 import { agentDirectory } from "./index.js";
@@ -23,7 +24,7 @@ export async function layOutAgentHomes(services: {
     const root = await services.workspaceRootFor(machineId);
     if (root === null) continue;
     const source = path.join(root, agentId);
-    const target = agentDirectory(root, machineId, agentId);
+    const target = agentDirectory(root, machineId, primaryInstanceId(agentId));
     if (!existsSync(source) || existsSync(target)) {
       continue;
     }

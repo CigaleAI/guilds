@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { primaryInstanceId } from "../db/instances.js";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { renderMemorySection } from "../memory/index.js";
@@ -349,7 +350,7 @@ function attachIdentity(system: string, agentName: string, agentId: string): str
   if (!(agentName && agentId)) {
     return system;
   }
-  return `${system.replace(/\s+$/, "")}\n\nYou are ${agentName}. Your id is ${agentId}. Your home is ${agentHome(agentId)}.\n`;
+  return `${system.replace(/\s+$/, "")}\n\nYou are ${agentName}. Your id is ${agentId}. Your home is ${agentHome(primaryInstanceId(agentId))}.\n`;
 }
 
 export function hydrateStanding(options: {

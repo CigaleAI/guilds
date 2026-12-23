@@ -1,4 +1,5 @@
 import { PolicyError } from "../policy/index.js";
+import { primaryInstanceId } from "../db/instances.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import {
   bindQuery,
@@ -273,7 +274,7 @@ export class RunVideos {
       }
       const generation = await tx.nextGeneration(run.id);
       const reopened = await tx.reopenForWake(run.id, generation, now);
-      const [payload, metadata] = videoUserMessage(delivered, agentHome(run.agent_id), generation, reopened);
+      const [payload, metadata] = videoUserMessage(delivered, agentHome(primaryInstanceId(run.agent_id)), generation, reopened);
       const message = await tx.insertMessage(
         { runId: run.id, seq: await tx.nextSeq(run.id), payload, metadata },
         now,

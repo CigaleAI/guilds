@@ -198,9 +198,9 @@ describe("subscription runs at the start of a generation", () => {
     const sandbox = readySandbox();
     writeFileSync(path.join(sandbox.home, "blob"), Buffer.alloc(3 * 1024 * 1024));
     const db = withRepositories(new FakeDB(subscriptionSnapshot()), ["shop", "admin"]) as RepoDB & {
-      setAgentWorkspaceMib(id: string, mib: number): Promise<void>;
+      setInstanceWorkspaceMib(id: string, mib: number): Promise<void>;
     };
-    db.setAgentWorkspaceMib = async () => {};
+    db.setInstanceWorkspaceMib = async () => {};
     db.agent.config = { ...SUBSCRIBER, max_workspace_mib: 2, repositories: ["shop", "admin"] };
     db.agent.workspace_mib = 50;
     live.streamCompletion = scripted(db, []) as typeof live.streamCompletion;
@@ -309,9 +309,9 @@ describe("subscription runs at the start of a generation", () => {
     const sandbox = new HostCodeSandbox();
     const sizes: number[] = [];
     const db = new FakeDB(configSnapshot({ ...AGENT_CONFIG }, { tools: [], secrets: [], mcp: [] }, "schedule")) as FakeDB & {
-      setAgentWorkspaceMib(id: string, mib: number): Promise<void>;
+      setInstanceWorkspaceMib(id: string, mib: number): Promise<void>;
     };
-    db.setAgentWorkspaceMib = async (_id, mib) => {
+    db.setInstanceWorkspaceMib = async (_id, mib) => {
       sizes.push(mib);
     };
     db.agent.config = { ...AGENT_CONFIG };

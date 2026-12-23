@@ -217,7 +217,7 @@ export class CodingRuns {
     try {
       await mint();
       if (sandbox.files) {
-        await sandbox.commands.run(`mkdir -p -m 700 ${agentRunDir(agent.id)}`, { timeoutSeconds: 10 });
+        await sandbox.commands.run(`mkdir -p -m 700 ${agentRunDir(primaryInstanceId(agent.id))}`, { timeoutSeconds: 10 });
         await tokens.write(sandbox.files, agent.id);
       }
     } catch (error) {

@@ -157,7 +157,7 @@ describe("generation failures carried on past", { concurrency: 1 }, () => {
   test("a_workspace_measure_that_fails_is_logged_as_a_warning_and_the_run_keeps_no_error", async () => {
     restoreLive();
     const { loop, db } = await seededLoop();
-    db.setAgentWorkspaceMib = async () => {
+    db.setInstanceWorkspaceMib = async () => {
       throw new Error("workspace size store unavailable");
     };
     live.streamCompletion = async function* reply() {

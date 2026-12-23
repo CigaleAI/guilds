@@ -1,4 +1,5 @@
 import type { WorkspaceDir } from "../lib/agent-file.js";
+import { primaryInstanceId } from "../db/instances.js";
 import type { Static, TObject } from "typebox";
 import { DEFAULT_MAX_SCRIPTS, DEFAULT_MAX_WAKE_UPS } from "../agents/config.js";
 import type { Harness, Effort, ReportedToolMetadata } from "../db/schema/index.js";
@@ -160,7 +161,7 @@ export function createToolRun(
     secret_aliases: {},
     artifact_actor: null,
     workspace_dir: null,
-    agent_home: agentHome(partial.agent_id),
+    agent_home: agentHome(primaryInstanceId(partial.agent_id)),
     cdp_port: null,
     cancel_event: null,
     memory_replaced_by: "",

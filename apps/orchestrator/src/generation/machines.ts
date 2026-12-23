@@ -1,3 +1,4 @@
+import { asAgentId, primaryInstanceId, type AgentId, type InstanceId } from "../db/instances.js";
 import type { CleanupTarget } from "../db/machine-cleanup.js";
 import type { WorkspaceDir } from "../lib/agent-file.js";
 import { MountedWorkspace, sameWorker, type WorkerCleanup, type MachineWorkspace } from "../sandbox/workspace.js";
@@ -76,7 +77,8 @@ export function agentMachine(agent: AgentRow): MachineSpec {
 /** An agent row's seat on its machine. */
 export function agentSeat(agent: AgentRow): AgentSeat {
   return {
-    agentId: agent.id,
+    agentId: asAgentId(agent.id),
+    instanceId: primaryInstanceId(agent.id),
     machineId: agent.machine_id,
     slot: agent.machine_slot,
     browserLanguage: agent.config.browser_language,
