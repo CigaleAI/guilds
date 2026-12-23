@@ -6,7 +6,13 @@ import type { Database } from "../../src/db/client.js";
 import { getAgent, listAgents, markHarnessLogin } from "../../src/db/agents.js";
 import { InstanceNotReady } from "../../src/db/errors.js";
 import { insertGuild } from "../../src/db/guilds.js";
-import { insertInstance, newInstanceId, protectedHomes, setInstanceState, setInstanceWorkspaceMib } from "../../src/db/instances.js";
+import {
+  insertInstance,
+  newInstanceId,
+  protectedHomes,
+  setInstanceState,
+  setInstanceWorkspaceMib,
+} from "../../src/db/instances.js";
 import { listMachines } from "../../src/db/machines.js";
 import { createRun, getRun } from "../../src/db/runs.js";
 import { eraseRepositoryTokens, gitTokensPath } from "../../src/coding/git.js";
@@ -35,15 +41,31 @@ let machineId: string;
 before(async () => {
   database = await connect(await createIsolatedDatabase(dbName));
   const now = new Date();
-  await insertGuild(database.pool, { guildId: "guild_seats", name: "seats", orgId: "org_home" }, now);
-  await addTestAgent(database.pool, "org_home", { agentId: AGENT, guildId: "guild_seats", name: "seated", config: agentConfig() }, now);
+  await insertGuild(
+    database.pool,
+    { guildId: "guild_seats", name: "seats", orgId: "org_home" },
+    now,
+  );
+  await addTestAgent(
+    database.pool,
+    "org_home",
+    { agentId: AGENT, guildId: "guild_seats", name: "seated", config: agentConfig() },
+    now,
+  );
   const primary = await getAgent(database.pool, AGENT);
   assert.ok(primary);
   machineId = primary.machine_id;
   second = newInstanceId();
   await insertInstance(
     database.pool,
-    { id: second, agentId: AGENT, ordinal: 2, machineId, machineSlot: primary.machine_slot + 7, state: "ready" },
+    {
+      id: second,
+      agentId: AGENT,
+      ordinal: 2,
+      machineId,
+      machineSlot: primary.machine_slot + 7,
+      state: "ready",
+    },
     now,
   );
 });
@@ -73,7 +95,10 @@ test("each instance is a seat of its own: home, runtime folder, ports, and git t
   const other = await getAgent(database.pool, AGENT, second);
   assert.ok(primary && other);
   assert.equal(primary.instance_id, AGENT);
-  assert.deepEqual([other.instance_id, other.instance_ordinal, other.machine_slot], [second, 2, primary.machine_slot + 7]);
+  assert.deepEqual(
+    [other.instance_id, other.instance_ordinal, other.machine_slot],
+    [second, 2, primary.machine_slot + 7],
+  );
   const [left, right] = [agentSeat(primary), agentSeat(other)];
   assert.equal(left.agentId, right.agentId, "both seats work for one agent");
   assert.equal(agentHome(right.instanceId), `/home/${second}`);
@@ -81,12 +106,18 @@ test("each instance is a seat of its own: home, runtime folder, ports, and git t
   assert.notEqual(seatEnvironment(left).PORT, seatEnvironment(right).PORT);
   assert.notEqual(agentRunDir(left.instanceId), agentRunDir(right.instanceId));
   assert.notEqual(gitTokensPath(left.instanceId), gitTokensPath(right.instanceId));
-  assert.equal(await getAgent(database.pool, "a_other_agent", second), null, "no agent reads another's instance");
+  assert.equal(
+    await getAgent(database.pool, "a_other_agent", second),
+    null,
+    "no agent reads another's instance",
+  );
 });
 
 test("one relative path holds each home's own content through a token erase, a restart's layout, and a sweep", async () => {
   const root = tempDir("guilds-instance-seats-");
-  const homes = [primaryInstanceId(AGENT), second].map((id) => prepareWorkspace(root, machineId, id));
+  const homes = [primaryInstanceId(AGENT), second].map((id) =>
+    prepareWorkspace(root, machineId, id),
+  );
   homes.forEach((home, index) => {
     mkdirSync(path.join(home, "repos"), { recursive: true });
     writeFileSync(path.join(home, "repos", "notes.txt"), `seat ${index + 1}`);
@@ -111,19 +142,36 @@ test("one relative path holds each home's own content through a token erase, a r
   });
   const machines = keptFolders([machineId], await protectedHomes(database.pool));
   assert.deepEqual(planWorkspaceSweep(root, machines, 0, new Date(Date.now() + 86_400_000)), []);
-  assert.equal(readFileSync(path.join(agentDirectory(root, machineId, primaryInstanceId(AGENT)), "repos", "notes.txt"), "utf8"), "seat 1");
-  assert.equal(readFileSync(path.join(agentDirectory(root, machineId, second), "repos", "notes.txt"), "utf8"), "seat 2");
+  assert.equal(
+    readFileSync(
+      path.join(agentDirectory(root, machineId, primaryInstanceId(AGENT)), "repos", "notes.txt"),
+      "utf8",
+    ),
+    "seat 1",
+  );
+  assert.equal(
+    readFileSync(path.join(agentDirectory(root, machineId, second), "repos", "notes.txt"), "utf8"),
+    "seat 2",
+  );
 });
 
 test("logins and disk are recorded per instance; the agent shows its primary's logins and the summed disk", async () => {
-  await markHarnessLogin(database.pool, second, { harness: "claude-code", account: "two@example.test" }, new Date());
+  await markHarnessLogin(
+    database.pool,
+    second,
+    { harness: "claude-code", account: "two@example.test" },
+    new Date(),
+  );
   await setInstanceWorkspaceMib(database.pool, primaryInstanceId(AGENT), 40);
   await setInstanceWorkspaceMib(database.pool, second, 2);
   const primary = await getAgent(database.pool, AGENT);
   const other = await getAgent(database.pool, AGENT, second);
   assert.deepEqual(primary?.harness_logins, {});
   assert.equal(other?.harness_logins["claude-code"]?.account, "two@example.test");
-  assert.deepEqual([primary?.workspace_mib, primary?.instance_workspace_mib, other?.instance_workspace_mib], [42, 40, 2]);
+  assert.deepEqual(
+    [primary?.workspace_mib, primary?.instance_workspace_mib, other?.instance_workspace_mib],
+    [42, 40, 2],
+  );
 });
 
 test("a run names its instance and ordinal; an instance that is not ready takes none", async () => {
@@ -131,16 +179,26 @@ test("a run names its instance and ordinal; an instance that is not ready takes 
   const run = await getRun(database.pool, "r_seat_two");
   assert.deepEqual([run?.instance_id, run?.instance_ordinal], [second, 2]);
   await setInstanceState(database.pool, second, "removing");
-  await assert.rejects(createRun(database.pool, newRun("r_seat_refused", second), new Date()), InstanceNotReady);
+  await assert.rejects(
+    createRun(database.pool, newRun("r_seat_refused", second), new Date()),
+    InstanceNotReady,
+  );
   await setInstanceState(database.pool, second, "ready");
   assert.equal(await getRun(database.pool, "r_seat_refused"), null);
 });
 
 test("lists, machines, and the group cursor see one logical agent", async () => {
-  const listed = (await listAgents(database.pool, "guild_seats")).filter((agent) => agent.id === AGENT);
+  const listed = (await listAgents(database.pool, "guild_seats")).filter(
+    (agent) => agent.id === AGENT,
+  );
   assert.equal(listed.length, 1);
-  const machine = (await listMachines(database.pool, "org_home")).find((row) => row.id === machineId);
+  const machine = (await listMachines(database.pool, "org_home")).find(
+    (row) => row.id === machineId,
+  );
   assert.equal(machine?.agents?.filter((agent) => agent.id === AGENT).length, 1);
-  const cursors = await database.pool.query("SELECT group_chat_delivered_through FROM agents WHERE id = $1", [AGENT]);
+  const cursors = await database.pool.query(
+    "SELECT group_chat_delivered_through FROM agents WHERE id = $1",
+    [AGENT],
+  );
   assert.equal(cursors.rowCount, 1);
 });
