@@ -216,7 +216,8 @@ The tabs, one route each:
 |---|---|
 | **Group chat** | [Group chat](group-chat.md) |
 | **Settings** | Below |
-| **State** (Notes, Files, Tables, Access, Prompt) | [Notes](notes.md), [Files](files.md), [Collections](collections.md#what-a-guild-or-an-agent-reaches), [Access](access.md#what-a-guild-or-an-agent-reaches), [Task](task.md#in-the-app) |
+| **State** (Notes, Files, Tables, Access) | [Notes](notes.md), [Files](files.md), [Collections](collections.md#what-a-guild-or-an-agent-reaches), [Access](access.md#what-a-guild-or-an-agent-reaches) |
+| **Prompt map** | [Task](task.md#guild-prompt-map) |
 | **Routines** | [Routines](routines.md) |
 | **Issues**, with the count of open issues | [Inbox and issues](inbox.md) |
 | **Tools**, **Secrets** | [Access](access.md) |

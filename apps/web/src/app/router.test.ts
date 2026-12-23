@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isRedirect } from "@tanstack/react-router";
 import type { JsonObject } from "../api/wire";
 import { router } from "./router";
 
@@ -37,6 +38,35 @@ test("an agent's chat opens a run on the step its search names", () => {
 test("a step without a run opens nothing", () => {
   assert.deepEqual(agentSearch({ call: "c1", seq: 4 }), {});
   assert.deepEqual(agentSearch({ run: "", call: "c1" }), {});
+});
+
+test("a guild's prompt map has its own tab, outside State", () => {
+  const matches = router.matchRoutes("/guilds/g1/prompts");
+  assert.deepEqual(
+    matches.map((match) => match.routeId),
+    ["__root__", "/guilds/$guildId", "/guilds/$guildId/prompts"],
+  );
+});
+
+test("the prompt map's old State address redirects to the tab, replacing itself", () => {
+  const { beforeLoad } = router.routesById["/guilds/$guildId/state/prompts"].options;
+  if (typeof beforeLoad !== "function") throw new TypeError("the old address redirects");
+  assert.throws(
+    () => beforeLoad({ params: { guildId: "g1" } } as Parameters<typeof beforeLoad>[0]),
+    (thrown: unknown) => {
+      assert.ok(isRedirect(thrown));
+      const { to, params, replace } = thrown.options;
+      assert.deepEqual(
+        { to, params, replace },
+        {
+          to: "/guilds/$guildId/prompts",
+          params: { guildId: "g1" },
+          replace: true,
+        },
+      );
+      return true;
+    },
+  );
 });
 
 test('the session history drawer opens on true, "true" or 1', () => {

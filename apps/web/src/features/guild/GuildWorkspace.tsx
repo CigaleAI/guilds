@@ -53,6 +53,7 @@ export const lastGuildKey = "guilds-last-guild";
 const otherTabs = [
   { route: "/guilds/$guildId/settings", label: "Settings" },
   { route: "/guilds/$guildId/state", label: "State" },
+  { route: "/guilds/$guildId/prompts", label: "Prompt map" },
   { route: "/guilds/$guildId/routines", label: "Routines" },
   { route: "/guilds/$guildId/issues", label: "Issues" },
   { route: "/guilds/$guildId/tools", label: "Tools" },
