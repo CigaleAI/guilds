@@ -17,6 +17,23 @@ export type SweepEntry = {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+/**
+ * The folders each machine's directory keeps, from `protectedHomes()`: every machine listed, even
+ * with no folder, and every owned folder under its machine. The sweep reads nothing else.
+ */
+export function keptFolders(
+  machineIds: readonly string[],
+  homes: ReadonlyArray<{ machineId: string; folder: string }>,
+): Map<string, Set<string>> {
+  const kept = new Map<string, Set<string>>(machineIds.map((id) => [id, new Set<string>()]));
+  for (const home of homes) {
+    const folders = kept.get(home.machineId) ?? new Set<string>();
+    folders.add(home.folder);
+    kept.set(home.machineId, folders);
+  }
+  return kept;
+}
+
 /** Arguments the sweep does not take; the message is its usage line. */
 export class SweepUsageError extends Error {
   constructor() {

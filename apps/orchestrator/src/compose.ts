@@ -44,7 +44,7 @@ import { installIntegrations } from "./instance/integrations.js";
 import { InstanceKeys } from "./instance/keys.js";
 import { installHarnessesOff } from "./coding/harnesses.js";
 import { refreshConnectorIntegrations, syncInstanceLogins } from "./connectors/instance.js";
-import { listMachinePlacements } from "./db/machines.js";
+import { protectedHomes } from "./db/instances.js";
 
 export type Server = {
   app: FastifyInstance;
@@ -279,7 +279,10 @@ async function prepareMountedHomes(db: Queryable, sandboxes: SandboxProvider, ro
   // can start.
   if (!sandboxes.workspace || sandboxes.mountedRoot) {
     await layOutAgentHomes({
-      placements: () => listMachinePlacements(db),
+      placements: async () =>
+        (await protectedHomes(db))
+          .filter((home) => home.reason === "instance")
+          .map((home) => ({ machineId: home.machineId, agentId: home.folder })),
       workspaceRootFor: async (machineId) => {
         if (sandboxes.mountedRoot) return sandboxes.mountedRoot(machineId);
         if (!sandboxes.machineHost) return root;

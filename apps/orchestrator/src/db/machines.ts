@@ -342,15 +342,3 @@ export async function listMachineIds(pool: Queryable): Promise<string[]> {
   return result.rows.map((row) => row.id);
 }
 
-/** Every agent with the machine it sits on, for laying out and sweeping their directories. */
-export async function listMachinePlacements(
-  pool: Queryable,
-): Promise<Array<{ machineId: string; agentId: string }>> {
-  const result = await pool.query<{ machine_id: string; id: string }>(
-    `SELECT machine_id, id FROM agent_instances ORDER BY machine_id, machine_slot`,
-  );
-  return result.rows.map((row) => ({
-    machineId: row.machine_id,
-    agentId: row.id,
-  }));
-}
