@@ -15,7 +15,11 @@ import {
 } from "../../src/db/instances.js";
 import { listMachines } from "../../src/db/machines.js";
 import { createRun, getRun } from "../../src/db/runs.js";
-import { eraseRepositoryTokens, gitTokensPath } from "../../src/coding/git.js";
+import { eraseRepositoryTokens, gitTokensPath, RepositoryTokens } from "../../src/coding/git.js";
+import type { PickedRepository } from "../../src/coding/repositories.js";
+import { getUsage, incrementUsage, listUsageCounters } from "../../src/db/usage.js";
+import { insertOrg } from "../../src/db/orgs.js";
+import { CodingRuns } from "../../src/generation/coding.js";
 import { agentSeat } from "../../src/generation/machines.js";
 import { agentHome } from "../../src/lib/agent-file.js";
 import { primaryInstanceId, type InstanceId } from "../../src/lib/instance-ids.js";
@@ -35,11 +39,13 @@ import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../h
 const dbName = uniqueDbName("agent_platform_instance_seats");
 const AGENT = "a_seats";
 let database: Database;
+let databaseUrl: string;
 let second: InstanceId;
 let machineId: string;
 
 before(async () => {
-  database = await connect(await createIsolatedDatabase(dbName));
+  databaseUrl = await createIsolatedDatabase(dbName);
+  database = await connect(databaseUrl);
   const now = new Date();
   await insertGuild(
     database.pool,
@@ -201,4 +207,137 @@ test("lists, machines, and the group cursor see one logical agent", async () => 
     [AGENT],
   );
   assert.equal(cursors.rowCount, 1);
+});
+
+test("a token refresh and a cancelled generation's cleanup on one instance leave the other's tokens and home", async () => {
+  const root = tempDir("guilds-instance-tokens-");
+  const homes = [primaryInstanceId(AGENT), second].map((id) =>
+    prepareWorkspace(root, machineId, id),
+  );
+  homes.forEach((home, index) => writeFileSync(path.join(home, "notes.txt"), `seat ${index + 1}`));
+  const written = new Map<string, string>();
+  const files = {
+    writeFiles: async (entries: Array<{ path: string; data: string }>) => {
+      for (const entry of entries) written.set(entry.path, entry.data);
+    },
+  };
+  let minted = 0;
+  const expiring = () => new Date(Date.now() + 60_000).toISOString();
+  const provider = {
+    mint: async (rows: PickedRepository[]) => {
+      minted += 1;
+      return new Map(
+        rows.map((row) => [row.name, { token: `tok_${minted}`, expires_at: expiring() }]),
+      );
+    },
+  };
+  const repositories = [{ name: "site", provider: "github" }] as PickedRepository[];
+  const tokensOf = () =>
+    new RepositoryTokens({ github: provider, access_token: provider } as never, repositories);
+  const [left, right] = [tokensOf(), tokensOf()];
+  await left.mint();
+  await left.write(files as never, primaryInstanceId(AGENT));
+  await right.mint();
+  await right.write(files as never, second);
+  // The primary's token is about to expire: its run mints and writes a new one, the second keeps its own.
+  assert.ok(left.needsRefresh());
+  await left.mint();
+  await left.write(files as never, primaryInstanceId(AGENT));
+  const tokenIn = (instanceId: InstanceId) =>
+    (
+      JSON.parse(written.get(gitTokensPath(instanceId)) ?? "{}") as {
+        repositories: Record<string, { token: string }>;
+      }
+    ).repositories.site?.token;
+  assert.deepEqual([tokenIn(primaryInstanceId(AGENT)), tokenIn(second)], ["tok_3", "tok_2"]);
+  // A cancelled generation on the second instance ends: its cleanup empties its own tokens alone.
+  const other = await getAgent(database.pool, AGENT, second);
+  assert.ok(other);
+  await new CodingRuns({} as never).releaseRepositories(other, { files } as never, ["site"]);
+  assert.deepEqual([tokenIn(primaryInstanceId(AGENT)), tokenIn(second)], ["tok_3", undefined]);
+  homes.forEach((home, index) =>
+    assert.equal(readFileSync(path.join(home, "notes.txt"), "utf8"), `seat ${index + 1}`),
+  );
+});
+
+test("after a restart the second instance reads back with its own seat and home", async () => {
+  const restarted = await connect(databaseUrl);
+  try {
+    const other = await getAgent(restarted.pool, AGENT, second);
+    assert.deepEqual([other?.instance_id, other?.instance_ordinal], [second, 2]);
+    assert.equal(agentSeat(other!).instanceId, second);
+    const homes = await protectedHomes(restarted.pool);
+    assert.ok(homes.some((home) => home.folder === second && home.reason === "instance"));
+  } finally {
+    await restarted.close();
+  }
+});
+
+test("usage of a run on the second instance counts toward one logical agent", async () => {
+  const client = await database.pool.connect();
+  try {
+    const before = Number((await getUsage(database.pool, "agent", AGENT))?.input_tokens ?? 0);
+    await incrementUsage(
+      client,
+      "r_seat_two",
+      { usage: { input_tokens: 11, output_tokens: 3, cache_read_tokens: 0 }, cost_usd: 0.01 },
+      new Date(),
+    );
+    assert.equal(
+      Number((await getUsage(database.pool, "agent", AGENT))?.input_tokens),
+      before + 11,
+    );
+  } finally {
+    client.release();
+  }
+  const counters = await listUsageCounters(database.pool);
+  assert.equal(
+    counters.filter((row) => row.scope_id === second).length,
+    0,
+    "no counter is kept per instance",
+  );
+});
+
+test("an organisation with agents is not deleted; once its guilds go, it leaves no instance", async () => {
+  const now = new Date();
+  const owner = await database.pool.query<{ id: string }>("SELECT id FROM users LIMIT 1");
+  await insertOrg(
+    database.pool,
+    { orgId: "org_gone", name: "gone", slug: "gone", userId: owner.rows[0]!.id },
+    now,
+  );
+  await insertGuild(database.pool, { guildId: "guild_gone", name: "gone", orgId: "org_gone" }, now);
+  await addTestAgent(
+    database.pool,
+    "org_gone",
+    { agentId: "a_gone", guildId: "guild_gone", name: "gone", config: agentConfig() },
+    now,
+  );
+  const gone = await getAgent(database.pool, "a_gone");
+  assert.ok(gone);
+  await insertInstance(
+    database.pool,
+    {
+      id: newInstanceId(),
+      agentId: "a_gone",
+      ordinal: 2,
+      machineId: gone.machine_id,
+      machineSlot: gone.machine_slot + 1,
+      state: "ready",
+    },
+    now,
+  );
+  const instances = async () =>
+    (await database.pool.query("SELECT 1 FROM agent_instances WHERE agent_id = 'a_gone'")).rowCount;
+  // An organisation is deleted only once it has no guild (users.ts); one with agents is refused whole.
+  await assert.rejects(
+    database.pool.query("DELETE FROM orgs WHERE id = 'org_gone'"),
+    /agents_org_id_fkey/,
+  );
+  assert.equal(await instances(), 2);
+  await database.pool.query("DELETE FROM guilds WHERE org_id = 'org_gone'");
+  await database.pool.query("DELETE FROM orgs WHERE id = 'org_gone'");
+  assert.equal(await instances(), 0);
+  assert.equal((await database.pool.query("SELECT 1 FROM agents WHERE id = 'a_gone'")).rowCount, 0);
+  assert.equal((await database.pool.query("SELECT 1 FROM orgs WHERE id = 'org_gone'")).rowCount, 0);
 });

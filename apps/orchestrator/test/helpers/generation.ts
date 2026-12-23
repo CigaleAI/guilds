@@ -284,6 +284,9 @@ export class FakeSandboxes {
   browser_starts: string[] = [];
   /** Agents whose processes stopped, with what stopped. */
   stopped: Array<{ agentId: string; what: "browser" | "purge" }> = [];
+  /** Instances whose Chrome started, and whose Chrome stopped, in order. */
+  browser_instance_starts: string[] = [];
+  browser_instance_stops: string[] = [];
   browser_failure: string | null = null;
 
   async ensure(machine: MachineSpec) {
@@ -301,10 +304,12 @@ export class FakeSandboxes {
       throw new SandboxError(this.browser_failure);
     }
     this.browser_starts.push(seat.agentId);
+    this.browser_instance_starts.push(seat.instanceId);
   }
 
   async stopBrowser(_sandbox: unknown, seat: AgentSeat): Promise<void> {
     this.stopped.push({ agentId: seat.agentId, what: "browser" });
+    this.browser_instance_stops.push(seat.instanceId);
   }
 
   async purgeAgent(_sandbox: unknown, seat: AgentSeat): Promise<void> {

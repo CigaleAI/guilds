@@ -545,7 +545,7 @@ export class RunGenerator {
     return {
       track_command: (executionId) => generations.trackCommand(runId, sandboxes.agent, executionId),
       ensure_browser: snapshot.browser ? () => machines.ensureRunBrowser(agent, sandboxes.machine) : null,
-      touch_browser: snapshot.browser ? () => machines.touchSandbox(agent.id) : null,
+      touch_browser: snapshot.browser ? () => machines.touchSandbox(agent.id, agent.instance_id) : null,
       cdp_target: snapshot.browser ? () => machines.sandboxes.cdpTarget(sandboxes.machine, agentSeat(agent)) : null,
       before_command: null,
       secret_store: secrets.secretStore(agent),

@@ -1,4 +1,4 @@
-import { asAgentId } from "../lib/instance-ids.js";
+import { asAgentId, asInstanceId } from "../lib/instance-ids.js";
 import type { CleanupTarget } from "../db/machine-cleanup.js";
 import type { WorkspaceDir } from "../lib/agent-file.js";
 import { MountedWorkspace, sameWorker, type WorkerCleanup, type MachineWorkspace } from "../sandbox/workspace.js";
@@ -121,8 +121,10 @@ export class AgentMachines {
   private readonly generations: ActiveGenerations;
   /** Each running machine's idle stop, by machine id. */
   readonly idle: IdleTimers;
-  /** Each running Chrome's idle stop, by agent id. */
+  /** Each running Chrome's idle stop, by instance id (a primary's is its agent's id). */
   readonly browserIdle: IdleTimers;
+  /** The agent of each instance whose Chrome idle stop is armed. */
+  private readonly browserAgents = new Map<string, string>();
   /** The machine of each agent whose Browser or CLI view started or had input, until it moves or goes. */
   private readonly touched = new Map<string, string>();
   /** Machines whose tier or size changed while an agent on them generated. */
@@ -144,8 +146,8 @@ export class AgentMachines {
     for (const machineId of this.idle.keys()) {
       this.cancelIdle(machineId);
     }
-    for (const agentId of this.browserIdle.keys()) {
-      this.cancelBrowserIdle(agentId);
+    for (const instanceId of this.browserIdle.keys()) {
+      this.cancelBrowserIdle(instanceId);
     }
   }
 
@@ -191,8 +193,8 @@ export class AgentMachines {
 
   /** Keeps the agent's Chrome up for a browser call: its idle stop restarts, or it starts. */
   async ensureRunBrowser(agent: AgentRow, sandbox: SandboxHandle): Promise<void> {
-    if (this.browserIdle.has(agent.id)) {
-      this.armBrowserIdle(agent.id);
+    if (this.browserIdle.has(agent.instance_id)) {
+      this.armBrowserIdle(agent.instance_id, agent.id);
       return;
     }
     await this.startAgentBrowser(agent, sandbox);
@@ -223,22 +225,42 @@ export class AgentMachines {
     return null;
   }
 
-  cancelBrowserIdle(agentId: string): void {
-    this.browserIdle.cancel(agentId);
+  /** Cancels the Chrome idle stop of one instance; a primary's instance id is its agent's id. */
+  cancelBrowserIdle(instanceId: string): void {
+    this.browserIdle.cancel(instanceId);
+    this.browserAgents.delete(instanceId);
   }
 
-  /** Arms an agent's Chrome idle stop: it stops after the idle timeout without a browser call or input. */
-  armBrowserIdle(agentId: string): void {
-    this.browserIdle.arm(agentId, () => this.stopAgentBrowser(agentId));
+  /** Cancels the Chrome idle stop of every instance of the agent. */
+  private cancelAgentBrowserIdles(agentId: string): void {
+    for (const instanceId of this.agentBrowserInstances(agentId)) {
+      this.cancelBrowserIdle(instanceId);
+    }
+  }
+
+  /** The agent's primary and every instance of it whose Chrome idle stop is armed. */
+  private agentBrowserInstances(agentId: string): string[] {
+    const armed = [...this.browserAgents].filter(([, owner]) => owner === agentId).map(([instanceId]) => instanceId);
+    return [...new Set([agentId, ...armed])];
   }
 
   /**
-   * Stops the agent's Chrome when its machine runs. Its profile and logins stay in its home.
-   * Returns the failure of a stop that did not go through.
+   * Arms an instance's Chrome idle stop: it stops after the idle timeout without a browser call
+   * or input. Each instance has its own timer and its own Chrome.
    */
-  async stopAgentBrowser(agentId: string): Promise<OperationFailure | null> {
-    this.cancelBrowserIdle(agentId);
-    const agent = await this.db.getAgent(agentId);
+  armBrowserIdle(instanceId: string, agentId: string = instanceId): void {
+    this.browserAgents.set(instanceId, agentId);
+    this.browserIdle.arm(instanceId, () => this.stopAgentBrowser(agentId, instanceId));
+  }
+
+  /**
+   * Stops the Chrome of one instance of the agent, its primary by default, when its machine
+   * runs. Its profile and logins stay in its home. Returns the failure of a stop that did not
+   * go through.
+   */
+  async stopAgentBrowser(agentId: string, instanceId: string = agentId): Promise<OperationFailure | null> {
+    this.cancelBrowserIdle(instanceId);
+    const agent = await this.db.getAgent(agentId, asInstanceId(instanceId));
     if (agent === null) {
       return null;
     }
@@ -297,7 +319,9 @@ export class AgentMachines {
    * tab starts it again with them. Other agents on the machine keep theirs.
    */
   async agentBrowserChanged(agentId: string): Promise<void> {
-    logOperationFailure(await this.stopAgentBrowser(agentId));
+    for (const instanceId of this.agentBrowserInstances(agentId)) {
+      logOperationFailure(await this.stopAgentBrowser(agentId, instanceId));
+    }
   }
 
   /** The agent's Chrome for the Browser tab: its machine woken, its display and noVNC up. */
@@ -315,7 +339,6 @@ export class AgentMachines {
 
   /** Starts the agent's Chrome on its machine and arms its idle stop. */
   async startAgentBrowser(agent: AgentRow, sandbox: SandboxHandle): Promise<void> {
-    const agentId = agent.id;
     try {
       await this.sandboxes.startBrowser(sandbox, agentSeat(agent));
     } catch (error) {
@@ -324,7 +347,7 @@ export class AgentMachines {
       }
       throw error;
     }
-    this.armBrowserIdle(agentId);
+    this.armBrowserIdle(agent.instance_id, agent.id);
   }
 
   async browserProxyTarget(agentId: string): Promise<ProxyTarget> {
@@ -440,9 +463,9 @@ export class AgentMachines {
    * Operator input on a proxied Browser or CLI view counts as activity: the armed idle timers of
    * the agent's machine and of its Chrome restart.
    */
-  touchSandbox(agentId: string): void {
-    if (this.browserIdle.has(agentId)) {
-      this.armBrowserIdle(agentId);
+  touchSandbox(agentId: string, instanceId: string = agentId): void {
+    if (this.browserIdle.has(instanceId)) {
+      this.armBrowserIdle(instanceId, agentId);
     }
     const known = this.touched.get(agentId);
     if (known !== undefined) {
@@ -475,7 +498,7 @@ export class AgentMachines {
   async removeAgent(agent: AgentRow): Promise<OperationFailure | null> {
     const agentId = agent.id;
     const machineId = agent.machine_id;
-    this.cancelBrowserIdle(agentId);
+    this.cancelAgentBrowserIdles(agentId);
     this.touched.delete(agentId);
     const failure = await this.purgeAgentProcesses(agent);
     await (await this.workspace(machineId)).remove(agentId);
@@ -526,7 +549,7 @@ export class AgentMachines {
     this.generations.holdAgent(agentId);
     this.touched.delete(agentId);
     try {
-      this.cancelBrowserIdle(agentId);
+      this.cancelAgentBrowserIdles(agentId);
       const sandbox = await this.sandboxes.connectRunning(from);
       if (sandbox !== null) {
         await this.sandboxes.purgeAgent(sandbox, agentSeat(agent));

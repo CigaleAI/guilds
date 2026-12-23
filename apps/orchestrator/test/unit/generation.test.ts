@@ -1,3 +1,4 @@
+import { asInstanceId } from "../../src/lib/instance-ids.js";
 import assert from "node:assert/strict";
 import { PLATFORM_SEED_TOOLS } from "../../src/access/runtime.js";
 import { existsSync, mkdirSync, readFileSync as _readFileSync, writeFileSync } from "node:fs";
@@ -1828,6 +1829,38 @@ describe("generation", { concurrency: 1 }, () => {
     assert.deepEqual(sandboxes.stopped, [{ agentId: "a_1", what: "browser" }]);
     assert.deepEqual(sandboxes.destroyed, [], "the machine stays while the agent generates");
     loop.endGeneration("r_1");
+    loop.machines.cancelIdle("mach_1");
+  });
+
+  test("each_instance_has_its_own_chrome_idle_stop", async () => {
+    const db = new FakeDB({});
+    db.agent.config = { ...AGENT_CONFIG, browser: true };
+    const primary = agentRow({ config: { ...AGENT_CONFIG, browser: true } });
+    const second = { ...primary, instance_id: asInstanceId("ai_seat_2"), instance_ordinal: 2 };
+    const getAgent = db.getAgent.bind(db);
+    db.getAgent = async (agentId: string, instanceId?: string) =>
+      instanceId === second.instance_id ? second : getAgent(agentId);
+    const sandboxes = new FakeSandboxes();
+    sandboxes.running.add("mach_1");
+    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 60 });
+    const sandbox = { id: "sbx_fake", commands: sandboxes.commands } as never;
+    await loop.machines.ensureRunBrowser(primary, sandbox);
+    await loop.machines.ensureRunBrowser(second, sandbox);
+    assert.deepEqual(sandboxes.browser_instance_starts, ["a_1", "ai_seat_2"]);
+    // Browser calls on the second instance keep its Chrome up; the primary's times out alone.
+    for (let tick = 0; tick < 10; tick += 1) {
+      await sleep(15);
+      loop.machines.touchSandbox("a_1", second.instance_id);
+    }
+    assert.deepEqual(sandboxes.browser_instance_stops, ["a_1"]);
+    assert.ok(loop.machines.browserIdle.has("ai_seat_2"));
+    await sleep(150);
+    assert.deepEqual(sandboxes.browser_instance_stops, ["a_1", "ai_seat_2"]);
+    // A browser settings change stops every instance's Chrome that runs.
+    await loop.machines.ensureRunBrowser(second, sandbox);
+    await loop.machines.agentBrowserChanged("a_1");
+    assert.deepEqual(sandboxes.browser_instance_stops.slice(2), ["a_1", "ai_seat_2"]);
+    assert.deepEqual(loop.machines.browserIdle.keys(), []);
     loop.machines.cancelIdle("mach_1");
   });
 
