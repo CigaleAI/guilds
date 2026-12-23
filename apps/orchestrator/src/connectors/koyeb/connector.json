@@ -1,0 +1,31 @@
+{
+  "slug": "koyeb",
+  "display_name": "Koyeb",
+  "auth": {
+    "kind": "token",
+    "fields": [
+      {
+        "name": "token",
+        "label": "Koyeb API token",
+        "secret": true
+      }
+    ]
+  },
+  "description": "Check what runs on Koyeb: list the organization's services, read one service's status with its deployments and instances, and query its build and runtime logs.",
+  "limitations": "Read-only. No deploys, restarts, scaling, or configuration changes. Logs come from Koyeb's retention window, at most 500 lines a call.",
+  "setup_hint": "Connect with a Koyeb API token from Settings → API. The token reads the one organization it was created in.",
+  "tools": [
+    {
+      "name": "list_services",
+      "description": "List the Koyeb services of the connected organization. Optional name filters by service name. Returns each service's id, app/name, type, and status. Use the id with service_status and logs."
+    },
+    {
+      "name": "service_status",
+      "description": "Check whether one Koyeb service is up. Returns the service's status and messages, its active deployment (and its latest one while a new deployment rolls out), and the instances of the current deployment with each one's id, status, region, and messages. HEALTHY means up."
+    },
+    {
+      "name": "logs",
+      "description": "Read the most recent log lines of a Koyeb service, deployment, or instance, oldest first. Give service_id, deployment_id, or instance_id. type is runtime (default) or build. Optional stream (stdout, stderr, or koyeb for system events), text to search for, start/end (ISO timestamps, default the last 15 minutes), and limit (default 100, max 500)."
+    }
+  ]
+}

@@ -14,6 +14,8 @@ import githubManifest from "./github/connector.json" with { type: "json" };
 import github from "./github/adapter.js";
 import gmailManifest from "./gmail/connector.json" with { type: "json" };
 import gmail from "./gmail/adapter.js";
+import koyebManifest from "./koyeb/connector.json" with { type: "json" };
+import koyeb from "./koyeb/adapter.js";
 import notionManifest from "./notion/connector.json" with { type: "json" };
 import openseaManifest from "./opensea/connector.json" with { type: "json" };
 import opensea from "./opensea/adapter.js";
@@ -48,6 +50,7 @@ export const CORE_CONNECTORS: readonly ConnectorEntry[] = [
   folderEntry(qontoManifest, qonto, folder("qonto")),
   folderEntry(dexpaprikaManifest, dexpaprika, folder("dexpaprika")),
   folderEntry(tavilyManifest, tavily, folder("tavily")),
+  folderEntry(koyebManifest, koyeb, folder("koyeb")),
 ];
 
 /** Core's connectors. */

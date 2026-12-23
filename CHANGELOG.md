@@ -8,6 +8,10 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** A **Koyeb** connector reads what runs on Koyeb with a
+Koyeb API token: it lists services, shows a service's status with its
+deployments and instances, and reads build and runtime logs.
+
 **Changed.** **Prompt map** is a guild tab after **State**, at
 `/guilds/<id>/prompts`. Links to the old `…/state/prompts` address
 open it.

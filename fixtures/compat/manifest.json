@@ -47,7 +47,7 @@
       "path": "http/routes.json",
       "source": "recorded HTTP request/response pairs",
       "generator_version": "1",
-      "sha256": "1c69eeb25776498ba9de4ad4614ec383c7c9f4d99864ed2e31c2a3a35668d995"
+      "sha256": "f32018908f040df205ce37547eba6efaf536f45883ea12303444f52c49ada91d"
     },
     {
       "path": "ids/shape.json",
@@ -101,7 +101,7 @@
       "path": "seed/manifest.json",
       "source": "clean-database seed rows: system, dev, runtime bootstrap",
       "generator_version": "1",
-      "sha256": "36a288b9eb7ced48b62d995c1e829a9f9f8adcaa83824526a299bda9ec87bd04"
+      "sha256": "d27218b7c4c484835b32e6dff755ccf53e21579d7aa245a4b7f23da019bc3351"
     },
     {
       "path": "sse/channel-split-run.txt",

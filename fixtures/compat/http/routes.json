@@ -3301,6 +3301,141 @@
                 "experimental": false
               },
               {
+                "id": "mcp_koyeb",
+                "slug": "koyeb",
+                "name": "Koyeb",
+                "auth": "token",
+                "enabled": false,
+                "source_scope": null,
+                "connection_id": null,
+                "status": null,
+                "account_hint": "",
+                "connection_owner_scope": null,
+                "overlay": null,
+                "tools": [
+                  {
+                    "name": "koyeb_list_services",
+                    "remote_name": "list_services",
+                    "description": "List the Koyeb services of the connected organization. Optional name filters by service name. Returns each service's id, app/name, type, and status. Use the id with service_status and logs.",
+                    "input_schema": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "Keep the services whose name matches."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  },
+                  {
+                    "name": "koyeb_logs",
+                    "remote_name": "logs",
+                    "description": "Read the most recent log lines of a Koyeb service, deployment, or instance, oldest first. Give service_id, deployment_id, or instance_id. type is runtime (default) or build. Optional stream (stdout, stderr, or koyeb for system events), text to search for, start/end (ISO timestamps, default the last 15 minutes), and limit (default 100, max 500).",
+                    "input_schema": {
+                      "type": "object",
+                      "properties": {
+                        "service_id": {
+                          "type": "string",
+                          "description": "Read the logs of this service."
+                        },
+                        "deployment_id": {
+                          "type": "string",
+                          "description": "Read the logs of this deployment."
+                        },
+                        "instance_id": {
+                          "type": "string",
+                          "description": "Read the logs of this instance."
+                        },
+                        "type": {
+                          "description": "Default runtime.",
+                          "type": "string",
+                          "enum": [
+                            "runtime",
+                            "build"
+                          ]
+                        },
+                        "stream": {
+                          "description": "Keep one stream. koyeb is Koyeb's own system events. Default: every stream.",
+                          "type": "string",
+                          "enum": [
+                            "stdout",
+                            "stderr",
+                            "koyeb"
+                          ]
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Keep the lines that contain this text."
+                        },
+                        "start": {
+                          "type": "string",
+                          "description": "ISO timestamp the period starts at. Default: 15 minutes ago."
+                        },
+                        "end": {
+                          "type": "string",
+                          "description": "ISO timestamp the period ends at. Default: now."
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "description": "Lines to return, the most recent. Default 100, max 500."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  },
+                  {
+                    "name": "koyeb_service_status",
+                    "remote_name": "service_status",
+                    "description": "Check whether one Koyeb service is up. Returns the service's status and messages, its active deployment (and its latest one while a new deployment rolls out), and the instances of the current deployment with each one's id, status, region, and messages. HEALTHY means up.",
+                    "input_schema": {
+                      "type": "object",
+                      "required": [
+                        "service_id"
+                      ],
+                      "properties": {
+                        "service_id": {
+                          "type": "string",
+                          "description": "Id of the service, from list_services."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  }
+                ],
+                "description": "Check what runs on Koyeb: list the organization's services, read one service's status with its deployments and instances, and query its build and runtime logs.",
+                "limitations": "Read-only. No deploys, restarts, scaling, or configuration changes. Logs come from Koyeb's retention window, at most 500 lines a call.",
+                "setup_hint": "Connect with a Koyeb API token from Settings \u2192 API. The token reads the one organization it was created in.",
+                "oauth_strategy": "none",
+                "oauth_setup_state": "not_applicable",
+                "catalog_enabled": true,
+                "org_owned": false,
+                "auth_fields": [
+                  {
+                    "name": "token",
+                    "label": "Koyeb API token",
+                    "secret": true
+                  }
+                ],
+                "settings_schema": null,
+                "source": "core",
+                "verified": true,
+                "experimental": false,
+                "publisher": "guilds",
+                "logo_url": null,
+                "settings": {},
+                "needs_settings": false
+              },
+              {
                 "id": "mcp_notion",
                 "slug": "notion",
                 "name": "Notion",
@@ -6298,6 +6433,141 @@
                 "experimental": false
               },
               {
+                "id": "mcp_koyeb",
+                "slug": "koyeb",
+                "name": "Koyeb",
+                "auth": "token",
+                "enabled": false,
+                "source_scope": null,
+                "connection_id": null,
+                "status": null,
+                "account_hint": "",
+                "connection_owner_scope": null,
+                "overlay": null,
+                "tools": [
+                  {
+                    "name": "koyeb_list_services",
+                    "remote_name": "list_services",
+                    "description": "List the Koyeb services of the connected organization. Optional name filters by service name. Returns each service's id, app/name, type, and status. Use the id with service_status and logs.",
+                    "input_schema": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "Keep the services whose name matches."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  },
+                  {
+                    "name": "koyeb_logs",
+                    "remote_name": "logs",
+                    "description": "Read the most recent log lines of a Koyeb service, deployment, or instance, oldest first. Give service_id, deployment_id, or instance_id. type is runtime (default) or build. Optional stream (stdout, stderr, or koyeb for system events), text to search for, start/end (ISO timestamps, default the last 15 minutes), and limit (default 100, max 500).",
+                    "input_schema": {
+                      "type": "object",
+                      "properties": {
+                        "service_id": {
+                          "type": "string",
+                          "description": "Read the logs of this service."
+                        },
+                        "deployment_id": {
+                          "type": "string",
+                          "description": "Read the logs of this deployment."
+                        },
+                        "instance_id": {
+                          "type": "string",
+                          "description": "Read the logs of this instance."
+                        },
+                        "type": {
+                          "description": "Default runtime.",
+                          "type": "string",
+                          "enum": [
+                            "runtime",
+                            "build"
+                          ]
+                        },
+                        "stream": {
+                          "description": "Keep one stream. koyeb is Koyeb's own system events. Default: every stream.",
+                          "type": "string",
+                          "enum": [
+                            "stdout",
+                            "stderr",
+                            "koyeb"
+                          ]
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Keep the lines that contain this text."
+                        },
+                        "start": {
+                          "type": "string",
+                          "description": "ISO timestamp the period starts at. Default: 15 minutes ago."
+                        },
+                        "end": {
+                          "type": "string",
+                          "description": "ISO timestamp the period ends at. Default: now."
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "description": "Lines to return, the most recent. Default 100, max 500."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  },
+                  {
+                    "name": "koyeb_service_status",
+                    "remote_name": "service_status",
+                    "description": "Check whether one Koyeb service is up. Returns the service's status and messages, its active deployment (and its latest one while a new deployment rolls out), and the instances of the current deployment with each one's id, status, region, and messages. HEALTHY means up.",
+                    "input_schema": {
+                      "type": "object",
+                      "required": [
+                        "service_id"
+                      ],
+                      "properties": {
+                        "service_id": {
+                          "type": "string",
+                          "description": "Id of the service, from list_services."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  }
+                ],
+                "description": "Check what runs on Koyeb: list the organization's services, read one service's status with its deployments and instances, and query its build and runtime logs.",
+                "limitations": "Read-only. No deploys, restarts, scaling, or configuration changes. Logs come from Koyeb's retention window, at most 500 lines a call.",
+                "setup_hint": "Connect with a Koyeb API token from Settings \u2192 API. The token reads the one organization it was created in.",
+                "oauth_strategy": "none",
+                "oauth_setup_state": "not_applicable",
+                "catalog_enabled": true,
+                "org_owned": false,
+                "auth_fields": [
+                  {
+                    "name": "token",
+                    "label": "Koyeb API token",
+                    "secret": true
+                  }
+                ],
+                "settings_schema": null,
+                "source": "core",
+                "verified": true,
+                "experimental": false,
+                "publisher": "guilds",
+                "logo_url": null,
+                "settings": {},
+                "needs_settings": false
+              },
+              {
                 "id": "mcp_notion",
                 "slug": "notion",
                 "name": "Notion",
@@ -9293,6 +9563,141 @@
                 "needs_settings": false,
                 "org_owned": false,
                 "experimental": false
+              },
+              {
+                "id": "mcp_koyeb",
+                "slug": "koyeb",
+                "name": "Koyeb",
+                "auth": "token",
+                "enabled": false,
+                "source_scope": null,
+                "connection_id": null,
+                "status": null,
+                "account_hint": "",
+                "connection_owner_scope": null,
+                "overlay": null,
+                "tools": [
+                  {
+                    "name": "koyeb_list_services",
+                    "remote_name": "list_services",
+                    "description": "List the Koyeb services of the connected organization. Optional name filters by service name. Returns each service's id, app/name, type, and status. Use the id with service_status and logs.",
+                    "input_schema": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "Keep the services whose name matches."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  },
+                  {
+                    "name": "koyeb_logs",
+                    "remote_name": "logs",
+                    "description": "Read the most recent log lines of a Koyeb service, deployment, or instance, oldest first. Give service_id, deployment_id, or instance_id. type is runtime (default) or build. Optional stream (stdout, stderr, or koyeb for system events), text to search for, start/end (ISO timestamps, default the last 15 minutes), and limit (default 100, max 500).",
+                    "input_schema": {
+                      "type": "object",
+                      "properties": {
+                        "service_id": {
+                          "type": "string",
+                          "description": "Read the logs of this service."
+                        },
+                        "deployment_id": {
+                          "type": "string",
+                          "description": "Read the logs of this deployment."
+                        },
+                        "instance_id": {
+                          "type": "string",
+                          "description": "Read the logs of this instance."
+                        },
+                        "type": {
+                          "description": "Default runtime.",
+                          "type": "string",
+                          "enum": [
+                            "runtime",
+                            "build"
+                          ]
+                        },
+                        "stream": {
+                          "description": "Keep one stream. koyeb is Koyeb's own system events. Default: every stream.",
+                          "type": "string",
+                          "enum": [
+                            "stdout",
+                            "stderr",
+                            "koyeb"
+                          ]
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Keep the lines that contain this text."
+                        },
+                        "start": {
+                          "type": "string",
+                          "description": "ISO timestamp the period starts at. Default: 15 minutes ago."
+                        },
+                        "end": {
+                          "type": "string",
+                          "description": "ISO timestamp the period ends at. Default: now."
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "description": "Lines to return, the most recent. Default 100, max 500."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  },
+                  {
+                    "name": "koyeb_service_status",
+                    "remote_name": "service_status",
+                    "description": "Check whether one Koyeb service is up. Returns the service's status and messages, its active deployment (and its latest one while a new deployment rolls out), and the instances of the current deployment with each one's id, status, region, and messages. HEALTHY means up.",
+                    "input_schema": {
+                      "type": "object",
+                      "required": [
+                        "service_id"
+                      ],
+                      "properties": {
+                        "service_id": {
+                          "type": "string",
+                          "description": "Id of the service, from list_services."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  }
+                ],
+                "description": "Check what runs on Koyeb: list the organization's services, read one service's status with its deployments and instances, and query its build and runtime logs.",
+                "limitations": "Read-only. No deploys, restarts, scaling, or configuration changes. Logs come from Koyeb's retention window, at most 500 lines a call.",
+                "setup_hint": "Connect with a Koyeb API token from Settings \u2192 API. The token reads the one organization it was created in.",
+                "oauth_strategy": "none",
+                "oauth_setup_state": "not_applicable",
+                "catalog_enabled": true,
+                "org_owned": false,
+                "auth_fields": [
+                  {
+                    "name": "token",
+                    "label": "Koyeb API token",
+                    "secret": true
+                  }
+                ],
+                "settings_schema": null,
+                "source": "core",
+                "verified": true,
+                "experimental": false,
+                "publisher": "guilds",
+                "logo_url": null,
+                "settings": {},
+                "needs_settings": false
               },
               {
                 "id": "mcp_notion",
@@ -12347,6 +12752,141 @@
                 "experimental": false
               },
               {
+                "id": "mcp_koyeb",
+                "slug": "koyeb",
+                "name": "Koyeb",
+                "auth": "token",
+                "enabled": false,
+                "source_scope": null,
+                "connection_id": null,
+                "status": null,
+                "account_hint": "",
+                "connection_owner_scope": null,
+                "overlay": null,
+                "tools": [
+                  {
+                    "name": "koyeb_list_services",
+                    "remote_name": "list_services",
+                    "description": "List the Koyeb services of the connected organization. Optional name filters by service name. Returns each service's id, app/name, type, and status. Use the id with service_status and logs.",
+                    "input_schema": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "Keep the services whose name matches."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  },
+                  {
+                    "name": "koyeb_logs",
+                    "remote_name": "logs",
+                    "description": "Read the most recent log lines of a Koyeb service, deployment, or instance, oldest first. Give service_id, deployment_id, or instance_id. type is runtime (default) or build. Optional stream (stdout, stderr, or koyeb for system events), text to search for, start/end (ISO timestamps, default the last 15 minutes), and limit (default 100, max 500).",
+                    "input_schema": {
+                      "type": "object",
+                      "properties": {
+                        "service_id": {
+                          "type": "string",
+                          "description": "Read the logs of this service."
+                        },
+                        "deployment_id": {
+                          "type": "string",
+                          "description": "Read the logs of this deployment."
+                        },
+                        "instance_id": {
+                          "type": "string",
+                          "description": "Read the logs of this instance."
+                        },
+                        "type": {
+                          "description": "Default runtime.",
+                          "type": "string",
+                          "enum": [
+                            "runtime",
+                            "build"
+                          ]
+                        },
+                        "stream": {
+                          "description": "Keep one stream. koyeb is Koyeb's own system events. Default: every stream.",
+                          "type": "string",
+                          "enum": [
+                            "stdout",
+                            "stderr",
+                            "koyeb"
+                          ]
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Keep the lines that contain this text."
+                        },
+                        "start": {
+                          "type": "string",
+                          "description": "ISO timestamp the period starts at. Default: 15 minutes ago."
+                        },
+                        "end": {
+                          "type": "string",
+                          "description": "ISO timestamp the period ends at. Default: now."
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "description": "Lines to return, the most recent. Default 100, max 500."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  },
+                  {
+                    "name": "koyeb_service_status",
+                    "remote_name": "service_status",
+                    "description": "Check whether one Koyeb service is up. Returns the service's status and messages, its active deployment (and its latest one while a new deployment rolls out), and the instances of the current deployment with each one's id, status, region, and messages. HEALTHY means up.",
+                    "input_schema": {
+                      "type": "object",
+                      "required": [
+                        "service_id"
+                      ],
+                      "properties": {
+                        "service_id": {
+                          "type": "string",
+                          "description": "Id of the service, from list_services."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  }
+                ],
+                "description": "Check what runs on Koyeb: list the organization's services, read one service's status with its deployments and instances, and query its build and runtime logs.",
+                "limitations": "Read-only. No deploys, restarts, scaling, or configuration changes. Logs come from Koyeb's retention window, at most 500 lines a call.",
+                "setup_hint": "Connect with a Koyeb API token from Settings \u2192 API. The token reads the one organization it was created in.",
+                "oauth_strategy": "none",
+                "oauth_setup_state": "not_applicable",
+                "catalog_enabled": true,
+                "org_owned": false,
+                "auth_fields": [
+                  {
+                    "name": "token",
+                    "label": "Koyeb API token",
+                    "secret": true
+                  }
+                ],
+                "settings_schema": null,
+                "source": "core",
+                "verified": true,
+                "experimental": false,
+                "publisher": "guilds",
+                "logo_url": null,
+                "settings": {},
+                "needs_settings": false
+              },
+              {
                 "id": "mcp_notion",
                 "slug": "notion",
                 "name": "Notion",
@@ -15342,6 +15882,141 @@
                 "needs_settings": false,
                 "org_owned": false,
                 "experimental": false
+              },
+              {
+                "id": "mcp_koyeb",
+                "slug": "koyeb",
+                "name": "Koyeb",
+                "auth": "token",
+                "enabled": false,
+                "source_scope": null,
+                "connection_id": null,
+                "status": null,
+                "account_hint": "",
+                "connection_owner_scope": null,
+                "overlay": null,
+                "tools": [
+                  {
+                    "name": "koyeb_list_services",
+                    "remote_name": "list_services",
+                    "description": "List the Koyeb services of the connected organization. Optional name filters by service name. Returns each service's id, app/name, type, and status. Use the id with service_status and logs.",
+                    "input_schema": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "Keep the services whose name matches."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  },
+                  {
+                    "name": "koyeb_logs",
+                    "remote_name": "logs",
+                    "description": "Read the most recent log lines of a Koyeb service, deployment, or instance, oldest first. Give service_id, deployment_id, or instance_id. type is runtime (default) or build. Optional stream (stdout, stderr, or koyeb for system events), text to search for, start/end (ISO timestamps, default the last 15 minutes), and limit (default 100, max 500).",
+                    "input_schema": {
+                      "type": "object",
+                      "properties": {
+                        "service_id": {
+                          "type": "string",
+                          "description": "Read the logs of this service."
+                        },
+                        "deployment_id": {
+                          "type": "string",
+                          "description": "Read the logs of this deployment."
+                        },
+                        "instance_id": {
+                          "type": "string",
+                          "description": "Read the logs of this instance."
+                        },
+                        "type": {
+                          "description": "Default runtime.",
+                          "type": "string",
+                          "enum": [
+                            "runtime",
+                            "build"
+                          ]
+                        },
+                        "stream": {
+                          "description": "Keep one stream. koyeb is Koyeb's own system events. Default: every stream.",
+                          "type": "string",
+                          "enum": [
+                            "stdout",
+                            "stderr",
+                            "koyeb"
+                          ]
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Keep the lines that contain this text."
+                        },
+                        "start": {
+                          "type": "string",
+                          "description": "ISO timestamp the period starts at. Default: 15 minutes ago."
+                        },
+                        "end": {
+                          "type": "string",
+                          "description": "ISO timestamp the period ends at. Default: now."
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "description": "Lines to return, the most recent. Default 100, max 500."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  },
+                  {
+                    "name": "koyeb_service_status",
+                    "remote_name": "service_status",
+                    "description": "Check whether one Koyeb service is up. Returns the service's status and messages, its active deployment (and its latest one while a new deployment rolls out), and the instances of the current deployment with each one's id, status, region, and messages. HEALTHY means up.",
+                    "input_schema": {
+                      "type": "object",
+                      "required": [
+                        "service_id"
+                      ],
+                      "properties": {
+                        "service_id": {
+                          "type": "string",
+                          "description": "Id of the service, from list_services."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enabled": false,
+                    "source_scope": null,
+                    "overlay": null
+                  }
+                ],
+                "description": "Check what runs on Koyeb: list the organization's services, read one service's status with its deployments and instances, and query its build and runtime logs.",
+                "limitations": "Read-only. No deploys, restarts, scaling, or configuration changes. Logs come from Koyeb's retention window, at most 500 lines a call.",
+                "setup_hint": "Connect with a Koyeb API token from Settings \u2192 API. The token reads the one organization it was created in.",
+                "oauth_strategy": "none",
+                "oauth_setup_state": "not_applicable",
+                "catalog_enabled": true,
+                "org_owned": false,
+                "auth_fields": [
+                  {
+                    "name": "token",
+                    "label": "Koyeb API token",
+                    "secret": true
+                  }
+                ],
+                "settings_schema": null,
+                "source": "core",
+                "verified": true,
+                "experimental": false,
+                "publisher": "guilds",
+                "logo_url": null,
+                "settings": {},
+                "needs_settings": false
               },
               {
                 "id": "mcp_notion",
@@ -23885,6 +24560,141 @@
               "experimental": false
             },
             {
+              "id": "mcp_koyeb",
+              "slug": "koyeb",
+              "name": "Koyeb",
+              "auth": "token",
+              "enabled": false,
+              "source_scope": null,
+              "connection_id": null,
+              "status": null,
+              "account_hint": "",
+              "connection_owner_scope": null,
+              "overlay": null,
+              "tools": [
+                {
+                  "name": "koyeb_list_services",
+                  "remote_name": "list_services",
+                  "description": "List the Koyeb services of the connected organization. Optional name filters by service name. Returns each service's id, app/name, type, and status. Use the id with service_status and logs.",
+                  "input_schema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "Keep the services whose name matches."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "enabled": false,
+                  "source_scope": null,
+                  "overlay": null
+                },
+                {
+                  "name": "koyeb_logs",
+                  "remote_name": "logs",
+                  "description": "Read the most recent log lines of a Koyeb service, deployment, or instance, oldest first. Give service_id, deployment_id, or instance_id. type is runtime (default) or build. Optional stream (stdout, stderr, or koyeb for system events), text to search for, start/end (ISO timestamps, default the last 15 minutes), and limit (default 100, max 500).",
+                  "input_schema": {
+                    "type": "object",
+                    "properties": {
+                      "service_id": {
+                        "type": "string",
+                        "description": "Read the logs of this service."
+                      },
+                      "deployment_id": {
+                        "type": "string",
+                        "description": "Read the logs of this deployment."
+                      },
+                      "instance_id": {
+                        "type": "string",
+                        "description": "Read the logs of this instance."
+                      },
+                      "type": {
+                        "description": "Default runtime.",
+                        "type": "string",
+                        "enum": [
+                          "runtime",
+                          "build"
+                        ]
+                      },
+                      "stream": {
+                        "description": "Keep one stream. koyeb is Koyeb's own system events. Default: every stream.",
+                        "type": "string",
+                        "enum": [
+                          "stdout",
+                          "stderr",
+                          "koyeb"
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "Keep the lines that contain this text."
+                      },
+                      "start": {
+                        "type": "string",
+                        "description": "ISO timestamp the period starts at. Default: 15 minutes ago."
+                      },
+                      "end": {
+                        "type": "string",
+                        "description": "ISO timestamp the period ends at. Default: now."
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "description": "Lines to return, the most recent. Default 100, max 500."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "enabled": false,
+                  "source_scope": null,
+                  "overlay": null
+                },
+                {
+                  "name": "koyeb_service_status",
+                  "remote_name": "service_status",
+                  "description": "Check whether one Koyeb service is up. Returns the service's status and messages, its active deployment (and its latest one while a new deployment rolls out), and the instances of the current deployment with each one's id, status, region, and messages. HEALTHY means up.",
+                  "input_schema": {
+                    "type": "object",
+                    "required": [
+                      "service_id"
+                    ],
+                    "properties": {
+                      "service_id": {
+                        "type": "string",
+                        "description": "Id of the service, from list_services."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "enabled": false,
+                  "source_scope": null,
+                  "overlay": null
+                }
+              ],
+              "description": "Check what runs on Koyeb: list the organization's services, read one service's status with its deployments and instances, and query its build and runtime logs.",
+              "limitations": "Read-only. No deploys, restarts, scaling, or configuration changes. Logs come from Koyeb's retention window, at most 500 lines a call.",
+              "setup_hint": "Connect with a Koyeb API token from Settings \u2192 API. The token reads the one organization it was created in.",
+              "oauth_strategy": "none",
+              "oauth_setup_state": "not_applicable",
+              "catalog_enabled": true,
+              "org_owned": false,
+              "auth_fields": [
+                {
+                  "name": "token",
+                  "label": "Koyeb API token",
+                  "secret": true
+                }
+              ],
+              "settings_schema": null,
+              "source": "core",
+              "verified": true,
+              "experimental": false,
+              "publisher": "guilds",
+              "logo_url": null,
+              "settings": {},
+              "needs_settings": false
+            },
+            {
               "id": "mcp_notion",
               "slug": "notion",
               "name": "Notion",
@@ -26813,6 +27623,141 @@
               "needs_settings": false,
               "org_owned": false,
               "experimental": false
+            },
+            {
+              "id": "mcp_koyeb",
+              "slug": "koyeb",
+              "name": "Koyeb",
+              "auth": "token",
+              "enabled": false,
+              "source_scope": null,
+              "connection_id": null,
+              "status": null,
+              "account_hint": "",
+              "connection_owner_scope": null,
+              "overlay": null,
+              "tools": [
+                {
+                  "name": "koyeb_list_services",
+                  "remote_name": "list_services",
+                  "description": "List the Koyeb services of the connected organization. Optional name filters by service name. Returns each service's id, app/name, type, and status. Use the id with service_status and logs.",
+                  "input_schema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "Keep the services whose name matches."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "enabled": false,
+                  "source_scope": null,
+                  "overlay": null
+                },
+                {
+                  "name": "koyeb_logs",
+                  "remote_name": "logs",
+                  "description": "Read the most recent log lines of a Koyeb service, deployment, or instance, oldest first. Give service_id, deployment_id, or instance_id. type is runtime (default) or build. Optional stream (stdout, stderr, or koyeb for system events), text to search for, start/end (ISO timestamps, default the last 15 minutes), and limit (default 100, max 500).",
+                  "input_schema": {
+                    "type": "object",
+                    "properties": {
+                      "service_id": {
+                        "type": "string",
+                        "description": "Read the logs of this service."
+                      },
+                      "deployment_id": {
+                        "type": "string",
+                        "description": "Read the logs of this deployment."
+                      },
+                      "instance_id": {
+                        "type": "string",
+                        "description": "Read the logs of this instance."
+                      },
+                      "type": {
+                        "description": "Default runtime.",
+                        "type": "string",
+                        "enum": [
+                          "runtime",
+                          "build"
+                        ]
+                      },
+                      "stream": {
+                        "description": "Keep one stream. koyeb is Koyeb's own system events. Default: every stream.",
+                        "type": "string",
+                        "enum": [
+                          "stdout",
+                          "stderr",
+                          "koyeb"
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "Keep the lines that contain this text."
+                      },
+                      "start": {
+                        "type": "string",
+                        "description": "ISO timestamp the period starts at. Default: 15 minutes ago."
+                      },
+                      "end": {
+                        "type": "string",
+                        "description": "ISO timestamp the period ends at. Default: now."
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "description": "Lines to return, the most recent. Default 100, max 500."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "enabled": false,
+                  "source_scope": null,
+                  "overlay": null
+                },
+                {
+                  "name": "koyeb_service_status",
+                  "remote_name": "service_status",
+                  "description": "Check whether one Koyeb service is up. Returns the service's status and messages, its active deployment (and its latest one while a new deployment rolls out), and the instances of the current deployment with each one's id, status, region, and messages. HEALTHY means up.",
+                  "input_schema": {
+                    "type": "object",
+                    "required": [
+                      "service_id"
+                    ],
+                    "properties": {
+                      "service_id": {
+                        "type": "string",
+                        "description": "Id of the service, from list_services."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "enabled": false,
+                  "source_scope": null,
+                  "overlay": null
+                }
+              ],
+              "description": "Check what runs on Koyeb: list the organization's services, read one service's status with its deployments and instances, and query its build and runtime logs.",
+              "limitations": "Read-only. No deploys, restarts, scaling, or configuration changes. Logs come from Koyeb's retention window, at most 500 lines a call.",
+              "setup_hint": "Connect with a Koyeb API token from Settings \u2192 API. The token reads the one organization it was created in.",
+              "oauth_strategy": "none",
+              "oauth_setup_state": "not_applicable",
+              "catalog_enabled": true,
+              "org_owned": false,
+              "auth_fields": [
+                {
+                  "name": "token",
+                  "label": "Koyeb API token",
+                  "secret": true
+                }
+              ],
+              "settings_schema": null,
+              "source": "core",
+              "verified": true,
+              "experimental": false,
+              "publisher": "guilds",
+              "logo_url": null,
+              "settings": {},
+              "needs_settings": false
             },
             {
               "id": "mcp_notion",
@@ -29745,6 +30690,141 @@
               "experimental": false
             },
             {
+              "id": "mcp_koyeb",
+              "slug": "koyeb",
+              "name": "Koyeb",
+              "auth": "token",
+              "enabled": false,
+              "source_scope": null,
+              "connection_id": null,
+              "status": null,
+              "account_hint": "",
+              "connection_owner_scope": null,
+              "overlay": null,
+              "tools": [
+                {
+                  "name": "koyeb_list_services",
+                  "remote_name": "list_services",
+                  "description": "List the Koyeb services of the connected organization. Optional name filters by service name. Returns each service's id, app/name, type, and status. Use the id with service_status and logs.",
+                  "input_schema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "Keep the services whose name matches."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "enabled": false,
+                  "source_scope": null,
+                  "overlay": null
+                },
+                {
+                  "name": "koyeb_logs",
+                  "remote_name": "logs",
+                  "description": "Read the most recent log lines of a Koyeb service, deployment, or instance, oldest first. Give service_id, deployment_id, or instance_id. type is runtime (default) or build. Optional stream (stdout, stderr, or koyeb for system events), text to search for, start/end (ISO timestamps, default the last 15 minutes), and limit (default 100, max 500).",
+                  "input_schema": {
+                    "type": "object",
+                    "properties": {
+                      "service_id": {
+                        "type": "string",
+                        "description": "Read the logs of this service."
+                      },
+                      "deployment_id": {
+                        "type": "string",
+                        "description": "Read the logs of this deployment."
+                      },
+                      "instance_id": {
+                        "type": "string",
+                        "description": "Read the logs of this instance."
+                      },
+                      "type": {
+                        "description": "Default runtime.",
+                        "type": "string",
+                        "enum": [
+                          "runtime",
+                          "build"
+                        ]
+                      },
+                      "stream": {
+                        "description": "Keep one stream. koyeb is Koyeb's own system events. Default: every stream.",
+                        "type": "string",
+                        "enum": [
+                          "stdout",
+                          "stderr",
+                          "koyeb"
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "Keep the lines that contain this text."
+                      },
+                      "start": {
+                        "type": "string",
+                        "description": "ISO timestamp the period starts at. Default: 15 minutes ago."
+                      },
+                      "end": {
+                        "type": "string",
+                        "description": "ISO timestamp the period ends at. Default: now."
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "description": "Lines to return, the most recent. Default 100, max 500."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "enabled": false,
+                  "source_scope": null,
+                  "overlay": null
+                },
+                {
+                  "name": "koyeb_service_status",
+                  "remote_name": "service_status",
+                  "description": "Check whether one Koyeb service is up. Returns the service's status and messages, its active deployment (and its latest one while a new deployment rolls out), and the instances of the current deployment with each one's id, status, region, and messages. HEALTHY means up.",
+                  "input_schema": {
+                    "type": "object",
+                    "required": [
+                      "service_id"
+                    ],
+                    "properties": {
+                      "service_id": {
+                        "type": "string",
+                        "description": "Id of the service, from list_services."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "enabled": false,
+                  "source_scope": null,
+                  "overlay": null
+                }
+              ],
+              "description": "Check what runs on Koyeb: list the organization's services, read one service's status with its deployments and instances, and query its build and runtime logs.",
+              "limitations": "Read-only. No deploys, restarts, scaling, or configuration changes. Logs come from Koyeb's retention window, at most 500 lines a call.",
+              "setup_hint": "Connect with a Koyeb API token from Settings \u2192 API. The token reads the one organization it was created in.",
+              "oauth_strategy": "none",
+              "oauth_setup_state": "not_applicable",
+              "catalog_enabled": true,
+              "org_owned": false,
+              "auth_fields": [
+                {
+                  "name": "token",
+                  "label": "Koyeb API token",
+                  "secret": true
+                }
+              ],
+              "settings_schema": null,
+              "source": "core",
+              "verified": true,
+              "experimental": false,
+              "publisher": "guilds",
+              "logo_url": null,
+              "settings": {},
+              "needs_settings": false
+            },
+            {
               "id": "mcp_notion",
               "slug": "notion",
               "name": "Notion",
@@ -32675,6 +33755,141 @@
               "experimental": false
             },
             {
+              "id": "mcp_koyeb",
+              "slug": "koyeb",
+              "name": "Koyeb",
+              "auth": "token",
+              "enabled": false,
+              "source_scope": null,
+              "connection_id": null,
+              "status": null,
+              "account_hint": "",
+              "connection_owner_scope": null,
+              "overlay": null,
+              "tools": [
+                {
+                  "name": "koyeb_list_services",
+                  "remote_name": "list_services",
+                  "description": "List the Koyeb services of the connected organization. Optional name filters by service name. Returns each service's id, app/name, type, and status. Use the id with service_status and logs.",
+                  "input_schema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "Keep the services whose name matches."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "enabled": false,
+                  "source_scope": null,
+                  "overlay": null
+                },
+                {
+                  "name": "koyeb_logs",
+                  "remote_name": "logs",
+                  "description": "Read the most recent log lines of a Koyeb service, deployment, or instance, oldest first. Give service_id, deployment_id, or instance_id. type is runtime (default) or build. Optional stream (stdout, stderr, or koyeb for system events), text to search for, start/end (ISO timestamps, default the last 15 minutes), and limit (default 100, max 500).",
+                  "input_schema": {
+                    "type": "object",
+                    "properties": {
+                      "service_id": {
+                        "type": "string",
+                        "description": "Read the logs of this service."
+                      },
+                      "deployment_id": {
+                        "type": "string",
+                        "description": "Read the logs of this deployment."
+                      },
+                      "instance_id": {
+                        "type": "string",
+                        "description": "Read the logs of this instance."
+                      },
+                      "type": {
+                        "description": "Default runtime.",
+                        "type": "string",
+                        "enum": [
+                          "runtime",
+                          "build"
+                        ]
+                      },
+                      "stream": {
+                        "description": "Keep one stream. koyeb is Koyeb's own system events. Default: every stream.",
+                        "type": "string",
+                        "enum": [
+                          "stdout",
+                          "stderr",
+                          "koyeb"
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "Keep the lines that contain this text."
+                      },
+                      "start": {
+                        "type": "string",
+                        "description": "ISO timestamp the period starts at. Default: 15 minutes ago."
+                      },
+                      "end": {
+                        "type": "string",
+                        "description": "ISO timestamp the period ends at. Default: now."
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "description": "Lines to return, the most recent. Default 100, max 500."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "enabled": false,
+                  "source_scope": null,
+                  "overlay": null
+                },
+                {
+                  "name": "koyeb_service_status",
+                  "remote_name": "service_status",
+                  "description": "Check whether one Koyeb service is up. Returns the service's status and messages, its active deployment (and its latest one while a new deployment rolls out), and the instances of the current deployment with each one's id, status, region, and messages. HEALTHY means up.",
+                  "input_schema": {
+                    "type": "object",
+                    "required": [
+                      "service_id"
+                    ],
+                    "properties": {
+                      "service_id": {
+                        "type": "string",
+                        "description": "Id of the service, from list_services."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "enabled": false,
+                  "source_scope": null,
+                  "overlay": null
+                }
+              ],
+              "description": "Check what runs on Koyeb: list the organization's services, read one service's status with its deployments and instances, and query its build and runtime logs.",
+              "limitations": "Read-only. No deploys, restarts, scaling, or configuration changes. Logs come from Koyeb's retention window, at most 500 lines a call.",
+              "setup_hint": "Connect with a Koyeb API token from Settings \u2192 API. The token reads the one organization it was created in.",
+              "oauth_strategy": "none",
+              "oauth_setup_state": "not_applicable",
+              "catalog_enabled": true,
+              "org_owned": false,
+              "auth_fields": [
+                {
+                  "name": "token",
+                  "label": "Koyeb API token",
+                  "secret": true
+                }
+              ],
+              "settings_schema": null,
+              "source": "core",
+              "verified": true,
+              "experimental": false,
+              "publisher": "guilds",
+              "logo_url": null,
+              "settings": {},
+              "needs_settings": false
+            },
+            {
               "id": "mcp_notion",
               "slug": "notion",
               "name": "Notion",
@@ -33922,6 +35137,34 @@
               "experimental": false,
               "publisher": "guilds",
               "logo_url": "/api/mcp/servers/mcp_gmail/logo"
+            },
+            {
+              "id": "mcp_koyeb",
+              "slug": "koyeb",
+              "display_name": "Koyeb",
+              "transport": "http",
+              "config": {},
+              "auth": "token",
+              "description": "Check what runs on Koyeb: list the organization's services, read one service's status with its deployments and instances, and query its build and runtime logs.",
+              "limitations": "Read-only. No deploys, restarts, scaling, or configuration changes. Logs come from Koyeb's retention window, at most 500 lines a call.",
+              "setup_hint": "Connect with a Koyeb API token from Settings \u2192 API. The token reads the one organization it was created in.",
+              "enabled": true,
+              "owner_org_id": null,
+              "tool_prefix": "koyeb",
+              "oauth_strategy": "none",
+              "auth_fields": [
+                {
+                  "name": "token",
+                  "label": "Koyeb API token",
+                  "secret": true
+                }
+              ],
+              "settings_schema": null,
+              "source": "core",
+              "verified": true,
+              "experimental": false,
+              "publisher": "guilds",
+              "logo_url": null
             },
             {
               "id": "mcp_notion",

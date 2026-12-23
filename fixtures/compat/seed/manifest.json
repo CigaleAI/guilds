@@ -15,7 +15,8 @@
       "twitterapiio",
       "qonto",
       "dexpaprika",
-      "tavily"
+      "tavily",
+      "koyeb"
     ],
     "platform_native_tool_bindings": [
       {
@@ -268,6 +269,13 @@
         "source": "core"
       },
       {
+        "id": "mcp_koyeb",
+        "slug": "koyeb",
+        "display_name": "Koyeb",
+        "auth": "token",
+        "source": "core"
+      },
+      {
         "id": "mcp_notion",
         "slug": "notion",
         "display_name": "Notion",
@@ -363,7 +371,7 @@
     "users": 1,
     "orgs": 1,
     "org_members": 1,
-    "connectors": 15,
+    "connectors": 16,
     "bindings": 31,
     "secrets": 0
   }

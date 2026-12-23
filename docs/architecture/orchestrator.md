@@ -398,8 +398,9 @@ Tools:
   browser, group post, report issue, secrets
 - **Connectors** (`connectors/`, dispatched by `mcp/`): a remote MCP
   endpoint (Notion, Sentry, Cigale, Etherscan), adapter code
-  (CoinGecko, Alchemy, X, TwitterAPI.io, Qonto, DexPaprika, Gmail,
-  Tavily web search on the instance key), or both (Drive, OpenSea);
+  (CoinGecko, Alchemy, X, TwitterAPI.io, Qonto, DexPaprika, Koyeb,
+  Gmail, Tavily web search on the instance key), or both (Drive,
+  OpenSea);
   one catalog shape
 
 Scripts and Chromium run on the agent's machine. Notes and

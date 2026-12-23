@@ -19,6 +19,7 @@ signs in, and lists its tools is [Connectors](connectors.md).
 | [TwitterAPI.io](#twitterapiio) | `twitterapiio` | Token | Adapter | None |
 | [Qonto](#qonto) | `qonto` | Token | Adapter | None |
 | [DexPaprika](#dexpaprika) | `dexpaprika` | Token | Adapter | None |
+| [Koyeb](#koyeb) | `koyeb` | Token | Adapter | None |
 | [Web search](#web-search) | `tavily` | Token, or the platform key | Adapter | `web-search` for the platform login |
 
 "Platform setup" is the [platform key](platform-keys.md) a platform
@@ -240,6 +241,34 @@ An API key, sent as the whole `Authorization` header to
   need a paid plan.
 
 Results carry no websites or descriptions.
+
+## Koyeb
+
+A Koyeb API token, from Koyeb's **Settings**, **API**, sent as
+`Authorization: Bearer` to `https://app.koyeb.com`. The token reads
+the one organisation it was created in. Connect checks
+`GET /v1/account/organization`, and the organisation's name is the
+account hint. Three tools, all read-only:
+
+| Tool | Does |
+| --- | --- |
+| `list_services` | The organisation's services: id, `app/name`, type, and status. `name` filters by service name |
+| `service_status` | One service: its status, its deployments, and its instances |
+| `logs` | Log lines of a service, a deployment, or an instance |
+
+`service_status` shows the service's active deployment, and its
+latest one while the two differ. The instances are those of the
+active deployment, or of the latest one before any is active, that
+have not stopped: at most 30, each with its id, status, region, and
+Koyeb's messages.
+
+`logs` needs `service_id`, `deployment_id`, or `instance_id`. `type`
+is `runtime` (the default) or `build`. `stream` keeps `stdout`,
+`stderr`, or `koyeb`, Koyeb's own system events. `text` keeps the
+lines that contain it. `start` and `end` are ISO timestamps; without
+them Koyeb answers for the last 15 minutes. The call returns the most
+recent lines, oldest first: 100 by default, at most 500. A first line
+`earlier lines not shown` means the period holds more.
 
 ## Web search
 

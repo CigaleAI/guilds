@@ -419,8 +419,8 @@ The complete tool schemas offered to the model:
   step-by-step tools, or `browse` and `browser_eval` while
   `browser_optimized` and the System One platform key are on;
 - enabled MCP schemas, including curated lists from the CoinGecko,
-  Alchemy, X, TwitterAPI.io, Qonto, and DexPaprika adapters, and a
-  registry connector's manifest.
+  Alchemy, X, TwitterAPI.io, Qonto, DexPaprika, and Koyeb adapters,
+  and a registry connector's manifest.
 
 The snapshot also stores the agent's secrets as `[{id, name,
 description}]` and a slim `mcp` list of `{connection_id, server_id,

@@ -401,6 +401,7 @@ search) stays out of the sandbox, as do these login keys:
 - TwitterAPI.io
 - Qonto
 - DexPaprika
+- Koyeb
 - a registry connector's login
 
 Guild-shared connections are shared agency. Every inheriting member
