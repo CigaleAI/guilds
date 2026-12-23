@@ -171,6 +171,12 @@ agent's Settings, Machine section ([Machines](machines.md#the-machine-picker)):
 | The agent's home in the container | `/home/<agent id>` |
 | Runtime files (git tokens, the terminal's token, logs) | `/run/guilds/<agent id>/`, which goes with the container |
 
+A home belongs to an agent's instance. Every agent has a primary
+instance whose id is the agent id, so the paths above hold for it
+unchanged. Another instance of the same agent has a home, a runtime
+folder and a port range of its own, named by its instance id
+(`inst_…`), with its own harness logins and its own disk count.
+
 ### Environment
 
 Every command the orchestrator runs for an agent (the code helper, the harness helper, `script_run`, the browser tools,

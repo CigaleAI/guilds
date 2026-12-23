@@ -8,6 +8,15 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Changed.** Each agent now runs from an instance: migration 0040
+adds an `agent_instances` table and makes every existing agent its own
+primary instance, whose id is the agent id. That instance keeps the
+agent's slot, home, harness logins and disk size, and every run points
+at it. Homes, runtime folders, git tokens and seats are keyed by
+instance, and a run is refused if its instance isn't ready. Lists,
+usage and the group cursor still show one agent. Nothing changes for
+a box that has one instance per agent.
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.
