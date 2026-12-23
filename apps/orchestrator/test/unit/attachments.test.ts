@@ -204,7 +204,7 @@ test("an agent on a key reads where each attached image is in its home, and the 
     generations: { cancelEvent: () => null },
     attachments: service,
   } as never);
-  const agent = { id: "a_1", org_id: "org_1", machine_id: "mach_1", machine_slot: 0, config: {} };
+  const agent = { id: "a_1", org_id: "org_1", machine_id: "mach_1", machine_slot: 0, instance_id: "a_1", config: {} };
   const turn = { runId: "r_1", generation: 1, log: { run_id: "r_1" } };
   const countInputTokens = generationLive.countInputTokens;
   generationLive.countInputTokens = async () => 1;
