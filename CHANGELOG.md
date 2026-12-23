@@ -8,6 +8,10 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Fixed.** Completing a browser sign-in, such as Notion's, updates the
+connector's card in place: it reads connected, or shows the settings
+it still needs, without reloading the page.
+
 **Changed.** A guild's **State › Prompt map** connects agents and
 their routines to shared notes and tables. Icons open in **Preview**.
 Choose **Edit** to change Tasks, instructions and notes. Use the play

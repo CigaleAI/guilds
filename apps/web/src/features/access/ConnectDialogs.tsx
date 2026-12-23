@@ -1,6 +1,11 @@
 import { Copy, ExternalLink } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { lookupWithCredentials, useConnectServer, useConnection } from "../../api/queries/access";
+import {
+  lookupWithCredentials,
+  useAccessRefresh,
+  useConnectServer,
+  useConnection,
+} from "../../api/queries/access";
 import { copyText } from "../../app/clipboard";
 import type {
   AccessOwner,
@@ -210,11 +215,13 @@ function OAuthSignIn({ server, connection: started, onDone }: OAuthSignInProps) 
   const connected =
     connection.data?.status === "connected" || connection.data?.needs_settings === true;
   const refetch = connection.refetch;
+  const refreshAccess = useAccessRefresh();
   const finished = useRef(false);
 
   useEffect(() => {
     if (!connected || finished.current) return;
     finished.current = true;
+    refreshAccess();
     toast({
       kind: "success",
       title: connection.data?.needs_settings
@@ -222,7 +229,7 @@ function OAuthSignIn({ server, connection: started, onDone }: OAuthSignInProps) 
         : `${server.name} connected`,
     });
     onDone(true);
-  }, [connected, server.name, onDone, connection.data?.needs_settings]);
+  }, [connected, server.name, onDone, connection.data?.needs_settings, refreshAccess]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent<SignInWindowMessage | null>) => {
