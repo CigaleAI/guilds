@@ -8,27 +8,8 @@ import { newId } from "../lib/ids.js";
 import { type Queryable, stamp } from "./pg.js";
 import { agentInstances, type InstanceState } from "./schema/index.js";
 
-declare const agentIdBrand: unique symbol;
-declare const instanceIdBrand: unique symbol;
-
-/** An agent's id: what authorisation, grants, authorship, and audit name. */
-export type AgentId = string & { readonly [agentIdBrand]: true };
-
-/** An instance's id: what names one home. The primary's equals its agent's id, as a different type. */
-export type InstanceId = string & { readonly [instanceIdBrand]: true };
-
-export function asAgentId(id: string): AgentId {
-  return id as AgentId;
-}
-
-export function asInstanceId(id: string): InstanceId {
-  return id as InstanceId;
-}
-
-/** The primary instance of an agent: the one that carries the agent's id as its own. */
-export function primaryInstanceId(agentId: string): InstanceId {
-  return agentId as InstanceId;
-}
+export { asAgentId, asInstanceId, primaryInstanceId, type AgentId, type InstanceId } from "../lib/instance-ids.js";
+import type { InstanceId } from "../lib/instance-ids.js";
 
 /** A new instance id, for an instance other than the primary. */
 export function newInstanceId(): InstanceId {

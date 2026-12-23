@@ -202,7 +202,7 @@ describe("subscription runs at the start of a generation", () => {
     };
     db.setInstanceWorkspaceMib = async () => {};
     db.agent.config = { ...SUBSCRIBER, max_workspace_mib: 2, repositories: ["shop", "admin"] };
-    db.agent.workspace_mib = 50;
+    db.agent.instance_workspace_mib = 50;
     live.streamCompletion = scripted(db, []) as typeof live.streamCompletion;
     const { sandboxes } = codingSandboxes(sandbox);
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes);
@@ -323,7 +323,7 @@ describe("subscription runs at the start of a generation", () => {
     assert.equal(db.llm_histories.length, 1);
 
     writeFileSync(path.join(sandbox.home, "blob"), Buffer.alloc(3 * 1024 * 1024));
-    db.agent.workspace_mib = 50;
+    db.agent.instance_workspace_mib = 50;
     db.agent.config = { ...AGENT_CONFIG, max_workspace_mib: 2 };
     await loop.generator.generate("r_1", 2);
     assert.equal(db.llm_histories.length, 1);

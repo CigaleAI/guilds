@@ -47,10 +47,18 @@ export type GuildAgentRow = AgentSummaryRow &
     machine_box: Machine["box"];
   };
 
+/**
+ * An agent as one of its instances sees it: the agent's definition, with the instance it was read
+ * for (the primary unless another is named) giving the slot, logins, and disk of that home.
+ */
 export type AgentRow = GuildAgentRow & {
+    instance_id: InstanceId;
+    instance_ordinal: AgentInstance["ordinal"];
+    /** The measured disk of this instance's home; null until measured. */
+    instance_workspace_mib: AgentInstance["workspace_mib"];
     /** The measured disk of the agent's instances, summed; null while none is measured. */
     workspace_mib: AgentInstance["workspace_mib"];
-    /** The harness logins of the agent's primary instance. */
+    /** The harness logins of the instance the row was read for. */
     harness_logins: AgentInstance["harness_logins"];
     machine_cpu: Machine["cpu"];
     machine_memory_mib: Machine["memory_mib"];
@@ -303,14 +311,23 @@ export async function deleteAgent(pool: Queryable, agentId: string): Promise<voi
   });
 }
 
-export async function getAgent(pool: Queryable, agentId: string): Promise<AgentRow | null> {
+/**
+ * The agent as `instanceId` sees it, the primary when none is named; null when the agent is missing
+ * or has no instance with that id.
+ */
+export async function getAgent(
+  pool: Queryable,
+  agentId: string,
+  instanceId?: InstanceId | null,
+): Promise<AgentRow | null> {
   const result = await pool.query<AgentRow>(
     `SELECT
        a.id, a.guild_id, a.name, a.focus, a.wake_triggers, a.avatar_shape, a.avatar_color, a.config,
        a.created_at, a.updated_at,
        a.task, a.task_version, a.task_hash, a.task_updated_at,
        (SELECT SUM(w.workspace_mib)::integer FROM agent_instances w WHERE w.agent_id = a.id) AS workspace_mib,
-       i.harness_logins,
+       i.harness_logins, i.id AS instance_id, i.ordinal AS instance_ordinal,
+       i.workspace_mib AS instance_workspace_mib,
        a.machine_id, i.machine_slot, m.name AS machine_name, m.box AS machine_box,
        m.cpu AS machine_cpu, m.memory_mib AS machine_memory_mib,
        m.max_workspace_mib AS machine_max_workspace_mib, m.workspace_mib AS machine_workspace_mib,
@@ -323,9 +340,9 @@ export async function getAgent(pool: Queryable, agentId: string): Promise<AgentR
      JOIN guilds p ON p.id = a.guild_id
      JOIN orgs o ON o.id = p.org_id
      JOIN machines m ON m.id = a.machine_id
-     JOIN agent_instances i ON i.id = a.id
+     JOIN agent_instances i ON i.agent_id = a.id AND i.id = COALESCE($2, a.id)
      WHERE a.id = $1`,
-    [agentId],
+    [agentId, instanceId ?? null],
   );
   return result.rows[0] ?? null;
 }

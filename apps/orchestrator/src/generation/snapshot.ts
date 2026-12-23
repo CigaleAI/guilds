@@ -12,7 +12,7 @@ import {
   type RunTaskSource,
   type RunTypesafe,
 } from "../db/schema/index.js";
-import { promptHash } from "../prompts/index.js";
+import { promptHash, standingForHash } from "../prompts/index.js";
 import { schemasFor } from "../toolbox/index.js";
 import { offeredToolNames } from "../toolbox/offered.js";
 import { firstClassScriptSchemas } from "../toolbox/script.js";
@@ -104,7 +104,7 @@ export function preparedPromptHashes(
   prepared: PreparedRun,
 ): Pick<NewRun, "systemPromptHash" | "taskPromptHash" | "memoryPromptHash"> {
   return {
-    systemPromptHash: promptHash(prepared.standing),
+    systemPromptHash: promptHash(standingForHash(prepared.standing, prepared.agent.id, prepared.agent.instance_id)),
     taskPromptHash: promptHash(prepared.task),
     memoryPromptHash: promptHash(prepared.memory),
   };

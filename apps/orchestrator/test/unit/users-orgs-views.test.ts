@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { primaryInstanceId } from "../../src/db/instances.js";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -218,7 +219,7 @@ test("run and message views match R0 fixtures", () => {
         kind: "direct",
         group_chat_through_seq: null,
         schedule_id: null,
-        instance_id: "a_1",
+        instance_id: primaryInstanceId("a_1"),
         instance_ordinal: 1,
       },
       true,

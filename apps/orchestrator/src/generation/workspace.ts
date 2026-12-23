@@ -1,6 +1,6 @@
 import { DEFAULT_MAX_WORKSPACE_MIB } from "../agents/config.js";
 import type { AgentRow } from "../db/agents.js";
-import { primaryInstanceId, setInstanceWorkspaceMib } from "../db/instances.js";
+import { setInstanceWorkspaceMib } from "../db/instances.js";
 import { setMachineWorkspaceMib } from "../db/machines.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { DEFAULT_MACHINE_MAX_WORKSPACE_MIB, type AgentConfig } from "../db/schema/index.js";
@@ -109,7 +109,7 @@ export class WorkspaceLimits {
   async recordSize(runId: string, agent: AgentRow, sandbox: SandboxHandle): Promise<OperationFailure | null> {
     const run = maintenanceRun(runId, agent, sandbox);
     try {
-      await this.db.setInstanceWorkspaceMib(primaryInstanceId(agent.id), await measureWorkspace(run, createToolHooks()));
+      await this.db.setInstanceWorkspaceMib(agent.instance_id, await measureWorkspace(run, createToolHooks()));
       await this.db.setMachineWorkspaceMib(agent.machine_id, await measureMachine(run, createToolHooks()));
       return null;
     } catch (error) {
@@ -125,9 +125,9 @@ export class WorkspaceLimits {
     return [
       {
         limit: agentWorkspaceMaxMib(agent.config),
-        stored: agent.workspace_mib,
+        stored: agent.instance_workspace_mib,
         measure: () => measureWorkspace(run, createToolHooks()),
-        store: (mib) => this.db.setInstanceWorkspaceMib(primaryInstanceId(agent.id), mib),
+        store: (mib) => this.db.setInstanceWorkspaceMib(agent.instance_id, mib),
         what: "the agent's home",
       },
       {

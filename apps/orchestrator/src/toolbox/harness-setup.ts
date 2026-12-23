@@ -1,5 +1,4 @@
 import { credentialFix, HARNESS_INFO, harnessesOn, harnessOffMessage, isHarnessOff } from "../coding/harnesses.js";
-import { primaryInstanceId } from "../db/instances.js";
 import type { Harness } from "../db/schema/index.js";
 import { keepMatching } from "../lib/decode.js";
 import { checkCallId, HarnessCheckMeta, harnessOp, opsRun, stringOrNull } from "./harness-ops.js";
@@ -57,12 +56,12 @@ async function assertCredential(
 ): Promise<void> {
   if (meta.credential === "login") {
     await services.db?.markHarnessLogin(
-      primaryInstanceId(run.agent_id),
+      run.instance_id,
       { harness, account: stringOrNull(meta.account) },
       new Date(),
     );
   } else if (meta.credential !== "secret") {
-    await services.db?.clearHarnessLogin(primaryInstanceId(run.agent_id), harness);
+    await services.db?.clearHarnessLogin(run.instance_id, harness);
     throw new HarnessSetupError(
       "harness.credential",
       `${HARNESS_INFO[harness].label} has no credential: ${credentialFix(harness, run.secret_aliases)}`,

@@ -51,7 +51,7 @@ export class VideoService {
    */
   async start(run: ToolRun, ask: VideoAsk): Promise<VideoJobRow> {
     const { db } = this.deps;
-    const agent = await db.getAgent(run.agent_id);
+    const agent = await db.getAgent(run.agent_id, run.instance_id);
     const model = agent?.config.video_model ?? null;
     if (agent === null || model === null) {
       throw new VideoError("video_generate needs a video model in the agent's settings");

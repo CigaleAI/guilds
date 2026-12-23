@@ -1,5 +1,4 @@
 import { existsSync, statSync } from "node:fs";
-import { primaryInstanceId } from "../db/instances.js";
 import { agentLogins, agentRuntime, type RuntimeAccess } from "../access/runtime.js";
 import type { ModelCredentialsProvider } from "../llm/credentials.js";
 import { resolveAgentConfig } from "../agents/config.js";
@@ -230,7 +229,7 @@ export class RunPreparation {
       scripts: caps.scripts ? await scripts.catalog(agent.id) : [],
       maxToolCalls: config.max_tool_calls,
       connectors: await this.connectorState(agent),
-      repositories: caps.repositories ? stateRepositories(repositories, primaryInstanceId(agent.id)) : null,
+      repositories: caps.repositories ? stateRepositories(repositories, agent.instance_id) : null,
     });
     return {
       agent,
@@ -293,6 +292,7 @@ export class RunPreparation {
         guildName: agent.guild_name,
         agentName: agent.name,
         agentId: agent.id,
+        instanceId: agent.instance_id,
       });
     } catch (error) {
       if (error instanceof PromptError || error instanceof NotesError) {
@@ -313,6 +313,7 @@ export class RunPreparation {
         systemPath: this.services.notes.systemPath(),
         agentName: agent.name,
         agentId: agent.id,
+        instanceId: agent.instance_id,
       });
     } catch (error) {
       if (error instanceof PromptError) {

@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import { primaryInstanceId } from "../../src/db/instances.js";
 import path from "node:path";
 import {
   PLATFORM_SEED_TOOLS,
@@ -151,6 +152,8 @@ export function agentRow(overrides: Partial<AgentRow> = {}): AgentRow {
     updated_at: "2026-10-12T09:00:00.000Z",
     workspace_mib: null,
     harness_logins: {},
+    instance_ordinal: 1,
+    instance_workspace_mib: null,
     ...AGENT_MACHINE,
     machine_box: "standard",
     machine_harnesses: [],
@@ -161,6 +164,7 @@ export function agentRow(overrides: Partial<AgentRow> = {}): AgentRow {
     org_slug: "org",
     guild_operators: [],
     ...overrides,
+    instance_id: overrides.instance_id ?? primaryInstanceId(overrides.id ?? "a_1"),
   };
 }
 

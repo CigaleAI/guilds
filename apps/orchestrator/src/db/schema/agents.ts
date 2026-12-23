@@ -19,6 +19,7 @@ import {
 import { Type, type Static } from "typebox";
 import { sql } from "drizzle-orm";
 import type { FunctionTool } from "../../lib/tool-schema.js";
+import type { InstanceId } from "../../lib/instance-ids.js";
 import { timestamptz } from "./columns.js";
 import type { ToolInputSchema } from "./connectors.js";
 import type { MediaUsageMetadata, MessageMetadata, MessagePayload } from "./messages.js";
@@ -344,7 +345,7 @@ export type InstanceState = (typeof INSTANCE_STATES)[number];
 export const agentInstances = pgTable(
   "agent_instances",
   {
-    id: text("id").primaryKey(),
+    id: text("id").$type<InstanceId>().primaryKey(),
     org_id: text("org_id").notNull(),
     agent_id: text("agent_id").notNull(),
     ordinal: smallint("ordinal").notNull(),
@@ -433,7 +434,7 @@ export const runs = pgTable(
     schedule_id: text("schedule_id"),
     wake_group_message_id: bigint("wake_group_message_id", { mode: "number" }),
     started_by_user_id: text("started_by_user_id"),
-    instance_id: text("instance_id"),
+    instance_id: text("instance_id").$type<InstanceId>(),
     instance_ordinal: smallint("instance_ordinal").notNull(),
     scheduled_for: timestamptz("scheduled_for"),
   },

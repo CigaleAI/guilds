@@ -38,7 +38,7 @@ export class ImageService {
    * when the run is cancelled or the provider takes too long.
    */
   async generate(run: ToolRun, prompt: string, references: string[]): Promise<GeneratedImage> {
-    const agent = await this.deps.db.getAgent(run.agent_id);
+    const agent = await this.deps.db.getAgent(run.agent_id, run.instance_id);
     const model = agent?.config.image_model ?? null;
     if (agent === null || model === null) {
       throw new MediaError("image_generate needs an image model in the agent's settings");

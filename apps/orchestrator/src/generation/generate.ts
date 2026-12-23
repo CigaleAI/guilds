@@ -207,7 +207,7 @@ export class RunGenerator {
     if (run === null) {
       return null;
     }
-    const agent = await db.getAgent(run.agent_id);
+    const agent = await db.getAgent(run.agent_id, run.instance_id);
     if (agent === null) {
       await events.recordError(turn, "generation", new Error("agent not found"));
       return null;
@@ -516,6 +516,7 @@ export class RunGenerator {
       org_slug: agent.org_slug,
       cancel_event: generations.cancelEvent(runId),
       agent_home: agentHome(seat.instanceId),
+      instance_id: seat.instanceId,
       cdp_port: snapshot.browser ? slotPorts(seat.slot).cdp : null,
       run_kind: gen.run.kind,
       secret_names: secrets.refs.map((ref) => ref.name),
@@ -619,7 +620,7 @@ export class RunGenerator {
   private async modelStep(gen: KeyGeneration, tools: GenerationTools): Promise<ToolCall[]> {
     const { db, completion, events, toolCalls } = this.services;
     const maxInputTokens = gen.snapshot.max_input_tokens;
-    const agent = await db.getAgent(gen.run.agent_id);
+    const agent = await db.getAgent(gen.run.agent_id, gen.run.instance_id);
     const history = await completion.modelHistory(gen, agent, gen.snapshot, tools.schemas);
     const tokens = await historyTokens(gen.snapshot, history, tools.schemas, this.services.generations.cancelEvent(gen.runId));
     if (tokens > maxInputTokens) {

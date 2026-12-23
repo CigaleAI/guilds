@@ -506,7 +506,7 @@ export class GenerationLoop implements GroupRunner {
   private async insertOperatorMessage(run: RunRow, content: string, attachments: AttachmentRef[]): Promise<number> {
     const now = new Date();
     const generation = await this.db.nextGeneration(run.id);
-    const agent = await this.db.getAgent(run.agent_id);
+    const agent = await this.db.getAgent(run.agent_id, run.instance_id);
     const seq = await this.db.nextSeq(run.id);
     if (agent !== null) {
       await this.secrets.sync(agent);

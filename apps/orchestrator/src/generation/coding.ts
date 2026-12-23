@@ -12,7 +12,6 @@ import { retireInstallationGone } from "../coding/guild-repositories.js";
 import { codingRepositoriesDatabase, loadAgentRepositories, type CodingRepositoriesDatabase } from "../coding/agent-repositories.js";
 import type { PickedRepository } from "../coding/repositories.js";
 import { clearHarnessLogin, getAgent, markHarnessLogin, type AgentRow } from "../db/agents.js";
-import { primaryInstanceId } from "../db/instances.js";
 import { getGuild } from "../db/guilds.js";
 import type { McpConnectionRow } from "../db/mcp.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
@@ -217,8 +216,8 @@ export class CodingRuns {
     try {
       await mint();
       if (sandbox.files) {
-        await sandbox.commands.run(`mkdir -p -m 700 ${agentRunDir(primaryInstanceId(agent.id))}`, { timeoutSeconds: 10 });
-        await tokens.write(sandbox.files, agent.id);
+        await sandbox.commands.run(`mkdir -p -m 700 ${agentRunDir(agent.instance_id)}`, { timeoutSeconds: 10 });
+        await tokens.write(sandbox.files, agent.instance_id);
       }
     } catch (error) {
       await events.recordError(gen, "repository.token", error);
@@ -255,7 +254,7 @@ export class CodingRuns {
         }
         await mint();
         if (sandbox.files) {
-          await tokens.write(sandbox.files, agent.id);
+          await tokens.write(sandbox.files, agent.instance_id);
         }
       };
     }
@@ -289,7 +288,7 @@ export class CodingRuns {
    */
   async releaseRepositories(agent: AgentRow, sandbox: SandboxHandle, repositories: string[]): Promise<void> {
     if (repositories.length && sandbox.files) {
-      await eraseRepositoryTokens(sandbox.files, agent.id);
+      await eraseRepositoryTokens(sandbox.files, agent.instance_id);
     }
   }
 
@@ -328,9 +327,9 @@ export class CodingRuns {
       throw new RunRequestError(503, errorMessage(error));
     }
     if (check.credential === "login") {
-      await db.markHarnessLogin(primaryInstanceId(agentId), { harness, account: check.account }, new Date());
+      await db.markHarnessLogin(agent.instance_id, { harness, account: check.account }, new Date());
     } else if (check.installed) {
-      await db.clearHarnessLogin(primaryInstanceId(agentId), harness);
+      await db.clearHarnessLogin(agent.instance_id, harness);
     }
     return check;
   }

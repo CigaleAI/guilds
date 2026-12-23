@@ -277,7 +277,7 @@ export class HarnessLoop {
   private async stopLostHarness(run: ActiveRunRow, turn: RunHarnessTurn): Promise<LostHarness> {
     const { db, machines } = this.services;
     try {
-      const agent = await db.getAgent(run.agent_id);
+      const agent = await db.getAgent(run.agent_id, run.instance_id);
       const sandbox = agent ? await machines.sandboxes.connectRunning(agent.machine_id) : null;
       if (agent === null || sandbox === null) {
         return { session: null, log: null };
