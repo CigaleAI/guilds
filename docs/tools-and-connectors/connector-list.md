@@ -247,8 +247,9 @@ Results carry no websites or descriptions.
 A Koyeb API token, from Koyeb's **Settings**, **API**, sent as
 `Authorization: Bearer` to `https://app.koyeb.com`. The token reads
 the one organisation it was created in. Connect checks
-`GET /v1/account/organization`, and the organisation's name is the
-account hint. Three tools, all read-only:
+`GET /v1/apps`. The account hint is the name of the organisation the
+apps belong to, and is empty for an organisation with no app. Three
+tools, all read-only:
 
 | Tool | Does |
 | --- | --- |

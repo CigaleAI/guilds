@@ -90,10 +90,26 @@ function idSegment(value: string, field: string): string {
   return encodeURIComponent(id);
 }
 
-/** The name of the token's organization. A rejected token throws. */
+/**
+ * The name of the token's organization. A rejected token throws. An organization's token reads no
+ * account, so the organization is the one its apps belong to: the name is empty when it has no
+ * app, or when the organization cannot be read.
+ */
 export async function ping(options: KoyebOptions): Promise<string> {
-  const payload = await koyebGet("/v1/account/organization", OrganizationResponse, options);
-  return payload.organization?.name?.trim() ?? "";
+  const payload = await koyebGet("/v1/apps", AppsResponse, options, { limit: 1 });
+  const organizationId = payload.apps?.[0]?.organization_id?.trim();
+  if (!organizationId) {
+    return "";
+  }
+  const pathName = `/v1/organizations/${encodeURIComponent(organizationId)}`;
+  try {
+    return (await koyebGet(pathName, OrganizationResponse, options)).organization?.name?.trim() ?? "";
+  } catch (error) {
+    if (error instanceof KoyebError) {
+      return "";
+    }
+    throw error;
+  }
 }
 
 /** The name of each app of the organization, by its id. */

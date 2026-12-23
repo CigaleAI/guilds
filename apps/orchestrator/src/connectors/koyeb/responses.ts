@@ -18,7 +18,7 @@ export const OrganizationResponse = Type.Object({
 });
 
 export const AppsResponse = Type.Object({
-  apps: Nullable(Type.Array(Type.Object({ id: Text, name: Text }))),
+  apps: Nullable(Type.Array(Type.Object({ id: Text, name: Text, organization_id: Text }))),
 });
 
 /** A service: the app it belongs to, its status, and the deployments it runs and rolls out. */

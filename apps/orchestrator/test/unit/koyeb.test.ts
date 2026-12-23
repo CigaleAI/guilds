@@ -49,18 +49,28 @@ test("the manifest lists the three tools the adapter runs, none of them mutating
   assert.ok(KOYEB.manifest.tools?.every((tool) => tool.mutating !== true));
 });
 
-test("ping sends the token as a bearer and returns the organization's name", async () => {
+test("ping sends the token as a bearer and names the organization its apps belong to", async () => {
   let authorization = "";
+  const seen: string[] = [];
   const name = await ping({
     token: "koyeb-token",
     client: mockFetch((url, init) => {
-      assert.equal(url, `${API}/v1/account/organization`);
+      seen.push(url.slice(API.length));
       authorization = String((init?.headers as Record<string, string> | undefined)?.Authorization ?? "");
-      return { status: 200, json: { organization: { id: "org-1", name: " acme " } } };
+      return url.includes("/v1/apps")
+        ? { status: 200, json: { apps: [{ id: "app-1", name: "shop", organization_id: "org-1" }] } }
+        : { status: 200, json: { organization: { id: "org-1", name: " acme " } } };
     }),
   });
   assert.equal(authorization, "Bearer koyeb-token");
+  assert.deepEqual(seen, ["/v1/apps?limit=1", "/v1/organizations/org-1"]);
   assert.equal(name, "acme");
+});
+
+test("ping accepts a token whose organization has no app or cannot be read, with no name", async () => {
+  assert.equal(await ping({ token: "t", client: koyebClient({ "/v1/apps": { apps: [] } }) }), "");
+  const unreadable = koyebClient({ "/v1/apps": { apps: [{ id: "app-1", organization_id: "org-1" }] } });
+  assert.equal(await ping({ token: "t", client: unreadable }), "");
 });
 
 test("a failed call carries Koyeb's message and status", async () => {
@@ -206,6 +216,12 @@ test("the adapter refuses a call without a token and answers a Koyeb failure as 
     () => KOYEB.adapter.call!("logs", { service_id: "svc-1", limit: "many" }, { token: "t" }, ctx),
     (error: unknown) => error instanceof ConnectorError && error.status === 422,
   );
-  const validating = adapterContext(mockFetch(() => ({ status: 200, json: { organization: { name: "acme" } } })));
+  const validating = adapterContext(
+    koyebClient({ "/v1/apps": { apps: [{ organization_id: "org-1" }] }, "/v1/organizations/org-1": { organization: { name: "acme" } } }),
+  );
   assert.equal(await KOYEB.adapter.validate!({ token: "t" }, validating), "acme");
+  await assert.rejects(
+    () => KOYEB.adapter.validate!({ token: "t" }, ctx),
+    (error: unknown) => error instanceof ConnectorError && error.status === 403,
+  );
 });
