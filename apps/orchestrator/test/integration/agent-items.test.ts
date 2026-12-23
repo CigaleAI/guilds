@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/db/instances.js";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { buildApp } from "../../src/app.js";
@@ -260,6 +261,7 @@ test(
         {
           runId: "run_items",
           agentId: "a_items",
+          instanceId: primaryInstanceId("a_items"),
           kind: "direct",
           configSnapshot: runSnapshot(),
           systemContent: "",

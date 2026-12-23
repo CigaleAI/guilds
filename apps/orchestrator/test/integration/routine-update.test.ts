@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/db/instances.js";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { buildApp } from "../../src/app.js";
@@ -136,6 +137,7 @@ test("an operator and an agent can change a routine in place", { timeout: 60_000
       {
         runId: "r_edit",
         agentId,
+        instanceId: primaryInstanceId(agentId),
         configSnapshot: runSnapshot(),
         systemContent: "system prompt",
         taskContent: "task prompt",

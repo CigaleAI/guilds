@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/db/instances.js";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { addAgent } from "../../src/agents/service.js";
@@ -102,6 +103,7 @@ test("studio activity lists each wake with what started it and what it produced"
     {
       runId: "r_scout",
       agentId: "a_scout",
+      instanceId: primaryInstanceId("a_scout"),
       configSnapshot: SNAPSHOT,
       systemContent: "system prompt",
       taskContent: "task prompt",
@@ -172,6 +174,7 @@ test("studio activity lists each wake with what started it and what it produced"
     {
       runId: "r_desk",
       agentId: "a_desk",
+      instanceId: primaryInstanceId("a_desk"),
       configSnapshot: SNAPSHOT,
       systemContent: "system prompt",
       taskContent: "task prompt",
@@ -215,6 +218,7 @@ test("studio activity lists each wake with what started it and what it produced"
     {
       runId: "r_tick",
       agentId: "a_desk",
+      instanceId: primaryInstanceId("a_desk"),
       configSnapshot: SNAPSHOT,
       systemContent: "system prompt",
       taskContent: "task prompt",
@@ -235,6 +239,7 @@ test("studio activity lists each wake with what started it and what it produced"
     {
       runId: "r_chat",
       agentId: "a_scout",
+      instanceId: primaryInstanceId("a_scout"),
       configSnapshot: SNAPSHOT,
       systemContent: "system prompt",
       taskContent: "task prompt",

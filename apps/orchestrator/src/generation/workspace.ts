@@ -1,5 +1,6 @@
 import { DEFAULT_MAX_WORKSPACE_MIB } from "../agents/config.js";
-import { setAgentWorkspaceMib, type AgentRow } from "../db/agents.js";
+import type { AgentRow } from "../db/agents.js";
+import { primaryInstanceId, setInstanceWorkspaceMib } from "../db/instances.js";
 import { setMachineWorkspaceMib } from "../db/machines.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { DEFAULT_MACHINE_MAX_WORKSPACE_MIB, type AgentConfig } from "../db/schema/index.js";
@@ -43,14 +44,14 @@ export function maintenanceRun(runId: string, agent: AgentRow, sandbox: SandboxH
 
 /** The db/ functions the workspace sizes are kept through. */
 export type WorkspaceLimitsDatabase = {
-  setAgentWorkspaceMib: BoundQuery<typeof setAgentWorkspaceMib>;
+  setInstanceWorkspaceMib: BoundQuery<typeof setInstanceWorkspaceMib>;
   setMachineWorkspaceMib: BoundQuery<typeof setMachineWorkspaceMib>;
 };
 
 /** The db/ functions the workspace sizes are kept through, on `db`. */
 export function workspaceLimitsDatabase(db: Queryable): WorkspaceLimitsDatabase {
   return {
-    setAgentWorkspaceMib: bindQuery(db, setAgentWorkspaceMib),
+    setInstanceWorkspaceMib: bindQuery(db, setInstanceWorkspaceMib),
     setMachineWorkspaceMib: bindQuery(db, setMachineWorkspaceMib),
   };
 }
@@ -108,7 +109,7 @@ export class WorkspaceLimits {
   async recordSize(runId: string, agent: AgentRow, sandbox: SandboxHandle): Promise<OperationFailure | null> {
     const run = maintenanceRun(runId, agent, sandbox);
     try {
-      await this.db.setAgentWorkspaceMib(agent.id, await measureWorkspace(run, createToolHooks()));
+      await this.db.setInstanceWorkspaceMib(primaryInstanceId(agent.id), await measureWorkspace(run, createToolHooks()));
       await this.db.setMachineWorkspaceMib(agent.machine_id, await measureMachine(run, createToolHooks()));
       return null;
     } catch (error) {
@@ -126,7 +127,7 @@ export class WorkspaceLimits {
         limit: agentWorkspaceMaxMib(agent.config),
         stored: agent.workspace_mib,
         measure: () => measureWorkspace(run, createToolHooks()),
-        store: (mib) => this.db.setAgentWorkspaceMib(agent.id, mib),
+        store: (mib) => this.db.setInstanceWorkspaceMib(primaryInstanceId(agent.id), mib),
         what: "the agent's home",
       },
       {

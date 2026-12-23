@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/db/instances.js";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { buildApp } from "../../src/app.js";
@@ -44,6 +45,7 @@ before(async () => {
     {
       runId: RUN,
       agentId: "a_jsonb",
+      instanceId: primaryInstanceId("a_jsonb"),
       configSnapshot: runSnapshot(config),
       systemContent: "system",
       taskContent: "task",
@@ -117,6 +119,7 @@ test("a run whose system and opening messages hold a NUL or an unpaired surrogat
     {
       runId,
       agentId: "a_jsonb",
+      instanceId: primaryInstanceId("a_jsonb"),
       configSnapshot: runSnapshot(agentConfig({ model: "openrouter/openai/gpt-5.6-luna" })),
       systemContent: "system \u0000",
       taskContent: "task",

@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/db/instances.js";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -94,7 +95,7 @@ test("a harness login found in an agent's home is recorded with when it was seen
   const actor = systemActor("org_home", { guildId: GUILD, agentId: "a_login" });
   await addAgent({ db, notes, artifacts: null }, draftFor("a_login", "login", ""), actor, new Date());
   const seen = new Date("2026-03-04T05:06:07.000Z");
-  await markHarnessLogin(db, "a_login", { harness: "claude-code", account: "dev@example.com" }, seen);
+  await markHarnessLogin(db, primaryInstanceId("a_login"), { harness: "claude-code", account: "dev@example.com" }, seen);
   const agent = await getAgent(db, "a_login");
   assert.deepEqual(agent?.harness_logins, {
     "claude-code": { seen_at: seen.toISOString(), account: "dev@example.com" },

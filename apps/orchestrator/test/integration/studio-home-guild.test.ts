@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/db/instances.js";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { artifactStore } from "../../src/artifacts/store.js";
@@ -203,6 +204,7 @@ test(
         {
           runId: "r_writer_latest",
           agentId: String(writer.id),
+          instanceId: primaryInstanceId(String(writer.id)),
           kind: "direct",
           configSnapshot: runSnapshot(writerRow.config),
           systemContent: "system prompt",

@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/db/instances.js";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Database } from "../../src/db/client.js";
@@ -51,6 +52,7 @@ async function addRun(): Promise<string> {
     {
       runId,
       agentId: "a_waker",
+      instanceId: primaryInstanceId("a_waker"),
       configSnapshot: runSnapshot(agentConfig()),
       systemContent: "system",
       taskContent: "task",

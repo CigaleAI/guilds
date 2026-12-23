@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/db/instances.js";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { NO_HIDDEN_GUILDS } from "../../src/artifacts/types.js";
@@ -108,6 +109,7 @@ test("studio lists the guild's tools with who is offered each and how their call
         {
           runId: id,
           agentId,
+          instanceId: primaryInstanceId(agentId),
           configSnapshot: runSnapshot(CONFIG),
           systemContent: "system",
           taskContent: "task",

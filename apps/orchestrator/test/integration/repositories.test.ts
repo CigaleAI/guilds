@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/db/instances.js";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { writeAgentTask } from "../../src/artifacts/task.js";
@@ -145,6 +146,7 @@ describe("repositories", { concurrency: 1 }, () => {
       {
         runId: "r_usage",
         agentId: "a_usage",
+        instanceId: primaryInstanceId("a_usage"),
         configSnapshot: runSnapshot(),
         systemContent: "sys",
         taskContent: "task",
@@ -242,6 +244,7 @@ describe("repositories", { concurrency: 1 }, () => {
       {
         runId: "r_browse",
         agentId: "a_browse",
+        instanceId: primaryInstanceId("a_browse"),
         configSnapshot: runSnapshot(),
         systemContent: "sys",
         taskContent: "task",
@@ -324,6 +327,7 @@ describe("repositories", { concurrency: 1 }, () => {
         {
           runId: "r_browse_tool",
           agentId: "a_browse_tool",
+          instanceId: primaryInstanceId("a_browse_tool"),
           configSnapshot: runSnapshot(),
           systemContent: "sys",
           taskContent: "task",

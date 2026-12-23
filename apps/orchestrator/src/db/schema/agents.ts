@@ -301,16 +301,13 @@ export const agents = pgTable(
     task_version: integer("task_version").notNull().default(1),
     task_hash: text("task_hash").notNull(),
     task_updated_at: timestamptz("task_updated_at").notNull(),
-    workspace_mib: integer("workspace_mib"),
     machine_id: text("machine_id").notNull(),
-    machine_slot: smallint("machine_slot").notNull(),
-    harness_logins: jsonb("harness_logins").$type<HarnessLogins>().notNull().default(sql`'{}'::jsonb`),
+    deleting_at: timestamptz("deleting_at"),
   },
   (table) => [
     unique("agents_name_key").on(table.name),
     unique("agents_org_id_id_unique").on(table.org_id, table.id),
-    unique("agents_machine_slot_key").on(table.machine_id, table.machine_slot),
-    check("agents_machine_slot_range", sql`${table.machine_slot} >= 0 AND ${table.machine_slot} < 32`),
+    unique("agents_id_machine_key").on(table.id, table.machine_id),
     foreignKey({
       columns: [table.org_id, table.machine_id],
       foreignColumns: [machines.org_id, machines.id],
@@ -336,6 +333,86 @@ export const agents = pgTable(
   ],
 );
 
+/** Where an instance stands: only a `ready` one is claimed, given a run, or reached by a route. */
+export const INSTANCE_STATES = ["provisioning", "ready", "moving", "removing"] as const;
+export type InstanceState = (typeof INSTANCE_STATES)[number];
+
+/**
+ * A seat an agent works from: a home, a machine slot, and a claim on one generation at a time. The
+ * primary (ordinal 1) carries the agent's id; every instance sits on its agent's machine.
+ */
+export const agentInstances = pgTable(
+  "agent_instances",
+  {
+    id: text("id").primaryKey(),
+    org_id: text("org_id").notNull(),
+    agent_id: text("agent_id").notNull(),
+    ordinal: smallint("ordinal").notNull(),
+    machine_id: text("machine_id").notNull(),
+    machine_slot: smallint("machine_slot").notNull(),
+    state: text("state", { enum: INSTANCE_STATES }).notNull().default("provisioning"),
+    workspace_mib: integer("workspace_mib"),
+    harness_logins: jsonb("harness_logins").$type<HarnessLogins>().notNull().default(sql`'{}'::jsonb`),
+    created_at: timestamptz("created_at").notNull(),
+  },
+  (table) => [
+    unique("agent_instances_ordinal_key").on(table.agent_id, table.ordinal),
+    unique("agent_instances_agent_id_key").on(table.agent_id, table.id),
+    check("agent_instances_ordinal_range", sql`${table.ordinal} BETWEEN 1 AND 8`),
+    check("agent_instances_primary", sql`(${table.ordinal} = 1) = (${table.id} = ${table.agent_id})`),
+    check(
+      "agent_instances_state_check",
+      sql`${table.state} IN ('provisioning', 'ready', 'moving', 'removing')`,
+    ),
+    check(
+      "agent_instances_slot_range",
+      sql`${table.machine_slot} >= 0 AND ${table.machine_slot} < 32`,
+    ),
+    // Deferrable in the database (a move swaps slots in one transaction); drizzle cannot say so.
+    unique("agent_instances_slot_key").on(table.machine_id, table.machine_slot),
+    foreignKey({
+      columns: [table.org_id, table.agent_id],
+      foreignColumns: [agents.org_id, agents.id],
+      name: "agent_instances_agent_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.agent_id, table.machine_id],
+      foreignColumns: [agents.id, agents.machine_id],
+      name: "agent_instances_placement_fkey",
+    }),
+    index("agent_instances_by_machine").on(table.machine_id),
+  ],
+);
+
+/** A move of an agent's instances to another machine, under way: boot resumes it on `worker`. */
+export const agentMoves = pgTable(
+  "agent_moves",
+  {
+    agent_id: text("agent_id").primaryKey(),
+    from_machine_id: text("from_machine_id").notNull(),
+    to_machine_id: text("to_machine_id").notNull(),
+    worker: jsonb("worker").$type<Record<string, unknown>>().notNull(),
+    created_at: timestamptz("created_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.agent_id],
+      foreignColumns: [agents.id],
+      name: "agent_moves_agent_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.from_machine_id],
+      foreignColumns: [machines.id],
+      name: "agent_moves_from_machine_fkey",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [table.to_machine_id],
+      foreignColumns: [machines.id],
+      name: "agent_moves_to_machine_fkey",
+    }).onDelete("restrict"),
+  ],
+);
+
 export const runs = pgTable(
   "runs",
   {
@@ -356,11 +433,24 @@ export const runs = pgTable(
     schedule_id: text("schedule_id"),
     wake_group_message_id: bigint("wake_group_message_id", { mode: "number" }),
     started_by_user_id: text("started_by_user_id"),
+    instance_id: text("instance_id"),
+    instance_ordinal: smallint("instance_ordinal").notNull(),
+    scheduled_for: timestamptz("scheduled_for"),
   },
   // Typed, since runs and group_messages reference each other.
   (table): PgTableExtraConfigValue[] => [
     check("runs_kind_valid", sql`${table.kind} IN ('direct', 'group', 'schedule')`),
     check("runs_status_valid", sql`${table.status} IN ('active', 'completed')`),
+    check("runs_active_has_instance", sql`${table.status} <> 'active' OR ${table.instance_id} IS NOT NULL`),
+    foreignKey({
+      columns: [table.agent_id, table.instance_id],
+      foreignColumns: [agentInstances.agent_id, agentInstances.id],
+      name: "runs_instance_fkey",
+    }),
+    index("runs_by_instance").on(table.instance_id).where(sql`${table.instance_id} IS NOT NULL`),
+    uniqueIndex("runs_schedule_occurrence")
+      .on(table.schedule_id, table.scheduled_for)
+      .where(sql`${table.scheduled_for} IS NOT NULL`),
     foreignKey({
       columns: [table.agent_id],
       foreignColumns: [agents.id],
@@ -497,9 +587,21 @@ export const schedules = pgTable(
     description: text("description").notNull().default(""),
     wake_window: jsonb("wake_window").$type<WakeWindow>(),
     window_fires: integer("window_fires").notNull().default(0),
+    instance_id: text("instance_id"),
+    paused_reason: text("paused_reason", { enum: ["instance_removed"] }),
+    paused_instance_id: text("paused_instance_id"),
   },
   (table) => [
     check("schedules_timing_check", sql`(${table.cron} IS NULL) <> (${table.wake_window} IS NULL)`),
+    check(
+      "schedules_paused_reason_check",
+      sql`${table.paused_reason} IS NULL OR (${table.paused_reason} = 'instance_removed' AND ${table.paused})`,
+    ),
+    foreignKey({
+      columns: [table.agent_id, table.instance_id],
+      foreignColumns: [agentInstances.agent_id, agentInstances.id],
+      name: "schedules_instance_fkey",
+    }),
     foreignKey({
       columns: [table.agent_id],
       foreignColumns: [agents.id],
@@ -519,7 +621,7 @@ export const runWakes = pgTable(
     due_at: timestamptz("due_at").notNull(),
     message: text("message"),
     state: text("state", { enum: ["pending", "fired", "cancelled"] }).notNull(),
-    cancel_reason: text("cancel_reason", { enum: ["replaced", "agent", "operator", "limit"] }),
+    cancel_reason: text("cancel_reason", { enum: ["replaced", "agent", "operator", "limit", "instance_removed"] }),
     set_tool_call_id: text("set_tool_call_id").notNull(),
     created_at: timestamptz("created_at").notNull(),
     fired_at: timestamptz("fired_at"),
@@ -528,7 +630,7 @@ export const runWakes = pgTable(
     check("run_wakes_state_check", sql`${table.state} IN ('pending', 'fired', 'cancelled')`),
     check(
       "run_wakes_cancel_reason_check",
-      sql`${table.cancel_reason} IN ('replaced', 'agent', 'operator', 'limit')`,
+      sql`${table.cancel_reason} IN ('replaced', 'agent', 'operator', 'limit', 'instance_removed')`,
     ),
     check(
       "run_wakes_cancelled_has_reason",

@@ -54,13 +54,16 @@ export type MachineKey = Pick<Machine, "org_id" | "id">;
 /** The settings of an agent on a machine that say what it needs of the machine. */
 export type HostedAgentConfig = Pick<AgentConfig, "browser" | "model" | "harness">;
 
-const AGENT_PLACEMENT_KEYS = ["org_id", "guild_id", "config", "machine_id", "machine_slot"] as const;
+const AGENT_PLACEMENT_KEYS = ["org_id", "guild_id", "config", "machine_id"] as const;
 
-/** Where an agent sits, with its organisation and config, locked for the rest of the transaction. */
+/**
+ * Where an agent sits, with its organisation and config, locked for the rest of the transaction;
+ * `machine_slot` is its primary instance's.
+ */
 export type AgentPlacementRow = Pick<
   InferSelectModel<typeof agents>,
   (typeof AGENT_PLACEMENT_KEYS)[number]
->;
+> & { machine_slot: number };
 
 const MACHINE_COLUMNS = pickColumns(machines, MACHINE_KEYS);
 
@@ -69,13 +72,14 @@ const MACHINES_WITH_AGENTS = `
          (SELECT COALESCE(
                    jsonb_agg(jsonb_build_object(
                                'id', a.id, 'name', a.name, 'guild_id', a.guild_id, 'guild_name', g.name,
-                               'slot', a.machine_slot,
+                               'slot', i.machine_slot,
                                'browser', COALESCE((a.config->>'browser')::boolean, FALSE),
                                'model', a.config->'model', 'harness', a.config->'harness',
                                'max_workspace_mib', a.config->'max_workspace_mib')
-                             ORDER BY a.machine_slot),
+                             ORDER BY i.machine_slot),
                    '[]'::jsonb)
             FROM agents a JOIN guilds g ON g.id = a.guild_id
+            JOIN agent_instances i ON i.id = a.id
            WHERE a.machine_id = m.id) AS agents
     FROM machines m`;
 
@@ -123,10 +127,10 @@ export async function lockMachine(
   return result.rows[0] ?? null;
 }
 
-/** The slots the agents on a machine sit in. */
+/** The slots the instances on a machine sit in, every agent's instances counted. */
 export async function listMachineSlots(db: Queryable, machineId: string): Promise<number[]> {
   const result = await db.query<{ machine_slot: number }>(
-    `SELECT machine_slot FROM agents WHERE machine_id = $1`,
+    `SELECT machine_slot FROM agent_instances WHERE machine_id = $1`,
     [machineId],
   );
   return result.rows.map((row) => row.machine_slot);
@@ -283,20 +287,33 @@ export async function lockAgentPlacement(
   agentId: string,
 ): Promise<AgentPlacementRow | null> {
   const result = await db.query<AgentPlacementRow>(
-    `SELECT ${pickColumns(agents, AGENT_PLACEMENT_KEYS)} FROM agents WHERE id = $1 FOR UPDATE`,
+    `SELECT ${pickColumns(agents, AGENT_PLACEMENT_KEYS, "a")}, i.machine_slot
+       FROM agents a JOIN agent_instances i ON i.id = a.id
+      WHERE a.id = $1 FOR UPDATE OF a, i`,
     [agentId],
   );
   return result.rows[0] ?? null;
 }
 
-/** Seats an agent on a machine, in `slot`. */
+/**
+ * Seats an agent with one instance on a machine, its primary in `slot`, in the transaction `db`
+ * runs: the agent's row and its instance's move together, as the placement key requires when the
+ * transaction commits. An agent with several instances moves them all at once (`moveAgentInstances`).
+ */
 export async function setAgentMachine(
   db: Queryable,
   agentId: string,
   machineId: string,
   slot: number,
 ): Promise<void> {
-  await db.query(`UPDATE agents SET machine_id = $2, machine_slot = $3 WHERE id = $1`, [
+  const others = await db.query(`SELECT 1 FROM agent_instances WHERE agent_id = $1 AND id <> $1 LIMIT 1`, [
+    agentId,
+  ]);
+  if (others.rowCount) {
+    throw new Error("an agent with several instances moves all of them at once");
+  }
+  await db.query(`UPDATE agents SET machine_id = $2 WHERE id = $1`, [agentId, machineId]);
+  await db.query(`UPDATE agent_instances SET machine_id = $2, machine_slot = $3 WHERE id = $1`, [
     agentId,
     machineId,
     slot,

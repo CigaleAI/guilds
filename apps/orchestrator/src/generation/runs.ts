@@ -1,4 +1,5 @@
 import { ArtifactError } from "../artifacts/errors.js";
+import { primaryInstanceId } from "../db/instances.js";
 import { PolicyError } from "../policy/index.js";
 import type { AttachmentRef } from "../attachments/index.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
@@ -157,6 +158,7 @@ export class Runs {
         {
           runId,
           agentId,
+          instanceId: primaryInstanceId(agentId),
           configSnapshot: preparedSnapshot(prepared, "direct"),
           systemContent: prepared.system,
           taskContent: prepared.task,
@@ -207,6 +209,7 @@ export class Runs {
         {
           runId,
           agentId,
+          instanceId: primaryInstanceId(agentId),
           configSnapshot: preparedSnapshot(prepared, "group"),
           systemContent: prepared.system,
           taskContent: prepared.task,
@@ -247,6 +250,7 @@ export class Runs {
         {
           runId,
           agentId,
+          instanceId: primaryInstanceId(agentId),
           configSnapshot: preparedSnapshot(prepared, "schedule"),
           systemContent: prepared.system,
           taskContent: prepared.task,

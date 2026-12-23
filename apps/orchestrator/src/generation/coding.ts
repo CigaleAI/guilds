@@ -12,6 +12,7 @@ import { retireInstallationGone } from "../coding/guild-repositories.js";
 import { codingRepositoriesDatabase, loadAgentRepositories, type CodingRepositoriesDatabase } from "../coding/agent-repositories.js";
 import type { PickedRepository } from "../coding/repositories.js";
 import { clearHarnessLogin, getAgent, markHarnessLogin, type AgentRow } from "../db/agents.js";
+import { primaryInstanceId } from "../db/instances.js";
 import { getGuild } from "../db/guilds.js";
 import type { McpConnectionRow } from "../db/mcp.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
@@ -327,9 +328,9 @@ export class CodingRuns {
       throw new RunRequestError(503, errorMessage(error));
     }
     if (check.credential === "login") {
-      await db.markHarnessLogin(agentId, { harness, account: check.account }, new Date());
+      await db.markHarnessLogin(primaryInstanceId(agentId), { harness, account: check.account }, new Date());
     } else if (check.installed) {
-      await db.clearHarnessLogin(agentId, harness);
+      await db.clearHarnessLogin(primaryInstanceId(agentId), harness);
     }
     return check;
   }

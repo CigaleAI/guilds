@@ -79,3 +79,14 @@ export class RowMissing extends Error {
     this.name = "RowMissing";
   }
 }
+
+/** A run asked for an instance that is not ready, or not its agent's. */
+export class InstanceNotReady extends Error {
+  instanceId: string;
+
+  constructor(instanceId: string) {
+    super("no instance is ready");
+    this.name = "InstanceNotReady";
+    this.instanceId = instanceId;
+  }
+}

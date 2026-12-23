@@ -218,6 +218,8 @@ test("run and message views match R0 fixtures", () => {
         kind: "direct",
         group_chat_through_seq: null,
         schedule_id: null,
+        instance_id: "a_1",
+        instance_ordinal: 1,
       },
       true,
     ),
