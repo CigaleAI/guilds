@@ -3,6 +3,7 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
+  redirect,
   type SearchSchemaInput,
 } from "@tanstack/react-router";
 import { issueSeverities, type IssueSeverity } from "../api/types/issues";
@@ -228,7 +229,7 @@ const guildUsageRoute = createRoute({
   component: lazyRouteComponent(() => import("../features/guild/pages/GuildUsage"), "GuildUsage"),
 });
 
-/** The State tab: notes, files, tables, access and prompts as sub-tabs, one route each. */
+/** The State tab: notes, files, tables and access as sub-tabs, one route each. */
 const guildStateRoute = createRoute({
   getParentRoute: () => guildRoute,
   path: "state",
@@ -260,9 +261,18 @@ const agentTablesRoute = createRoute({
 });
 
 const guildPromptsRoute = createRoute({
-  getParentRoute: () => guildStateRoute,
+  getParentRoute: () => guildRoute,
   path: "prompts",
   component: lazyRouteComponent(() => import("../features/guild/GuildPrompts"), "GuildPromptsTab"),
+});
+
+/** The prompt map's address when it was a State sub-tab, kept for bookmarks. */
+const guildStatePromptsRoute = createRoute({
+  getParentRoute: () => guildStateRoute,
+  path: "prompts",
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/guilds/$guildId/prompts", params, replace: true });
+  },
 });
 
 const guildAccessRoute = createRoute({
@@ -505,8 +515,9 @@ export const router = createRouter({
         guildFilesRoute,
         guildTablesRoute,
         guildAccessRoute,
-        guildPromptsRoute,
+        guildStatePromptsRoute,
       ]),
+      guildPromptsRoute,
       guildRoutinesRoute,
       guildIssuesRoute,
       guildUsageRoute,

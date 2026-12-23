@@ -170,7 +170,7 @@ the Task**).
 
 ### Guild prompt map
 
-Open **State › Prompt map** to see agents, their routines and the
+Open the guild's **Prompt map** tab to see agents, their routines and the
 notes and tables their prompts link to. A shared note appears once,
 with arrows from each prompt that uses it. Solid lines show routines
 and embeds in the colours of the legend. Dashed lines show references.

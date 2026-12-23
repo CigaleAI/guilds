@@ -123,7 +123,7 @@ async function withPromptsTab(
   cache: { staleTime: number; cachedTasks: boolean },
   check: (tab: PromptsTab) => Promise<void>,
 ) {
-  const window = new Window({ url: "http://localhost/guilds/g1/state/prompts" });
+  const window = new Window({ url: "http://localhost/guilds/g1/prompts" });
   let inFlight = 0;
   let mostInFlight = 0;
   let answered = 0;
@@ -241,7 +241,7 @@ async function withPromptsTab(
       guildRoute.addChildren([
         createRoute({
           getParentRoute: () => guildRoute,
-          path: "state/prompts",
+          path: "prompts",
           component: GuildPromptsTab,
         }),
         createRoute({ getParentRoute: () => guildRoute, path: "agents/$agentId/prompt" }),
@@ -249,7 +249,7 @@ async function withPromptsTab(
     ]);
     const router = createRouter({
       routeTree,
-      history: createMemoryHistory({ initialEntries: ["/guilds/g1/state/prompts"] }),
+      history: createMemoryHistory({ initialEntries: ["/guilds/g1/prompts"] }),
     });
     const container = document.createElement("div");
     const mounted = createRoot(container);
