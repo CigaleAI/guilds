@@ -108,3 +108,80 @@ test("a captured agent with two instances applies with two, refused while the pl
     await database.close();
   }
 });
+
+test("a machine one many-instance agent fills refuses a recipe before any write; an exact fit applies", { timeout: 60_000 }, async () => {
+  process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
+  const database = await connect(await createIsolatedDatabase(`${dbName}_slots`));
+  const notes = new NotesStore(tempDir("guilds-recipe-slots-notes-"), templatesRoot());
+  await notes.ensureSystemPrompt();
+  const db = database.pool;
+  await connectModelProvider(db, "org_home", "openrouter");
+  await connectModelProvider(db, "org_home", "deepinfra");
+  const limits: Partial<OrgLimits> = { maxInstancesPerAgent: 3, maxAgentsPerMachine: 5 };
+  const policy = limitedPolicy(limits);
+  const artifacts = artifactStore(db, templatesRoot());
+  const scripts = agentScripts(db);
+  const schedules = agentSchedules(db);
+  const apply = recipeApply({ db, artifacts, notes, scripts, schedules, registry: null, policy });
+  const app = await buildApp(database, { db, notes, artifacts, scripts, schedules, apply, policy });
+  const call = (method: "GET" | "POST", url: string, payload?: object) =>
+    app.inject(
+      payload === undefined
+        ? { method, url, headers: AUTH }
+        : { method, url, headers: { ...AUTH, "content-type": "application/json" }, payload },
+    );
+  const guildCount = async () =>
+    (await db.query<{ count: number }>(`SELECT COUNT(*)::int AS count FROM guilds`)).rows[0]!.count;
+  const agentCount = async () =>
+    (await db.query<{ count: number }>(`SELECT COUNT(*)::int AS count FROM agent_instances`)).rows[0]!.count;
+  try {
+    const source = await call("POST", "/api/guilds", { name: "slots-source" });
+    assert.equal(source.statusCode, 201, source.body);
+    const sourceId = String(source.json().id);
+    const agent = await call("POST", `/api/guilds/${sourceId}/agents`, {
+      name: "worker",
+      config: { model: TEST_MODEL, browser: false },
+    });
+    assert.equal(agent.statusCode, 201, agent.body);
+    const primary = await getAgent(db, String(agent.json().id));
+    assert.ok(primary);
+    for (const ordinal of [2, 3]) {
+      await insertInstance(
+        db,
+        { id: newInstanceId(), agentId: primary.id, ordinal, machineId: primary.machine_id, machineSlot: primary.machine_slot + ordinal, state: "ready" },
+        new Date(),
+      );
+    }
+    // One agent, three instances: three of the machine's five slots are taken; the recipe needs three more.
+    const captured = await call("POST", `/api/guilds/${sourceId}/recipes`, {});
+    assert.equal(captured.statusCode, 201, captured.body);
+    const recipeId = String(captured.json().id);
+    assert.equal((await call("POST", `/api/recipes/${recipeId}/publish`)).statusCode, 200);
+
+    const preview = await call("POST", `/api/recipes/${recipeId}/preview`, {});
+    assert.equal(preview.statusCode, 200, preview.body);
+    const machine = (preview.json().machines as Array<{ id: string; agents: number; slots: number }>).find(
+      (item) => item.id === primary.machine_id,
+    );
+    assert.deepEqual(machine && [machine.agents, machine.slots], [1, 3], "the preview reports slots, not agents");
+    const before = [await guildCount(), await agentCount()];
+    const refused = await call("POST", `/api/recipes/${recipeId}/apply`, {
+      guild_name: "slots-target",
+      names: [{ role: "worker", name: "worker-two" }],
+    });
+    assert.ok(refused.statusCode >= 400, refused.body);
+    assert.match(refused.body, /2 free slots; the recipe needs 3/);
+    assert.deepEqual([await guildCount(), await agentCount()], before, "nothing is written");
+
+    limits.maxAgentsPerMachine = 6;
+    const applied = await call("POST", `/api/recipes/${recipeId}/apply`, {
+      guild_name: "slots-target",
+      names: [{ role: "worker", name: "worker-two" }],
+    });
+    assert.equal(applied.statusCode, 201, applied.body);
+    assert.equal(await agentCount(), 6, "three free slots take three instances exactly");
+  } finally {
+    await app.close();
+    await database.close();
+  }
+});

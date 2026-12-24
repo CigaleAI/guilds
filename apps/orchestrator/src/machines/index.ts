@@ -167,6 +167,11 @@ export function belowMinimumMessage(what: string, needs: AgentNeeds, machine: Pi
   return `${what} needs a machine with at least ${sizeLabel(agentMinimum(needs))}; ${machine.name} has ${sizeLabel(machineSize(machine))}`;
 }
 
+/** Each agent once per slot its instances take: what a machine's load and room count. */
+export function agentsBySlot<T extends Pick<MachineAgent, "slots">>(agents: readonly T[]): T[] {
+  return agents.flatMap((agent) => Array.from({ length: Math.max(1, agent.slots.length) }, () => agent));
+}
+
 /** A machine's planned load: the sum of its agents' minimums. */
 export function plannedLoad(agents: readonly AgentNeeds[]): MachineSize {
   return agents.reduce(

@@ -36,6 +36,8 @@ export type MachineAgentQueryRow = HostedAgentConfig & {
   guild_id: string;
   guild_name: string;
   slot: number;
+  /** Every slot the agent's instances take on the machine, its primary's included. */
+  slots: number[];
   max_workspace_mib: AgentConfig["max_workspace_mib"];
 };
 
@@ -73,6 +75,9 @@ const MACHINES_WITH_AGENTS = `
                    jsonb_agg(jsonb_build_object(
                                'id', a.id, 'name', a.name, 'guild_id', a.guild_id, 'guild_name', g.name,
                                'slot', i.machine_slot,
+                               'slots', (SELECT jsonb_agg(s.machine_slot ORDER BY s.machine_slot)
+                                           FROM agent_instances s
+                                          WHERE s.agent_id = a.id AND s.machine_id = m.id),
                                'browser', COALESCE((a.config->>'browser')::boolean, FALSE),
                                'model', a.config->'model', 'harness', a.config->'harness',
                                'max_workspace_mib', a.config->'max_workspace_mib')

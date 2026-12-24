@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { captureLogLines } from "../helpers/log-lines.js";
 import { test } from "node:test";
 import { AdmissionCoordinator } from "../../src/admission/coordinator.js";
 import type { AgentRow } from "../../src/db/agents.js";
@@ -129,6 +130,25 @@ test("the plan cap refuses the second instance and leaves no slot or claim behin
   active.end("r_1");
   await active.start("r_2", "a_1", "ai_2");
   assert.equal(admission.orgCount("org_1"), 1);
+});
+
+test("a generation the plan's concurrent runs refuse is logged with its instance, and nothing private", async () => {
+  const { active } = generations({ max: 1 });
+  await active.start("r_1", "a_1", "a_1");
+  const lines = await captureLogLines(async () => {
+    await assert.rejects(active.start("r_2", "a_2", "a_2"), ConflictError);
+  });
+  const refused = lines.filter((line) => line.operation === "generation.admit");
+  assert.deepEqual(
+    refused.map((line) => [line.level, line.agent_id, line.instance_id, line.run_id, line.message]),
+    [["info", "a_2", "a_2", "r_2", "generation refused: the plan's concurrent runs are taken"]],
+  );
+  assert.deepEqual(
+    Object.keys(refused[0]!).filter((key) => !["timestamp", "level", "message", "traceback"].includes(key) && refused[0]![key] !== null),
+    ["run_id", "agent_id", "operation", "instance_id"],
+    "ids and the operation only",
+  );
+  active.end("r_1");
 });
 
 test("a failure at each step before begin leaves no slot taken and the instance free", async () => {

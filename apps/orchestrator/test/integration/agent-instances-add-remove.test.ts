@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { captureLogLines } from "../helpers/log-lines.js";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -157,7 +158,12 @@ for (const remote of [false, true]) {
     generations.holdInstance(added.id);
     await assert.rejects(lifecycle.remove(agentId, added.id), refusal(409, /held/));
     generations.releaseInstance(added.id);
-    await lifecycle.remove(agentId, added.id);
+    const removed = await captureLogLines(() => lifecycle.remove(agentId, added.id));
+    assert.deepEqual(
+      removed.filter((line) => line.operation === "instance.remove").map((line) => [line.agent_id, line.instance_id]),
+      [[agentId, added.id]],
+      "the detach is logged by instance id",
+    );
   });
 
   test(`boot discards a provisioning instance and finishes a removing one, keeping the others, on ${where}`, async () => {
@@ -167,7 +173,12 @@ for (const remote of [false, true]) {
     const provisioning = await addInstance(database.pool, { agentId, ordinal: 3, caps: CAPS });
     assert.ok("instance" in provisioning);
     mkdirSync(home(provisioning.instance.id), { recursive: true });
-    await lifecycle.resumeAll();
+    const unfinished = await captureLogLines(() => lifecycle.resumeAll());
+    assert.deepEqual(
+      unfinished.filter((line) => line.operation === "instance.provisioning").map((line) => [line.agent_id, line.instance_id, line.message]),
+      [[agentId, provisioning.instance.id, "instance left provisioning is finished at boot"]],
+      "provisioning left unfinished is logged by instance id",
+    );
     assert.equal(await getInstance(database.pool, agentId, provisioning.instance.id), null);
     assert.equal(existsSync(home(provisioning.instance.id)), false);
 
