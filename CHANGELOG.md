@@ -207,6 +207,12 @@ new instance at the removed one's ordinal. The **Browser** tab, whose
 close carries no reason, shows **Instance removed** too, as soon as the
 instance is being removed.
 
+**Fixed.** A removed instance is no longer offered in the **CLI** or
+**Browser** tab's instance picker, nor among the instances the
+**Instance removed** panel opens, even while the tab's list of instances
+still holds it. A new instance at its ordinal is offered and opens only
+once you pick it.
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.

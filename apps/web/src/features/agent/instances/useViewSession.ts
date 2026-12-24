@@ -1,27 +1,25 @@
-import { useEffect, useReducer, type Dispatch } from "react";
+import { useEffect, useReducer, useState, type Dispatch } from "react";
 import { useAgentInstances } from "../../../api/queries/agents";
-import { instanceOptions, readyInstanceOptions, type InstanceOption } from "./instances";
 import {
   listedEvent,
+  removedInstanceIds,
+  viewInstanceOptions,
   viewSessionReducer,
+  type ViewInstanceOptions,
   type ViewSession,
   type ViewSessionEvent,
 } from "./viewSession";
 
 /** A CLI or Browser tab's view, bound to the agent's first instance until the operator picks another. */
-export type ViewSessionState = {
+export type ViewSessionState = ViewInstanceOptions & {
   session: ViewSession;
   dispatch: Dispatch<ViewSessionEvent>;
-  /** The picker's options: empty while fewer than two instances are ready. */
-  options: InstanceOption[];
-  /** Every ready instance, to pick from once the view's instance is removed. */
-  ready: InstanceOption[];
 };
 
 /**
  * The view of one tab, which starts `idle` (waiting for the operator) or `starting`. Each fetch of
- * the agent's instances checks that the view's instance is still there, and a disconnected view
- * fetches them again.
+ * the agent's instances checks that the view's instance is still there, and a disconnected or
+ * removed view fetches them again. An instance the tab saw removed is never offered again.
  */
 export function useViewSession(agentId: string, initial: "idle" | "starting"): ViewSessionState {
   const instances = useAgentInstances(agentId);
@@ -29,6 +27,9 @@ export function useViewSession(agentId: string, initial: "idle" | "starting"): V
     kind: initial,
     instanceId: agentId,
   });
+  const [seenRemoved, setSeenRemoved] = useState<ReadonlySet<string>>(() => new Set());
+  const removedIds = removedInstanceIds(seenRemoved, session);
+  if (removedIds !== seenRemoved) setSeenRemoved(removedIds);
   const listed = instances.data?.instances;
   const { refetch } = instances;
 
@@ -36,15 +37,10 @@ export function useViewSession(agentId: string, initial: "idle" | "starting"): V
     if (listed) dispatch(listedEvent(listed));
   }, [listed]);
 
-  const disconnected = session.kind === "disconnected";
+  const { kind } = session;
   useEffect(() => {
-    if (disconnected) void refetch();
-  }, [disconnected, refetch]);
+    if (kind === "disconnected" || kind === "removed") void refetch();
+  }, [kind, refetch]);
 
-  return {
-    session,
-    dispatch,
-    options: instanceOptions(listed ?? [], false),
-    ready: readyInstanceOptions(listed ?? []),
-  };
+  return { session, dispatch, ...viewInstanceOptions(listed ?? [], removedIds) };
 }

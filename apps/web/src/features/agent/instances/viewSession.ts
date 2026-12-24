@@ -1,4 +1,6 @@
 import { ApiError } from "../../../api/client";
+import type { AgentInstance } from "../../../api/types/agents";
+import { instanceOptions, readyInstanceOptions, type InstanceOption } from "./instances";
 
 /** The close code the server ends a removed instance's terminal and browser sockets with. */
 export const INSTANCE_REMOVED_CLOSE_CODE = 4404;
@@ -93,6 +95,38 @@ export function listedEvent(instances: readonly ListedInstance[]): ViewSessionEv
       .filter((instance) => instance.state !== "removing")
       .map((instance) => instance.id),
   };
+}
+
+/**
+ * The instances a tab has seen removed, with its own once the view is removed: `seen` itself when
+ * that adds nothing.
+ */
+export function removedInstanceIds(
+  seen: ReadonlySet<string>,
+  session: ViewSession,
+): ReadonlySet<string> {
+  if (session.kind !== "removed" || seen.has(session.instanceId)) return seen;
+  return new Set([...seen, session.instanceId]);
+}
+
+/** What a tab offers to pick: the header's picker, and the removed view's choices. */
+export type ViewInstanceOptions = {
+  /** The picker's options: empty while fewer than two instances are offered. */
+  options: InstanceOption[];
+  /** Every ready instance offered, to pick from once the view's instance is removed. */
+  ready: InstanceOption[];
+};
+
+/**
+ * The instances a tab offers, from the agent's instances as listed less those it saw removed: a
+ * listing fetched before a removal still holds the removed instance, which is never offered again.
+ */
+export function viewInstanceOptions(
+  listed: readonly Pick<AgentInstance, "id" | "ordinal" | "state" | "generating">[],
+  removedIds: ReadonlySet<string>,
+): ViewInstanceOptions {
+  const offered = listed.filter((instance) => !removedIds.has(instance.id));
+  return { options: instanceOptions(offered, false), ready: readyInstanceOptions(offered) };
 }
 
 /** The event a failed start request is: its status when the server answered, and why. */

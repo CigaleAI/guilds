@@ -4,7 +4,9 @@ import { ApiError } from "../../../api/client";
 import {
   INSTANCE_REMOVED_CLOSE_CODE,
   listedEvent,
+  removedInstanceIds,
   startFailure,
+  viewInstanceOptions,
   viewSessionBadge,
   viewSessionReducer,
   type ViewSession,
@@ -162,5 +164,79 @@ test("an explicit pick connects to the picked instance", () => {
     after({ kind: "idle", instanceId: PRIMARY }, { type: "picked", instanceId: SECOND }),
     { kind: "idle", instanceId: SECOND },
     "a tab not started yet waits to be started on its pick",
+  );
+});
+
+/** An instance as the agent's listing holds it. */
+function listing(id: string, ordinal: number, state: "ready" | "removing" = "ready") {
+  return { id, ordinal, state, generating: false };
+}
+
+/** The ids of a tab's offered options. */
+function ids(options: readonly { value: string }[]): string[] {
+  return options.map((option) => option.value);
+}
+
+const NONE: ReadonlySet<string> = new Set();
+const stale = [listing(PRIMARY, 1), listing(SECOND, 2)];
+
+test("a CLI view closed with the removal code no longer offers its instance from a stale listing", () => {
+  const removed = after(live, {
+    type: "closed",
+    nonce: 7,
+    code: INSTANCE_REMOVED_CLOSE_CODE,
+    reason: "instance removed",
+  });
+  const offered = viewInstanceOptions(stale, removedInstanceIds(NONE, removed));
+  assert.deepEqual(offered.options, [], "one instance left shows no picker");
+  assert.deepEqual(ids(offered.ready), [PRIMARY]);
+  const third = viewInstanceOptions(
+    [...stale, listing("inst_3", 3)],
+    removedInstanceIds(NONE, removed),
+  );
+  assert.deepEqual(ids(third.options), [PRIMARY, "inst_3"]);
+  assert.deepEqual(ids(third.ready), [PRIMARY, "inst_3"]);
+});
+
+test("a browser view refused with 404 or listed as removing no longer offers its instance", () => {
+  const starting: ViewSession = { kind: "starting", instanceId: SECOND };
+  const refused = after(starting, startFailure(new ApiError(404, "instance not found"), "x"));
+  const offered = viewInstanceOptions(stale, removedInstanceIds(NONE, refused));
+  assert.deepEqual(offered.options, []);
+  assert.deepEqual(ids(offered.ready), [PRIMARY]);
+  const disconnected = after(live, { type: "closed", nonce: 7, code: null, reason: "" });
+  const removing = [listing(PRIMARY, 1), listing(SECOND, 2, "removing")];
+  const removed = after(disconnected, listedEvent(removing));
+  for (const listed of [removing, [listing(PRIMARY, 1)], stale]) {
+    const each = viewInstanceOptions(listed, removedInstanceIds(NONE, removed));
+    assert.deepEqual(each.options, []);
+    assert.deepEqual(ids(each.ready), [PRIMARY]);
+  }
+});
+
+test("an instance seen removed stays excluded after the operator picks another", () => {
+  const removed: ViewSession = { kind: "removed", instanceId: SECOND };
+  const seen = removedInstanceIds(NONE, removed);
+  assert.equal(removedInstanceIds(seen, removed), seen, "seeing it again adds nothing");
+  const picked = after(removed, { type: "picked", instanceId: PRIMARY });
+  assert.equal(removedInstanceIds(seen, picked), seen);
+  const offered = viewInstanceOptions(stale, removedInstanceIds(seen, picked));
+  assert.deepEqual(ids(offered.ready), [PRIMARY]);
+  assert.deepEqual(offered.options, []);
+});
+
+test("a replacement at the removed ordinal is offered, and binds only once picked", () => {
+  const removed: ViewSession = { kind: "removed", instanceId: SECOND };
+  const replaced = [listing(PRIMARY, 1), listing("inst_2b", 2)];
+  const offered = viewInstanceOptions(replaced, removedInstanceIds(NONE, removed));
+  assert.deepEqual(ids(offered.options), [PRIMARY, "inst_2b"]);
+  assert.deepEqual(ids(offered.ready), [PRIMARY, "inst_2b"]);
+  assert.equal(after(removed, listedEvent(replaced)), removed);
+  assert.deepEqual(
+    after(removed, listedEvent(replaced), { type: "picked", instanceId: "inst_2b" }),
+    {
+      kind: "starting",
+      instanceId: "inst_2b",
+    },
   );
 });
