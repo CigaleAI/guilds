@@ -50,3 +50,41 @@ export function runningSummary(
   if (instances.length < 2) return null;
   return `${instances.filter((instance) => instance.generating).length} of ${instances.length} running`;
 }
+
+/** The picker's value for "let dispatch choose". */
+export const ANY_INSTANCE = "any";
+
+/** An option of an instance picker. */
+export type InstanceOption = { value: string; label: string; description?: string };
+
+/**
+ * A picker's options for a new session, the CLI or the Browser: Any (with `withAny`), then each
+ * ready instance. Empty while fewer than two are ready, so no picker shows.
+ */
+export function instanceOptions(
+  instances: readonly Pick<AgentInstance, "id" | "ordinal" | "state" | "generating">[],
+  withAny: boolean,
+): InstanceOption[] {
+  const ready = instances.filter((instance) => instance.state === "ready");
+  if (ready.length < 2) return [];
+  const each = ready.map((instance) => ({
+    value: instance.id,
+    label: `Instance ${instanceLabel(instance.ordinal)}`,
+    description: instanceStatus(instance),
+  }));
+  return withAny ? [{ value: ANY_INSTANCE, label: "Any instance" }, ...each] : each;
+}
+
+/** The instance a pick names; undefined for Any or a pick that is no longer offered. */
+export function pickedInstance(
+  pick: string,
+  options: readonly InstanceOption[],
+): string | undefined {
+  if (pick === ANY_INSTANCE) return undefined;
+  return options.some((option) => option.value === pick) ? pick : undefined;
+}
+
+/** What a session's label adds for its instance: ` · #2`, nothing on the first. */
+export function instanceSuffix(ordinal: number): string {
+  return ordinal > 1 ? ` · ${instanceLabel(ordinal)}` : "";
+}

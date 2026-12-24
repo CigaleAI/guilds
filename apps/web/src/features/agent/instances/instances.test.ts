@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   instanceLabel,
+  instanceOptions,
+  instanceSuffix,
+  pickedInstance,
   instanceStatus,
   loginMissing,
   nextOrdinal,
@@ -44,4 +47,33 @@ test("the summary counts running instances only when there are several", () => {
     runningSummary([{ generating: true }, { generating: false }, { generating: true }]),
     "2 of 3 running",
   );
+});
+
+test("a picker offers Any and each ready instance, and nothing while fewer than two are ready", () => {
+  const one = { id: "a_1", ordinal: 1, state: "ready" as const, generating: false };
+  const two = { id: "inst_2", ordinal: 2, state: "ready" as const, generating: true };
+  const moving = { id: "inst_3", ordinal: 3, state: "moving" as const, generating: false };
+  assert.deepEqual(instanceOptions([one, moving], true), []);
+  assert.deepEqual(
+    instanceOptions([one, two, moving], true).map((option) => [option.value, option.label]),
+    [
+      ["any", "Any instance"],
+      ["a_1", "Instance #1"],
+      ["inst_2", "Instance #2"],
+    ],
+  );
+  assert.equal(
+    instanceOptions([one, two], false)[0]?.value,
+    "a_1",
+    "the CLI and Browser have no Any",
+  );
+  const options = instanceOptions([one, two], true);
+  assert.equal(pickedInstance("any", options), undefined);
+  assert.equal(pickedInstance("inst_2", options), "inst_2");
+  assert.equal(pickedInstance("inst_gone", options), undefined, "a removed pick falls back to Any");
+});
+
+test("a session's label names its instance after the first", () => {
+  assert.equal(instanceSuffix(1), "");
+  assert.equal(instanceSuffix(2), " · #2");
 });

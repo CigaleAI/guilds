@@ -86,7 +86,7 @@ export type WakeUp = {
 };
 
 /** The operator's first message to an agent, with the images attached to it. */
-export type NewRun = { message: string; files?: File[] };
+export type NewRun = { message: string; files?: File[]; instance_id?: string };
 
 /** The operator's next message in a run, with the images attached to it. */
 export type RunMessageInput = { runId: string; content: string; files?: File[] };
