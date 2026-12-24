@@ -85,10 +85,14 @@ export async function getPendingRunWake(db: Queryable, runId: string): Promise<R
   return result.rows[0] ?? null;
 }
 
+/** A due wake-up, with the instance its run generates on (null for a run written before instances). */
+export type DueRunWake = RunWakeRow & { instance_id: string | null };
+
 /** The pending wake-ups due at or before `now` whose agent no blocking issue disables, the earliest first. */
-export async function listDueRunWakes(db: Queryable, now: Date): Promise<RunWakeRow[]> {
-  const result = await db.query<RunWakeRow>(
-    `SELECT ${RUN_WAKE_COLUMNS} FROM run_wakes
+export async function listDueRunWakes(db: Queryable, now: Date): Promise<DueRunWake[]> {
+  const result = await db.query<DueRunWake>(
+    `SELECT ${RUN_WAKE_COLUMNS}, (SELECT runs.instance_id FROM runs WHERE runs.id = run_wakes.run_id) AS instance_id
+     FROM run_wakes
      WHERE state = 'pending' AND due_at <= $1
        AND ${withoutOpenBlockingIssue("run_wakes.agent_id")}
      ORDER BY due_at, id`,

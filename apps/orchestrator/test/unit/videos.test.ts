@@ -533,7 +533,7 @@ function fakeVideos(fake: FakeVideos) {
         calls.push(`published ${row.run_id} ${row.seq}`);
       },
     } as unknown as RunVideosServicesEvents,
-    generations: { isAgentBusy: () => fake.busy === true } as unknown as ActiveGenerations,
+    generations: { isInstanceBusy: () => fake.busy === true } as unknown as ActiveGenerations,
     machines: { agentWorkspace: async () => home } as unknown as AgentMachines,
     starter: {
       beginGeneration: async (runId: string) => {

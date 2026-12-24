@@ -92,7 +92,7 @@ export type RunVideosServices = {
   db: RunVideosDatabase;
   credentials: ModelCredentialsProvider;
   events: Pick<RunEventBus, "publishCommitted">;
-  generations: Pick<ActiveGenerations, "isAgentBusy">;
+  generations: Pick<ActiveGenerations, "isInstanceBusy">;
   machines: Pick<AgentMachines, "agentWorkspace">;
   starter: GenerationStarter;
   fetch: typeof fetch;
@@ -119,7 +119,7 @@ export class RunVideos {
       logOperationFailure(await this.orFailure(job, "video.settle", () => this.settle(job, now ?? new Date())));
     }
     for (const job of await db.listSettledVideoJobs()) {
-      if (!generations.isAgentBusy(job.agent_id)) {
+      if (!generations.isInstanceBusy({ agentId: job.agent_id, instanceId: job.instance_id ?? primaryInstanceId(job.agent_id) })) {
         logOperationFailure(await this.orFailure(job, "video.deliver", () => this.deliver(job)));
       }
     }

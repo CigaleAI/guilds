@@ -173,6 +173,16 @@ describe("run wakes", { concurrency: 1 }, () => {
       due.map((wake) => wake.id),
       [earlyWake.wake.id, lateWake.wake.id],
     );
+    const instances = await database.pool.query<{ id: string; instance_id: string }>(
+      "SELECT id, instance_id FROM runs WHERE id = ANY($1)",
+      [[early, late]],
+    );
+    const instanceOf = new Map(instances.rows.map((row) => [row.id, row.instance_id]));
+    assert.deepEqual(
+      due.map((wake) => wake.instance_id),
+      [instanceOf.get(early), instanceOf.get(late)],
+      "each due wake-up names its run's instance",
+    );
   });
 
   test("marks a pending wake-up fired once", async () => {

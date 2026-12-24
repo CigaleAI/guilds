@@ -25,6 +25,7 @@ import {
 } from "../groupchat/delivery.js";
 import { groupChatUserMessage, wakeMessage } from "../groupchat/wake.js";
 import { newId } from "../lib/ids.js";
+import { primaryInstanceId } from "../lib/instance-ids.js";
 import { sleep } from "../lib/event.js";
 import { scheduleWakeUserMessage } from "../schedules/item.js";
 import type { Schedules } from "../schedules/service.js";
@@ -147,7 +148,7 @@ export class Runs {
   ): Promise<RunView> {
     const opening = message === null && attachments.length ? "" : message;
     const prepared = await this.preparation.prepare(agentId, null);
-    if (opening !== null && this.generations.isAgentBusy(agentId)) {
+    if (opening !== null && this.generations.isInstanceBusy({ agentId, instanceId: prepared.agent.instance_id })) {
       throw new RunRequestError(409, "agent is already generating");
     }
     const runId = newId("r");
@@ -307,7 +308,8 @@ export class Runs {
   async fireDueSchedules(now?: Date): Promise<void> {
     const when = now ?? new Date();
     for (const row of await this.db.listDueSchedules(when)) {
-      if (this.generations.isAgentBusy(row.agent_id)) {
+      // A routine runs from its agent's primary instance until a routine can be pinned to another.
+      if (this.generations.isInstanceBusy({ agentId: row.agent_id, instanceId: primaryInstanceId(row.agent_id) })) {
         continue;
       }
       const wake = await this.wakeSchedule(row);
@@ -380,7 +382,7 @@ export class Runs {
       }
       throw error;
     }
-    if (this.generations.isAgentBusy(agentId)) {
+    if (this.generations.isInstanceBusy({ agentId, instanceId: prepared.agent.instance_id })) {
       throw new DeliveryBusyError();
     }
     return prepared;
