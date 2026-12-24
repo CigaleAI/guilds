@@ -17,17 +17,28 @@ export function isEligible(instance: DispatchInstance, config: Pick<AgentConfig,
 }
 
 /**
- * The instance work goes to: the first eligible available one, lowest ordinal first, else the
- * first available one, which then fails as a lone instance would so the operator sees why. Null
- * when no instance is available.
+ * The order work tries the instances in: the `ready` ones, eligible first then ineligible, each
+ * lowest ordinal first. An ineligible one taking work fails as a lone instance would, so the
+ * operator sees why.
  */
+export function dispatchOrder<T extends DispatchInstance>(
+  instances: readonly T[],
+  config: Pick<AgentConfig, "model" | "harness">,
+): T[] {
+  const ready = byOrdinal(instances).filter((instance) => instance.state === "ready");
+  return [
+    ...ready.filter((instance) => isEligible(instance, config)),
+    ...ready.filter((instance) => !isEligible(instance, config)),
+  ];
+}
+
+/** The instance work goes to: the first available one in dispatch order; null when none is available. */
 export function firstEligible(
   instances: readonly DispatchInstance[],
   config: Pick<AgentConfig, "model" | "harness">,
   isAvailable: (instanceId: string) => boolean,
 ): string | null {
-  const available = byOrdinal(instances).filter((instance) => instance.state === "ready" && isAvailable(instance.id));
-  return (available.find((instance) => isEligible(instance, config)) ?? available[0])?.id ?? null;
+  return dispatchOrder(instances, config).find((instance) => isAvailable(instance.id))?.id ?? null;
 }
 
 /**
@@ -47,6 +58,6 @@ export function leastLoaded(
   return best?.id ?? null;
 }
 
-function byOrdinal(instances: readonly DispatchInstance[]): DispatchInstance[] {
+function byOrdinal<T extends DispatchInstance>(instances: readonly T[]): T[] {
   return [...instances].sort((a, b) => a.ordinal - b.ordinal);
 }

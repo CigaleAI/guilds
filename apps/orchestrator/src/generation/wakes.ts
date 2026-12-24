@@ -67,7 +67,7 @@ export type RunWakesServices = {
   db: RunWakesDatabase;
   events: RunEventBus;
   generations: ActiveGenerations;
-  starter: GenerationStarter;
+  starter: Pick<GenerationStarter, "beginGeneration" | "endGeneration" | "generateInBackground">;
   /** Where a run's pending wake-up is cancelled and announced fired. */
   wakes: Pick<Wakes, "cancel" | "announceFired">;
 };

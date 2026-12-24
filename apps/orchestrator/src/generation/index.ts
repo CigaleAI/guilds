@@ -37,7 +37,7 @@ import { getPendingRunWake } from "../db/wakes.js";
 import { pendingWakeItem, type PendingWakeView } from "../wakes/item.js";
 import { agentWakes, type Wakes } from "../wakes/service.js";
 import { AdmissionCoordinator } from "../admission/coordinator.js";
-import { ActiveGenerations, activeGenerationsDatabase } from "./active-generations.js";
+import { ActiveGenerations, activeGenerationsDatabase, type Claim } from "./active-generations.js";
 import { terminalCapOf } from "./caps.js";
 import { CodingRuns, codingRunsDatabase } from "./coding.js";
 import { generationLive, ModelCompletion, modelCompletionDatabase } from "./completion.js";
@@ -692,7 +692,17 @@ export class GenerationLoop implements GroupRunner {
 
   /** Admits a generation of the run on its agent; the agent's machine stops counting down to its idle stop. */
   async beginGeneration(runId: string, agentId: string, instanceId?: string, scheduleId?: string): Promise<void> {
-    const machineId = await this.generations.start(runId, agentId, instanceId, scheduleId ?? null);
+    this.watchGeneration(runId, await this.generations.start(runId, agentId, instanceId, scheduleId ?? null));
+  }
+
+  /** Begins the generation of a revalidated claim's run; its machine stops counting down to its idle stop. */
+  beginClaimed(claim: Claim): void {
+    this.generations.begin(claim);
+    this.watchGeneration(claim.runId, claim.machineId);
+  }
+
+  /** Watches a begun generation's access, and keeps the machine it generates on from its idle stop. */
+  private watchGeneration(runId: string, machineId: string | null): void {
     const orgId = this.generations.orgOf(runId);
     if (orgId && this.policy !== OPEN_POLICY) {
       this.accessWatches.set(runId, watchExecution(this.policy, orgId, () => {

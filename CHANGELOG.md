@@ -137,6 +137,14 @@ A move after a removal that returned 503 no longer turns the removed
 instance back to ready; retry the removal, or restart to finish an
 interrupted add, then move.
 
+**Fixed.** Runs started at the same time on an agent with several
+instances take the next free instance instead of returning 409 `agent is
+already generating`. A run with a message, a group delivery and a routine's
+run now claim their instance before the run is prepared, and a routine is
+reserved from that claim. A run pinned to an instance, by the operator's
+pick or the routine's, still waits for that instance alone. A preparation
+that fails frees the instance and the routine at once.
+
 **Fixed.** The **State › Memory** editor saves against the version your
 edit started from, so a newer version read while you type is no longer
 overwritten. A refused save keeps your draft and asks you to choose

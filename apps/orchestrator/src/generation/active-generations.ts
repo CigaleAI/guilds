@@ -2,7 +2,7 @@ import { writeLog } from "../observability/log.js";
 import { AdmissionConflictError, type AdmissionCoordinator } from "../admission/coordinator.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import { getOpenBlockingIssue } from "../db/blocking-issues.js";
-import { listInstances } from "../db/instances.js";
+import { listInstances, type InstanceRow } from "../db/instances.js";
 import { countActiveRunsByInstance } from "../db/runs.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { AsyncEvent } from "../lib/event.js";
@@ -10,7 +10,7 @@ import { asInstanceId } from "../lib/instance-ids.js";
 import { executionLimits, type OrgPolicy } from "../policy/index.js";
 import type { SandboxHandle } from "../sandbox/sdk.js";
 import { CancelEvent } from "../toolbox/index.js";
-import { firstEligible, leastLoaded, type DispatchInstance } from "./dispatch.js";
+import { dispatchOrder, firstEligible, leastLoaded, type DispatchInstance } from "./dispatch.js";
 import { AgentDisabledError, ConflictError, RunRequestError } from "./errors.js";
 
 /** The refusal of a routine run while another run of the same routine generates. */
@@ -44,6 +44,9 @@ export type InstanceRef = {
   guildId: string;
   machineId: string | null;
 };
+
+/** An instance as dispatch reads it, with the machine a claim on it names. */
+type SeatInstance = DispatchInstance & Pick<InstanceRow, "machine_id">;
 
 /**
  * An instance claimed for one run: unavailable to every other caller from `claim` until its
@@ -303,17 +306,28 @@ export class ActiveGenerations {
   }
 
   /**
-   * The instance new work of the agent goes to: its first eligible available instance, else its
-   * first available one; null while none is available. A dispatch decision, not a claim: the
-   * caller claims the instance when it starts, and a claim lost meanwhile is the busy outcome.
-   * Work pinned to `pinnedInstanceId` goes to that instance alone, and waits while it is busy.
+   * Claims the instance new work of the agent goes to, for `runId`: the first available of its
+   * instances in dispatch order, reserving `scheduleId` when given. Work pinned to
+   * `pinnedInstanceId` is claimed on that instance alone. Null is the busy outcome.
    */
-  async dispatchInstance(agentId: string, pinnedInstanceId: string | null = null): Promise<string | null> {
+  async claimInstance(
+    runId: string,
+    agentId: string,
+    pinnedInstanceId: string | null,
+    scheduleId: string | null,
+  ): Promise<Claim | null> {
     const agent = await this.db.getAgent(agentId);
     if (agent === null) {
       throw new RunRequestError(404, "agent not found");
     }
-    return this.dispatchOn(agent, pinnedInstanceId);
+    const instances = dispatchOrder(await this.dispatchable(agent, pinnedInstanceId), agent.config);
+    const candidates = instances.map((instance) => ({
+      agentId,
+      instanceId: instance.id,
+      guildId: agent.guild_id,
+      machineId: instance.machine_id,
+    }));
+    return this.claim(candidates, runId, scheduleId);
   }
 
   /**
@@ -327,11 +341,15 @@ export class ActiveGenerations {
 
   private async dispatchOn(agent: AgentRow, pinnedInstanceId: string | null): Promise<string | null> {
     const agentId = agent.id;
-    const listed = await this.listedOrPrimary(agent);
-    const instances = pinnedInstanceId === null ? listed : listed.filter((instance) => instance.id === pinnedInstanceId);
-    return firstEligible(instances, agent.config, (instanceId) =>
+    return firstEligible(await this.dispatchable(agent, pinnedInstanceId), agent.config, (instanceId) =>
       this.isAvailable({ agentId, instanceId, guildId: agent.guild_id, machineId: null }),
     );
+  }
+
+  /** The instances new work of the agent may go to: `pinnedInstanceId` alone when given. */
+  private async dispatchable(agent: AgentRow, pinnedInstanceId: string | null): Promise<SeatInstance[]> {
+    const listed = await this.listedOrPrimary(agent);
+    return pinnedInstanceId === null ? listed : listed.filter((instance) => instance.id === pinnedInstanceId);
   }
 
   /** The `ready` instance of the agent with the fewest active runs, for a run opened without a message. */
@@ -346,7 +364,7 @@ export class ActiveGenerations {
   }
 
   /** The agent's instances; its primary, as its row carries it, when none is listed. */
-  private async listedOrPrimary(agent: AgentRow): Promise<DispatchInstance[]> {
+  private async listedOrPrimary(agent: AgentRow): Promise<SeatInstance[]> {
     const instances = await this.db.listInstances(agent.id);
     if (instances.length) {
       return instances;
@@ -356,6 +374,7 @@ export class ActiveGenerations {
       ordinal: agent.instance_ordinal,
       state: agent.instance_state,
       harness_logins: agent.harness_logins,
+      machine_id: agent.machine_id,
     };
     return [primary];
   }

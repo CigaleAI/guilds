@@ -94,7 +94,7 @@ export type RunVideosServices = {
   events: Pick<RunEventBus, "publishCommitted">;
   generations: Pick<ActiveGenerations, "isInstanceBusy" | "withLifecycle">;
   machines: Pick<AgentMachines, "agentWorkspace">;
-  starter: GenerationStarter;
+  starter: Pick<GenerationStarter, "beginGeneration" | "endGeneration" | "generateInBackground">;
   fetch: typeof fetch;
 };
 

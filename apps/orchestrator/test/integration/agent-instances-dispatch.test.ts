@@ -9,7 +9,9 @@ import { getOpenBlockingIssue } from "../../src/db/blocking-issues.js";
 import type { Database } from "../../src/db/client.js";
 import { insertGuild } from "../../src/db/guilds.js";
 import { insertInstance, newInstanceId } from "../../src/db/instances.js";
-import { ActiveGenerations, activeGenerationsDatabase } from "../../src/generation/active-generations.js";
+import { getSchedule } from "../../src/db/schedules.js";
+import { DeliveryBusyError } from "../../src/groupchat/delivery.js";
+import { ActiveGenerations, activeGenerationsDatabase, ROUTINE_RUNNING } from "../../src/generation/active-generations.js";
 import { generationLive } from "../../src/generation/completion.js";
 import { generationLoop, type GenerationLoop } from "../../src/generation/index.js";
 import { sleep } from "../../src/lib/event.js";
@@ -17,6 +19,7 @@ import { primaryInstanceId, type InstanceId } from "../../src/lib/instance-ids.j
 import { mcpPool } from "../../src/mcp/pool.js";
 import { NotesStore } from "../../src/notes/store.js";
 import { OPEN_POLICY } from "../../src/policy/index.js";
+import { MountedWorkspace } from "../../src/sandbox/workspace.js";
 import { agentScripts } from "../../src/scripts/catalog.js";
 import { agentSchedules } from "../../src/schedules/service.js";
 import { connect } from "../../src/seed/connect.js";
@@ -41,6 +44,7 @@ const dbName = uniqueDbName("agent_platform_instance_dispatch");
 const previousStream = generationLive.streamCompletion;
 /** While set, every model call waits for it: the instances generating stay busy. */
 let hold: ReturnType<typeof deferred<void>> | null = null;
+const admission = new AdmissionCoordinator();
 
 let database: Database;
 let app: FastifyInstance;
@@ -68,6 +72,7 @@ before(async () => {
     harnessMcpUrl: "http://127.0.0.1:8090",
     sandboxes: new ExportSandboxes(root),
     artifacts: artifactStore(database.pool, notes.templates),
+    admission,
   });
   app = await buildApp(database, {
     db: database.pool,
@@ -93,6 +98,8 @@ afterEach(async () => {
   hold?.resolve();
   hold = null;
   await idle();
+  // A test's routines do not fire on a later test's ticks.
+  await database.pool.query("UPDATE schedules SET paused = true WHERE NOT paused");
 });
 
 after(async () => {
@@ -130,6 +137,65 @@ function startRun(payload: Record<string, unknown>) {
 async function instanceOfRun(runId: string): Promise<string> {
   const result = await database.pool.query<{ instance_id: string }>("SELECT instance_id FROM runs WHERE id = $1", [runId]);
   return String(result.rows[0]?.instance_id);
+}
+
+async function runCount(): Promise<number> {
+  const result = await database.pool.query("SELECT id FROM runs WHERE agent_id = $1", [agentId]);
+  return Number(result.rowCount);
+}
+
+/** Puts `instead` in place of the next preparation of an instance's home; `prepare` runs the real one. */
+function interceptNextPreparation(instead: (prepare: () => Promise<void>) => Promise<void>): void {
+  const original = MountedWorkspace.prototype.prepare;
+  MountedWorkspace.prototype.prepare = function intercepted(this: MountedWorkspace, instanceId: string, browser: boolean) {
+    MountedWorkspace.prototype.prepare = original;
+    return instead(() => original.call(this, instanceId, browser));
+  };
+}
+
+/** Holds the next run's preparation, its instance claimed: `reached` resolves once it waits, `open` lets it go on. */
+function holdNextPreparation(): { reached: Promise<void>; open: () => void } {
+  const reached = deferred<void>();
+  const gate = deferred<void>();
+  interceptNextPreparation(async (prepare) => {
+    reached.resolve();
+    await gate.promise;
+    await prepare();
+  });
+  return { reached: reached.promise, open: () => gate.resolve() };
+}
+
+async function newRoutine(payload: Record<string, unknown> = {}): Promise<string> {
+  const created = await app.inject({
+    method: "POST",
+    url: `/api/agents/${agentId}/schedules`,
+    headers: OWNER,
+    payload: { description: "Digest", instruction: "Write the digest.", cron: "0 9 * * 1", ...payload },
+  });
+  assert.equal(created.statusCode, 201, created.body);
+  return String(created.json().id);
+}
+
+function trigger(scheduleId: string) {
+  return app.inject({
+    method: "POST",
+    url: `/api/agents/${agentId}/schedules/${scheduleId}/trigger`,
+    headers: { "X-Guilds-User": OWNER["X-Guilds-User"], "X-Guilds-Org": OWNER["X-Guilds-Org"] },
+  });
+}
+
+async function routineRunInstances(scheduleId: string): Promise<string[]> {
+  const result = await database.pool.query<{ instance_id: string }>(
+    "SELECT instance_id FROM runs WHERE schedule_id = $1 ORDER BY created_at, id",
+    [scheduleId],
+  );
+  return result.rows.map((row) => row.instance_id);
+}
+
+async function orgSlots(): Promise<number> {
+  const agent = await getAgent(database.pool, agentId);
+  assert.ok(agent?.org_id);
+  return admission.orgCount(agent.org_id);
 }
 
 test("two instances take two generations; a third is refused, and a message to a busy run's instance is 409 while another is free", { timeout: 60_000 }, async () => {
@@ -202,19 +268,25 @@ test("a subscription agent's instance whose login check failed is passed over, w
   await database.pool.query(`UPDATE agents SET config = config || '{"model": null, "harness": "codex"}'::jsonb WHERE id = $1`, [owner]);
   const other = await addSecondInstance(owner);
   const generations = new ActiveGenerations(activeGenerationsDatabase(database.pool), new AdmissionCoordinator(), OPEN_POLICY);
+  /** The instance a claim for new work takes, given back at once. */
+  const claimed = async (): Promise<string | undefined> => {
+    const claim = await generations.claimInstance("r_probe", owner, null, null);
+    if (claim !== null) generations.release(claim);
+    return claim?.instanceId;
+  };
 
   // Neither has a login: the first available takes the work and fails as a lone instance would.
-  assert.equal(await generations.dispatchInstance(owner), owner);
+  assert.equal(await claimed(), owner);
   await markHarnessLogin(database.pool, other, { harness: "codex", account: null }, now);
-  assert.equal(await generations.dispatchInstance(owner), other, "the primary's failed check passes it over");
+  assert.equal(await claimed(), other, "the primary's failed check passes it over");
   assert.equal(await getOpenBlockingIssue(database.pool, owner), null);
 
   const claim = generations.claim([{ agentId: owner, instanceId: other, guildId: "guild_logins", machineId: null }], "r_held");
   assert.ok(claim);
-  assert.equal(await generations.dispatchInstance(owner), owner, "with the eligible one claimed, the first available takes it");
+  assert.equal(await claimed(), owner, "with the eligible one claimed, the first available takes it");
   generations.release(claim);
   await markHarnessLogin(database.pool, primaryInstanceId(owner), { harness: "codex", account: null }, now);
-  assert.equal(await generations.dispatchInstance(owner), owner, "both eligible: lowest ordinal first");
+  assert.equal(await claimed(), owner, "both eligible: lowest ordinal first");
 });
 
 test("the agent's instances list each one's ordinal, state and whether it generates; a run names its instance", { timeout: 60_000 }, async () => {
@@ -240,4 +312,117 @@ test("the agent's instances list each one's ordinal, state and whether it genera
     headers: { "X-Guilds-User": "user_stranger", "X-Guilds-Org": "org_home" },
   });
   assert.ok([401, 403, 404].includes(stranger.statusCode), stranger.body);
+});
+
+test("two direct runs started at once take two instances: the second claims the next while the first prepares", { timeout: 60_000 }, async () => {
+  hold = deferred<void>();
+  const preparing = holdNextPreparation();
+  const first = startRun({ message: "first" });
+  await preparing.reached;
+  const [firstRun, secondRun] = await Promise.all([
+    first,
+    startRun({ message: "second" }).then((response) => {
+      preparing.open();
+      return response;
+    }),
+  ]);
+  assert.equal(firstRun.statusCode, 202, firstRun.body);
+  assert.equal(secondRun.statusCode, 202, secondRun.body);
+  assert.equal(await instanceOfRun(String(firstRun.json().id)), agentId);
+  assert.equal(await instanceOfRun(String(secondRun.json().id)), second);
+});
+
+test("two routines triggered at once take two instances: the second claims the next while the first prepares", { timeout: 60_000 }, async () => {
+  hold = deferred<void>();
+  const one = await newRoutine();
+  const two = await newRoutine();
+  const preparing = holdNextPreparation();
+  const first = trigger(one);
+  await preparing.reached;
+  const [firstTrigger, secondTrigger] = await Promise.all([
+    first,
+    trigger(two).then((response) => {
+      preparing.open();
+      return response;
+    }),
+  ]);
+  assert.equal(firstTrigger.statusCode, 201, firstTrigger.body);
+  assert.equal(secondTrigger.statusCode, 201, secondTrigger.body);
+  assert.deepEqual(await routineRunInstances(one), [agentId]);
+  assert.deepEqual(await routineRunInstances(two), [second]);
+});
+
+test("a preparation that fails gives its claim back: no run, no slot, no reserved routine, and the instance takes the next start", { timeout: 60_000 }, async () => {
+  const runs = await runCount();
+  interceptNextPreparation(async () => {
+    throw new Error("home unavailable");
+  });
+  const failed = await startRun({ message: "fails" });
+  assert.equal(failed.statusCode, 500, failed.body);
+  assert.equal(await runCount(), runs, "no run was created");
+  assert.equal(loop.isAgentBusy(agentId), false);
+  assert.equal(await orgSlots(), 0);
+  hold = deferred<void>();
+  const next = await startRun({ message: "next" });
+  assert.equal(next.statusCode, 202, next.body);
+  assert.equal(await instanceOfRun(String(next.json().id)), agentId);
+  hold.resolve();
+  hold = null;
+  await idle();
+
+  const routine = await newRoutine();
+  interceptNextPreparation(async () => {
+    throw new Error("home unavailable");
+  });
+  const refused = await trigger(routine);
+  assert.equal(refused.statusCode, 500, refused.body);
+  assert.equal(loop.generations.isScheduleReserved(routine), false);
+  assert.deepEqual(await routineRunInstances(routine), []);
+  assert.equal(loop.isAgentBusy(agentId), false);
+  assert.equal(await orgSlots(), 0);
+  const retried = await trigger(routine);
+  assert.equal(retried.statusCode, 201, retried.body);
+  assert.deepEqual(await routineRunInstances(routine), [agentId]);
+});
+
+test("a pin never falls back: while its instance is claimed, a pick is 409 and a pinned routine stays due, with nothing on the free one", { timeout: 60_000 }, async () => {
+  hold = deferred<void>();
+  const pinned = await newRoutine({ instance_id: second });
+  const row = await getSchedule(database.pool, agentId, pinned);
+  assert.ok(row);
+  const preparing = holdNextPreparation();
+  const onTwo = startRun({ message: "on two", instance_id: second });
+  await preparing.reached;
+  const runs = await runCount();
+
+  const picked = await startRun({ message: "also two", instance_id: second });
+  assert.equal(picked.statusCode, 409, picked.body);
+  const triggered = await trigger(pinned);
+  assert.equal(triggered.statusCode, 409, triggered.body);
+  await assert.rejects(loop.runs.deliverScheduleRun(row), DeliveryBusyError);
+  await loop.runs.fireDueSchedules(new Date(new Date(row.next_run_at).getTime() + 60_000));
+  assert.equal((await getSchedule(database.pool, agentId, pinned))?.next_run_at, row.next_run_at, "the occurrence stays due");
+  assert.equal(loop.generations.isInstanceBusy({ agentId, instanceId: agentId }), false, "nothing went to the free instance");
+  assert.equal(await runCount(), runs);
+
+  preparing.open();
+  const started = await onTwo;
+  assert.equal(started.statusCode, 202, started.body);
+  assert.equal(await instanceOfRun(String(started.json().id)), second);
+  assert.deepEqual(await routineRunInstances(pinned), []);
+});
+
+test("a routine's claim reserves it before its run is prepared: a second trigger is 409 and one run is made", { timeout: 60_000 }, async () => {
+  hold = deferred<void>();
+  const routine = await newRoutine();
+  const preparing = holdNextPreparation();
+  const first = trigger(routine);
+  await preparing.reached;
+  const again = await trigger(routine);
+  assert.equal(again.statusCode, 409, again.body);
+  assert.equal(again.json().detail, ROUTINE_RUNNING);
+  preparing.open();
+  const started = await first;
+  assert.equal(started.statusCode, 201, started.body);
+  assert.deepEqual(await routineRunInstances(routine), [agentId]);
 });
