@@ -195,7 +195,7 @@ export class ActiveGenerations {
    * Revalidates a claim outside the protocol: the instance is still `ready` on the same machine,
    * the agent has no open blocking issue, and its organisation's concurrent-generation limit
    * admits it, keyed by instance id. Any refusal releases the claim and throws: `ConflictError`
-   * when the instance changed or the plan is full, `AgentDisabledError` for a blocking issue.
+   * when the instance changed or was removed or the plan is full, 404 for a missing agent, `AgentDisabledError` for a blocking issue.
    */
   async revalidate(claim: Claim): Promise<void> {
     try {
@@ -204,6 +204,9 @@ export class ActiveGenerations {
         throw new AgentDisabledError(blocking.summary);
       }
       const agent = await this.db.getAgent(claim.agentId, asInstanceId(claim.instanceId));
+      if (agent === null) {
+        await this.refuseVanishedInstance(claim.agentId);
+      }
       if (!agent?.org_id) {
         throw new RunRequestError(404, "agent not found");
       }
@@ -220,6 +223,21 @@ export class ActiveGenerations {
       this.release(claim);
       throw error;
     }
+  }
+
+  /**
+   * Refuses a claim whose instance is gone: removed after the candidates were listed, so the seat
+   * is lost but the agent is not. A missing agent stays 404; a lost seat is busy (`ConflictError`).
+   */
+  private async refuseVanishedInstance(agentId: string): Promise<never> {
+    const agent = await this.db.getAgent(agentId);
+    if (!agent?.org_id) {
+      throw new RunRequestError(404, "agent not found");
+    }
+    if (agent.deleting_at) {
+      throw new RunRequestError(404, "agent is being deleted");
+    }
+    throw new ConflictError("instance was removed");
   }
 
   /** Turns the claim into a running generation of its run. */

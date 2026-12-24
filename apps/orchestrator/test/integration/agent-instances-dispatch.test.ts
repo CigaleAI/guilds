@@ -12,6 +12,7 @@ import { insertInstance, newInstanceId } from "../../src/db/instances.js";
 import { getSchedule } from "../../src/db/schedules.js";
 import { DeliveryBusyError } from "../../src/groupchat/delivery.js";
 import { ActiveGenerations, activeGenerationsDatabase, ROUTINE_RUNNING } from "../../src/generation/active-generations.js";
+import { RunRequestError } from "../../src/generation/errors.js";
 import { generationLive } from "../../src/generation/completion.js";
 import { generationLoop, type GenerationLoop } from "../../src/generation/index.js";
 import { sleep } from "../../src/lib/event.js";
@@ -111,13 +112,13 @@ after(async () => {
 });
 
 /** A second `ready` instance of the agent, beside its primary on the same machine. */
-async function addSecondInstance(owner: string): Promise<InstanceId> {
+async function addSecondInstance(owner: string, ordinal = 2): Promise<InstanceId> {
   const primary = await getAgent(database.pool, owner);
   assert.ok(primary);
   const id = newInstanceId();
   await insertInstance(
     database.pool,
-    { id, agentId: owner, ordinal: 2, machineId: primary.machine_id, machineSlot: primary.machine_slot + 5, state: "ready" },
+    { id, agentId: owner, ordinal, machineId: primary.machine_id, machineSlot: primary.machine_slot + (ordinal === 2 ? 5 : 20 + ordinal), state: "ready" },
     new Date(),
   );
   return id;
@@ -425,4 +426,66 @@ test("a routine's claim reserves it before its run is prepared: a second trigger
   const started = await first;
   assert.equal(started.statusCode, 201, started.body);
   assert.deepEqual(await routineRunInstances(routine), [agentId]);
+});
+
+/**
+ * Makes the next claim see a stale list: it is offered only a new instance of the agent, which
+ * is removed (its row deleted, its hold already released) between the listing and the claim.
+ */
+async function claimNextFromStaleList(): Promise<InstanceId> {
+  const vanished = await addSecondInstance(agentId, 3);
+  const generations = loop.generations;
+  const original = generations.claim.bind(generations);
+  generations.claim = (candidates, runId, scheduleId) => {
+    generations.claim = original;
+    const [listed] = candidates;
+    assert.ok(listed);
+    const stale = [{ ...listed, instanceId: vanished }];
+    return original(stale, runId, scheduleId);
+  };
+  await database.pool.query("DELETE FROM agent_instances WHERE id = $1", [vanished]);
+  return vanished;
+}
+
+test("a candidate removed after the listing is a lost seat, not a missing agent: busy everywhere, released, and the retry starts", { timeout: 60_000 }, async () => {
+  const runs = await runCount();
+
+  await claimNextFromStaleList();
+  const direct = await startRun({ message: "stale" });
+  assert.equal(direct.statusCode, 409, direct.body);
+  assert.equal(await runCount(), runs, "no run was created");
+  assert.equal(loop.isAgentBusy(agentId), false, "the lost seat's claim was released");
+  assert.equal(await orgSlots(), 0);
+
+  await claimNextFromStaleList();
+  await assert.rejects(
+    loop.runs.deliverGroupRun({ agentId, throughSeq: 1, deliveredThrough: 0, recipients: null }),
+    DeliveryBusyError,
+    "the group delivery waits: its cursor does not move",
+  );
+  assert.equal(loop.isAgentBusy(agentId), false);
+
+  const routine = await newRoutine();
+  const row = await getSchedule(database.pool, agentId, routine);
+  assert.ok(row);
+  await database.pool.query("UPDATE schedules SET paused = false WHERE id = $1", [routine]);
+  await claimNextFromStaleList();
+  await loop.runs.fireDueSchedules(new Date(new Date(row.next_run_at).getTime() + 60_000));
+  assert.equal((await getSchedule(database.pool, agentId, routine))?.next_run_at, row.next_run_at, "the occurrence stays due");
+  assert.equal(loop.generations.isScheduleReserved(routine), false);
+  assert.deepEqual(await routineRunInstances(routine), []);
+  assert.equal(await orgSlots(), 0);
+
+  hold = deferred<void>();
+  const retried = await startRun({ message: "retry" });
+  assert.equal(retried.statusCode, 202, retried.body);
+  assert.equal(await instanceOfRun(String(retried.json().id)), agentId);
+});
+
+test("a claim on an agent that is gone is still 404", { timeout: 60_000 }, async () => {
+  const generations = new ActiveGenerations(activeGenerationsDatabase(database.pool), new AdmissionCoordinator(), OPEN_POLICY);
+  const claim = generations.claim([{ agentId: "a_missing", instanceId: "a_missing", guildId: "p_none", machineId: null }], "r_missing");
+  assert.ok(claim);
+  await assert.rejects(generations.revalidate(claim), (error) => error instanceof RunRequestError && error.status === 404);
+  assert.equal(claim.state, "released");
 });

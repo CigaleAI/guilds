@@ -145,6 +145,12 @@ reserved from that claim. A run pinned to an instance, by the operator's
 pick or the routine's, still waits for that instance alone. A preparation
 that fails frees the instance and the routine at once.
 
+**Fixed.** An instance removed between the moment a run picks it and the
+moment the run claims it no longer reports 404 `agent not found`. The lost
+instance counts as busy: a run with a message gets 409, a group delivery
+waits without moving its cursor, and a routine stays due for the next tick.
+A missing or deleted agent is still 404.
+
 **Fixed.** The **State › Memory** editor saves against the version your
 edit started from, so a newer version read while you type is no longer
 overwritten. A refused save keeps your draft and asks you to choose
