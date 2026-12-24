@@ -16,6 +16,7 @@ import { HEX_MASTER_KEY, testEnv } from "../helpers/env.js";
 import { templatesRoot } from "../helpers/fixtures.js";
 import { ExportSandboxes, openWs, startSandboxUpstream, wsRecv } from "../helpers/live.js";
 import type { AgentSeat } from "../../src/sandbox/index.js";
+import { INSTANCE_REMOVED_CLOSE_CODE } from "../../src/http/sandbox-routes.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
 
 const AUTH = {
@@ -136,7 +137,9 @@ test(
         const closed = once(secondSocket, "close");
         const removed = await app.inject({ method: "DELETE", url: `/api/agents/${agentId}/instances/${second}`, headers: AUTH });
         assert.equal(removed.statusCode, 204, removed.body);
-        assert.equal((await closed)[0], 1000, "a removed instance's terminal ends, and ttyd does not reconnect");
+        const [code, reason] = await closed;
+        assert.equal(code, INSTANCE_REMOVED_CLOSE_CODE, "a removed instance's terminal closes as removed");
+        assert.equal(String(reason), "instance removed");
 
         primarySocket.send("still here");
         assert.equal((await wsRecv(primarySocket)).text, "echo-text:still here", "the primary's terminal stays open");

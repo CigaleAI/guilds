@@ -1,22 +1,42 @@
 import { useParams } from "@tanstack/react-router";
 import { RotateCw, SquareTerminal } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, type Dispatch } from "react";
 import { api } from "../../../api/client";
 import { useAgent } from "../../../api/queries/agents";
+import { isWebSocketClass } from "../../../api/wire";
 import { Button, IconButton, EmptyState, StatusBadge } from "@guildsrun/ui";
 import { InstancePicker } from "../instances/InstancePicker";
 import { instanceViewPath } from "../instances/instances";
-import { useInstancePick } from "../instances/useInstancePick";
-
-type Session =
-  | { kind: "idle" }
-  | { kind: "starting" }
-  | { kind: "live"; nonce: number }
-  | { kind: "failed"; detail: string };
+import { useViewSession } from "../instances/useViewSession";
+import { InstanceRemoved, ViewDisconnected } from "../instances/ViewSessionPanels";
+import { startFailure, viewSessionBadge, type ViewSessionEvent } from "../instances/viewSession";
 
 function terminalUrl(viewPath: string, nonce: number): string {
   // ttyd opens its socket and its token request next to the page, so the path ends in a slash.
-  return `/${viewPath}/cli/tty/?_=${nonce}`;
+  // The tab reconnects the terminal itself, to the same instance, so ttyd does not.
+  return `/${viewPath}/cli/tty/?disableReconnect=true&_=${nonce}`;
+}
+
+/**
+ * Reports each WebSocket the page in `view` opens from now on, its opening and its close or error,
+ * to `dispatch` as the socket of the session `nonce` names.
+ */
+function watchSockets(view: Window, nonce: number, dispatch: Dispatch<ViewSessionEvent>): void {
+  const Native: unknown = Reflect.get(view, "WebSocket");
+  if (!isWebSocketClass(Native)) return;
+  class Watched extends Native {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      super(url, protocols);
+      this.addEventListener("open", () => dispatch({ type: "opened", nonce }));
+      this.addEventListener("error", () =>
+        dispatch({ type: "closed", nonce, code: null, reason: "" }),
+      );
+      this.addEventListener("close", (event) =>
+        dispatch({ type: "closed", nonce, code: event.code, reason: event.reason }),
+      );
+    }
+  }
+  Reflect.set(view, "WebSocket", Watched);
 }
 
 /**
@@ -27,33 +47,24 @@ function terminalUrl(viewPath: string, nonce: number): string {
 export function AgentCli() {
   const { agentId } = useParams({ from: "/guilds/$guildId/agents/$agentId" });
   const agent = useAgent(agentId);
-  const [session, setSession] = useState<Session>({ kind: "idle" });
-  const instance = useInstancePick(agentId);
-  const viewPath = instanceViewPath(agentId, instance.instanceId);
-  const home = `/home/${instance.instanceId}`;
-  const mounted = useRef(true);
-  // Another instance's terminal is another shell: the tab waits to be started on it.
-  const onPick = (instanceId: string) => {
-    instance.pick(instanceId);
-    setSession({ kind: "idle" });
-  };
+  const { session, dispatch, options, ready } = useViewSession(agentId, "idle");
+  const viewPath = instanceViewPath(agentId, session.instanceId);
+  const home = `/home/${session.instanceId}`;
+  // Another instance's terminal is another shell: an unstarted tab waits to be started on it.
+  const onPick = (instanceId: string) => dispatch({ type: "picked", instanceId });
+  const start = () => dispatch({ type: "start" });
 
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  const start = () => {
-    setSession({ kind: "starting" });
-    api(`/${viewPath}/cli`, { method: "POST" }).then(
-      () => mounted.current && setSession({ kind: "live", nonce: Date.now() }),
-      (error: Error) =>
-        mounted.current &&
-        setSession({ kind: "failed", detail: error.message || "Could not start the terminal." }),
+    if (session.kind !== "starting") return;
+    let current = true;
+    api(`/${instanceViewPath(agentId, session.instanceId)}/cli`, { method: "POST" }).then(
+      () => current && dispatch({ type: "started", nonce: Date.now() }),
+      (error: Error) => current && dispatch(startFailure(error, "Could not start the terminal.")),
     );
-  };
+    return () => {
+      current = false;
+    };
+  }, [session, agentId, dispatch]);
 
   if (session.kind === "idle") {
     return (
@@ -64,7 +75,7 @@ export function AgentCli() {
           description={`Starting it wakes the machine, which stays up for five minutes after the last input. The machine is shared with the other agents on it. The shell runs in ${home} with the agent's port block; no secret values reach it.`}
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <InstancePicker instance={instance} onPick={onPick} />
+              <InstancePicker instanceId={session.instanceId} options={options} onPick={onPick} />
               <Button size="sm" onClick={start}>
                 Start the terminal
               </Button>
@@ -75,6 +86,7 @@ export function AgentCli() {
     );
   }
 
+  const badge = viewSessionBadge(session);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-7 py-5">
       <div className="flex flex-wrap items-center gap-3">
@@ -84,26 +96,32 @@ export function AgentCli() {
           restart it. No secret values reach it.
         </span>
         <span className="flex-1" />
-        <InstancePicker instance={instance} onPick={onPick} />
-        <StatusBadge
-          status={session.kind === "live" ? "ok" : session.kind === "failed" ? "failed" : "running"}
-        >
-          {session.kind === "live" ? "Live" : session.kind === "failed" ? "Failed" : "Starting"}
-        </StatusBadge>
+        <InstancePicker instanceId={session.instanceId} options={options} onPick={onPick} />
+        <StatusBadge status={badge.status}>{badge.label}</StatusBadge>
         <IconButton
           icon={RotateCw}
           label="Restart the terminal"
           variant="surface"
+          disabled={session.kind === "removed"}
           onClick={start}
         />
       </div>
-      {session.kind === "live" ? (
+      {session.kind === "connecting" || session.kind === "live" ? (
         <iframe
           key={session.nonce}
           title={`${agent.data?.name ?? "Agent"} terminal`}
           src={terminalUrl(viewPath, session.nonce)}
+          // ttyd opens its socket once its token request answers, after the page's load.
+          onLoad={(event) => {
+            const view = event.currentTarget.contentWindow;
+            if (view) watchSockets(view, session.nonce, dispatch);
+          }}
           className="min-h-0 w-full flex-1 rounded-lg bg-panel"
         />
+      ) : session.kind === "disconnected" ? (
+        <ViewDisconnected what="terminal" reason={session.reason} onReconnect={start} />
+      ) : session.kind === "removed" ? (
+        <InstanceRemoved what="terminal" ready={ready} onPick={onPick} />
       ) : session.kind === "failed" ? (
         <div className="grid flex-1 place-items-center">
           <div className="flex max-w-160 flex-col items-center gap-3 text-center">

@@ -102,14 +102,22 @@ export function instanceOptions(
   instances: readonly Pick<AgentInstance, "id" | "ordinal" | "state" | "generating">[],
   withAny: boolean,
 ): InstanceOption[] {
-  const ready = instances.filter((instance) => instance.state === "ready");
-  if (ready.length < 2) return [];
-  const each = ready.map((instance) => ({
-    value: instance.id,
-    label: `Instance ${instanceLabel(instance.ordinal)}`,
-    description: instanceStatus(instance),
-  }));
+  const each = readyInstanceOptions(instances);
+  if (each.length < 2) return [];
   return withAny ? [{ value: ANY_INSTANCE, label: "Any instance" }, ...each] : each;
+}
+
+/** An option for each ready instance, however many there are. */
+export function readyInstanceOptions(
+  instances: readonly Pick<AgentInstance, "id" | "ordinal" | "state" | "generating">[],
+): InstanceOption[] {
+  return instances
+    .filter((instance) => instance.state === "ready")
+    .map((instance) => ({
+      value: instance.id,
+      label: `Instance ${instanceLabel(instance.ordinal)}`,
+      description: instanceStatus(instance),
+    }));
 }
 
 /** The instance a pick names; undefined for Any or a pick that is no longer offered. */

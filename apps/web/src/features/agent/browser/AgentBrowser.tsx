@@ -1,15 +1,17 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowDownToLine, Check, Copy, Globe, RotateCw } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch } from "react";
 import { api } from "../../../api/client";
 import { useAgent } from "../../../api/queries/agents";
-import type { RfbConnection } from "../../../api/types/agents";
+import type { NovncUi, RfbConnection } from "../../../api/types/agents";
 import { isNovncUi } from "../../../api/wire";
 import { copyText } from "../../../app/clipboard";
 import { Button, IconButton, TextField, EmptyState, StatusBadge } from "@guildsrun/ui";
 import { InstancePicker } from "../instances/InstancePicker";
 import { instanceViewPath } from "../instances/instances";
-import { useInstancePick } from "../instances/useInstancePick";
+import { useViewSession } from "../instances/useViewSession";
+import { InstanceRemoved, ViewDisconnected } from "../instances/ViewSessionPanels";
+import { startFailure, viewSessionBadge, type ViewSessionEvent } from "../instances/viewSession";
 /** The browser desktop is fixed at 1280 × 720 and scales to the pane. */
 const desktopRatio = 16 / 9;
 
@@ -18,10 +20,10 @@ const XK_C = 0x0063;
 const XK_V = 0x0076;
 const EXTENDED_CLIPBOARD_NOTIFY = 1 << 27;
 
-/** The RFB connection noVNC's UI exposes on the viewer's window once it connects; null before. */
-function novncConnection(viewer: Window): RfbConnection | null {
+/** noVNC's UI module, which the viewer's window exposes once its embed script ran; null before. */
+function novncUi(viewer: Window): NovncUi | null {
   const ui: unknown = Reflect.get(viewer, "guildsNovnc");
-  return isNovncUi(ui) ? (ui.rfb ?? null) : null;
+  return isNovncUi(ui) ? ui : null;
 }
 
 /** Hides noVNC's own controls so the desktop fills the pane. */
@@ -39,7 +41,8 @@ function viewerUrl(viewPath: string, nonce: number): string {
   const base = `/${viewPath}/browser/vnc`;
   // noVNC opens its socket at the origin root plus `path`, so the path carries no leading slash.
   const socket = encodeURIComponent(`${viewPath}/browser/vnc/websockify`);
-  return `${base}/vnc.html?autoconnect=1&reconnect=1&resize=scale&path=${socket}&_=${nonce}`;
+  // The tab reconnects the view itself, to the same instance, so noVNC does not.
+  return `${base}/vnc.html?autoconnect=1&resize=scale&path=${socket}&_=${nonce}`;
 }
 
 function chord(rfb: RfbConnection, keysym: number, code: string) {
@@ -51,18 +54,6 @@ function chord(rfb: RfbConnection, keysym: number, code: string) {
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-type Session =
-  { kind: "starting" } | { kind: "live"; nonce: number } | { kind: "failed"; detail: string };
-
-/** How the header's badge shows each state of the browser session. */
-const SESSION_BADGES: Readonly<
-  Record<Session["kind"], { status: "ok" | "failed" | "running"; label: string }>
-> = Object.freeze({
-  live: { status: "ok", label: "Live" },
-  failed: { status: "failed", label: "Failed" },
-  starting: { status: "running", label: "Starting" },
-});
 
 type BrowserOffProps = { guildId: string; agentId: string };
 
@@ -117,61 +108,57 @@ export function AgentBrowser() {
   const { guildId, agentId } = useParams({ from: "/guilds/$guildId/agents/$agentId" });
   const agent = useAgent(agentId);
   const enabled = agent.data?.config.browser ?? false;
-  const [session, setSession] = useState<Session>({ kind: "starting" });
-  const [attempt, setAttempt] = useState(0);
-  const instance = useInstancePick(agentId);
-  const viewPath = instanceViewPath(agentId, instance.instanceId);
+  const { session, dispatch, options, ready } = useViewSession(agentId, "starting");
+  const viewPath = instanceViewPath(agentId, session.instanceId);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || session.kind !== "starting") return;
     let current = true;
-    api(`/${viewPath}/browser`).then(
-      () => current && setSession({ kind: "live", nonce: Date.now() }),
-      (error: Error) =>
-        current &&
-        setSession({ kind: "failed", detail: error.message || "Could not start the browser." }),
+    api(`/${instanceViewPath(agentId, session.instanceId)}/browser`).then(
+      () => current && dispatch({ type: "started", nonce: Date.now() }),
+      (error: Error) => current && dispatch(startFailure(error, "Could not start the browser.")),
     );
     return () => {
       current = false;
     };
-  }, [viewPath, enabled, attempt]);
+  }, [session, agentId, enabled, dispatch]);
 
-  const restart = () => {
-    setSession({ kind: "starting" });
-    setAttempt((count) => count + 1);
-  };
-  const onPick = (instanceId: string) => {
-    setSession({ kind: "starting" });
-    instance.pick(instanceId);
-  };
+  const restart = () => dispatch({ type: "start" });
+  const onPick = (instanceId: string) => dispatch({ type: "picked", instanceId });
 
   if (agent.data && !enabled) return <BrowserOff guildId={guildId} agentId={agentId} />;
-  const badge = SESSION_BADGES[session.kind];
+  const badge = viewSessionBadge(session);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-7 py-5">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm text-fg-2">
           Chromium on the agent's machine. Its signed-in profile stays in{" "}
-          {`/home/${instance.instanceId}/.browser`}.
+          {`/home/${session.instanceId}/.browser`}.
         </span>
         <span className="flex-1" />
-        <InstancePicker instance={instance} onPick={onPick} />
+        <InstancePicker instanceId={session.instanceId} options={options} onPick={onPick} />
         <StatusBadge status={badge.status}>{badge.label}</StatusBadge>
         <IconButton
           icon={RotateCw}
           label="Restart the browser view"
           variant="surface"
+          disabled={session.kind === "removed"}
           onClick={restart}
         />
       </div>
-      {session.kind === "live" ? (
+      {session.kind === "connecting" || session.kind === "live" ? (
         <Viewer
           key={session.nonce}
           viewPath={viewPath}
           name={agent.data?.name ?? "Agent"}
           nonce={session.nonce}
+          dispatch={dispatch}
         />
+      ) : session.kind === "disconnected" ? (
+        <ViewDisconnected what="browser view" reason={session.reason} onReconnect={restart} />
+      ) : session.kind === "removed" ? (
+        <InstanceRemoved what="browser" ready={ready} onPick={onPick} />
       ) : session.kind === "failed" ? (
         <BrowserFailed detail={session.detail} onRetry={restart} />
       ) : (
@@ -186,9 +173,15 @@ export function AgentBrowser() {
   );
 }
 
-type ViewerProps = { viewPath: string; name: string; nonce: number };
+type ViewerProps = {
+  viewPath: string;
+  name: string;
+  nonce: number;
+  /** Takes the opening and the close of the viewer's connection, as the session `nonce` names. */
+  dispatch: Dispatch<ViewSessionEvent>;
+};
 
-function Viewer({ viewPath, name, nonce }: ViewerProps) {
+function Viewer({ viewPath, name, nonce, dispatch }: ViewerProps) {
   const area = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const rfb = useRef<RfbConnection | null>(null);
@@ -215,7 +208,11 @@ function Viewer({ viewPath, name, nonce }: ViewerProps) {
     setTimeout(() => setFlash(null), 1500);
   };
 
-  /** Hides noVNC's controls and exposes its RFB connection for the clipboard. */
+  /**
+   * Hides noVNC's controls, exposes its RFB connection for the clipboard, and reports the
+   * connection's opening and close. noVNC drops the RFB connection as it disconnects, so one that
+   * does not show within the wait is reported closed.
+   */
   const onLoad = () => {
     const doc = frame.current?.contentDocument;
     const win = frame.current?.contentWindow;
@@ -231,15 +228,22 @@ function Viewer({ viewPath, name, nonce }: ViewerProps) {
       doc.head.appendChild(script);
     }
     const started = Date.now();
+    const closed = () => dispatch({ type: "closed", nonce, code: null, reason: "" });
     const poll = () => {
-      const found = novncConnection(win);
+      const ui = novncUi(win);
+      const found = ui?.rfb;
       if (found) {
         rfb.current = found;
         found.addEventListener("clipboard", (event) => setClip(event.detail.text ?? ""));
+        found.addEventListener("connect", () => dispatch({ type: "opened", nonce }));
+        found.addEventListener("disconnect", closed);
+        if (ui.connected) dispatch({ type: "opened", nonce });
         setReady(true);
         win.dispatchEvent(new Event("resize"));
       } else if (Date.now() - started < 15000) {
         setTimeout(poll, 200);
+      } else {
+        closed();
       }
     };
     poll();

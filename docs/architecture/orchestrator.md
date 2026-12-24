@@ -1071,6 +1071,11 @@ when the agent is refused.
 ttyd reconnects at once on any code but 1000, so a stopped machine
 leaves the terminal waiting for the operator's restart, which goes
 through `POST /api/agents/:id/cli`.
+Removing an instance, or deleting its agent, closes that instance's open
+terminal and browser sockets with 4404 `instance removed`
+(`INSTANCE_REMOVED_CLOSE_CODE`). The web opens ttyd and noVNC with their
+own reconnect off: the CLI and Browser tabs reconnect only to the
+instance they were on, and show a removed one as removed.
 
 Client frames on either socket count as activity and restart the
 machine's idle timer, and the agent's Chrome timer, at most once

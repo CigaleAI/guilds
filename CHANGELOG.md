@@ -64,8 +64,8 @@ An instance's terminal and browser are served at
 agent's own paths still serve its primary. A path that names an instance
 which is not the agent's or not `ready` returns 404. Removing an instance, or
 deleting its agent, closes that instance's open terminal and browser sockets
-with code 1000, so a tab left open never reaches a later instance at the
-same ordinal.
+with code 4404 `instance removed`, so a tab left open never reaches a later
+instance at the same ordinal.
 Adding, removing and copying logins into instances is limited to 10 requests
 per minute per user on each of the three routes. A request over the limit
 returns 429 with `Retry-After` and changes nothing.
@@ -119,6 +119,13 @@ guild whose agents' processes fail to stop is kept.
 edit started from, so a newer version read while you type is no longer
 overwritten. A refused save keeps your draft and asks you to choose
 **Load latest (discard my draft)** or **Overwrite with my draft**.
+
+**Fixed.** The **CLI** and **Browser** tabs read **Live** only while their
+socket is open. A closed socket shows **Disconnected**, with its reason when
+the server gives one, and **Reconnect** opens the same instance again. A tab
+whose instance was removed shows **Instance removed** and connects again only
+to an instance you pick; it never falls back to the first instance, nor to a
+new instance at the removed one's ordinal.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its

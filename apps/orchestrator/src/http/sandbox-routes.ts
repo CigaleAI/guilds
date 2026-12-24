@@ -26,6 +26,12 @@ export function sandboxRefusalCloseCode(error: Error): number {
   return error instanceof RunRequestError ? 1013 : 1008;
 }
 
+/**
+ * The close code, sent with the reason `instance removed`, of a sandbox view's WebSocket whose
+ * instance was removed, or whose agent was deleted: the web shows the instance removed.
+ */
+export const INSTANCE_REMOVED_CLOSE_CODE = 4404;
+
 /** The agent, and the instance a view names; a path without one is the agent's primary's. */
 const ViewParams = Type.Object({ agent_id: Type.String(), instance_id: Type.Optional(Type.String()) });
 type ViewParams = { agent_id: string; instance_id?: string };
@@ -82,8 +88,7 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
         admitted = true;
         if (pendingInput) touch();
         socket.once("close", watchExecution(policy, agent.org_id, () => socket.close(1008), current));
-        // A removed instance's views end for good: 1000, so a terminal does not reconnect at once.
-        socket.once("close", loop().machines.trackConnection(params.instance_id ?? agent.id, () => socket.close(1000, "instance removed")));
+        socket.once("close", loop().machines.trackConnection(params.instance_id ?? agent.id, () => socket.close(INSTANCE_REMOVED_CLOSE_CODE, "instance removed")));
         return { base, extraHeaders, pathPart: filePathParam(request) };
       },
       sandboxRefusalCloseCode,

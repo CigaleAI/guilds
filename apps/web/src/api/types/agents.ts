@@ -296,15 +296,18 @@ export type RfbConnection = {
   focus: () => void;
   sendKey: (keysym: number, code: string, down: boolean) => void;
   clipboardPasteFrom: (text: string) => void;
-  addEventListener: (
-    type: "clipboard",
-    listener: (event: CustomEvent<{ text?: string }>) => void,
-  ) => void;
+  addEventListener: {
+    (type: "clipboard", listener: (event: CustomEvent<{ text?: string }>) => void): void;
+    (type: "connect" | "disconnect", listener: () => void): void;
+  };
   _clipboardServerCapabilitiesActions?: Record<number, boolean>;
 };
 
-/** noVNC's UI module in the browser desktop's viewer: its RFB connection once it connects. */
-export type NovncUi = { rfb?: RfbConnection | null };
+/**
+ * noVNC's UI module in the browser desktop's viewer: its RFB connection from the time it connects
+ * until it disconnects, and whether it is connected.
+ */
+export type NovncUi = { rfb?: RfbConnection | null; connected?: boolean };
 
 /** Where an instance stands: only a `ready` one takes work. */
 export type InstanceState = "provisioning" | "ready" | "moving" | "removing";

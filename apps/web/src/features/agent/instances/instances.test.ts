@@ -8,6 +8,7 @@ import {
   instanceSuffix,
   instanceViewPath,
   pickedInstance,
+  readyInstanceOptions,
   instanceStatus,
   loginMissing,
   nextOrdinal,
@@ -115,6 +116,17 @@ test("a picker offers Any and each ready instance, and nothing while fewer than 
   assert.equal(pickedInstance("any", options), undefined);
   assert.equal(pickedInstance("inst_2", options), "inst_2");
   assert.equal(pickedInstance("inst_gone", options), undefined, "a removed pick falls back to Any");
+});
+
+test("a removed view's instance is picked from every ready instance, even the only one", () => {
+  const options = readyInstanceOptions([
+    { id: "a_1", ordinal: 1, state: "ready", generating: false },
+    { id: "inst_3", ordinal: 3, state: "moving", generating: false },
+  ]);
+  assert.deepEqual(
+    options.map((option) => [option.value, option.label]),
+    [["a_1", "Instance #1"]],
+  );
 });
 
 test("a session's label names its instance after the first", () => {
