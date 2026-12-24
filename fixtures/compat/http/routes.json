@@ -17981,6 +17981,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -18841,6 +18845,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -19814,6 +19822,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -20675,6 +20687,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -21538,6 +21554,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -36385,6 +36405,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -37247,6 +37271,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -38108,6 +38136,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -38970,6 +39002,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -39831,6 +39867,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -40884,6 +40924,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [

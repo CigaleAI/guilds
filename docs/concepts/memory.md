@@ -43,6 +43,12 @@ sequenceDiagram
   of the system prompt, with short write rules.
 - `memory_write` replaces the whole file. The agent sends the full
   text it wants to keep.
+- A run's write is accepted only over the version the run saw: the
+  one its prompt showed, or the one its last accepted write made. When
+  another instance of the agent or the operator wrote in between, the
+  write is refused and the result shows the live text and its version.
+  The agent merges and writes again with `base_version` set to it. A
+  write of the live text changes nothing.
 - Before every replacement, the previous text is archived as a
   version. The operator can read every version. The agent only sees
   the live one.

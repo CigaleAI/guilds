@@ -277,6 +277,8 @@ export type RunMetadata = {
   wake_reopened_generation?: number;
   /** When the run first generated with the agent-optimized browser on and the System One key not set. */
   browse_integration_off_at?: string;
+  /** The Memory versions the run tracks: the one it saw and the one a refusal showed it. */
+  memory?: { tracked?: boolean; seen_version?: number; conflict_version?: number };
 };
 
 export const agents = pgTable(

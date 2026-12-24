@@ -94,6 +94,8 @@ export type PreparedRun = {
   system: string;
   task: string;
   memory: string;
+  /** The version of the Memory the prompt shows; null when the notes folder holds it. */
+  memoryVersion?: number | null;
   scripts: RunScriptSnapshot[];
   taskSource: RunTaskSource | null;
   typesafe: RunTypesafe | null;
@@ -123,6 +125,9 @@ export function preparedRunMetadata(prepared: PreparedRun, extra?: RunTypesafe |
   }
   if (prepared.typesafe || extra) {
     metadata.typesafe = { ...prepared.typesafe, ...extra };
+  }
+  if (prepared.memoryVersion !== undefined && prepared.memoryVersion !== null) {
+    metadata.memory = { tracked: true, seen_version: prepared.memoryVersion };
   }
   return Object.keys(metadata).length ? metadata : undefined;
 }
