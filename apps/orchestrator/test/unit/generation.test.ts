@@ -2071,6 +2071,21 @@ describe("generation", { concurrency: 1 }, () => {
     loop.machines.cancelIdle("mach_1");
   });
 
+  test("ensure_cli_waits_for_an_exclusive_lifecycle_operation_on_the_agent", async () => {
+    const db = new FakeDB({});
+    db.agent.config = { ...AGENT_CONFIG, browser: false };
+    const sandboxes = new FakeSandboxes();
+    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 5 * 60 * 1000 });
+    const unlock = await loop.generations.lockLifecycle("a_1", "exclusive");
+    const starting = loop.machines.ensureCli("a_1");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(sandboxes.cli_starts, 0, "the terminal never starts in a home a lifecycle operation replaces");
+    unlock();
+    await starting;
+    assert.equal(sandboxes.cli_starts, 1);
+    loop.machines.cancelIdle("mach_1");
+  });
+
   test("ensure_cli_during_generation_uses_running_machine", async () => {
     const db = new FakeDB({});
     db.agent.config = { ...AGENT_CONFIG, browser: false };

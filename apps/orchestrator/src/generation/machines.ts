@@ -370,10 +370,14 @@ export class AgentMachines {
   /** Wakes the agent's machine and starts the agent's terminal in its home. */
   async ensureCli(agentId: string): Promise<unknown> {
     const agent = await this.generations.runnableAgent(agentId);
-    const sandbox = await this.wakeSandbox(agentId);
-    this.touched.set(agentId, agent.machine_id);
-    await this.startCliOn(sandbox, agent);
-    return sandbox;
+    // A CLI start takes the agent's lifecycle lock shared, like a browser start: never in a home
+    // that an add, a removal, a login copy, or a move replaces.
+    return this.generations.withLifecycle(agentId, "shared", async () => {
+      const sandbox = await this.wakeSandbox(agentId);
+      this.touched.set(agentId, agent.machine_id);
+      await this.startCliOn(sandbox, agent);
+      return sandbox;
+    });
   }
 
   /** The agent's config, refused with 422 when it does not validate. */
@@ -444,7 +448,7 @@ export class AgentMachines {
     if (sandbox === null) {
       throw new SandboxStoppedError();
     }
-    const token = await this.startCliOn(sandbox, agent);
+    const token = await this.generations.withLifecycle(agentId, "shared", () => this.startCliOn(sandbox, agent));
     try {
       return proxyTarget(sandbox, await this.sandboxes.cliTarget(sandbox, agentSeat(agent), token));
     } catch {

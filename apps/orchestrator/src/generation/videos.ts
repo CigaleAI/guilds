@@ -92,7 +92,7 @@ export type RunVideosServices = {
   db: RunVideosDatabase;
   credentials: ModelCredentialsProvider;
   events: Pick<RunEventBus, "publishCommitted">;
-  generations: Pick<ActiveGenerations, "isInstanceBusy">;
+  generations: Pick<ActiveGenerations, "isInstanceBusy" | "withLifecycle">;
   machines: Pick<AgentMachines, "agentWorkspace">;
   starter: GenerationStarter;
   fetch: typeof fetch;
@@ -199,7 +199,10 @@ export class RunVideos {
         AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
         this.services.fetch,
       );
-      await writeAgentFile(await this.services.machines.agentWorkspace(agent), job.home_path, video.bytes);
+      // The write takes the agent's lifecycle lock shared, so it never lands in a home that is moving.
+      await this.services.generations.withLifecycle(agent.id, "shared", async () =>
+        writeAgentFile(await this.services.machines.agentWorkspace(agent), job.home_path, video.bytes),
+      );
       bytes = video.bytes.length;
     } catch (error) {
       const failed = await this.services.db.countVideoDownloadFailure(job.id);
