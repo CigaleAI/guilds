@@ -12,11 +12,13 @@ import {
   formatMib,
   loadShares,
   machineAgentCount,
+  machineAgentInstancesLabel,
   machineBoxLabel,
   machineBoxes,
   machineFormErrors,
   machineFormOf,
   machineInputOf,
+  machineSlotCount,
   newMachineForm,
   overcommit,
   placementBudget,
@@ -38,6 +40,7 @@ function machine(patch: Partial<Machine> = {}): Machine {
     planned_mib: 0,
     agents: [],
     hidden_agents: 0,
+    hidden_slots: 0,
     harnesses: null,
     ...patch,
   };
@@ -50,6 +53,7 @@ const agent = (id: string, browser: boolean, model_source: ModelSource = "key") 
   guild_name: "guild",
   browser,
   model_source,
+  slots: [0],
 });
 
 test("an agent's minimum is the largest of its capabilities' minimums, not their sum", () => {
@@ -131,6 +135,21 @@ test("a machine's agent count includes those of guilds the viewer cannot see", (
     3,
   );
   assert.equal(machineAgentCount(machine()), 0);
+});
+
+test("a machine's slots count each instance, hidden agents' slots included", () => {
+  const three = { ...agent("a", false), slots: [0, 2, 5] };
+  assert.equal(
+    machineSlotCount(machine({ agents: [three, agent("b", false)], hidden_agents: 2, hidden_slots: 3 })),
+    7,
+  );
+  assert.equal(machineSlotCount(machine({ agents: [{ ...agent("c", false), slots: [] }] })), 1);
+  assert.equal(machineSlotCount(machine()), 0);
+});
+
+test("an agent with several instances on a machine shows their count", () => {
+  assert.equal(machineAgentInstancesLabel({ slots: [0, 2, 5] }), "×3");
+  assert.equal(machineAgentInstancesLabel({ slots: [4] }), null);
 });
 
 test("the chosen machine, or the only one", () => {

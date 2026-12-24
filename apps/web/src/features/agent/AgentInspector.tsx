@@ -259,7 +259,11 @@ export function AgentInspector() {
               {onChat ? <ChatSessionChrome /> : null}
             </div>
             {agent.data.config.browser ? (
-              <BrowserLoginStrip guildId={guildId} agentId={agentId} />
+              <BrowserLoginStrip
+                guildId={guildId}
+                agentId={agentId}
+                harness={agent.data.config.harness}
+              />
             ) : null}
             <ReturnButton />
             <Outlet />

@@ -1,22 +1,33 @@
 import { Banner, Button, Checkbox, ConfirmDialog, SkeletonRows, toast } from "@guildsrun/ui";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useAddInstance, useAgentInstances, useRemoveInstance } from "../../../api/queries/agents";
+import { useAgentRuns } from "../../../api/queries/runs";
 import type { AgentInstance, Harness } from "../../../api/types/agents";
 import { Group } from "../settings/Group";
-import { instanceLabel, instanceStatus, loginMissing, nextOrdinal } from "./instances";
+import {
+  instanceLabel,
+  instanceRunningRunId,
+  instanceStatus,
+  loginMissing,
+  nextOrdinal,
+} from "./instances";
 
 type InstancesGroupProps = {
+  guildId: string;
   agentId: string;
   /** The harness a subscription agent runs on, whose login each instance needs; null on a key. */
   harness: Harness | null;
 };
 
 /**
- * The agent's instances under Settings › Machine: each one's state, login and disk, Remove on each
- * but the first, and Add while the plan allows another, copying the first's browser logins by default.
+ * The agent's instances under Settings › Machine: each one's state, login and disk, a generating
+ * one opening its run, Remove on each but the first, and Add while the plan allows another, copying
+ * the first's browser logins by default.
  */
-export function InstancesGroup({ agentId, harness }: InstancesGroupProps) {
+export function InstancesGroup({ guildId, agentId, harness }: InstancesGroupProps) {
   const instances = useAgentInstances(agentId);
+  const runs = useAgentRuns(agentId);
   const add = useAddInstance(agentId);
   const [copyLogins, setCopyLogins] = useState(true);
   const [removing, setRemoving] = useState<AgentInstance | null>(null);
@@ -40,7 +51,12 @@ export function InstancesGroup({ agentId, harness }: InstancesGroupProps) {
         {rows.map((instance) => (
           <InstanceRow
             key={instance.id}
+            guildId={guildId}
+            agentId={agentId}
             instance={instance}
+            runId={
+              instance.generating ? instanceRunningRunId(runs.data ?? [], instance.id) : undefined
+            }
             loginMissing={loginMissing(instance, harness)}
             onRemove={() => setRemoving(instance)}
           />
@@ -86,17 +102,49 @@ export function InstancesGroup({ agentId, harness }: InstancesGroupProps) {
   );
 }
 
-type InstanceRowProps = { instance: AgentInstance; loginMissing: boolean; onRemove: () => void };
+type InstanceRowProps = {
+  guildId: string;
+  agentId: string;
+  instance: AgentInstance;
+  /** The run the instance is generating, which its row opens; undefined while it generates none. */
+  runId: string | undefined;
+  loginMissing: boolean;
+  onRemove: () => void;
+};
 
-function InstanceRow({ instance, loginMissing: missing, onRemove }: InstanceRowProps) {
-  return (
-    <li className="flex items-center gap-4 py-2 text-sm">
+function InstanceRow({
+  guildId,
+  agentId,
+  instance,
+  runId,
+  loginMissing: missing,
+  onRemove,
+}: InstanceRowProps) {
+  const summary = (
+    <>
       <span className="w-10 font-medium">{instanceLabel(instance.ordinal)}</span>
       <span className="text-fg-2">{instanceStatus(instance)}</span>
       {missing ? <span className="text-plum-t">Not signed in</span> : null}
       <span className="ml-auto text-muted">
         {instance.workspace_mib === null ? "" : `${instance.workspace_mib} MiB`}
       </span>
+    </>
+  );
+  return (
+    <li className="flex items-center gap-4 py-2 text-sm">
+      {runId ? (
+        <Link
+          to="/guilds/$guildId/agents/$agentId"
+          params={{ guildId, agentId }}
+          search={{ run: runId }}
+          title="Open its running session"
+          className="-mx-1 flex flex-1 items-center gap-4 rounded px-1 hover:bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          {summary}
+        </Link>
+      ) : (
+        <div className="flex flex-1 items-center gap-4">{summary}</div>
+      )}
       {instance.ordinal > 1 ? (
         <Button
           variant="ghost"

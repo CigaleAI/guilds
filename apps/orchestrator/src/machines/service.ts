@@ -72,6 +72,8 @@ export type MachineItem = Pick<MachineRow, "id" | "name" | "box" | "max_workspac
     planned_mib: number;
     agents: MachineItemAgent[];
     hidden_agents: number;
+    /** The slots the hidden agents' instances take. */
+    hidden_slots: number;
   };
 
 /** The machine as the operator app shows it to a viewer who sees the guilds `visibleGuildIds` names. */
@@ -104,6 +106,7 @@ export function machineItem(
       model_source: modelSourceOf(agent).kind,
     })),
     hidden_agents: machine.agents.length - visible.length,
+    hidden_slots: agentsBySlot(machine.agents.filter((agent) => !visibleGuildIds.has(agent.guild_id))).length,
   };
 }
 

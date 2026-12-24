@@ -1,8 +1,10 @@
 import { Link, useMatchRoute } from "@tanstack/react-router";
 import { Globe } from "lucide-react";
 import { useGuildApply, useGuildBrowserLogins } from "../../api/queries/recipes";
+import type { Harness } from "../../api/types/agents";
 import { useStoredFlag } from "../../app/storage";
 import { Button, Icon } from "@guildsrun/ui";
+import { InstanceSignIns } from "./instances/InstanceSignIns";
 
 /**
  * True after a recipe apply deferred this agent's browser login, until the operator marks it
@@ -18,14 +20,20 @@ export function showBrowserLoginStrip(
   return browserLogins.includes(agentId);
 }
 
-type BrowserLoginStripProps = { guildId: string; agentId: string };
+type BrowserLoginStripProps = {
+  guildId: string;
+  agentId: string;
+  /** The harness a subscription agent runs on; null on a key. */
+  harness: Harness | null;
+};
 
 /**
  * A recipe that needs a take-control login leaves this strip on the live agent after activate.
  * Turning the browser on in Settings does not. The operator marks it done; nothing can detect the
- * login. While the guild's recipe checklist is open it waits.
+ * login. While the guild's recipe checklist is open it waits. With several instances it also says
+ * which are signed in to the harness.
  */
-export function BrowserLoginStrip({ guildId, agentId }: BrowserLoginStripProps) {
+export function BrowserLoginStrip({ guildId, agentId, harness }: BrowserLoginStripProps) {
   const [done, setDone] = useStoredFlag(`guilds-setup-dismissed:${agentId}:browser-login`);
   const apply = useGuildApply(guildId);
   const logins = useGuildBrowserLogins(guildId);
@@ -49,6 +57,7 @@ export function BrowserLoginStrip({ guildId, agentId }: BrowserLoginStripProps) 
       <Button variant="ghost" size="sm" onClick={() => setDone(true)}>
         Mark as done
       </Button>
+      <InstanceSignIns agentId={agentId} harness={harness} className="basis-full" />
     </div>
   );
 }

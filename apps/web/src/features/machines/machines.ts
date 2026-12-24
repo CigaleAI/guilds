@@ -1,5 +1,11 @@
 import type { OrgRole } from "../../api/types/org";
-import type { Machine, MachineBox, MachineInput, ModelSource } from "../../api/types/agents";
+import type {
+  Machine,
+  MachineAgent,
+  MachineBox,
+  MachineInput,
+  ModelSource,
+} from "../../api/types/agents";
 import type { AgentToPlace } from "./types";
 
 /**
@@ -105,6 +111,19 @@ export function machineCapacity(size: MachineSize): MachineSize {
 /** Every agent on a machine, those in guilds the viewer cannot see included. */
 export function machineAgentCount(machine: Pick<Machine, "agents" | "hidden_agents">): number {
   return machine.agents.length + machine.hidden_agents;
+}
+
+/** The slots a machine's agents take, one per instance, hidden agents' included. */
+export function machineSlotCount(machine: Pick<Machine, "agents" | "hidden_slots">): number {
+  return machine.agents.reduce(
+    (total, agent) => total + Math.max(1, agent.slots.length),
+    machine.hidden_slots,
+  );
+}
+
+/** `×3` beside an agent with several instances on the machine; null with one. */
+export function machineAgentInstancesLabel(agent: Pick<MachineAgent, "slots">): string | null {
+  return agent.slots.length > 1 ? `×${agent.slots.length}` : null;
 }
 
 /** A memory size in MiB, in GiB from 1 GiB up. */

@@ -164,6 +164,17 @@ test("a machine one many-instance agent fills refuses a recipe before any write;
       (item) => item.id === primary.machine_id,
     );
     assert.deepEqual(machine && [machine.agents, machine.slots], [1, 3], "the preview reports slots, not agents");
+    const listed = await call("GET", "/api/orgs/org_home/machines");
+    assert.equal(listed.statusCode, 200, listed.body);
+    const listedMachine = (listed.json() as Array<{ id: string; agents: Array<{ id: string; slots: number[] }>; hidden_slots: number }>).find(
+      (item) => item.id === primary.machine_id,
+    );
+    assert.deepEqual(
+      listedMachine?.agents.map((item) => [item.id, item.slots.length]),
+      [[primary.id, 3]],
+      "the machine listing gives each agent its slots",
+    );
+    assert.equal(listedMachine?.hidden_slots, 0);
     const before = [await guildCount(), await agentCount()];
     const refused = await call("POST", `/api/recipes/${recipeId}/apply`, {
       guild_name: "slots-target",

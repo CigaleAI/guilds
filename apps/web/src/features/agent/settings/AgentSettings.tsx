@@ -340,7 +340,11 @@ export function AgentSettings() {
         }}
         hint={machineHint(moveTo, kind)}
         />
-        <InstancesGroup agentId={agentId} harness={kind === "subscription" && form.harness ? form.harness : null} />
+        <InstancesGroup
+          guildId={guildId}
+          agentId={agentId}
+          harness={kind === "subscription" && form.harness ? form.harness : null}
+        />
       </>,
     ),
     harness: fields(

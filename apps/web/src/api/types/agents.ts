@@ -49,6 +49,8 @@ export type MachineAgent = {
   guild_name: string;
   browser: boolean;
   model_source: ModelSource;
+  /** The machine slot of each of its instances on this machine, lowest first. */
+  slots: number[];
 };
 
 /** `GET /api/orgs/:id/machines`: one of the organisation's machines, its agents, and what they use. */
@@ -68,6 +70,8 @@ export type Machine = MachineRef & {
   agents: MachineAgent[];
   /** How many of its agents sit in guilds the viewer cannot see; the planned load counts them too. */
   hidden_agents: number;
+  /** The slots the hidden agents' instances take. */
+  hidden_slots: number;
   /** The harness CLIs its image carries; null before it first started. */
   harnesses: Harness[] | null;
 };

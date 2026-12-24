@@ -1,4 +1,5 @@
 import type { AgentInstance, Harness } from "../../../api/types/agents";
+import type { Run } from "../../../api/types/runs";
 
 /** How an instance is named where several are shown: `#2`. */
 export function instanceLabel(ordinal: number): string {
@@ -41,6 +42,42 @@ export function loginMissing(
   harness: Harness | null,
 ): boolean {
   return harness !== null && instance.logins[harness] === undefined;
+}
+
+/** Whether an instance's home has the login of the harness its agent runs on. */
+export type InstanceSignIn = { ordinal: number; signedIn: boolean };
+
+/**
+ * Each instance's sign-in to the harness a subscription agent runs on, as each home needs its own;
+ * empty with one instance or on a key.
+ */
+export function instanceSignIns(
+  instances: readonly Pick<AgentInstance, "ordinal" | "logins">[],
+  harness: Harness | null,
+): InstanceSignIn[] {
+  if (instances.length < 2 || harness === null) return [];
+  return instances.map((instance) => ({
+    ordinal: instance.ordinal,
+    signedIn: !loginMissing(instance, harness),
+  }));
+}
+
+/** The disk every instance's home takes, as last measured; null before any was measured. */
+export function totalWorkspaceMib(
+  instances: readonly Pick<AgentInstance, "workspace_mib">[],
+): number | null {
+  const measured = instances.flatMap((instance) =>
+    instance.workspace_mib === null ? [] : [instance.workspace_mib],
+  );
+  return measured.length ? measured.reduce((total, mib) => total + mib, 0) : null;
+}
+
+/** The generating run of an instance; a run without an instance belongs to the agent's first. */
+export function instanceRunningRunId(
+  runs: readonly Pick<Run, "id" | "agent_id" | "instance_id" | "generating">[],
+  instanceId: string,
+): string | undefined {
+  return runs.find((run) => run.generating && (run.instance_id ?? run.agent_id) === instanceId)?.id;
 }
 
 /** `2 of 3 running` on an agent with several instances; null with one. */

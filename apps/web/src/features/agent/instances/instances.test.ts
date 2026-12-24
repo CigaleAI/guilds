@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   instanceLabel,
   instanceOptions,
+  instanceRunningRunId,
+  instanceSignIns,
   instanceSuffix,
   instanceViewPath,
   pickedInstance,
@@ -10,6 +12,7 @@ import {
   loginMissing,
   nextOrdinal,
   runningSummary,
+  totalWorkspaceMib,
 } from "./instances";
 
 test("an instance is named by its ordinal", () => {
@@ -40,6 +43,46 @@ test("a missing login is flagged only for the harness a subscription agent runs 
   assert.equal(loginMissing({ logins }, "codex"), false);
   assert.equal(loginMissing({ logins }, "claude-code"), true);
   assert.equal(loginMissing({ logins: {} }, null), false, "an agent on a key needs no login");
+});
+
+test("each instance's harness sign-in shows only on a subscription agent with several", () => {
+  const signedIn = {
+    ordinal: 1,
+    logins: { codex: { seen_at: "2026-12-24T05:00:00Z", account: null } },
+  };
+  const fresh = { ordinal: 2, logins: {} };
+  assert.deepEqual(instanceSignIns([signedIn, fresh], "codex"), [
+    { ordinal: 1, signedIn: true },
+    { ordinal: 2, signedIn: false },
+  ]);
+  assert.deepEqual(instanceSignIns([signedIn], "codex"), [], "one instance: as before");
+  assert.deepEqual(
+    instanceSignIns([signedIn, fresh], null),
+    [],
+    "an agent on a key needs no login",
+  );
+});
+
+test("the instances' disk adds up the measured homes", () => {
+  const rows: Array<[Array<{ workspace_mib: number | null }>, number | null]> = [
+    [[{ workspace_mib: 100 }, { workspace_mib: 250 }], 350],
+    [[{ workspace_mib: 100 }, { workspace_mib: null }], 100],
+    [[{ workspace_mib: null }, { workspace_mib: null }], null],
+  ];
+  for (const [instances, total] of rows) assert.equal(totalWorkspaceMib(instances), total);
+});
+
+test("an instance's running run is its generating one, the first's taking runs without an instance", () => {
+  const run = (id: string, instance_id: string | null, generating: boolean) => ({
+    id,
+    agent_id: "a_1",
+    instance_id,
+    generating,
+  });
+  const runs = [run("r_1", "inst_2", false), run("r_2", "inst_2", true), run("r_3", null, true)];
+  assert.equal(instanceRunningRunId(runs, "inst_2"), "r_2");
+  assert.equal(instanceRunningRunId(runs, "a_1"), "r_3");
+  assert.equal(instanceRunningRunId(runs, "inst_3"), undefined);
 });
 
 test("the summary counts running instances only when there are several", () => {
