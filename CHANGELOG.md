@@ -127,7 +127,9 @@ socket is open. A closed socket shows **Disconnected**, with its reason when
 the server gives one, and **Reconnect** opens the same instance again. A tab
 whose instance was removed shows **Instance removed** and connects again only
 to an instance you pick; it never falls back to the first instance, nor to a
-new instance at the removed one's ordinal.
+new instance at the removed one's ordinal. The **Browser** tab, whose
+close carries no reason, shows **Instance removed** too, as soon as the
+instance is being removed.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its

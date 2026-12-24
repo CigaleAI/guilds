@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { ApiError } from "../../../api/client";
 import {
   INSTANCE_REMOVED_CLOSE_CODE,
+  listedEvent,
   startFailure,
   viewSessionBadge,
   viewSessionReducer,
@@ -106,6 +107,28 @@ test("a recreated instance at the same ordinal has a new id, so the view stays r
   const removed = after(disconnected, { type: "listed", instanceIds: [PRIMARY, "inst_2b"] });
   assert.deepEqual(removed, { kind: "removed", instanceId: SECOND });
   assert.equal(after(removed, { type: "listed", instanceIds: [PRIMARY, "inst_2b"] }), removed);
+});
+
+test("a browser view closed without a code is removed once its instance is listed as removing", () => {
+  const disconnected = after(live, { type: "closed", nonce: 7, code: null, reason: "" });
+  assert.equal(viewSessionBadge(disconnected).label, "Disconnected");
+  const listing = [
+    { id: PRIMARY, state: "ready" },
+    { id: SECOND, state: "removing" },
+  ];
+  assert.deepEqual(listedEvent(listing), { type: "listed", instanceIds: [PRIMARY] });
+  const removed = after(disconnected, listedEvent(listing));
+  assert.deepEqual(removed, { kind: "removed", instanceId: SECOND });
+  assert.equal(viewSessionBadge(removed).label, "Instance removed");
+  const kept = [
+    { id: PRIMARY, state: "ready" },
+    { id: SECOND, state: "moving" },
+  ];
+  assert.equal(
+    after(disconnected, listedEvent(kept)),
+    disconnected,
+    "only a removal ends the view",
+  );
 });
 
 test("a listing that still holds the view's instance changes nothing", () => {

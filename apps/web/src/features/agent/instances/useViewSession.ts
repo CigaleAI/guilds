@@ -1,7 +1,12 @@
 import { useEffect, useReducer, type Dispatch } from "react";
 import { useAgentInstances } from "../../../api/queries/agents";
 import { instanceOptions, readyInstanceOptions, type InstanceOption } from "./instances";
-import { viewSessionReducer, type ViewSession, type ViewSessionEvent } from "./viewSession";
+import {
+  listedEvent,
+  viewSessionReducer,
+  type ViewSession,
+  type ViewSessionEvent,
+} from "./viewSession";
 
 /** A CLI or Browser tab's view, bound to the agent's first instance until the operator picks another. */
 export type ViewSessionState = {
@@ -28,7 +33,7 @@ export function useViewSession(agentId: string, initial: "idle" | "starting"): V
   const { refetch } = instances;
 
   useEffect(() => {
-    if (listed) dispatch({ type: "listed", instanceIds: listed.map((instance) => instance.id) });
+    if (listed) dispatch(listedEvent(listed));
   }, [listed]);
 
   const disconnected = session.kind === "disconnected";

@@ -79,6 +79,22 @@ function closedSession(session: ViewSession, event: ViewSocketClosed): ViewSessi
   return { kind: "disconnected", instanceId, nonce: event.nonce, reason: event.reason || null };
 }
 
+/** An instance as listed: its id and state. */
+type ListedInstance = { id: string; state: string };
+
+/**
+ * The `listed` event for the agent's instances as fetched. An instance being removed counts as
+ * gone: its view's socket closes before its row does, and a browser view's close carries no code.
+ */
+export function listedEvent(instances: readonly ListedInstance[]): ViewSessionEvent {
+  return {
+    type: "listed",
+    instanceIds: instances
+      .filter((instance) => instance.state !== "removing")
+      .map((instance) => instance.id),
+  };
+}
+
 /** The event a failed start request is: its status when the server answered, and why. */
 export function startFailure(error: Error, fallback: string): ViewSessionEvent {
   return {
