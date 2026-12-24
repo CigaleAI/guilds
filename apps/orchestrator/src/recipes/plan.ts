@@ -107,12 +107,20 @@ function machineChoice(machine: MachineWithAgents, minimum: MachineSize): Machin
 }
 
 /** What each role of the recipe needs of its machine. */
+/** What each seat the roles take needs: a role once per instance it asks for. */
 function rolesNeeds(recipe: RecipeDocument): Array<AgentNeeds & { role: string }> {
-  return recipe.roles.map((role) => ({
-    role: role.role,
-    browser: roleBrowses(role),
-    harness: subscriptionHarnessOf(role),
-  }));
+  return recipe.roles.flatMap((role) =>
+    Array.from({ length: roleInstances(role) }, () => ({
+      role: role.role,
+      browser: roleBrowses(role),
+      harness: subscriptionHarnessOf(role),
+    })),
+  );
+}
+
+/** How many instances the role's agent is created with. */
+export function roleInstances(role: Pick<RecipeRole, "instances">): number {
+  return role.instances ?? 1;
 }
 
 /**
@@ -127,7 +135,8 @@ export function machineFindings(
 ): RecipeFinding[] {
   const findings: RecipeFinding[] = [];
   const size = machineSize(machine);
-  for (const needs of rolesNeeds(recipe)) {
+  const roles = new Map(rolesNeeds(recipe).map((needs) => [needs.role, needs]));
+  for (const needs of roles.values()) {
     if (!sizeMeets(size, agentMinimum(needs))) {
       findings.push({
         code: "machine.size",
@@ -146,7 +155,8 @@ export function machineFindings(
     }
   }
   const room = Math.max(0, rules.maxAgents - machine.agents.length);
-  if (recipe.roles.length > room) {
+  const seats = recipe.roles.reduce((total, role) => total + roleInstances(role), 0);
+  if (seats > room) {
     findings.push({
       code: "machine.full",
       severity: "error",

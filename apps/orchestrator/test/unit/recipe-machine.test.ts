@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MachineAgent, MachineBox, MachineWithAgents } from "../../src/machines/index.js";
+import { parseRecipe } from "../../src/recipes/parse.js";
 import { machineFindings } from "../../src/recipes/plan.js";
 import type { Harness, RecipeDocument } from "../../src/db/schema/index.js";
 import { cryptoThreeRoleRecipe } from "../helpers/recipe-docs.js";
@@ -104,4 +105,28 @@ test("a machine hosting a guild the operator cannot see is refused, alongside th
     ["machine.size", "machine.full", "machine.private"],
   );
   assert.match(findings[2]!.message, /shared hosts agents of a guild you cannot see/);
+});
+
+test("a role takes a seat per instance it asks for, and its size findings are named once", () => {
+  const recipe = recipeOnSubscription("codex", "researcher");
+  recipe.roles[0]!.instances = 3;
+  // Three roles, the first with three instances: five seats.
+  assert.deepEqual(machineFindings(recipe, machineWith("code", 0), { maxAgents: 5, private: false }), []);
+  const full = machineFindings(recipe, machineWith("code", 1), { maxAgents: 5, private: false });
+  assert.deepEqual(full.map((finding) => finding.message), ["shared has room for 4 more agents"]);
+  const small = machineFindings(recipe, machineWith("standard", 0), { maxAgents: 8, private: false });
+  assert.deepEqual(small.map((finding) => finding.code), ["machine.size"], "one finding for the role, not one per instance");
+});
+
+test("a role's instances are a whole number from 1 to 8, one left unsaid", () => {
+  const withInstances = (instances: unknown) => {
+    const document = JSON.parse(JSON.stringify(cryptoThreeRoleRecipe())) as { roles: Array<Record<string, unknown>> };
+    document.roles[0]!.instances = instances;
+    return document;
+  };
+  assert.equal(parseRecipe(withInstances(3)).roles[0]!.instances, 3);
+  assert.equal("instances" in parseRecipe(withInstances(1)).roles[0]!, false);
+  for (const bad of [0, 9, 2.5, "2"]) {
+    assert.throws(() => parseRecipe(withInstances(bad)), /instances must be a whole number from 1 to 8/);
+  }
 });
