@@ -130,6 +130,14 @@ broken dump left an empty database the next start ran on, and restoring
 with `pg_restore --clean` over a database a later migration changed
 failed and left tables the next start could not migrate.
 
+**Fixed.** Copying a browser profile between instances refuses an
+absolute link, which would still point into the source's home, and a link
+that leads out of the source's home through another link or that would
+lead out of the destination's home where it lands; the destination is left
+as it was. A source instance whose own profile a cut-off copy left aside
+gets it back before it is read, so the copy no longer replaces the
+destination's cookies with an empty profile.
+
 **Fixed.** A browser profile copy cut off between its two renames no
 longer loses the destination's own profile. Preparing that instance's home
 for its next run now puts the profile left aside back before the browser

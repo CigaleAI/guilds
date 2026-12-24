@@ -2,7 +2,7 @@ import type { CleanupTarget } from "../db/machine-cleanup.js";
 import { type InstanceId } from "../lib/instance-ids.js";
 import type { Queryable } from "../db/pg.js";
 import { SandboxError } from "./sdk.js";
-import { chmod, copyFile, cp, lstat, mkdir, readdir, readlink, rename, rm, symlink } from "node:fs/promises";
+import { chmod, copyFile, cp, lstat, mkdir, readdir, readlink, realpath, rename, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 import {
   agentDisplayPath, readAgentFile, readAgentFolder, writeAgentFile,
@@ -61,23 +61,40 @@ function inside(root: string, target: string): boolean {
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
+/** Where `link` finally resolves, through every link on the way; null when it resolves nowhere. */
+async function resolved(link: string): Promise<string | null> {
+  return realpath(link).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT" && error.code !== "ELOOP" && error.code !== "ENOTDIR") throw error;
+    return null;
+  });
+}
+
+/** Whether `link`, followed through every link on the way, ends on something inside `home`. */
+async function resolvesInside(link: string, home: string): Promise<boolean> {
+  const target = await resolved(link);
+  return target !== null && inside(await realpath(home), target);
+}
+
 /**
  * Copies `source` to `target`, files at mode 600 and folders at 700. A link is copied as a link
- * only when it stays inside `root`; one that leaves it refuses the copy. Sockets, pipes, and a
- * browser's runtime files are left out.
+ * only when it is relative, stays inside `root`, and ends on something there through every link on
+ * the way; any other refuses the copy. An absolute link would still point into `root` from the
+ * copy. Each link copied is added to `links`, to be checked again where the copy lands. Sockets,
+ * pipes, and a browser's runtime files are left out.
  */
-async function copyTree(source: string, target: string, root: string): Promise<void> {
+async function copyTree(source: string, target: string, root: string, links: string[]): Promise<void> {
   const stat = await lstat(source);
   if (stat.isSymbolicLink()) {
     const link = await readlink(source);
-    if (!inside(root, path.resolve(path.dirname(source), link))) {
+    if (path.isAbsolute(link) || !inside(root, path.resolve(path.dirname(source), link)) || !(await resolvesInside(source, root))) {
       throw new SandboxError("a link leaves the home");
     }
     await symlink(link, target);
+    links.push(target);
   } else if (stat.isDirectory()) {
     await mkdir(target, { mode: 0o700 });
     for (const name of await readdir(source)) {
-      if (!RUNTIME_FILES.has(name)) await copyTree(path.join(source, name), path.join(target, name), root);
+      if (!RUNTIME_FILES.has(name)) await copyTree(path.join(source, name), path.join(target, name), root, links);
     }
   } else if (stat.isFile()) {
     await copyFile(source, target);
@@ -121,16 +138,33 @@ async function recoverAside(destination: string): Promise<void> {
   await rename(replaced, destination);
 }
 
+/** The two homes of a copy between instances. */
+type CopyHomes = { from: string; to: string };
+
+/**
+ * Copies `source` from the home `from` to `stage` in the home `to`. The destination's own links may
+ * lead elsewhere than the source's: each copied link must end inside `to` too.
+ */
+async function stageCopy(source: string, stage: string, homes: CopyHomes): Promise<void> {
+  const links: string[] = [];
+  await copyTree(source, stage, homes.from, links);
+  for (const link of links) {
+    if (!(await resolvesInside(link, homes.to))) throw new SandboxError("a link leaves the home");
+  }
+}
+
 /** Copies one entry beside its destination, then swaps it in; the destination is as it was on failure. */
 async function swapIn(from: string, to: string, entry: string): Promise<void> {
   const source = entryPath(from, entry);
   const destination = entryPath(to, entry);
   const { stage, replaced } = besides(destination);
+  // A copy cut off on the source left its own entry aside: back in place before it is read.
+  await recoverAside(source);
   if (!(await present(source))) throw new SandboxError(`${entry} is missing on the source instance`);
   await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
   await recoverAside(destination);
   try {
-    await copyTree(source, stage, from);
+    await stageCopy(source, stage, { from, to });
   } catch (error) {
     await rm(stage, { recursive: true, force: true });
     throw error;

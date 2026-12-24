@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { AdmissionCoordinator } from "../../src/admission/coordinator.js";
 import type { Database } from "../../src/db/client.js";
 import { getAgent } from "../../src/db/agents.js";
 import { insertGuild } from "../../src/db/guilds.js";
+import { insertOrg } from "../../src/db/orgs.js";
 import { ActiveGenerations, activeGenerationsDatabase } from "../../src/generation/active-generations.js";
 import { RunRequestError } from "../../src/generation/errors.js";
 import { InstanceLifecycle, instanceLifecycleDatabase } from "../../src/generation/instance-lifecycle.js";
@@ -54,11 +55,21 @@ function withoutCopy(workspace: MachineWorkspace): MachineWorkspace {
 }
 
 /** A fresh agent with a browser, and a lifecycle over the real database with homes under a temporary root. */
-async function setup(provider: Provider) {
+async function setup(provider: Provider, ownOrg?: string) {
   agentCount += 1;
   const agentId = `a_lg_${agentCount}`;
   const config = agentConfig({ browser: true });
-  await addTestAgent(database.pool, "org_home", { agentId, guildId: "guild_lg", name: `lg-${agentCount}`, config }, new Date());
+  let orgId = "org_home";
+  let guildId = "guild_lg";
+  if (ownOrg) {
+    // An organisation of its own, so its instances leave the other tests' machine slots alone.
+    const owner = await database.pool.query<{ id: string }>("SELECT id FROM users LIMIT 1");
+    await insertOrg(database.pool, { orgId: ownOrg, name: ownOrg, slug: ownOrg.replaceAll("_", "-"), userId: owner.rows[0]?.id ?? "" }, new Date());
+    orgId = ownOrg;
+    guildId = `guild_${ownOrg}`;
+    await insertGuild(database.pool, { guildId, name: ownOrg, orgId }, new Date());
+  }
+  await addTestAgent(database.pool, orgId, { agentId, guildId, name: `lg-${agentCount}`, config }, new Date());
   const root = tempDir("guilds-logins-");
   class Worker extends MountedWorkspace {
     constructor(id: string) {
@@ -134,6 +145,91 @@ for (const provider of ["mounted", "remote"] as const) {
     assert.equal(readFileSync(path.join(profile(added.id), "Old"), "utf8"), "the destination's own");
     assert.equal(existsSync(path.join(profile(added.id), "Default")), false);
     assert.deepEqual(leftovers(home(added.id)), []);
+  });
+
+  test(`an absolute link, or one leading out through another, refuses the copy and leaves the destination as it was, on ${where}`, async () => {
+    const { agentId, root, lifecycle, home, profile, seedPrimary } = await setup(provider, `org_lg_links_${provider}`);
+    seedPrimary();
+    const added = await lifecycle.add(agentId, 2, CAPS);
+    writeFileSync(path.join(profile(added.id), "Old"), "the destination's own");
+    const copy = { source: agentId, destination: added.id, browser: true, harnesses: [] };
+    const unchanged = () => {
+      assert.deepEqual(readdirSync(profile(added.id)), ["Old"]);
+      assert.equal(readFileSync(path.join(profile(added.id), "Old"), "utf8"), "the destination's own");
+      assert.deepEqual(leftovers(home(added.id)), []);
+    };
+
+    // Absolute, into the source's own home: the copy would still point at the source.
+    const absolute = path.join(profile(agentId), "Default", "absolute");
+    symlinkSync(path.join(profile(agentId), "Default", "Cookies"), absolute);
+    await assert.rejects(lifecycle.copyLogins(agentId, copy), /a link leaves the home/);
+    unchanged();
+    rmSync(absolute);
+
+    // Relative and inside the source home, but through a link there that leads out of it.
+    writeFileSync(path.join(root, "outside"), "secret");
+    symlinkSync(path.join(root, "outside"), path.join(home(agentId), "hop"));
+    const indirect = path.join(profile(agentId), "Default", "indirect");
+    symlinkSync("../../hop", indirect);
+    await assert.rejects(lifecycle.copyLogins(agentId, copy), /a link leaves the home/);
+    unchanged();
+    rmSync(indirect);
+
+    // Through a folder link and back up: lexically inside, really outside.
+    mkdirSync(path.join(root, "far", "deep"), { recursive: true });
+    symlinkSync(path.join(root, "far", "deep"), path.join(home(agentId), "tunnel"));
+    const climb = path.join(profile(agentId), "Default", "climb");
+    symlinkSync("../../tunnel/../../outside", climb);
+    await assert.rejects(lifecycle.copyLogins(agentId, copy), /a link leaves the home/);
+    unchanged();
+    rmSync(climb);
+
+    // Inside the source home, but where it lands the destination's own link leads out of its home.
+    mkdirSync(path.join(home(agentId), "shared"));
+    writeFileSync(path.join(home(agentId), "shared", "file"), "the source's");
+    symlinkSync(path.join(root, "far"), path.join(home(added.id), "shared"));
+    writeFileSync(path.join(root, "far", "file"), "elsewhere");
+    const across = path.join(profile(agentId), "Default", "across");
+    symlinkSync("../../../shared/file", across);
+    await assert.rejects(lifecycle.copyLogins(agentId, copy), /a link leaves the home/);
+    unchanged();
+    rmSync(across);
+
+    // A link that resolves nowhere cannot be checked.
+    symlinkSync("missing", path.join(profile(agentId), "Default", "dangling"));
+    await assert.rejects(lifecycle.copyLogins(agentId, copy), /a link leaves the home/);
+    unchanged();
+  });
+
+  test(`a source cut off between its renames is put back before it is copied, on ${where}`, async () => {
+    const { agentId, lifecycle, home, profile, seedPrimary } = await setup(provider, `org_lg_source_${provider}`);
+    seedPrimary();
+    const added = await lifecycle.add(agentId, 2, CAPS, true);
+    const third = await lifecycle.add(agentId, 3, CAPS);
+    mkdirSync(path.join(profile(third.id), "Default"));
+    writeFileSync(path.join(profile(third.id), "Default", "Cookies"), "third-cookies");
+    const copy = { source: added.id, destination: third.id, browser: true, harnesses: [] };
+
+    // The source's own profile aside and an empty one made since by a prepare.
+    renameSync(profile(added.id), path.join(home(added.id), ".browser.replaced"));
+    mkdirSync(profile(added.id));
+    // A copy refused on the source's link: the source gets its profile back, the destination keeps its own.
+    symlinkSync("/etc/passwd", path.join(home(added.id), ".browser.replaced", "escape"));
+    await assert.rejects(lifecycle.copyLogins(agentId, copy), /a link leaves the home/);
+    assert.equal(readFileSync(path.join(profile(added.id), "Default", "Cookies"), "utf8"), "primary-cookies");
+    assert.deepEqual(leftovers(home(added.id)), []);
+    assert.equal(readFileSync(path.join(profile(third.id), "Default", "Cookies"), "utf8"), "third-cookies");
+    assert.deepEqual(leftovers(home(third.id)), []);
+    rmSync(path.join(profile(added.id), "escape"));
+
+    // Aside again, with an empty profile: the copy carries the source's real cookies, not the empty folder.
+    renameSync(profile(added.id), path.join(home(added.id), ".browser.replaced"));
+    mkdirSync(profile(added.id));
+    await lifecycle.copyLogins(agentId, copy);
+    assert.equal(readFileSync(path.join(profile(third.id), "Default", "Cookies"), "utf8"), "primary-cookies");
+    assert.equal(readFileSync(path.join(profile(added.id), "Default", "Cookies"), "utf8"), "primary-cookies");
+    assert.deepEqual(leftovers(home(added.id)), []);
+    assert.deepEqual(leftovers(home(third.id)), []);
   });
 
   test(`a copy cut off at either step is undone or finished by the next, on ${where}`, async () => {
