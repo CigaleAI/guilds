@@ -61,6 +61,8 @@ variable, and boot stops.
   `OPERATOR_EMAIL`, each required in that mode, and
   `TRUSTED_HEADER_EMAIL` (`X-Forwarded-Email` by default)
 - `MAX_CONCURRENT_GENERATIONS` (default 0, no ceiling)
+- `MAX_INSTANCES_PER_AGENT` (default 1, at most 8: instances one agent
+  may have under core's policy)
 - `TOOL_RESULT_MAX_BYTES` (default 65536)
 - `HARNESSES_OFF` (coding harnesses this box does not offer,
   separated by commas or spaces; an unknown name stops boot)

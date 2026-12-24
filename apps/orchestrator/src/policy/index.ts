@@ -99,6 +99,19 @@ export const OPEN_POLICY: OrgPolicy = {
   },
 };
 
+/** Core's policy with `maxInstancesPerAgent` instances allowed per agent, the box's setting. */
+export function openPolicy(maxInstancesPerAgent: number): OrgPolicy {
+  if (maxInstancesPerAgent === 1) {
+    return OPEN_POLICY;
+  }
+  const limits = { ...UNLIMITED, maxInstancesPerAgent };
+  return {
+    async standing() {
+      return { limits, blocked: null };
+    },
+  };
+}
+
 /** Admission checks the refusal even when every individual cap is unlimited. */
 export async function executionLimits(policy: OrgPolicy, orgId: string, now?: Date): Promise<OrgLimits> {
   const { limits, blocked } = await policy.standing(orgId, now);
