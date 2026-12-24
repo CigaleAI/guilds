@@ -188,9 +188,9 @@ export function machineCapacity(size: MachineSize): MachineSize {
   return { cpu: size.cpu * OVERCOMMIT.cpu, memory_mib: size.memory_mib * OVERCOMMIT.memory };
 }
 
-/** The disk a machine's agents reserve: the sum of their own disk caps. */
-export function allocatedWorkspaceMib(agents: Array<{ max_workspace_mib: number }>): number {
-  return agents.reduce((sum, agent) => sum + agent.max_workspace_mib, 0);
+/** The disk a machine's agents reserve: their own disk cap once per slot, each instance's home having one. */
+export function allocatedWorkspaceMib(agents: readonly Pick<MachineAgent, "max_workspace_mib" | "slots">[]): number {
+  return agentsBySlot(agents).reduce((sum, agent) => sum + agent.max_workspace_mib, 0);
 }
 
 /** What an agent's slot sets inside its machine. */

@@ -99,6 +99,14 @@ is busy, and **Trigger now** is then 409. A routine paused by its
 instance's removal resumes only with an `instance_id` in the same request;
 the routine form has an **Instance** select.
 
+**Fixed.** A machine's reserved disk counts an agent's disk cap once per
+instance, each instance having its own home: `allocated_workspace_mib`
+in `GET /api/orgs/:org/machines` and the **Reserved disk** meter count
+every instance, as the planned load does. In an agent's settings, the
+planned load and reserved disk count all its instances, whether it stays
+on its machine or moves, and the safe **Max disk** is the unreserved room
+shared among them.
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.

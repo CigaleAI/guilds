@@ -204,7 +204,7 @@ export async function listRuns(pool: Queryable, agentId: string): Promise<RunRow
     `SELECT id, agent_id, status, config_snapshot, errors,
             created_at, updated_at,
             system_prompt_hash, task_prompt_hash, memory_prompt_hash,
-            metadata, kind, group_chat_through_seq, schedule_id
+            metadata, kind, group_chat_through_seq, schedule_id, instance_id, instance_ordinal
      FROM runs WHERE agent_id = $1 ORDER BY updated_at DESC`,
     [agentId],
   );

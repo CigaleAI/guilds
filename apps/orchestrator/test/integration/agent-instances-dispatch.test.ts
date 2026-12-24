@@ -164,6 +164,10 @@ test("an operator's pick takes the run to that instance; a busy or unknown pick 
   assert.equal(picked.statusCode, 202, picked.body);
   assert.equal(await instanceOfRun(String(picked.json().id)), second);
   await idle();
+  const listed = await app.inject({ method: "GET", url: `/api/agents/${agentId}/runs`, headers: OWNER });
+  const entry = listed.json().find((run: { id: string }) => run.id === picked.json().id);
+  assert.equal(entry.instance_id, second, "the run list names the run's instance");
+  assert.equal(entry.instance_ordinal, 2);
 
   hold = deferred<void>();
   const busy = await startRun({ message: "hold two", instance_id: second });
