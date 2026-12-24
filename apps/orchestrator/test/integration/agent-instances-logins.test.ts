@@ -88,7 +88,7 @@ async function setup(provider: Provider) {
     symlinkSync("host-123", path.join(profile(agentId), "SingletonLock"));
     symlinkSync("Default/Cookies", path.join(profile(agentId), "cookies-link"));
   };
-  return { agentId, root, sandboxes, generations, lifecycle, home, profile, seedPrimary };
+  return { agentId, root, sandboxes, generations, machines, lifecycle, home, profile, seedPrimary };
 }
 
 const refusal = (status: number, pattern: RegExp) => (error: unknown) =>
@@ -162,6 +162,43 @@ for (const provider of ["mounted", "remote"] as const) {
     assert.equal(readFileSync(path.join(profile(added.id), "Default", "Cookies"), "utf8"), "primary-cookies");
     assert.deepEqual(leftovers(home(added.id)), []);
     assert.equal(readFileSync(path.join(profile(other.id), "Own"), "utf8"), "unrelated", "an unrelated instance is untouched");
+  });
+
+  test(`a home prepared after a copy cut off between its renames gets its own profile back first, on ${where}`, async () => {
+    const { agentId, machines, lifecycle, home, profile, seedPrimary } = await setup(provider);
+    seedPrimary();
+    const added = await lifecycle.add(agentId, 2, CAPS, true);
+    const cookies = path.join(profile(added.id), "Default", "Cookies");
+    assert.equal(readFileSync(cookies, "utf8"), "primary-cookies");
+    const agent = await getAgent(database.pool, agentId);
+    assert.ok(agent);
+
+    // Cut off between the two renames: the profile aside, a staged copy beside it, no profile.
+    renameSync(profile(added.id), path.join(home(added.id), ".browser.replaced"));
+    mkdirSync(path.join(home(added.id), ".browser.copying"));
+    // The instance's next run prepares its home before any copy is retried.
+    await machines.prepareInstanceHome(agent, added.id);
+    assert.equal(readFileSync(cookies, "utf8"), "primary-cookies", "the browser starts on its own profile");
+    assert.deepEqual(leftovers(home(added.id)), []);
+
+    // A home already holding an empty profile beside the one aside, as an earlier prepare made it.
+    renameSync(profile(added.id), path.join(home(added.id), ".browser.replaced"));
+    mkdirSync(profile(added.id));
+    // A retried copy that fails still leaves the instance its own profile.
+    symlinkSync("/etc/passwd", path.join(profile(agentId), "escape"));
+    await assert.rejects(
+      lifecycle.copyLogins(agentId, { source: agentId, destination: added.id, browser: true, harnesses: [] }),
+      /a link leaves the home/,
+    );
+    assert.equal(readFileSync(cookies, "utf8"), "primary-cookies", "the failing retry keeps the original cookies");
+    assert.deepEqual(leftovers(home(added.id)), []);
+
+    // Cut off after the swap: the copy is in place and the old profile aside is dropped.
+    mkdirSync(path.join(home(added.id), ".browser.replaced"));
+    writeFileSync(path.join(home(added.id), ".browser.replaced", "Stale"), "old");
+    await machines.prepareInstanceHome(agent, added.id);
+    assert.equal(readFileSync(cookies, "utf8"), "primary-cookies");
+    assert.deepEqual(leftovers(home(added.id)), []);
   });
 
   test(`an instance added with copy_logins starts with the primary's profile, on ${where}`, async () => {

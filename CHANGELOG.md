@@ -130,6 +130,12 @@ broken dump left an empty database the next start ran on, and restoring
 with `pg_restore --clean` over a database a later migration changed
 failed and left tables the next start could not migrate.
 
+**Fixed.** A browser profile copy cut off between its two renames no
+longer loses the destination's own profile. Preparing that instance's home
+for its next run now puts the profile left aside back before the browser
+uses it, instead of making an empty one that the next copy, even a failing
+one, kept while dropping the original.
+
 **Fixed.** Moving an agent to another machine is refused with 409 while
 one of its instances is still being added or removed (`provisioning` or
 `removing`), before any process stops and again under the placement lock.

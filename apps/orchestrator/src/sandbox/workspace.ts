@@ -85,20 +85,50 @@ async function copyTree(source: string, target: string, root: string): Promise<v
   }
 }
 
+/** Where a copy stages an entry and puts the destination's own aside: hidden beside it. */
+function besides(destination: string) {
+  // Hidden, so a home's listing never shows a copy under way.
+  const name = path.basename(destination).replace(/^\.?/, ".");
+  return {
+    stage: path.join(path.dirname(destination), `${name}.copying`),
+    replaced: path.join(path.dirname(destination), `${name}.replaced`),
+  };
+}
+
+/** Whether `dir` is a folder with nothing in it. */
+async function emptyFolder(dir: string): Promise<boolean> {
+  const stat = await lstat(dir);
+  return stat.isDirectory() && (await readdir(dir)).length === 0;
+}
+
+/**
+ * Settles what a copy cut off left beside `destination`, before anything uses or replaces it. Cut
+ * off between its two renames, the destination's own entry is aside and the destination missing,
+ * or an empty folder made since: the entry is put back. Cut off after the swap, the entry aside is
+ * the old one, dropped. A partial staged copy is dropped.
+ */
+async function recoverAside(destination: string): Promise<void> {
+  const { stage, replaced } = besides(destination);
+  await rm(stage, { recursive: true, force: true });
+  if (!(await present(replaced))) return;
+  if (await present(destination)) {
+    if (!(await emptyFolder(destination))) {
+      await rm(replaced, { recursive: true, force: true });
+      return;
+    }
+    await rm(destination, { recursive: true, force: true });
+  }
+  await rename(replaced, destination);
+}
+
 /** Copies one entry beside its destination, then swaps it in; the destination is as it was on failure. */
 async function swapIn(from: string, to: string, entry: string): Promise<void> {
   const source = entryPath(from, entry);
   const destination = entryPath(to, entry);
-  // Hidden beside the destination, so a home's listing never shows a copy under way.
-  const name = path.basename(destination).replace(/^\.?/, ".");
-  const stage = path.join(path.dirname(destination), `${name}.copying`);
-  const replaced = path.join(path.dirname(destination), `${name}.replaced`);
+  const { stage, replaced } = besides(destination);
   if (!(await present(source))) throw new SandboxError(`${entry} is missing on the source instance`);
   await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
-  // A copy cut off between its two renames left the destination's own entry aside: put it back.
-  if (!(await present(destination)) && (await present(replaced))) await rename(replaced, destination);
-  await rm(stage, { recursive: true, force: true });
-  await rm(replaced, { recursive: true, force: true });
+  await recoverAside(destination);
   try {
     await copyTree(source, stage, from);
   } catch (error) {
@@ -185,7 +215,11 @@ export class MountedWorkspace implements MachineWorkspace {
     const home = child(this.machine, agentId);
     await ensure(home);
     await ensure(child(home, SCRIPTS_DIR));
-    if (browser) await ensure(child(home, BROWSER_PROFILE));
+    if (!browser) return;
+    const profile = child(home, BROWSER_PROFILE);
+    // A copy cut off on this home left its own profile aside: back in place before a browser uses it.
+    await recoverAside(profile);
+    await ensure(profile);
   }
 
   async hasHome(agentId: string): Promise<boolean> {
