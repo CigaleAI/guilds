@@ -7,6 +7,8 @@ import { AdmissionCoordinator } from "../../src/admission/coordinator.js";
 import type { Database } from "../../src/db/client.js";
 import { getAgent } from "../../src/db/agents.js";
 import { insertGuild } from "../../src/db/guilds.js";
+import { insertMachine } from "../../src/db/machines.js";
+import { insertOrg } from "../../src/db/orgs.js";
 import { addInstance, getInstance, listInstances, setInstanceState } from "../../src/db/instances.js";
 import { reopenRun } from "../../src/db/runs.js";
 import { createRun, getRun } from "../../src/db/runs.js";
@@ -43,10 +45,10 @@ after(async () => {
 });
 
 /** A fresh agent, and a lifecycle over the real database with its homes under a temporary root. */
-async function setup(remote: boolean) {
+async function setup(remote: boolean, place: { orgId: string; guildId: string } = { orgId: "org_home", guildId: "guild_ar" }) {
   agentCount += 1;
   const agentId = `a_ar_${agentCount}`;
-  await addTestAgent(database.pool, "org_home", { agentId, guildId: "guild_ar", name: `ar-${agentCount}`, config: agentConfig() }, new Date());
+  await addTestAgent(database.pool, place.orgId, { agentId, guildId: place.guildId, name: `ar-${agentCount}`, config: agentConfig() }, new Date());
   const root = tempDir("guilds-instances-");
   class Worker extends MountedWorkspace {
     constructor(id: string) {
@@ -66,7 +68,7 @@ async function setup(remote: boolean) {
   const db = { ...instanceLifecycleDatabase(database.pool), getAgent: (id: string) => getAgent(database.pool, id) };
   const lifecycle = new InstanceLifecycle({ db, machines, generations });
   const home = (id: string) => path.join(root, machineId, id);
-  return { agentId, machineId, root, sandboxes, generations, lifecycle, home };
+  return { agentId, machineId, root, sandboxes, generations, machines, lifecycle, home };
 }
 
 function newRun(runId: string, agentId: string, instanceId: InstanceId) {
@@ -241,6 +243,62 @@ for (const remote of [false, true]) {
     assert.deepEqual(sandboxes.purgedInstances, [removed.id], "the sibling's processes are not stopped");
     assert.equal((await getInstance(database.pool, agentId, sibling.id))?.state, "ready");
     assert.ok(existsSync(path.join(home(sibling.id), "kept.txt")));
+  });
+
+  test(`a move is refused while a removal or an add is unfinished, keeping every home and slot, on ${where}`, async () => {
+    // An organisation of its own, so its second machine leaves the other tests' placements alone.
+    const orgId = remote ? "org_ar_move_remote" : "org_ar_move_mounted";
+    const owner = await database.pool.query<{ id: string }>("SELECT id FROM users LIMIT 1");
+    await insertOrg(database.pool, { orgId, name: orgId, slug: orgId.replaceAll("_", "-"), userId: owner.rows[0]?.id ?? "" }, new Date());
+    await insertGuild(database.pool, { guildId: `guild_${orgId}`, name: orgId, orgId }, new Date());
+    const { agentId, machineId, root, machines, lifecycle, home, sandboxes } = await setup(remote, { orgId, guildId: `guild_${orgId}` });
+    mkdirSync(home(agentId), { recursive: true });
+    const target = (await insertMachine(database.pool, orgId, {
+      name: `ar-target-${agentCount}`, box: "standard", cpu: null, memory_mib: null, max_workspace_mib: 4096,
+    }, new Date())).id;
+    const sibling = await lifecycle.add(agentId, 2, CAPS);
+    const removed = await lifecycle.add(agentId, 3, CAPS);
+    for (const id of [agentId, sibling.id, removed.id]) writeFileSync(path.join(home(id), "kept.txt"), id);
+    let stops = false;
+    const stop = sandboxes.purgeAgent.bind(sandboxes);
+    sandboxes.purgeAgent = async (sandbox, seat) => {
+      if (!stops) throw new SandboxError("agent-stop failed");
+      await stop(sandbox, seat);
+    };
+    const seats = async () => (await listInstances(database.pool, agentId))
+      .map((instance) => [instance.id, instance.machine_id, instance.machine_slot, instance.state]);
+    await captureLogLines(() =>
+      assert.rejects(lifecycle.remove(agentId, removed.id), refusal(503, /could not stop the instance's processes/)),
+    );
+    const before = await seats();
+    assert.deepEqual(before.find(([id]) => id === removed.id)?.[3], "removing");
+
+    await assert.rejects(machines.moveAgent(agentId, target), refusal(409, /is removing; retry its add or removal first/));
+    assert.deepEqual(await seats(), before, "no seat moves or turns ready");
+    assert.equal((await getAgent(database.pool, agentId))?.machine_id, machineId);
+    assert.deepEqual(sandboxes.purgedInstances, [], "a refused move stops no process");
+    for (const id of [agentId, sibling.id, removed.id]) assert.ok(existsSync(path.join(home(id), "kept.txt")));
+
+    stops = true;
+    await lifecycle.remove(agentId, removed.id);
+    assert.equal(await getInstance(database.pool, agentId, removed.id), null);
+    assert.equal(existsSync(home(removed.id)), false);
+
+    // An add cut off after its row was inserted holds the move until boot finishes it.
+    const provisioning = await addInstance(database.pool, { agentId, ordinal: 3, caps: CAPS });
+    assert.ok("instance" in provisioning);
+    const interrupted = await seats();
+    await assert.rejects(machines.moveAgent(agentId, target), refusal(409, /is provisioning; retry its add or removal first/));
+    assert.deepEqual(await seats(), interrupted);
+    assert.ok(existsSync(path.join(home(sibling.id), "kept.txt")));
+
+    await lifecycle.resumeAll();
+    await machines.moveAgent(agentId, target);
+    const moved = await listInstances(database.pool, agentId);
+    assert.deepEqual(moved.map((instance) => [instance.id, instance.machine_id, instance.state]), [
+      [agentId, target, "ready"], [sibling.id, target, "ready"],
+    ]);
+    for (const id of [agentId, sibling.id]) assert.ok(existsSync(path.join(root, target, id, "kept.txt")));
   });
 }
 

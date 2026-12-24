@@ -693,6 +693,7 @@ export class AgentMachines {
     if (from === machineId) {
       return;
     }
+    await this.assertSeatsSettled(agentId);
     const seats = await this.agentSeats(agent);
     const { source } = await this.assertMovable(agentId, from, machineId, seats);
     this.generations.holdAgent(agentId);
@@ -775,6 +776,17 @@ export class AgentMachines {
     });
   }
 
+  /**
+   * Refuses a move, before any process stops, while an instance is still being added or removed:
+   * the move would seat it `moving` and then `ready`, turning a detached instance runnable again.
+   */
+  private async assertSeatsSettled(agentId: string): Promise<void> {
+    const unsettled = (await this.db.listInstances(agentId)).find((instance) => UNSETTLED_STATES.has(instance.state));
+    if (unsettled) {
+      throw new RunRequestError(409, `an instance of this agent is ${unsettled.state}; retry its add or removal first`);
+    }
+  }
+
   /** Refuses a move of a busy agent, across hosts, or onto a home of one of its instances already there. */
   private async assertMovable(
     agentId: string,
@@ -804,6 +816,9 @@ export class AgentMachines {
     return (await this.workspace(agent.machine_id)).files(agent.id);
   }
 }
+
+/** Instance states a move must wait out: an add or a removal under way. */
+const UNSETTLED_STATES: ReadonlySet<string> = new Set(["provisioning", "removing"]);
 
 type ProxyTarget = [string, Record<string, string>, (() => Promise<boolean>)?];
 

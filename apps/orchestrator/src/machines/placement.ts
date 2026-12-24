@@ -127,6 +127,10 @@ export async function moveAgent(
     const needs = options.needs ?? agentNeedsOf(agent.config);
     const machine = await placementMachine(client, { orgId: agent.org_id, target }, machineId, needs);
     const instances = await lockAgentInstances(client, agentId);
+    const unsettled = instances.find((instance) => instance.state === "provisioning" || instance.state === "removing");
+    if (unsettled) {
+      throw new MachineError(409, `an instance of this agent is ${unsettled.state}; retry its add or removal first`);
+    }
     const taken = await listMachineSlots(client, machine.id);
     const ceiling = options.maxAgentsPerMachine ?? undefined;
     const slots: number[] = [];

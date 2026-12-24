@@ -12,9 +12,10 @@ import {
   markAgentDeleting,
   newInstanceId,
   protectedHomes,
+  setInstanceState,
 } from "../../src/db/instances.js";
 import { deleteMachine, insertMachine, listMachineSlots } from "../../src/db/machines.js";
-import type { MachineInput } from "../../src/machines/index.js";
+import { MachineError, type MachineInput } from "../../src/machines/index.js";
 import { moveAgent } from "../../src/machines/placement.js";
 import { connect } from "../../src/seed/connect.js";
 import { addTestAgent } from "../helpers/agents.js";
@@ -101,6 +102,21 @@ test("a move refused for want of slots leaves every row where it was", async () 
   await assert.rejects(moveAgent(database.pool, AGENT, source, { worker: WORKER, maxAgentsPerMachine: 1 }), /full/);
   assert.deepEqual(await listInstances(database.pool, AGENT), before);
   assert.deepEqual(await listAgentMoves(database.pool), []);
+});
+
+test("a move under the placement lock is refused while an instance is removing or provisioning", async () => {
+  const instances = await listInstances(database.pool, AGENT);
+  const sibling = instances.find((instance) => instance.id !== AGENT);
+  assert.ok(sibling);
+  for (const state of ["removing", "provisioning"] as const) {
+    await setInstanceState(database.pool, sibling.id, state);
+    const before = await listInstances(database.pool, AGENT);
+    await assert.rejects(moveAgent(database.pool, AGENT, source, { worker: WORKER }), (error: unknown) =>
+      error instanceof MachineError && error.status === 409 && error.message.includes(`is ${state}`));
+    assert.deepEqual(await listInstances(database.pool, AGENT), before, "no row moves or changes state");
+    assert.deepEqual(await listAgentMoves(database.pool), []);
+  }
+  await setInstanceState(database.pool, sibling.id, "ready");
 });
 
 test("a deletion is recorded once, read by the claim, and listed for boot", async () => {

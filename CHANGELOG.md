@@ -117,6 +117,13 @@ Deleting a guild stops every agent's processes before it removes any
 home, so when one agent fails to stop, every agent of the guild keeps
 its home, row and slots, and a retry deletes the guild.
 
+**Fixed.** Moving an agent to another machine is refused with 409 while
+one of its instances is still being added or removed (`provisioning` or
+`removing`), before any process stops and again under the placement lock.
+A move after a removal that returned 503 no longer turns the removed
+instance back to ready; retry the removal, or restart to finish an
+interrupted add, then move.
+
 **Fixed.** The **State › Memory** editor saves against the version your
 edit started from, so a newer version read while you type is no longer
 overwritten. A refused save keeps your draft and asks you to choose
