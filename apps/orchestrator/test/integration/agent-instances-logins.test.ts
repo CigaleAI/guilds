@@ -190,7 +190,7 @@ for (const provider of ["mounted", "remote"] as const) {
     symlinkSync(path.join(root, "far"), path.join(home(added.id), "shared"));
     writeFileSync(path.join(root, "far", "file"), "elsewhere");
     const across = path.join(profile(agentId), "Default", "across");
-    symlinkSync("../../../shared/file", across);
+    symlinkSync("../../shared/file", across);
     await assert.rejects(lifecycle.copyLogins(agentId, copy), /a link leaves the home/);
     unchanged();
     rmSync(across);
@@ -199,6 +199,53 @@ for (const provider of ["mounted", "remote"] as const) {
     symlinkSync("missing", path.join(profile(agentId), "Default", "dangling"));
     await assert.rejects(lifecycle.copyLogins(agentId, copy), /a link leaves the home/);
     unchanged();
+  });
+
+  test(`a link back into the profile through the home is followed in the copy, not the profile it replaces, on ${where}`, async () => {
+    const { agentId, lifecycle, home, profile, seedPrimary } = await setup(provider, `org_lg_final_${provider}`);
+    seedPrimary();
+    // Out of the profile into the home and back in by its name: on the destination, that is the copy.
+    symlinkSync("../../.browser/Default/Cookies", path.join(profile(agentId), "Default", "round"));
+    const fresh = await lifecycle.add(agentId, 2, CAPS);
+    assert.deepEqual(readdirSync(profile(fresh.id)), [], "a fresh instance's profile has none of the source's files");
+    const copy = { source: agentId, destination: fresh.id, browser: true, harnesses: [] };
+
+    await lifecycle.copyLogins(agentId, copy);
+    const round = path.join(profile(fresh.id), "Default", "round");
+    assert.ok(lstatSync(round).isSymbolicLink());
+    assert.equal(readFileSync(round, "utf8"), "primary-cookies", "the link ends on the copied cookies");
+    assert.deepEqual(leftovers(home(fresh.id)), []);
+
+    // A populated destination: a link its own, replaced profile satisfies but the copy does not,
+    // ending on a runtime file both profiles have and a copy leaves out.
+    writeFileSync(path.join(profile(fresh.id), "SingletonCookie"), "the destination's own");
+    writeFileSync(path.join(profile(agentId), "SingletonCookie"), "the source's own");
+    const before = readdirSync(profile(fresh.id)).sort();
+    const stale = path.join(profile(agentId), "Default", "stale");
+    symlinkSync("../../.browser/SingletonCookie", stale);
+    await assert.rejects(lifecycle.copyLogins(agentId, copy), /a link leaves the home/);
+    assert.deepEqual(readdirSync(profile(fresh.id)).sort(), before, "the destination is as it was");
+    assert.equal(readFileSync(path.join(profile(fresh.id), "SingletonCookie"), "utf8"), "the destination's own");
+    assert.equal(readFileSync(path.join(profile(fresh.id), "Default", "Cookies"), "utf8"), "primary-cookies");
+    assert.deepEqual(leftovers(home(fresh.id)), []);
+    rmSync(stale);
+
+    // Through the staging name, which is gone once the copy is swapped in.
+    const staged = path.join(profile(agentId), "Default", "staged");
+    symlinkSync("../../.browser.copying/Default/Cookies", staged);
+    mkdirSync(path.join(home(agentId), ".browser.copying", "Default"), { recursive: true });
+    writeFileSync(path.join(home(agentId), ".browser.copying", "Default", "Cookies"), "source side");
+    await assert.rejects(lifecycle.copyLogins(agentId, copy), /a link leaves the home/);
+    assert.deepEqual(readdirSync(profile(fresh.id)).sort(), before);
+    assert.deepEqual(leftovers(home(fresh.id)), []);
+    rmSync(staged);
+
+    // The populated destination still takes a valid copy, the round trip ending on the new cookies.
+    writeFileSync(path.join(profile(agentId), "Default", "Cookies"), "newer-cookies");
+    await lifecycle.copyLogins(agentId, copy);
+    assert.equal(readFileSync(round, "utf8"), "newer-cookies");
+    assert.equal(existsSync(path.join(profile(fresh.id), "SingletonCookie")), false, "the old profile is gone");
+    assert.deepEqual(leftovers(home(fresh.id)), []);
   });
 
   test(`a source cut off between its renames is put back before it is copied, on ${where}`, async () => {

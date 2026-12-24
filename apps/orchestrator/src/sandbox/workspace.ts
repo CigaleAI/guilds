@@ -142,14 +142,83 @@ async function recoverAside(destination: string): Promise<void> {
 type CopyHomes = { from: string; to: string };
 
 /**
- * Copies `source` from the home `from` to `stage` in the home `to`. The destination's own links may
- * lead elsewhere than the source's: each copied link must end inside `to` too.
+ * The tree a copy leaves once swapped in: the destination home, with the staged copy in place of
+ * the entry and nothing of the entry it replaces.
  */
-async function stageCopy(source: string, stage: string, homes: CopyHomes): Promise<void> {
+type FinalTree = { home: string; entry: string; stage: string; replaced: string };
+
+/** How many links one resolution follows before it counts as a loop, as the kernel does. */
+const MAX_LINKS = 40;
+
+/** One link's resolution through the final tree, counting the links it follows. */
+type Walk = { tree: FinalTree; hops: number };
+
+/** Where `file`, a path of the final tree, is on disk now; null for what the swap leaves out. */
+function onDisk(tree: FinalTree, file: string): string | null {
+  if (inside(tree.entry, file)) return path.join(tree.stage, path.relative(tree.entry, file));
+  if (inside(tree.stage, file) || inside(tree.replaced, file)) return null;
+  return file;
+}
+
+/** What is at `file` of the final tree, without following it; null when nothing is. */
+async function lstatFinal(tree: FinalTree, file: string) {
+  const disk = onDisk(tree, file);
+  if (disk === null) return null;
+  return lstat(disk).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+    return null;
+  });
+}
+
+/** `file` of the final tree with its last part followed if a link; null when it leads nowhere or out. */
+async function settle(walk: Walk, file: string): Promise<string | null> {
+  const disk = onDisk(walk.tree, file);
+  const stat = await lstatFinal(walk.tree, file);
+  if (disk === null || stat === null) return null;
+  if (!stat.isSymbolicLink()) return file;
+  walk.hops += 1;
+  if (walk.hops > MAX_LINKS) return null;
+  return follow(walk, path.dirname(file), await readlink(disk));
+}
+
+/** Whether `file` of the final tree is a folder. */
+async function folderFinal(tree: FinalTree, file: string): Promise<boolean> {
+  return (await lstatFinal(tree, file))?.isDirectory() ?? false;
+}
+
+/**
+ * Where `target`, a link's text read in the folder `from` of the final tree, ends there, following
+ * each part as the kernel would. Null when it is absolute, resolves nowhere, loops, or steps out
+ * of the home at any point on the way, even to come back.
+ */
+async function follow(walk: Walk, from: string, target: string): Promise<string | null> {
+  if (path.isAbsolute(target)) return null;
+  const parts = target.split(path.sep).filter((part) => part !== "" && part !== ".");
+  let current = from;
+  for (const [index, part] of parts.entries()) {
+    const next = part === ".." ? path.dirname(current) : path.join(current, part);
+    if (!inside(walk.tree.home, next)) return null;
+    const reached = part === ".." ? next : await settle(walk, next);
+    if (reached === null) return null;
+    if (index < parts.length - 1 && !(await folderFinal(walk.tree, reached))) return null;
+    current = reached;
+  }
+  return current;
+}
+
+/**
+ * Copies `source` from the home `from` to `stage` in the home `to`. Each copied link must also end
+ * inside `to` once the copy is swapped in: it is followed through the destination home with the
+ * staged copy in place of `destination`, never through the entry the copy replaces.
+ */
+async function stageCopy(source: string, destination: string, homes: CopyHomes): Promise<void> {
+  const { stage, replaced } = besides(destination);
   const links: string[] = [];
   await copyTree(source, stage, homes.from, links);
+  const tree = { home: homes.to, entry: destination, stage, replaced };
   for (const link of links) {
-    if (!(await resolvesInside(link, homes.to))) throw new SandboxError("a link leaves the home");
+    const landed = path.join(destination, path.relative(stage, link));
+    if ((await settle({ tree, hops: 0 }, landed)) === null) throw new SandboxError("a link leaves the home");
   }
 }
 
@@ -164,7 +233,7 @@ async function swapIn(from: string, to: string, entry: string): Promise<void> {
   await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
   await recoverAside(destination);
   try {
-    await stageCopy(source, stage, { from, to });
+    await stageCopy(source, destination, { from, to });
   } catch (error) {
     await rm(stage, { recursive: true, force: true });
     throw error;
