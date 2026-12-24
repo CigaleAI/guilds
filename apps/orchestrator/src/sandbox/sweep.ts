@@ -1,5 +1,7 @@
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
+import type pg from "pg";
+import { type Queryable, withTransaction } from "../db/pg.js";
 
 export type SweepArgs = {
   ageDays: number;
@@ -136,4 +138,60 @@ export function applyWorkspaceSweep(entries: SweepEntry[]): string[] {
     removed.push(entry.path);
   }
   return removed;
+}
+
+/**
+ * The advisory lock every write of a folder's owner holds in shared mode (migration 0040's
+ * triggers on `agent_instances` and `agent_moves`) and the sweeper holds exclusively while it
+ * deletes.
+ */
+export const HOME_OWNERSHIP_LOCK = 720_144_601;
+
+/** Reads the folders each machine keeps and the machines whose cleanup is pending, on `db`. */
+export type SweepOwners = (db: Queryable) => Promise<{ kept: Map<string, Set<string>>; pending: Set<string> }>;
+
+/** What a locked sweep needs: the database, the owner read, and the plan's cutoff. */
+export type LockedSweep = {
+  pool: pg.Pool;
+  owners: SweepOwners;
+  ageDays: number;
+  now?: Date;
+};
+
+/**
+ * Deletes each planned folder that is still an orphan, one at a time, under the home-ownership
+ * lock held exclusively: the lock waits for every owner write in flight to commit, the owners are
+ * read again under it, and a folder that gained an owner, a pending cleanup, or a change since the
+ * plan stays. No owner write can commit while the folder is being removed.
+ */
+export async function applyWorkspaceSweepLocked(entries: SweepEntry[], sweep: LockedSweep): Promise<string[]> {
+  const cutoff = (sweep.now ?? new Date()).getTime() - sweep.ageDays * MS_PER_DAY;
+  const removed: string[] = [];
+  for (const entry of entries) {
+    const gone = await withTransaction(sweep.pool, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock($1)", [HOME_OWNERSHIP_LOCK]);
+      const { kept, pending } = await sweep.owners(client);
+      if (pending.has(entry.machineId) || !stillOrphaned(entry, kept) || !stillAged(entry.path, cutoff)) {
+        return false;
+      }
+      rmSync(entry.path, { recursive: true, force: true });
+      return true;
+    });
+    if (gone) removed.push(entry.path);
+  }
+  return removed;
+}
+
+/** Whether no live machine or agent owns the planned folder now. */
+function stillOrphaned(entry: SweepEntry, kept: Map<string, Set<string>>): boolean {
+  if (entry.agentId === null) {
+    const liveAgents = new Set([...kept.values()].flatMap((agents) => [...agents]));
+    return !kept.has(entry.machineId) && !liveAgents.has(entry.machineId);
+  }
+  return !(kept.get(entry.machineId)?.has(entry.agentId) ?? false);
+}
+
+/** Whether the folder is still there and nothing changed in it since the cutoff. */
+function stillAged(folder: string, cutoff: number): boolean {
+  return existsSync(folder) && statSync(folder).mtimeMs <= cutoff;
 }

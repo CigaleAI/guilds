@@ -65,6 +65,7 @@ async function rewindAgentInstancesMigration(pool: Parameters<typeof applyMigrat
   await pool.query("ALTER TABLE public.run_wakes ADD CONSTRAINT run_wakes_cancel_reason_check CHECK (cancel_reason IN ('replaced', 'agent', 'operator', 'limit'))");
   await pool.query("DROP TABLE public.agent_moves");
   await pool.query("DROP TABLE public.agent_instances");
+  await pool.query("DROP FUNCTION public.take_home_ownership_lock()");
   await pool.query("ALTER TABLE public.agents DROP COLUMN deleting_at");
   await pool.query("ALTER TABLE public.agents DROP CONSTRAINT agents_id_machine_key");
 }

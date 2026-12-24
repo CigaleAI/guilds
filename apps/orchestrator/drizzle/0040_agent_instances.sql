@@ -100,3 +100,17 @@ ALTER TABLE public.schedules ADD CONSTRAINT schedules_paused_reason_check CHECK 
 ALTER TABLE public.run_wakes DROP CONSTRAINT run_wakes_cancel_reason_check;
 --> statement-breakpoint
 ALTER TABLE public.run_wakes ADD CONSTRAINT run_wakes_cancel_reason_check CHECK (cancel_reason IN ('replaced', 'agent', 'operator', 'limit', 'instance_removed'));
+--> statement-breakpoint
+-- A write that gives a folder an owner (an instance placed on a machine, a move under way) holds
+-- the home-ownership lock in shared mode until it commits. The workspace sweeper takes it
+-- exclusively, re-reads the owners, and only then deletes, so a stale plan never removes a folder
+-- that gained an owner after it was planned, whichever process wrote the owner.
+CREATE FUNCTION public.take_home_ownership_lock() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock_shared(720144601);
+  RETURN NULL;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER agent_instances_home_ownership BEFORE INSERT OR UPDATE OF machine_id ON public.agent_instances FOR EACH STATEMENT EXECUTE FUNCTION public.take_home_ownership_lock();
+--> statement-breakpoint
+CREATE TRIGGER agent_moves_home_ownership BEFORE INSERT OR UPDATE ON public.agent_moves FOR EACH STATEMENT EXECUTE FUNCTION public.take_home_ownership_lock();

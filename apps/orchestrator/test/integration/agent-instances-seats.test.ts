@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import type { Database } from "../../src/db/client.js";
+import type { Queryable } from "../../src/db/pg.js";
 import { getAgent, listAgents, markHarnessLogin } from "../../src/db/agents.js";
 import { InstanceNotReady } from "../../src/db/errors.js";
 import { insertGuild } from "../../src/db/guilds.js";
@@ -26,7 +27,9 @@ import { primaryInstanceId, type InstanceId } from "../../src/lib/instance-ids.j
 import { layOutAgentHomes } from "../../src/machines/layout.js";
 import { agentDirectory } from "../../src/machines/index.js";
 import { agentRunDir, prepareWorkspace, seatEnvironment } from "../../src/sandbox/index.js";
-import { keptFolders, planWorkspaceSweep } from "../../src/sandbox/sweep.js";
+import { pendingCleanupIds } from "../../src/db/machine-cleanup.js";
+import { listMachineIds } from "../../src/db/machines.js";
+import { applyWorkspaceSweepLocked, HOME_OWNERSHIP_LOCK, keptFolders, planWorkspaceSweep, type SweepOwners } from "../../src/sandbox/sweep.js";
 import { connect } from "../../src/seed/connect.js";
 import { addTestAgent } from "../helpers/agents.js";
 import { tempDir } from "../helpers/env.js";
@@ -159,6 +162,94 @@ test("one relative path holds each home's own content through a token erase, a r
     readFileSync(path.join(agentDirectory(root, machineId, second), "repos", "notes.txt"), "utf8"),
     "seat 2",
   );
+});
+
+const sweepOwners: SweepOwners = async (db) => ({
+  kept: keptFolders(await listMachineIds(db), await protectedHomes(db)),
+  pending: await pendingCleanupIds(db),
+});
+
+/** An instance home on the seats machine, older than any cutoff the sweep tests use. */
+function agedHome(root: string, folder: string): string {
+  const home = path.join(root, machineId, folder);
+  mkdirSync(path.join(home, "repos"), { recursive: true });
+  const old = new Date(Date.now() - 30 * 86_400_000);
+  utimesSync(home, old, old);
+  return home;
+}
+
+async function insertThirdInstance(db: Queryable, id: InstanceId): Promise<void> {
+  const primary = await getAgent(database.pool, AGENT);
+  assert.ok(primary);
+  await insertInstance(db, { id, agentId: AGENT, ordinal: 3, machineId, machineSlot: primary.machine_slot + 5, state: "ready" }, new Date());
+}
+
+test("a home that gains an owner after the sweep planned it survives the stale plan; a true orphan goes", async () => {
+  const root = tempDir("guilds-instance-sweep-");
+  const third = newInstanceId();
+  const reclaimed = agedHome(root, third);
+  const orphan = agedHome(root, "inst_gone");
+  const plan = planWorkspaceSweep(root, (await sweepOwners(database.pool)).kept, 7);
+  assert.deepEqual(plan.map((entry) => entry.path).sort(), [orphan, reclaimed].sort());
+  // Between the plan and the deletion, the folder gets an owner.
+  await insertThirdInstance(database.pool, third);
+  try {
+    const removed = await applyWorkspaceSweepLocked(plan, { pool: database.pool, owners: sweepOwners, ageDays: 7 });
+    assert.deepEqual(removed, [orphan]);
+    assert.ok(existsSync(path.join(reclaimed, "repos")));
+    assert.equal(existsSync(orphan), false);
+  } finally {
+    await database.pool.query("DELETE FROM agent_instances WHERE id = $1", [third]);
+  }
+});
+
+test("the sweep waits for an owner write in flight in another session, then keeps the folder it owns", async () => {
+  const root = tempDir("guilds-instance-sweep-");
+  const third = newInstanceId();
+  const home = agedHome(root, third);
+  const plan = planWorkspaceSweep(root, (await sweepOwners(database.pool)).kept, 7);
+  assert.deepEqual(plan.map((entry) => entry.path), [home]);
+  const writer = await database.pool.connect();
+  try {
+    await writer.query("BEGIN");
+    await insertThirdInstance(writer, third);
+    // The insert's trigger holds the ownership lock shared until commit, so the sweep blocks.
+    let settled = false;
+    const sweep = applyWorkspaceSweepLocked(plan, { pool: database.pool, owners: sweepOwners, ageDays: 7 }).finally(() => {
+      settled = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(settled, false);
+    assert.ok(existsSync(home));
+    await writer.query("COMMIT");
+    assert.deepEqual(await sweep, []);
+    assert.ok(existsSync(path.join(home, "repos")));
+  } finally {
+    writer.release();
+    await database.pool.query("DELETE FROM agent_instances WHERE id = $1", [third]);
+  }
+});
+
+test("starting a move holds the ownership lock shared until it commits", async () => {
+  const writer = await database.pool.connect();
+  try {
+    await writer.query("BEGIN");
+    await writer.query(
+      `INSERT INTO agent_moves (agent_id, from_machine_id, to_machine_id, worker, created_at) VALUES ($1, $2, $2, '{}', now())`,
+      [AGENT, machineId],
+    );
+    const held = await database.pool.query<{ mode: string }>(
+      "SELECT mode FROM pg_locks WHERE locktype = 'advisory' AND objid = $1 AND granted",
+      [HOME_OWNERSHIP_LOCK],
+    );
+    assert.deepEqual(held.rows.map((row) => row.mode), ["ShareLock"]);
+    // The sweeper's exclusive lock cannot be taken while the move's write is open.
+    const tried = await database.pool.query<{ got: boolean }>("SELECT pg_try_advisory_lock($1) AS got", [HOME_OWNERSHIP_LOCK]);
+    assert.equal(tried.rows[0]?.got, false);
+  } finally {
+    await writer.query("ROLLBACK");
+    writer.release();
+  }
 });
 
 test("logins and disk are recorded per instance; the agent shows its primary's logins and the summed disk", async () => {

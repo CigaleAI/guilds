@@ -168,6 +168,10 @@ docker compose exec orchestrator pnpm sweep:workspaces --age-days 7
 ```
 
 It prints each path it would remove. Add `--apply` to remove them.
+With `--apply`, each removal first checks the owners again under a
+database lock that every new instance or move also takes, so a
+directory that gained an owner after the list was made is kept and
+printed as kept.
 
 An agent's home is also bounded by its `max_workspace_mib`, and a
 machine's directory by the machine's cap
