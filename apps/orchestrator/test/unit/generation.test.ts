@@ -2,7 +2,7 @@ import { asInstanceId } from "../../src/lib/instance-ids.js";
 import type { ScheduleOccurrence } from "../../src/db/runs.js";
 import assert from "node:assert/strict";
 import { PLATFORM_SEED_TOOLS } from "../../src/access/runtime.js";
-import { existsSync, mkdirSync, readFileSync as _readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, describe, test } from "node:test";
 import { DeliveryBusyError } from "../../src/groupchat/delivery.js";
@@ -11,6 +11,7 @@ import { operatorActor } from "../../src/artifacts/actors.js";
 import * as generationMod from "../../src/generation/index.js";
 import { generationLive } from "../../src/generation/completion.js";
 import { PolicyError } from "../../src/policy/index.js";
+import { SandboxError } from "../../src/sandbox/sdk.js";
 import { ConflictError, RunLimitError, RunRequestError, SandboxStoppedError } from "../../src/generation/errors.js";
 import { pendingToolCalls } from "../../src/generation/tool-calls.js";
 import { LLMError, type ModelEndpoint, type ModelRequest } from "../../src/llm/completion.js";
@@ -795,6 +796,48 @@ describe("generation", { concurrency: 1 }, () => {
     assert.ok(!existsSync(path.join(tmp, "mach_1", "a_1")));
     assert.ok(!existsSync(path.join(tmp, "mach_1", "a_2")));
     assert.ok(!loop.isDeletingGuild("guild_1"));
+  });
+
+  test("delete_guild_whose_second_agent_does_not_stop_keeps_every_home_and_row_then_retries", async () => {
+    const tmp = tempDir("guilds-gen-");
+    for (const agentId of ["a_1", "a_2"]) {
+      const workspace = path.join(tmp, "mach_1", agentId);
+      mkdirSync(workspace, { recursive: true });
+      writeFileSync(path.join(workspace, "scratch.txt"), agentId);
+    }
+    const db = guildDb(["a_1", "a_2"]);
+    const notes = guildNotes();
+    const sandboxes = new FakeSandboxes();
+    sandboxes.running.add("mach_1");
+    let stops = false;
+    const stop = sandboxes.purgeAgent.bind(sandboxes);
+    sandboxes.purgeAgent = async (sandbox, seat) => {
+      if (seat.agentId === "a_2" && !stops) {
+        throw new SandboxError("agent-stop failed");
+      }
+      await stop(sandbox, seat);
+    };
+    const loop = makeLoop(db, notes, tmp, sandboxes);
+    await assert.rejects(() => loop.deleteGuild("guild_1"), (error: unknown) => {
+      assert.ok(error instanceof RunRequestError);
+      assert.equal(error.status, 503);
+      assert.match(error.detail, /guild was not deleted/);
+      return true;
+    });
+    for (const agentId of ["a_1", "a_2"]) {
+      assert.equal(readFileSync(path.join(tmp, "mach_1", agentId, "scratch.txt"), "utf8"), agentId, "no home goes");
+    }
+    assert.deepEqual(db.purged, [], "the guild's rows, with their slots, stay");
+    assert.deepEqual(notes.deleted, []);
+    assert.ok(!loop.isDeletingGuild("guild_1"), "the guild is released for a retry");
+
+    stops = true;
+    await loop.deleteGuild("guild_1");
+    assert.deepEqual(db.purged, ["guild_1"]);
+    assert.deepEqual(notes.deleted, [["acme", "research"]]);
+    for (const agentId of ["a_1", "a_2"]) {
+      assert.ok(!existsSync(path.join(tmp, "mach_1", agentId)));
+    }
   });
 
   test("delete_guild_is_retryable_after_cleanup", async () => {

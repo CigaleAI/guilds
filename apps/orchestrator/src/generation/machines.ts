@@ -540,22 +540,32 @@ export class AgentMachines {
    * it. Returns the failure of a stop that did not go through, with every home kept.
    */
   async removeAgent(agent: AgentRow): Promise<OperationFailure | null> {
-    const agentId = agent.id;
-    const machineId = agent.machine_id;
-    this.cancelAgentBrowserIdles(agentId);
-    this.touched.delete(agentId);
-    const seats = await this.agentSeats(agent);
-    const failure = await this.purgeAgentProcesses(agent, seats);
+    const failure = await this.stopAgent(agent);
     if (failure !== null) {
       return failure;
     }
-    const workspace = await this.workspace(machineId);
-    for (const seat of seats) {
+    await this.removeAgentHomes(agent);
+    return null;
+  }
+
+  /**
+   * Stops the processes of every instance of the agent on its machine when it runs and removes
+   * their runtime files; every home stays. Returns the failure of a stop that did not go through.
+   */
+  async stopAgent(agent: AgentRow): Promise<OperationFailure | null> {
+    this.cancelAgentBrowserIdles(agent.id);
+    this.touched.delete(agent.id);
+    return this.purgeAgentProcesses(agent, await this.agentSeats(agent));
+  }
+
+  /** Removes the home of every instance of an agent whose processes stopped, closing its connections. */
+  async removeAgentHomes(agent: AgentRow): Promise<void> {
+    const workspace = await this.workspace(agent.machine_id);
+    for (const seat of await this.agentSeats(agent)) {
       this.cancelBrowserIdle(seat.instanceId);
       this.closeConnections(seat.instanceId);
       await workspace.remove(seat.instanceId);
     }
-    return null;
   }
 
   /**

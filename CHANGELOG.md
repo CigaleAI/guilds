@@ -112,8 +112,10 @@ no longer removes homes or rows when the processes on the machine fail
 to stop. The request returns 503 and the failure is logged. An instance
 stays `removing` and an agent stays deleting, with their homes and
 machine slots kept. Repeating the request, or the next startup, retries
-the stop, and only a stop that succeeds removes the homes and rows. A
-guild whose agents' processes fail to stop is kept.
+the stop, and only a stop that succeeds removes the homes and rows.
+Deleting a guild stops every agent's processes before it removes any
+home, so when one agent fails to stop, every agent of the guild keeps
+its home, row and slots, and a retry deletes the guild.
 
 **Fixed.** The **State › Memory** editor saves against the version your
 edit started from, so a newer version read while you type is no longer
