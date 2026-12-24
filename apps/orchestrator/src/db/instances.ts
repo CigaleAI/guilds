@@ -16,6 +16,9 @@ export function newInstanceId(): InstanceId {
   return asInstanceId(newId("inst"));
 }
 
+/** The slots of one machine, each taken by one instance; the schema's own ceiling. */
+const MACHINE_SLOTS = 32;
+
 /** The most instances one agent may have, whatever its policy says. */
 export const MAX_INSTANCES_PER_AGENT = 8;
 
@@ -222,4 +225,135 @@ export async function listDeletingAgents(db: Queryable): Promise<string[]> {
     `SELECT id FROM agents WHERE deleting_at IS NOT NULL ORDER BY deleting_at, id`,
   );
   return result.rows.map((row) => row.id);
+}
+
+/** The caps an added instance counts against: the agent's instances, and the slots of its machine. */
+export type InstanceCaps = { maxInstancesPerAgent: number; maxPerMachine: number | undefined };
+
+/** An instance to add: its agent, the ordinal it takes, and the caps it counts against. */
+export type AddInstanceRequest = { agentId: string; ordinal: number; caps: InstanceCaps };
+
+/** Why an instance was not added: its ordinal is taken, the agent is at its cap, the machine is full, or the agent is gone. */
+export type AddInstanceRefusal = "ordinal_taken" | "agent_full" | "machine_full" | "agent_missing";
+
+/**
+ * Adds an instance of the agent at `ordinal`, `provisioning`, in the lowest free slot of the
+ * agent's machine, in one transaction with the agent and its machine locked: the instance cap and
+ * the machine's slots count instances, this one included.
+ */
+export async function addInstance(
+  db: Queryable,
+  request: AddInstanceRequest,
+  now: Date = new Date(),
+): Promise<{ instance: InstanceRow } | { refused: AddInstanceRefusal }> {
+  const { agentId, ordinal, caps } = request;
+  return withTransaction(db, async (client) => {
+    const agent = await client.query<{ machine_id: string }>(
+      `SELECT a.machine_id FROM agents a JOIN machines m ON m.id = a.machine_id
+        WHERE a.id = $1 AND a.deleting_at IS NULL FOR UPDATE OF a, m`,
+      [agentId],
+    );
+    const machineId = agent.rows[0]?.machine_id;
+    if (machineId === undefined) {
+      return { refused: "agent_missing" };
+    }
+    const instances = await lockAgentInstances(client, agentId);
+    if (instances.some((instance) => instance.ordinal === ordinal)) {
+      return { refused: "ordinal_taken" };
+    }
+    if (instances.length + 1 > Math.min(caps.maxInstancesPerAgent, MAX_INSTANCES_PER_AGENT)) {
+      return { refused: "agent_full" };
+    }
+    const slots = await client.query<{ machine_slot: number }>(
+      `SELECT machine_slot FROM agent_instances WHERE machine_id = $1`,
+      [machineId],
+    );
+    const ceiling = Math.min(caps.maxPerMachine ?? MACHINE_SLOTS, MACHINE_SLOTS);
+    if (slots.rows.length + 1 > ceiling) {
+      return { refused: "machine_full" };
+    }
+    const used = new Set(slots.rows.map((row) => row.machine_slot));
+    let slot = 0;
+    while (used.has(slot)) {
+      slot += 1;
+    }
+    const id = newInstanceId();
+    await insertInstance(client, { id, agentId, ordinal, machineId, machineSlot: slot, state: "provisioning" }, now);
+    const row = await getInstance(client, agentId, id);
+    if (row === null) {
+      throw new RowMissing("instance insert failed");
+    }
+    return { instance: row };
+  });
+}
+
+/** Why an instance was not detached: it is gone, it is the primary, or one of its runs has a video job under way. */
+export type DetachRefusal = "missing" | "primary" | "video_pending";
+
+/**
+ * Detaches an instance for its removal, in one transaction with its row locked: its active runs
+ * complete; the routines that name it are paused with the reason and the instance kept as
+ * history; the pending wake-ups of its runs are cancelled `instance_removed`; its runs lose their
+ * instance, keeping its ordinal; and it becomes `removing`. Refused while a run of it has a video
+ * job `pending` or `settled`.
+ */
+export async function detachInstance(
+  db: Queryable,
+  agentId: string,
+  instanceId: string,
+  now: Date = new Date(),
+): Promise<DetachRefusal | null> {
+  return withTransaction(db, async (client) => {
+    const locked = await client.query<{ id: string; ordinal: number }>(
+      `SELECT id, ordinal FROM agent_instances WHERE agent_id = $1 AND id = $2 AND state IN ('ready', 'removing') FOR UPDATE`,
+      [agentId, instanceId],
+    );
+    const instance = locked.rows[0];
+    if (!instance) {
+      return "missing";
+    }
+    if (instance.id === agentId || instance.ordinal === 1) {
+      return "primary";
+    }
+    const videos = await client.query(
+      `SELECT 1 FROM video_jobs v JOIN runs r ON r.id = v.run_id
+        WHERE r.instance_id = $1 AND v.state IN ('pending', 'settled') LIMIT 1`,
+      [instanceId],
+    );
+    if (videos.rowCount) {
+      return "video_pending";
+    }
+    const at = stamp(now);
+    await client.query(
+      `UPDATE runs SET status = 'completed', updated_at = $2 WHERE instance_id = $1 AND status = 'active'`,
+      [instanceId, at],
+    );
+    await client.query(
+      `UPDATE schedules SET paused = TRUE, paused_reason = 'instance_removed', paused_instance_id = instance_id, instance_id = NULL
+        WHERE instance_id = $1`,
+      [instanceId],
+    );
+    await client.query(
+      `UPDATE run_wakes SET state = 'cancelled', cancel_reason = 'instance_removed'
+        WHERE state = 'pending' AND run_id IN (SELECT id FROM runs WHERE instance_id = $1)`,
+      [instanceId],
+    );
+    await client.query(`UPDATE runs SET instance_id = NULL WHERE instance_id = $1`, [instanceId]);
+    await client.query(`UPDATE agent_instances SET state = 'removing' WHERE id = $1`, [instanceId]);
+    return null;
+  });
+}
+
+/** Deletes an instance's row once its home is gone. */
+export async function deleteInstanceRow(db: Queryable, instanceId: InstanceId): Promise<void> {
+  await db.query(`DELETE FROM agent_instances WHERE id = $1 AND id <> agent_id`, [instanceId]);
+}
+
+/** The instances boot finishes: added ones left `provisioning`, and removals left `removing`. */
+export async function listUnsettledInstances(db: Queryable): Promise<InstanceRow[]> {
+  const result = await db.query<InstanceRow>(
+    `SELECT ${INSTANCE_COLUMNS} FROM agent_instances WHERE state IN ('provisioning', 'removing') AND id <> agent_id
+      ORDER BY agent_id, ordinal`,
+  );
+  return result.rows;
 }

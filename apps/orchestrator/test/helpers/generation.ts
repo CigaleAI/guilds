@@ -681,6 +681,10 @@ export class FakeDB {
     return [...this.deletingAgents];
   }
 
+  async listUnsettledInstances(): Promise<never[]> {
+    return [];
+  }
+
   async deleteAgent(agentId: string) {
     this.deletingAgents = this.deletingAgents.filter((id) => id !== agentId);
     return undefined;
@@ -760,6 +764,10 @@ export class RecordingDB {
   }
 
   async listDeletingAgents(): Promise<string[]> {
+    return [];
+  }
+
+  async listUnsettledInstances(): Promise<never[]> {
     return [];
   }
 
@@ -1339,6 +1347,9 @@ export const QUIET_LIFECYCLE = {
     return true;
   },
   async listDeletingAgents(): Promise<string[]> {
+    return [];
+  },
+  async listUnsettledInstances(): Promise<never[]> {
     return [];
   },
 };

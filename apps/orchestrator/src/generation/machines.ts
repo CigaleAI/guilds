@@ -1,4 +1,4 @@
-import { asAgentId, asInstanceId } from "../lib/instance-ids.js";
+import { asAgentId, asInstanceId, type InstanceId } from "../lib/instance-ids.js";
 import type { CleanupTarget } from "../db/machine-cleanup.js";
 import type { WorkspaceDir } from "../lib/agent-file.js";
 import { MountedWorkspace, sameWorker, type WorkerCleanup, type WorkerIdentity, type MachineWorkspace } from "../sandbox/workspace.js";
@@ -538,6 +538,23 @@ export class AgentMachines {
       this.cancelBrowserIdle(seat.instanceId);
       await workspace.remove(seat.instanceId);
     }
+    return failure;
+  }
+
+  /** Makes an added instance's home on the agent's machine, empty, as a new agent's is. */
+  async prepareInstanceHome(agent: AgentRow, instanceId: InstanceId): Promise<void> {
+    await (await this.workspace(agent.machine_id)).prepare(instanceId, agent.config.browser === true);
+  }
+
+  /**
+   * Stops one instance's Chrome, CLI, and harness processes on the agent's machine when it runs,
+   * then removes its runtime files and its home. Returns the failure of a stop that did not go
+   * through; the home goes either way.
+   */
+  async removeInstanceHome(agent: AgentRow, instanceId: InstanceId, slot: number): Promise<OperationFailure | null> {
+    this.cancelBrowserIdle(instanceId);
+    const failure = await this.purgeAgentProcesses(agent, [{ ...agentSeat(agent), instanceId, slot }]);
+    await (await this.workspace(agent.machine_id)).remove(instanceId);
     return failure;
   }
 

@@ -533,7 +533,7 @@ export async function reopenRun(pool: Queryable, runId: string, now: Date): Prom
      SET status = 'active',
          metadata = COALESCE(metadata, '{}'::jsonb) || $2::jsonb,
          updated_at = $3
-     WHERE id = $1 AND status = 'completed'`,
+     WHERE id = $1 AND status = 'completed' AND instance_id IS NOT NULL`,
     [runId, formatJsonb({ resumed_at: now.toISOString() }), stamp(now)],
   );
 }
@@ -552,7 +552,7 @@ export async function reopenForWake(
   const result = await pool.query(
     `UPDATE runs
      SET status = 'active', metadata = metadata || $2::jsonb, updated_at = $3
-     WHERE id = $1 AND status = 'completed'`,
+     WHERE id = $1 AND status = 'completed' AND instance_id IS NOT NULL`,
     [runId, formatJsonb({ wake_reopened_generation: generation }), stamp(now)],
   );
   return Boolean(result.rowCount);

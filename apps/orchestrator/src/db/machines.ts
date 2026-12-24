@@ -184,9 +184,10 @@ export async function getMachine(
   return result.rows[0] ?? null;
 }
 
+/** The instances seated on a machine, every agent's: what its slots and `maxAgentsPerMachine` count. */
 export async function countMachineAgents(pool: Queryable, machineId: string): Promise<number> {
   const result = await pool.query<{ count: number }>(
-    `SELECT COUNT(*)::int AS count FROM agents WHERE machine_id = $1`,
+    `SELECT COUNT(*)::int AS count FROM agent_instances WHERE machine_id = $1`,
     [machineId],
   );
   return result.rows[0]?.count ?? 0;

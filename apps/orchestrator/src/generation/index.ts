@@ -48,6 +48,7 @@ import { HarnessLoop, harnessLoopDatabase } from "./harness-loop.js";
 import { HarnessMcpServer, harnessMcpDatabase } from "./harness-mcp.js";
 import { runTakesMessages } from "./lifecycle.js";
 import { listDeletingAgents, markAgentDeleting } from "../db/instances.js";
+import { INSTANCE_REMOVED, InstanceLifecycle, instanceLifecycleDatabase } from "./instance-lifecycle.js";
 import { AgentMachines, agentMachinesDatabase, type GenerationSandboxes } from "./machines.js";
 import {
   generationArtifacts,
@@ -112,6 +113,7 @@ function generationDatabase(db: Queryable) {
     ...harnessMcpDatabase(db),
     ...runGeneratorDatabase(db),
     ...loopDatabase(db),
+    ...instanceLifecycleDatabase(db),
   };
 }
 
@@ -190,6 +192,8 @@ export class GenerationLoop implements GroupRunner {
   generations: ActiveGenerations;
   events: RunEventBus;
   machines: AgentMachines;
+  /** Adds and removes the agents' instances. */
+  instances: InstanceLifecycle;
   preparation: RunPreparation;
   completion: ModelCompletion;
   harness: HarnessLoop;
@@ -217,6 +221,7 @@ export class GenerationLoop implements GroupRunner {
     this.events = services.events;
     this.credentials = services.credentials;
     this.machines = new AgentMachines({ db, sandboxes, workspaceRoot, generations: this.generations }, timings.idleTimeoutMs);
+    this.instances = new InstanceLifecycle({ db, machines: this.machines, generations: this.generations });
     const { groupRouter } = services;
     this.groupChat = services.groupChat;
     this.groupChat.bind(this);
@@ -439,6 +444,7 @@ export class GenerationLoop implements GroupRunner {
   /** At boot, finishes each move and each agent deletion the process stopped in the middle of. */
   async resumeLifecycle(): Promise<void> {
     await this.machines.resumeMoves();
+    await this.instances.resumeAll();
     for (const agentId of await this.db.listDeletingAgents()) {
       logOperationFailure(await this.resumeDeletion(agentId));
     }
@@ -509,6 +515,9 @@ export class GenerationLoop implements GroupRunner {
     if ((await this.db.getAgent(run.agent_id)) === null) {
       throw new RunRequestError(404, "agent not found");
     }
+    if (run.instance_id === null) {
+      throw new RunRequestError(409, INSTANCE_REMOVED);
+    }
     await this.db.reopenRun(runId, new Date());
     return this.currentRunView(runId);
   }
@@ -520,8 +529,11 @@ export class GenerationLoop implements GroupRunner {
     attachments: AttachmentRef[] = [],
   ): Promise<RunDetailView> {
     const run = await this.runTakingMessages(runId);
+    if (run.instance_id === null) {
+      throw new RunRequestError(409, INSTANCE_REMOVED);
+    }
     try {
-      await this.beginGeneration(runId, run.agent_id, run.instance_id ?? undefined);
+      await this.beginGeneration(runId, run.agent_id, run.instance_id);
     } catch (error) {
       if (isAdmissionRefusal(error)) {
         throw new RunRequestError(409, error.message);

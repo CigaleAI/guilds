@@ -40,7 +40,17 @@ homes of every one of its instances. A move updates the database
 first, recording itself in `agent_moves` with its instances `moving`,
 and then moves the homes. Deleting an agent sets `deleting_at` before
 any home goes, so the agent takes no work. Boot finishes a move or a
-deletion that a restart cut off.
+deletion that a restart cut off. `POST /api/agents/:agent_id/instances`
+with `{ ordinal }` adds an instance at that ordinal, and returns 409 if
+the ordinal is taken. `DELETE /api/agents/:agent_id/instances/:instance_id`
+removes one instance; the primary can't be removed, and an instance with a
+video job under way is refused. A removal completes the instance's active
+runs, cancels their wake-ups (`instance_removed`), and pauses the routines
+pinned to it. Its runs keep their ordinal and refuse **Resume** with
+`this run's instance was removed`. The organisation policy's
+`maxInstancesPerAgent` defaults to 1, and `maxAgentsPerMachine` now counts
+instances. At startup, an instance left mid-add is discarded and a removal
+left unfinished is completed.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its

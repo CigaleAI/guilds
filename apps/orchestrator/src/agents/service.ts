@@ -1,5 +1,7 @@
 import { resolveTarget } from "../policy/targets.js";
 import { lockAgentPlacement } from "../db/machines.js";
+import { listInstances, type InstanceRow } from "../db/instances.js";
+import type { InstanceLifecycle } from "../generation/instance-lifecycle.js";
 import type { DatabaseError } from "pg";
 import type { ArtifactActor } from "../artifacts/types.js";
 import type { ArtifactStore } from "../artifacts/store.js";
@@ -43,6 +45,7 @@ import {
   assertCanEnableBrowser,
   assertCanAddSubscriptionAgent,
   countsAsSubscriptionAgent,
+  executionLimits,
   type OrgPolicy,
 } from "../policy/index.js";
 import { AgentError } from "./errors.js";
@@ -70,6 +73,7 @@ export type AgentServices = {
   generation:
     | (Pick<GenerationLoop, "isDeletingGuild" | "isAgentBusy" | "deleteAgent"> & {
         machines: Pick<AgentMachines, "moveAgent" | "agentBrowserChanged">;
+        instances?: Pick<InstanceLifecycle, "add" | "remove">;
       })
     | null;
 };
@@ -492,6 +496,7 @@ export async function reconfigureAgent(
     needs,
     guildId: agent.guild_id,
     machineId: agent.machine_id,
+    instances: (await listInstances(services.db, agent.id)).length,
   });
   await assertCanEnable(services, agent, config, previous);
   const profile = validateAgentProfile(patch);
@@ -535,6 +540,7 @@ export async function moveAgentToMachine(
     needs: agentNeedsOf(agent.config),
     guildId: agent.guild_id,
     machineId: agent.machine_id,
+    instances: (await listInstances(services.db, agent.id)).length,
   });
   if (moves) {
     await generationOf(services).machines.moveAgent(agent.id, machine.id, {
@@ -542,6 +548,29 @@ export async function moveAgentToMachine(
     });
   }
   return reloadAgent(services.db, agent.id);
+}
+
+/** The generation loop's instance lifecycle; refused on a box that cannot add or remove one. */
+function instancesOf(services: AgentServices): Pick<InstanceLifecycle, "add" | "remove"> {
+  const instances = generationOf(services).instances;
+  if (!instances) {
+    throw new AgentError(409, "this box cannot add or remove instances");
+  }
+  return instances;
+}
+
+/** Adds an instance of the agent at `ordinal`, within the policy's caps on instances. */
+export async function addAgentInstance(services: AgentServices, agent: AgentRow, ordinal: number): Promise<InstanceRow> {
+  const limits = await executionLimits(services.policy, agent.org_id);
+  return instancesOf(services).add(agent.id, ordinal, {
+    maxInstancesPerAgent: limits.maxInstancesPerAgent ?? 1,
+    maxPerMachine: limits.maxAgentsPerMachine ?? undefined,
+  });
+}
+
+/** Removes one instance of the agent, by id; never the primary. */
+export async function removeAgentInstance(services: AgentServices, agent: AgentRow, instanceId: string): Promise<void> {
+  await instancesOf(services).remove(agent.id, instanceId);
 }
 
 /** Deletes an agent with its runs and notes through the generation loop that runs it. */

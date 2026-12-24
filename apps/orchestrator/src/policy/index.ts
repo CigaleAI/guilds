@@ -29,8 +29,10 @@ export type OrgLimits = {
   maxSubscriptionAgents: number | null;
   /** Machines the organisation runs its agents on. */
   maxMachines: number | null;
-  /** Agents on one machine; core's own ceiling of 32 still holds above it. */
+  /** Instances on one machine, every agent's counted; core's own ceiling of 32 still holds above it. */
   maxAgentsPerMachine: number | null;
+  /** Instances of one agent; 1 when left out, and never above the schema's ceiling of 8. */
+  maxInstancesPerAgent?: number;
   maxGuilds: number | null;
   maxConcurrentRuns: number | null;
   /** Studio and Builder generations a month, counted together. */
@@ -81,6 +83,7 @@ export const UNLIMITED: OrgLimits = {
   maxSubscriptionAgents: null,
   maxMachines: null,
   maxAgentsPerMachine: null,
+  maxInstancesPerAgent: 1,
   maxGuilds: null,
   maxConcurrentRuns: null,
   monthlyCoachRuns: null,

@@ -152,7 +152,14 @@ export async function moveAgent(
 export type PlacementServices = { db: Queryable; policy: OrgPolicy };
 
 /** What an agent's placement is decided over: the `machine_id` a request names, the agent's needs, and its machine now. */
-export type PlacementRequest = { guildId: string; requested: string | null | undefined; needs: AgentNeeds; machineId?: string };
+export type PlacementRequest = {
+  guildId: string;
+  requested: string | null | undefined;
+  needs: AgentNeeds;
+  machineId?: string;
+  /** The instances the placement seats: a move counts every instance of the agent; 1 when left out. */
+  instances?: number;
+};
 
 /** The machine an agent goes on, the policy's cap on agents there, and whether it changes machine. */
 export type Placement = {
@@ -197,6 +204,6 @@ export async function placeAgent(
     return { executionTarget: target?.id, machine, maxAgentsPerMachine: null, moves: false };
   }
   await assertCanPlaceOn(db, orgId, machine.id, userId);
-  const maxAgentsPerMachine = await assertCanPlaceAgents(policy, db, orgId, { machineId: machine.id, agents: 1 });
+  const maxAgentsPerMachine = await assertCanPlaceAgents(policy, db, orgId, { machineId: machine.id, agents: request.instances ?? 1 });
   return { executionTarget: target?.id, machine, maxAgentsPerMachine, moves: true };
 }

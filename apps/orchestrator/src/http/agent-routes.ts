@@ -1,7 +1,10 @@
 import { Type } from "typebox";
 import { requireVisibleAgent } from "../agents/access.js";
+import { AgentError } from "../agents/errors.js";
 import {
+  addAgentInstance,
   deleteAgent,
+  removeAgentInstance,
   listBrokenTaskEmbeds,
   listGuildAgents,
   type AgentRequest,
@@ -19,6 +22,15 @@ import { OPEN_POLICY } from "../policy/index.js";
 import type { RouteApp, RouteDeps } from "./deps.js";
 import { currentUser } from "./identity.js";
 import { AgentParams, GuildParams } from "./params.js";
+
+/** An instance to add: the ordinal it takes; a taken ordinal is 409, so a retry adds one. */
+const InstanceAddSchema = Type.Object({
+  ordinal: Type.Integer({ minimum: 2, maximum: 8 }),
+  copy_logins: Type.Optional(Type.Boolean()),
+});
+
+/** One instance of an agent, by its id. */
+const InstanceParams = Type.Object({ agent_id: Type.String(), instance_id: Type.String() });
 
 /** The machine an agent goes on, by id; null or left out lets the organisation's placement choose. */
 const MachineIdField = Type.Optional(Type.Union([Type.String(), Type.Null()]));
@@ -130,6 +142,32 @@ export async function registerAgentRoutes(app: RouteApp, deps: RouteDeps): Promi
         avatarColor: body.avatar_color,
       };
       return reconfigureAgentFromPage(services, request.params.agent_id, user.id, patch);
+    },
+  );
+
+  app.post(
+    "/api/agents/:agent_id/instances",
+    { schema: { params: AgentParams, body: InstanceAddSchema } },
+    async (request, reply) => {
+      const user = await currentUser(db, request, deps);
+      const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
+      if (request.body.copy_logins) {
+        // The login copy is phase 4c; until it lands, an instance signs in on its own.
+        throw new AgentError(422, "copy_logins is not available yet; sign in on the new instance");
+      }
+      const instance = await addAgentInstance(services, agent, request.body.ordinal);
+      return reply.code(201).send({ id: instance.id, ordinal: instance.ordinal, state: instance.state });
+    },
+  );
+
+  app.delete(
+    "/api/agents/:agent_id/instances/:instance_id",
+    { schema: { params: InstanceParams } },
+    async (request, reply) => {
+      const user = await currentUser(db, request, deps);
+      const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
+      await removeAgentInstance(services, agent, request.params.instance_id);
+      return reply.code(204).send();
     },
   );
 
