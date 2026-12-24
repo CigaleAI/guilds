@@ -126,6 +126,28 @@ export function useAgentInstances(agentId: string, live = false) {
   });
 }
 
+/** An agent and the guild it belongs to. */
+export type AgentActivityIds = { guildId: string; agentId: string };
+
+/**
+ * Re-reads the agent and its guild's agents, nothing under the agent: the instances that showed
+ * the activity outdated stay as read. A read still pending is joined, never restarted, so calls
+ * made while it is slow add no request.
+ */
+export function reconcileAgentActivity(
+  client: QueryClient,
+  { guildId, agentId }: AgentActivityIds,
+) {
+  void client.invalidateQueries(
+    { queryKey: agentKeys.agent(agentId), exact: true },
+    { cancelRefetch: false },
+  );
+  void client.invalidateQueries(
+    { queryKey: agentKeys.agents(guildId), exact: true },
+    { cancelRefetch: false },
+  );
+}
+
 /**
  * Re-reads the agent and its guild's agents whenever instances read at `instancesReadAt` show the
  * agent's activity is `outdated`, as when its runs end with no Chat open to say so.
@@ -139,8 +161,7 @@ export function useReconcileAgentActivity(
   const client = useQueryClient();
   useEffect(() => {
     if (!outdated) return;
-    void client.invalidateQueries({ queryKey: agentKeys.agent(agentId) });
-    void client.invalidateQueries({ queryKey: agentKeys.agents(guildId) });
+    reconcileAgentActivity(client, { guildId, agentId });
   }, [client, guildId, agentId, outdated, instancesReadAt]);
 }
 

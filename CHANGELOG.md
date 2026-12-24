@@ -218,6 +218,8 @@ added elsewhere within seconds.
 tab other than **Chat**, such as runs cancelled from another client, reads
 idle within seconds in the inspector header, the sidebar and the guild's
 active count, instead of staying running until the page is reloaded.
+It re-reads only the agent and the guild's agents, joining a slow read
+rather than restarting it.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
