@@ -28,7 +28,7 @@ and keeps a folder that gained an owner after the plan. A run's
 it, with the live text to merge, and takes an optional `base_version`;
 the same check holds when Memory lives in a notes folder. The
 **State › Memory** editor now refuses a save over a Memory written
-since it loaded, keeps your text, and reloads the live one. Saving
+since your edit began, keeps your text, and lets you load or overwrite the live one. Saving
 the text Memory already holds no longer adds a version. A routine's
 run now reserves the routine until it ends: a tick leaves its next
 wake-up due, and **Trigger now** is 409 `the routine is already
@@ -114,6 +114,11 @@ stays `removing` and an agent stays deleting, with their homes and
 machine slots kept. Repeating the request, or the next startup, retries
 the stop, and only a stop that succeeds removes the homes and rows. A
 guild whose agents' processes fail to stop is kept.
+
+**Fixed.** The **State › Memory** editor saves against the version your
+edit started from, so a newer version read while you type is no longer
+overwritten. A refused save keeps your draft and asks you to choose
+**Load latest (discard my draft)** or **Overwrite with my draft**.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
