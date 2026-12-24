@@ -46,6 +46,8 @@ const run: Run = {
   created_at: "2026-01-01T00:00:00.000Z",
   updated_at: "2026-01-01T00:00:00.000Z",
   group_chat_through_seq: null,
+  instance_id: "a_1",
+  instance_ordinal: 1,
 };
 
 /** An EventSource the test drives: it opens, and hands each listener the events the test sends. */

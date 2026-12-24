@@ -301,3 +301,22 @@ export type RfbConnection = {
 
 /** noVNC's UI module in the browser desktop's viewer: its RFB connection once it connects. */
 export type NovncUi = { rfb?: RfbConnection | null };
+
+/** Where an instance stands: only a `ready` one takes work. */
+export type InstanceState = "provisioning" | "ready" | "moving" | "removing";
+
+/** When a harness check last found a login in an instance's home, and whose it is. */
+export type InstanceLogin = { seen_at: string | null; account: string | null };
+
+/** One seat an agent works from: its own home, machine slot, and one generation at a time. */
+export type AgentInstance = {
+  id: string;
+  ordinal: number;
+  state: InstanceState;
+  generating: boolean;
+  logins: Partial<Record<Harness, InstanceLogin>>;
+  workspace_mib: number | null;
+};
+
+/** An agent's instances, lowest ordinal first, and how many its plan allows. */
+export type AgentInstances = { instances: AgentInstance[]; max_instances: number };

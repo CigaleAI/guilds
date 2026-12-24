@@ -14,6 +14,8 @@ import type {
   Machine,
   MachineInput,
   AgentHarness,
+  AgentInstance,
+  AgentInstances,
   Harness,
   HarnessOffer,
   HarnessCheck,
@@ -34,6 +36,7 @@ export const agentKeys = {
   agentHarness: (agentId: string) => ["agent", agentId, "harness"] as const,
   harnesses: ["harnesses"] as const,
   agentUsage: (agentId: string) => ["agent", agentId, "usage"] as const,
+  agentInstances: (agentId: string) => ["agent", agentId, "instances"] as const,
 };
 
 /** A guild's agents. Built here rather than from `guildPath`: the guilds module imports this one to refresh machines. */
@@ -104,6 +107,45 @@ export function useCheckHarness(agentId: string) {
         body: { harness },
       }),
     onSettled: () => void client.invalidateQueries({ queryKey: agentKeys.agentHarness(agentId) }),
+  });
+}
+
+const instancesPath = (agentId: string) => `/api/agents/${encodeURIComponent(agentId)}/instances`;
+
+/** The agent's instances, lowest ordinal first, and how many its plan allows. */
+export function useAgentInstances(agentId: string) {
+  return useQuery({
+    queryKey: agentKeys.agentInstances(agentId),
+    queryFn: () => api<AgentInstances>(instancesPath(agentId)),
+  });
+}
+
+/** Adds an instance at `ordinal`; with `copy_logins`, its browser starts with the first instance's profile. */
+export function useAddInstance(agentId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { ordinal: number; copy_logins: boolean }) =>
+      api<Pick<AgentInstance, "id" | "ordinal" | "state">>(instancesPath(agentId), {
+        method: "POST",
+        body: input,
+      }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: agentKeys.agentInstances(agentId) });
+      refreshMachines(client);
+    },
+  });
+}
+
+/** Removes one instance, never the first: its runs stay, its home and slot go. */
+export function useRemoveInstance(agentId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (instanceId: string) =>
+      api<void>(`${instancesPath(agentId)}/${encodeURIComponent(instanceId)}`, { method: "DELETE" }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: agentKeys.agentInstances(agentId) });
+      refreshMachines(client);
+    },
   });
 }
 
