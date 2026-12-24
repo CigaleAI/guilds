@@ -118,10 +118,15 @@ home, so when one agent fails to stop, every agent of the guild keeps
 its home, row and slots, and a retry deletes the guild.
 
 **Fixed.** [Maintain › Restore](docs/operations/maintain.md#restore)
-loads a dump into an empty database. Restoring with `pg_restore --clean`
-over a database a later migration changed, such as a dump from before
-migration 0040 over the upgraded database, failed and left tables the
-next start could not migrate.
+loads a dump into a new, empty database next to the current one, with
+`--exit-on-error --single-transaction`, and renames it into place only
+when the restore succeeded. The orchestrator starts again only after
+that switch. The current database is kept as
+`agent_platform_before_restore` until the operator drops it. Before, the
+steps dropped the database before reading the dump, so a missing or
+broken dump left an empty database the next start ran on, and restoring
+with `pg_restore --clean` over a database a later migration changed
+failed and left tables the next start could not migrate.
 
 **Fixed.** Moving an agent to another machine is refused with 409 while
 one of its instances is still being added or removed (`provisioning` or

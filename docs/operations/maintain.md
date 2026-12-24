@@ -127,14 +127,53 @@ Stop the stack. Put the copy of `STATE_ROOT` back in place, with the
 docker compose up --detach --wait
 ```
 
-To load a dump instead, stop the orchestrator, recreate the database
-empty, restore the dump into it, then start the orchestrator again:
+To load a dump instead, restore it into a new, empty database next to
+the current one, and switch over only when the restore succeeded. The
+current database stays as it is until then, so a missing, unreadable,
+or broken dump changes nothing. Run the block as one script: `set -e`
+stops it at the first failing step, before the switch and before the
+orchestrator starts again.
+
+```text
+set -eu
+docker compose stop orchestrator
+# Fails on a missing or unreadable file, before any database changes.
+docker compose exec -T postgres pg_restore --list < guilds.dump > /dev/null
+docker compose exec -T postgres dropdb -U agent_platform --if-exists agent_platform_restore
+docker compose exec -T postgres createdb -U agent_platform agent_platform_restore
+docker compose exec -T postgres pg_restore -U agent_platform -d agent_platform_restore \
+  --exit-on-error --single-transaction --no-owner < guilds.dump
+# Check the restored data before the switch.
+docker compose exec -T postgres psql -U agent_platform -d agent_platform_restore \
+  -v ON_ERROR_STOP=1 -c 'select count(*) as agents from agents'
+# Switch in one transaction: both renames happen, or neither.
+docker compose exec -T postgres psql -U agent_platform -d postgres -v ON_ERROR_STOP=1 \
+  -c 'begin; alter database agent_platform rename to agent_platform_before_restore; alter database agent_platform_restore rename to agent_platform; commit;'
+docker compose start orchestrator
+```
+
+If a step fails, the script stops with the orchestrator stopped and
+`agent_platform` untouched. Fix the dump, or start the orchestrator
+again on the current database with `docker compose start orchestrator`.
+Any partial `agent_platform_restore` is dropped by the next attempt.
+The switch also fails, and changes nothing, while an
+`agent_platform_before_restore` from an earlier restore still exists:
+drop that one first.
+
+The database from before the restore stays as
+`agent_platform_before_restore`. Once the orchestrator runs well on the
+restored data, drop it:
+
+```text
+docker compose exec -T postgres dropdb -U agent_platform agent_platform_before_restore
+```
+
+To go back to it instead, stop the orchestrator and swap the names:
 
 ```text
 docker compose stop orchestrator
-docker compose exec -T postgres dropdb -U agent_platform --force agent_platform
-docker compose exec -T postgres createdb -U agent_platform agent_platform
-docker compose exec -T postgres pg_restore -U agent_platform -d agent_platform < guilds.dump
+docker compose exec -T postgres psql -U agent_platform -d postgres -v ON_ERROR_STOP=1 \
+  -c 'begin; alter database agent_platform rename to agent_platform_failed_restore; alter database agent_platform_before_restore rename to agent_platform; commit;'
 docker compose start orchestrator
 ```
 
