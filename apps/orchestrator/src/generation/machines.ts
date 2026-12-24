@@ -352,15 +352,15 @@ export class AgentMachines {
    * machine woken, its display and noVNC up. A named instance must be the agent's and `ready`.
    */
   async ensureBrowser(agentId: string, instanceId?: string): Promise<unknown> {
-    const agent = await this.generations.runnableAgent(agentId, instanceId);
-    const config = this.validConfig(agent);
-    if (!config.browser) {
-      throw new RunRequestError(409, "browser is not enabled");
-    }
     // A browser start takes the agent's lifecycle lock shared, so it never starts on a profile
-    // that an add, a removal, a login copy, or a move replaces.
+    // that an add, a removal, a login copy, or a move replaces. The seat is read under the lock
+    // too: one read before it could name an instance removed, or a slot moved, while it waited.
     return this.generations.withLifecycle(agentId, "shared", async () => {
-      const sandbox = await this.wakeSandbox(agentId, instanceId);
+      const agent = await this.generations.runnableAgent(agentId, instanceId);
+      if (!this.validConfig(agent).browser) {
+        throw new RunRequestError(409, "browser is not enabled");
+      }
+      const sandbox = await this.wakeAgent(agent);
       this.touched.set(agentId, agent.machine_id);
       await this.startAgentBrowser(agent, sandbox);
       return sandbox;
@@ -380,26 +380,29 @@ export class AgentMachines {
     this.armBrowserIdle(agent.instance_id, agent.id);
   }
 
+  /** The noVNC target of the instance's Chrome, its seat and container read under the shared lifecycle lock. */
   async browserProxyTarget(agentId: string, instanceId?: string): Promise<ProxyTarget> {
-    const agent = await this.generations.runnableAgent(agentId, instanceId);
-    const sandbox = await this.sandboxes.connectRunning(agent.machine_id);
-    if (sandbox === null) {
-      throw new RunRequestError(503, "sandbox is not running");
-    }
-    try {
-      return proxyTarget(sandbox, await this.sandboxes.novncTarget(sandbox, agentSeat(agent)));
-    } catch {
-      throw new RunRequestError(503, "browser view is unavailable");
-    }
+    return this.generations.withLifecycle(agentId, "shared", async () => {
+      const agent = await this.generations.runnableAgent(agentId, instanceId);
+      const sandbox = await this.sandboxes.connectRunning(agent.machine_id);
+      if (sandbox === null) {
+        throw new RunRequestError(503, "sandbox is not running");
+      }
+      try {
+        return proxyTarget(sandbox, await this.sandboxes.novncTarget(sandbox, agentSeat(agent)));
+      } catch {
+        throw new RunRequestError(503, "browser view is unavailable");
+      }
+    });
   }
 
   /** Wakes the agent's machine and starts the terminal of one instance, its primary by default, in its home. */
   async ensureCli(agentId: string, instanceId?: string): Promise<unknown> {
-    const agent = await this.generations.runnableAgent(agentId, instanceId);
     // A CLI start takes the agent's lifecycle lock shared, like a browser start: never in a home
-    // that an add, a removal, a login copy, or a move replaces.
+    // that an add, a removal, a login copy, or a move replaces, and never on a seat read before it.
     return this.generations.withLifecycle(agentId, "shared", async () => {
-      const sandbox = await this.wakeSandbox(agentId, instanceId);
+      const agent = await this.generations.runnableAgent(agentId, instanceId);
+      const sandbox = await this.wakeAgent(agent);
       this.touched.set(agentId, agent.machine_id);
       await this.startCliOn(sandbox, agent);
       return sandbox;
@@ -423,7 +426,11 @@ export class AgentMachines {
    * ensured, with the agent's home ready and the machine's idle timer armed.
    */
   async wakeSandbox(agentId: string, instanceId?: string): Promise<SandboxHandle> {
-    const agent = await this.generations.runnableAgent(agentId, instanceId);
+    return this.wakeAgent(await this.generations.runnableAgent(agentId, instanceId));
+  }
+
+  /** The machine of this seat of the agent, running, with the seat's home ready. */
+  private async wakeAgent(agent: AgentRow): Promise<SandboxHandle> {
     const config = this.validConfig(agent);
     const machine = agentMachine(agent);
     try {
@@ -468,18 +475,25 @@ export class AgentMachines {
     });
   }
 
+  /**
+   * The terminal target of one instance: its seat, its running container, the CLI start and the
+   * target all under the shared lifecycle lock, so a removal or a move that finishes while this
+   * waits is never answered with the deleted seat or the slot it left.
+   */
   async cliProxyTarget(agentId: string, instanceId?: string): Promise<ProxyTarget> {
-    const agent = await this.generations.runnableAgent(agentId, instanceId);
-    const sandbox = await this.sandboxes.connectRunning(agent.machine_id);
-    if (sandbox === null) {
-      throw new SandboxStoppedError();
-    }
-    const token = await this.generations.withLifecycle(agentId, "shared", () => this.startCliOn(sandbox, agent));
-    try {
-      return proxyTarget(sandbox, await this.sandboxes.cliTarget(sandbox, agentSeat(agent), token));
-    } catch {
-      throw new RunRequestError(503, "terminal is unavailable");
-    }
+    return this.generations.withLifecycle(agentId, "shared", async () => {
+      const agent = await this.generations.runnableAgent(agentId, instanceId);
+      const sandbox = await this.sandboxes.connectRunning(agent.machine_id);
+      if (sandbox === null) {
+        throw new SandboxStoppedError();
+      }
+      const token = await this.startCliOn(sandbox, agent);
+      try {
+        return proxyTarget(sandbox, await this.sandboxes.cliTarget(sandbox, agentSeat(agent), token));
+      } catch {
+        throw new RunRequestError(503, "terminal is unavailable");
+      }
+    });
   }
 
   private async startCliOn(sandbox: SandboxHandle, agent: AgentRow): Promise<string> {

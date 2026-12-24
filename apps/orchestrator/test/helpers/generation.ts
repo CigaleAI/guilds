@@ -294,6 +294,12 @@ export class FakeSandboxes {
   browser_instance_starts: string[] = [];
   browser_instance_stops: string[] = [];
   browser_failure: string | null = null;
+  /** Every view start or target, with the seat it was for. */
+  views: Array<{ what: "browser" | "novnc" | "cli" | "cli_target"; machineId: string; instanceId: string; slot: number }> = [];
+
+  private view(what: "browser" | "novnc" | "cli" | "cli_target", seat: AgentSeat): void {
+    this.views.push({ what, machineId: seat.machineId, instanceId: seat.instanceId, slot: seat.slot });
+  }
 
   async ensure(machine: MachineSpec) {
     this.created.push(machine);
@@ -309,6 +315,7 @@ export class FakeSandboxes {
     if (this.browser_failure !== null) {
       throw new SandboxError(this.browser_failure);
     }
+    this.view("browser", seat);
     this.browser_starts.push(seat.agentId);
     this.browser_instance_starts.push(seat.instanceId);
   }
@@ -323,7 +330,8 @@ export class FakeSandboxes {
     this.purgedInstances.push(seat.instanceId);
   }
 
-  async novncTarget(_sandbox: unknown, _seat: AgentSeat): Promise<[string, Record<string, string>]> {
+  async novncTarget(_sandbox: unknown, seat: AgentSeat): Promise<[string, Record<string, string>]> {
+    this.view("novnc", seat);
     return ["http://novnc.test", { "OPEN-SANDBOX-API-KEY": "k" }];
   }
 
@@ -335,7 +343,8 @@ export class FakeSandboxes {
   cli_token = "a".repeat(48);
   cli_failure: string | null = null;
 
-  async startCli(_sandbox: unknown, _seat: AgentSeat): Promise<string> {
+  async startCli(_sandbox: unknown, seat: AgentSeat): Promise<string> {
+    this.view("cli", seat);
     this.cli_starts += 1;
     if (this.cli_failure !== null) {
       throw new SandboxError(this.cli_failure);
@@ -343,7 +352,8 @@ export class FakeSandboxes {
     return this.cli_token;
   }
 
-  async cliTarget(_sandbox: unknown, _seat: AgentSeat, token: string): Promise<[string, Record<string, string>]> {
+  async cliTarget(_sandbox: unknown, seat: AgentSeat, token: string): Promise<[string, Record<string, string>]> {
+    this.view("cli_target", seat);
     return [`http://cli.test/t/${token}`, { "OPEN-SANDBOX-API-KEY": "k" }];
   }
 

@@ -2168,6 +2168,58 @@ describe("generation", { concurrency: 1 }, () => {
     loop.machines.cancelIdle("mach_1");
   });
 
+  /** The four Browser and CLI view calls, each for one named instance. */
+  const VIEW_CALLS: Array<[string, (loop: ReturnType<typeof makeLoop>, instanceId: string) => Promise<unknown>]> = [
+    ["ensureCli", (loop, instanceId) => loop.machines.ensureCli("a_1", instanceId)],
+    ["ensureBrowser", (loop, instanceId) => loop.machines.ensureBrowser("a_1", instanceId)],
+    ["cliProxyTarget", (loop, instanceId) => loop.machines.cliProxyTarget("a_1", instanceId)],
+    ["browserProxyTarget", (loop, instanceId) => loop.machines.browserProxyTarget("a_1", instanceId)],
+  ];
+
+  /** A loop whose agent is instance #2 on a running machine, with the lifecycle lock held exclusive. */
+  async function queuedView(): Promise<{ db: FakeDB; sandboxes: FakeSandboxes; loop: ReturnType<typeof makeLoop>; unlock: () => void }> {
+    const db = new FakeDB({});
+    Object.assign(db.agent, { config: { ...AGENT_CONFIG, browser: true }, instance_id: asInstanceId("ins_2"), instance_ordinal: 2, machine_slot: 1 });
+    const sandboxes = new FakeSandboxes();
+    sandboxes.running.add("mach_1");
+    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 5 * 60 * 1000 });
+    const unlock = await loop.generations.lockLifecycle("a_1", "exclusive");
+    return { db, sandboxes, loop, unlock };
+  }
+
+  for (const [name, call] of VIEW_CALLS) {
+    test(`${name}_queued_behind_a_removal_never_reaches_the_removed_instance`, async () => {
+      const { db, sandboxes, loop, unlock } = await queuedView();
+      const view = call(loop, "ins_2");
+      await sleep(20);
+      // The removal finishes while the view waits: #2 is gone, the agent reads as its primary. A new
+      // row, so a read taken before the lock keeps the old one.
+      db.agent = { ...db.agent, instance_id: asInstanceId("a_1"), instance_ordinal: 1, machine_slot: 0 };
+      unlock();
+      await assert.rejects(view, (error: unknown) => error instanceof RunRequestError && error.status === 404);
+      assert.deepEqual(sandboxes.views, [], "no start and no target for the removed instance");
+      loop.machines.cancelIdle("mach_1");
+    });
+
+    test(`${name}_queued_behind_a_move_uses_the_new_machine_and_slot`, async () => {
+      const { db, sandboxes, loop, unlock } = await queuedView();
+      const view = call(loop, "ins_2");
+      await sleep(20);
+      // The move finishes while the view waits: #2 now sits in slot 3 of mach_2, already running.
+      db.agent = { ...db.agent, machine_id: "mach_2", machine_slot: 3 };
+      sandboxes.running.add("mach_2");
+      unlock();
+      await view;
+      assert.ok(sandboxes.views.length > 0);
+      for (const seen of sandboxes.views) {
+        assert.deepEqual([seen.machineId, seen.slot, seen.instanceId], ["mach_2", 3, "ins_2"], `${seen.what} used a stale seat`);
+      }
+      assert.ok(sandboxes.created.every((machine) => machine.id === "mach_2"), "no container for the old machine");
+      loop.machines.cancelIdle("mach_1");
+      loop.machines.cancelIdle("mach_2");
+    });
+  }
+
   test("cli_proxy_target_needs_a_running_sandbox_and_carries_the_secret_path", async () => {
     const db = new FakeDB({});
     const sandboxes = new FakeSandboxes();

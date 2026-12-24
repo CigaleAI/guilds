@@ -148,6 +148,12 @@ file or a link, even to a folder, instead of replacing the destination's
 cookies with it, and a link ending in `/` or `/.` is kept only where it
 ends on a folder in the destination's home, as it does in the source's.
 
+**Fixed.** The Browser and CLI tabs read the instance they open, its
+machine and its slot after any removal or move in progress ends, not
+before: a tab that waited on a removal no longer starts the removed
+instance's terminal, and one that waited on a move starts on the new
+machine and slot, not the one the instance left.
+
 **Fixed.** A run on a second instance reads and writes its own home: its
 file tools, `secret_store` and the files its connection tools save used
 the primary's home, and a made video landed there too. A video is now
