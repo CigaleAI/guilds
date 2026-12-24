@@ -91,14 +91,6 @@ export class InstanceNotReady extends Error {
   }
 }
 
-/** A single-instance operation asked of an agent with several instances. */
-export class AgentHasInstances extends Error {
-  constructor(agentId: string) {
-    super(`agent ${agentId} has several instances; they move together`);
-    this.name = "AgentHasInstances";
-  }
-}
-
 /** A routine occurrence that already has its run: another tick or process created it first. */
 export class ScheduleOccurrenceTaken extends Error {
   constructor(scheduleId: string) {

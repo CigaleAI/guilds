@@ -196,6 +196,9 @@ export class ActiveGenerations {
       if (!agent?.org_id) {
         throw new RunRequestError(404, "agent not found");
       }
+      if (agent.deleting_at) {
+        throw new RunRequestError(404, "agent is being deleted");
+      }
       if (agent.instance_state !== "ready" || agent.machine_id !== claim.machineId) {
         throw new ConflictError("instance is not ready");
       }

@@ -35,6 +35,12 @@ wake-up due, and **Trigger now** is 409 `the routine is already
 running`. The ticker's run records the occurrence it is for
 (`scheduled_for`) and advances the routine in the same transaction,
 so a restart or a second process cannot run one occurrence twice.
+Moving or deleting an agent now stops the processes and removes the
+homes of every one of its instances. A move updates the database
+first, recording itself in `agent_moves` with its instances `moving`,
+and then moves the homes. Deleting an agent sets `deleting_at` before
+any home goes, so the agent takes no work. Boot finishes a move or a
+deletion that a restart cut off.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its

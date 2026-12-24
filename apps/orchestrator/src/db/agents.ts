@@ -57,6 +57,8 @@ export type AgentRow = GuildAgentRow & {
     instance_ordinal: AgentInstance["ordinal"];
     /** The lifecycle state of the instance the row was read for. */
     instance_state: AgentInstance["state"];
+    /** When a deletion of the agent started; it takes no work from then on. Null for a live agent. */
+    deleting_at: Date | string | null;
     /** The measured disk of this instance's home; null until measured. */
     instance_workspace_mib: AgentInstance["workspace_mib"];
     /** The measured disk of the agent's instances, summed; null while none is measured. */
@@ -330,7 +332,7 @@ export async function getAgent(
        a.task, a.task_version, a.task_hash, a.task_updated_at,
        (SELECT SUM(w.workspace_mib)::integer FROM agent_instances w WHERE w.agent_id = a.id) AS workspace_mib,
        i.harness_logins, i.id AS instance_id, i.ordinal AS instance_ordinal,
-       i.state AS instance_state, i.workspace_mib AS instance_workspace_mib,
+       i.state AS instance_state, i.workspace_mib AS instance_workspace_mib, a.deleting_at,
        a.machine_id, i.machine_slot, m.name AS machine_name, m.box AS machine_box,
        m.cpu AS machine_cpu, m.memory_mib AS machine_memory_mib,
        m.max_workspace_mib AS machine_max_workspace_mib, m.workspace_mib AS machine_workspace_mib,

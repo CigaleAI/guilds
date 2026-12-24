@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
-import { primaryInstanceId } from "../../src/lib/instance-ids.js";
+import { asInstanceId, primaryInstanceId } from "../../src/lib/instance-ids.js";
+import type { AgentMove } from "../../src/db/instances.js";
 import path from "node:path";
 import {
   PLATFORM_SEED_TOOLS,
@@ -154,6 +155,7 @@ export function agentRow(overrides: Partial<AgentRow> = {}): AgentRow {
     harness_logins: {},
     instance_ordinal: 1,
     instance_state: "ready",
+    deleting_at: null,
     instance_workspace_mib: null,
     ...AGENT_MACHINE,
     machine_box: "standard",
@@ -285,6 +287,8 @@ export class FakeSandboxes {
   browser_starts: string[] = [];
   /** Agents whose processes stopped, with what stopped. */
   stopped: Array<{ agentId: string; what: "browser" | "purge" }> = [];
+  /** The instances whose processes were purged, in order. */
+  purgedInstances: string[] = [];
   /** Instances whose Chrome started, and whose Chrome stopped, in order. */
   browser_instance_starts: string[] = [];
   browser_instance_stops: string[] = [];
@@ -315,6 +319,7 @@ export class FakeSandboxes {
 
   async purgeAgent(_sandbox: unknown, seat: AgentSeat): Promise<void> {
     this.stopped.push({ agentId: seat.agentId, what: "purge" });
+    this.purgedInstances.push(seat.instanceId);
   }
 
   async novncTarget(_sandbox: unknown, _seat: AgentSeat): Promise<[string, Record<string, string>]> {
@@ -632,7 +637,52 @@ export class FakeDB {
     this.fired.push({ id: scheduleId, now, next_run_at: wake.at, window_fires: wake.windowFires });
   }
 
-  async deleteAgent(_agentId: string) {
+  /** Instances a test adds beside the primary, which `listInstances` always lists first. */
+  extraInstances: Array<{ id: string; ordinal: number; machine_slot: number }> = [];
+  /** The moves under way, as `agent_moves` would hold them. */
+  agentMoves: AgentMove[] = [];
+  /** The agents whose deletion was recorded and not finished. */
+  deletingAgents: string[] = [];
+
+  async listInstances(agentId: string) {
+    if (this.agent.id !== agentId) {
+      return [];
+    }
+    const base = {
+      agent_id: agentId,
+      machine_id: String(this.agent.machine_id ?? "mach_1"),
+      state: "ready" as const,
+      workspace_mib: null,
+      harness_logins: {},
+      created_at: new Date(0),
+    };
+    return [
+      { ...base, id: primaryInstanceId(agentId), ordinal: 1, machine_slot: Number(this.agent.machine_slot ?? 0) },
+      ...this.extraInstances.map((instance) => ({ ...base, ...instance, id: asInstanceId(instance.id) })),
+    ];
+  }
+
+  async listAgentMoves() {
+    return [...this.agentMoves];
+  }
+
+  async finishAgentMove(agentId: string) {
+    this.agentMoves = this.agentMoves.filter((move) => move.agentId !== agentId);
+  }
+
+  async markAgentDeleting(agentId: string) {
+    if (!this.deletingAgents.includes(agentId)) {
+      this.deletingAgents.push(agentId);
+    }
+    return true;
+  }
+
+  async listDeletingAgents() {
+    return [...this.deletingAgents];
+  }
+
+  async deleteAgent(agentId: string) {
+    this.deletingAgents = this.deletingAgents.filter((id) => id !== agentId);
     return undefined;
   }
 
@@ -692,6 +742,25 @@ export class RecordingDB {
 
   async getAgent(agentId: string) {
     return agentId === this.agent.id ? this.agent : null;
+  }
+
+  /** No instance beside the primary, no move or deletion under way. */
+  async listInstances(_agentId: string): Promise<never[]> {
+    return [];
+  }
+
+  async listAgentMoves(): Promise<AgentMove[]> {
+    return [];
+  }
+
+  async finishAgentMove(_agentId: string): Promise<void> {}
+
+  async markAgentDeleting(_agentId: string): Promise<boolean> {
+    return true;
+  }
+
+  async listDeletingAgents(): Promise<string[]> {
+    return [];
   }
 
   /** The open blocking issue that disables the agent; null while it has none. */
@@ -1257,6 +1326,23 @@ export function secretReaches(
   return grants.some((grant) => grant.guild_id === target.guildId || grant.agent_id === target.agentId);
 }
 
+/** The lifecycle reads of a database holding only primaries, with no move or deletion under way. */
+export const QUIET_LIFECYCLE = {
+  async listInstances(_agentId: string): Promise<never[]> {
+    return [];
+  },
+  async listAgentMoves(): Promise<AgentMove[]> {
+    return [];
+  },
+  async finishAgentMove(_agentId: string): Promise<void> {},
+  async markAgentDeleting(_agentId: string): Promise<boolean> {
+    return true;
+  },
+  async listDeletingAgents(): Promise<string[]> {
+    return [];
+  },
+};
+
 export function guildDb(agentIds: string[]) {
   const db: {
     purged: string[];
@@ -1265,7 +1351,8 @@ export function guildDb(agentIds: string[]) {
     deleteGuild: (guildId: string) => Promise<void>;
     getAgent?: (agentId: string) => Promise<AgentRow | null>;
     getOpenBlockingIssue: (agentId: string) => Promise<BlockingIssueRow | null>;
-  } = {
+  } & typeof QUIET_LIFECYCLE = {
+    ...QUIET_LIFECYCLE,
     purged: [],
     async getGuild(guildId: string) {
       if (guildId !== "guild_1") {

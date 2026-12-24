@@ -1,11 +1,13 @@
 import { asAgentId, asInstanceId } from "../lib/instance-ids.js";
 import type { CleanupTarget } from "../db/machine-cleanup.js";
 import type { WorkspaceDir } from "../lib/agent-file.js";
-import { MountedWorkspace, sameWorker, type WorkerCleanup, type MachineWorkspace } from "../sandbox/workspace.js";
+import { MountedWorkspace, sameWorker, type WorkerCleanup, type WorkerIdentity, type MachineWorkspace } from "../sandbox/workspace.js";
 import path from "node:path";
 import { AgentValidationError, validateAgentConfig } from "../agents/validation.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import { setMachineHarnesses } from "../db/machines.js";
+import { finishAgentMove, listAgentMoves, listInstances, type AgentMove } from "../db/instances.js";
+import type { AgentMoveWorker } from "../db/schema/index.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import type { AgentConfig } from "../db/schema/index.js";
 import { moveAgent, type AgentMoveLimits } from "../machines/placement.js";
@@ -85,11 +87,19 @@ export function agentSeat(agent: AgentRow): AgentSeat {
   };
 }
 
+/** The worker a move's homes are on, as its `agent_moves` row records it. */
+export function moveWorker(identity: WorkerIdentity): AgentMoveWorker {
+  return { provider: identity.hostId, id: `${identity.generation}/${identity.volume}` };
+}
+
 /** The db/ functions the machines read agents and keep their state through. */
 export type AgentMachinesDatabase = {
   getAgent: BoundQuery<typeof getAgent>;
   setMachineHarnesses: BoundQuery<typeof setMachineHarnesses>;
   moveAgent: BoundQuery<typeof moveAgent>;
+  listInstances: BoundQuery<typeof listInstances>;
+  listAgentMoves: BoundQuery<typeof listAgentMoves>;
+  finishAgentMove: BoundQuery<typeof finishAgentMove>;
 };
 
 /** The db/ functions the machines read agents and keep their state through, on `db`. */
@@ -98,6 +108,9 @@ export function agentMachinesDatabase(db: Queryable): AgentMachinesDatabase {
     getAgent: bindQuery(db, getAgent),
     setMachineHarnesses: bindQuery(db, setMachineHarnesses),
     moveAgent: bindQuery(db, moveAgent),
+    listInstances: bindQuery(db, listInstances),
+    listAgentMoves: bindQuery(db, listAgentMoves),
+    finishAgentMove: bindQuery(db, finishAgentMove),
   };
 }
 
@@ -498,32 +511,57 @@ export class AgentMachines {
     }
   }
 
+  /** A seat for each instance of the agent, in any state, on the agent's machine. */
+  private async agentSeats(agent: AgentRow): Promise<AgentSeat[]> {
+    const seat = agentSeat(agent);
+    const instances = await this.db.listInstances(agent.id);
+    if (instances.length === 0) {
+      return [seat];
+    }
+    return instances.map((instance) => ({ ...seat, instanceId: instance.id, slot: instance.machine_slot }));
+  }
+
   /**
-   * Stops the agent's processes on its machine when it runs, and removes its runtime files and
-   * its home. The machine's container stays up for the other agents on it. Returns the failure
-   * of a stop that did not go through; the home goes either way.
+   * Stops the processes of every instance of the agent on its machine when it runs, and removes
+   * their runtime files and their homes. The machine's container stays up for the other agents on
+   * it. Returns the failure of a stop that did not go through; the homes go either way.
    */
   async removeAgent(agent: AgentRow): Promise<OperationFailure | null> {
     const agentId = agent.id;
     const machineId = agent.machine_id;
     this.cancelAgentBrowserIdles(agentId);
     this.touched.delete(agentId);
-    const failure = await this.purgeAgentProcesses(agent);
-    await (await this.workspace(machineId)).remove(agentId);
+    const seats = await this.agentSeats(agent);
+    const failure = await this.purgeAgentProcesses(agent, seats);
+    const workspace = await this.workspace(machineId);
+    for (const seat of seats) {
+      this.cancelBrowserIdle(seat.instanceId);
+      await workspace.remove(seat.instanceId);
+    }
     return failure;
   }
 
   /**
-   * Stops the agent's processes and removes its runtime files on its machine when it runs;
-   * returns the failure of a stop that did not go through.
+   * Stops the processes of each seat and removes its runtime files on the agent's machine when it
+   * runs; returns the first failure of a stop that did not go through. Every seat is tried.
    */
-  private async purgeAgentProcesses(agent: AgentRow): Promise<OperationFailure | null> {
+  private async purgeAgentProcesses(agent: AgentRow, seats: readonly AgentSeat[]): Promise<OperationFailure | null> {
     const sandbox = await this.sandboxes.connectRunning(agent.machine_id);
     if (sandbox === null) {
       return null;
     }
+    let failure: OperationFailure | null = null;
+    for (const seat of seats) {
+      const stopped = await this.purgeSeat(sandbox, agent, seat);
+      failure ??= stopped;
+    }
+    return failure;
+  }
+
+  /** Stops one seat's processes; returns the failure of a stop that did not go through. */
+  private async purgeSeat(sandbox: SandboxHandle, agent: AgentRow, seat: AgentSeat): Promise<OperationFailure | null> {
     try {
-      await this.sandboxes.purgeAgent(sandbox, agentSeat(agent));
+      await this.sandboxes.purgeAgent(sandbox, seat);
       return null;
     } catch (error) {
       return {
@@ -535,10 +573,11 @@ export class AgentMachines {
   }
 
   /**
-   * Moves an agent to another machine of its organisation: its processes stop on the one it
-   * leaves, its home moves with it, and it takes the lowest free slot on the other. Both machines
-   * must keep their directories under one workspace root. A home that moved is moved back when
-   * the database refuses the move.
+   * Moves an agent, every instance with it, to another machine of its organisation. Both machines
+   * must keep their directories under one workspace root. Every instance's processes stop on the
+   * machine it leaves; the database moves first, so the target's slots are held by the instances'
+   * own rows and the move is recorded; then each home moves; then the move ends. A move cut off
+   * after the database moved is resumed: by the next move of the agent, or at boot.
    */
   async moveAgent(
     agentId: string,
@@ -550,6 +589,10 @@ export class AgentMachines {
 
   /** Moves the agent under its exclusive lifecycle lock. */
   private async moveAgentLocked(agentId: string, machineId: string, limits: AgentMoveLimits): Promise<void> {
+    const pending = (await this.db.listAgentMoves()).find((move) => move.agentId === agentId);
+    if (pending) {
+      await this.finishMoveLocked(pending);
+    }
     const agent = await this.db.getAgent(agentId);
     if (agent === null) {
       throw new RunRequestError(404, "agent not found");
@@ -558,28 +601,74 @@ export class AgentMachines {
     if (from === machineId) {
       return;
     }
-    const { source, target } = await this.assertMovable(agentId, from, machineId);
+    const seats = await this.agentSeats(agent);
+    const { source } = await this.assertMovable(agentId, from, machineId, seats);
     this.generations.holdAgent(agentId);
     this.touched.delete(agentId);
     try {
       this.cancelAgentBrowserIdles(agentId);
       const sandbox = await this.sandboxes.connectRunning(from);
       if (sandbox !== null) {
-        await this.sandboxes.purgeAgent(sandbox, agentSeat(agent));
-      }
-      const homeMoved = await source.move(agentId, machineId);
-      try {
-        if ((await this.db.moveAgent(agentId, machineId, limits)) === null) {
-          throw new RunRequestError(404, "agent not found");
+        for (const seat of seats) {
+          this.cancelBrowserIdle(seat.instanceId);
+          await this.sandboxes.purgeAgent(sandbox, seat);
         }
-      } catch (error) {
-        if (homeMoved) {
-          await target.move(agentId, from);
-        }
-        throw error;
       }
+      const moved = await this.db.moveAgent(agentId, machineId, { ...limits, worker: moveWorker(source.identity) });
+      if (moved === null) {
+        throw new RunRequestError(404, "agent not found");
+      }
+      await this.finishMoveLocked({ agentId, fromMachineId: from, toMachineId: machineId, worker: moveWorker(source.identity) });
     } finally {
       this.generations.releaseAgent(agentId);
+    }
+  }
+
+  /**
+   * Moves each instance's home from the source machine's folder into the target's, then ends the
+   * move. A home already on the target with its source gone moved before a cut-off and is
+   * skipped. Refused, the move left recorded, when the worker is not the one the move names.
+   */
+  private async finishMoveLocked(move: AgentMove): Promise<void> {
+    const source = await this.workspace(move.fromMachineId);
+    const target = await this.workspace(move.toMachineId);
+    const worker = moveWorker(source.identity);
+    if (worker.provider !== move.worker.provider || worker.id !== move.worker.id || !sameWorker(source.identity, target.identity)) {
+      throw new RunRequestError(409, "the move's homes are on another worker");
+    }
+    for (const instance of await this.db.listInstances(move.agentId)) {
+      if (await target.hasHome(instance.id)) {
+        if (await source.hasHome(instance.id)) {
+          throw new RunRequestError(409, "both machines hold a home for this instance");
+        }
+        continue;
+      }
+      await source.move(instance.id, move.toMachineId);
+    }
+    await this.db.finishAgentMove(move.agentId);
+  }
+
+  /**
+   * At boot, resumes every move the database records: its homes move, then it ends. A move whose
+   * worker is gone or replaced stays recorded, its instances `moving`, and is logged.
+   */
+  async resumeMoves(): Promise<void> {
+    for (const move of await this.db.listAgentMoves()) {
+      logOperationFailure(await this.resumeMove(move));
+    }
+  }
+
+  /** Finishes one recorded move under the agent's lifecycle lock; returns the failure that stopped it. */
+  private async resumeMove(move: AgentMove): Promise<OperationFailure | null> {
+    try {
+      await this.generations.withLifecycle(move.agentId, "exclusive", () => this.finishMoveLocked(move));
+      return null;
+    } catch (error) {
+      return {
+        message: "agent move resume failed",
+        fields: { agent_id: move.agentId, machine_id: move.toMachineId, operation: "agent.move" },
+        error,
+      };
     }
   }
 
@@ -594,11 +683,12 @@ export class AgentMachines {
     });
   }
 
-  /** Refuses a move of a busy agent, across hosts, or onto a home already there. */
+  /** Refuses a move of a busy agent, across hosts, or onto a home of one of its instances already there. */
   private async assertMovable(
     agentId: string,
     from: string,
     to: string,
+    seats: readonly AgentSeat[],
   ): Promise<{ source: MachineWorkspace; target: MachineWorkspace }> {
     if (this.generations.isAgentBusy(agentId)) {
       throw new RunRequestError(409, "agent is already generating");
@@ -608,8 +698,10 @@ export class AgentMachines {
     if (!sameWorker(source.identity, target.identity)) {
       throw new RunRequestError(409, "the machines keep their homes on different hosts");
     }
-    if (await target.hasHome(agentId)) {
-      throw new RunRequestError(409, "the target machine already holds a home for this agent");
+    for (const seat of seats) {
+      if (await target.hasHome(seat.instanceId)) {
+        throw new RunRequestError(409, "the target machine already holds a home for this agent");
+      }
     }
     return { source, target };
   }

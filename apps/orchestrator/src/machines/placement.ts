@@ -1,5 +1,7 @@
 import { eligibleMachines, resolveTarget, type ExecutionTargets, type ExecutionTarget } from "../policy/targets.js";
-import { listMachineSlots, lockAgentPlacement, lockOrgMachines, setAgentMachine } from "../db/machines.js";
+import { listMachineSlots, lockAgentPlacement, lockOrgMachines } from "../db/machines.js";
+import { insertAgentMove, lockAgentInstances, moveAgentInstances } from "../db/instances.js";
+import type { AgentMoveWorker } from "../db/schema/index.js";
 import { type Queryable, withTransaction } from "../db/pg.js";
 import { assertCanPlaceAgents, type OrgPolicy } from "../policy/index.js";
 import { assertCanPlaceOn } from "./access.js";
@@ -24,6 +26,8 @@ export type AgentMoveLimits = {
   executionTarget?: string | undefined;
   maxAgentsPerMachine?: number | null;
   needs?: AgentNeeds;
+  /** The worker holding both machines' homes: the instances go `moving` and an `agent_moves` row records it. */
+  worker?: AgentMoveWorker;
 };
 
 /** Where an agent was and where it is, after a move. */
@@ -93,9 +97,11 @@ export async function freeSlot(
 }
 
 /**
- * Moves an agent to another machine of its organisation, in the lowest free slot there. `needs`
- * is what the agent has on once moved, its saved config's when omitted. Returns where it was and
- * where it is; null when there is no such agent.
+ * Starts a move of an agent, every instance with it, to another machine of its organisation: one
+ * transaction sets the agent's machine and each instance's machine and lowest free slot there, the
+ * instances `moving`, and records the move in `agent_moves` with the worker that holds the homes.
+ * The homes move next; `finishAgentMove` ends it. `needs` is what the agent has on once moved, its
+ * saved config's when omitted. Returns where its primary was and is; null when there is no such agent.
  */
 export async function moveAgent(
   db: Queryable,
@@ -120,9 +126,25 @@ export async function moveAgent(
     }
     const needs = options.needs ?? agentNeedsOf(agent.config);
     const machine = await placementMachine(client, { orgId: agent.org_id, target }, machineId, needs);
-    const slot = await freeSlot(client, machine, options.maxAgentsPerMachine ?? undefined);
-    await setAgentMachine(client, agentId, machine.id, slot);
-    return { from, to: { machineId: machine.id, slot } };
+    const instances = await lockAgentInstances(client, agentId);
+    const taken = await listMachineSlots(client, machine.id);
+    const ceiling = options.maxAgentsPerMachine ?? undefined;
+    const slots: number[] = [];
+    for (let index = 0; index < instances.length; index += 1) {
+      const slot = lowestFreeSlot([...taken, ...slots], ceiling);
+      if (slot === null) {
+        throw new MachineError(409, `machine ${machine.name} is full`);
+      }
+      slots.push(slot);
+    }
+    await moveAgentInstances(client, agentId, machine.id, instances.map((instance, index) => ({
+      instanceId: instance.id, slot: slots[index] ?? 0,
+    })));
+    if (options.worker) {
+      await insertAgentMove(client, { agentId, fromMachineId: from.machineId, toMachineId: machine.id, worker: options.worker });
+    }
+    const primary = instances.findIndex((instance) => instance.id === agentId);
+    return { from, to: { machineId: machine.id, slot: slots[primary] ?? slots[0] ?? 0 } };
   });
 }
 

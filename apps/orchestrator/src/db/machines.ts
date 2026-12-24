@@ -1,7 +1,7 @@
 import type { InferSelectModel } from "drizzle-orm";
 import { newId } from "../lib/ids.js";
 import { pickColumns } from "./columns.js";
-import { AgentHasInstances, RowMissing } from "./errors.js";
+import { RowMissing } from "./errors.js";
 import { type Queryable, stamp } from "./pg.js";
 import {
   DEFAULT_MACHINE_BOX,
@@ -293,31 +293,6 @@ export async function lockAgentPlacement(
     [agentId],
   );
   return result.rows[0] ?? null;
-}
-
-/**
- * Seats an agent with one instance on a machine, its primary in `slot`, in the transaction `db`
- * runs: the agent's row and its instance's move together, as the placement key requires when the
- * transaction commits. An agent with several instances moves them all at once (`moveAgentInstances`).
- */
-export async function setAgentMachine(
-  db: Queryable,
-  agentId: string,
-  machineId: string,
-  slot: number,
-): Promise<void> {
-  const others = await db.query(`SELECT 1 FROM agent_instances WHERE agent_id = $1 AND id <> $1 LIMIT 1`, [
-    agentId,
-  ]);
-  if (others.rowCount) {
-    throw new AgentHasInstances(agentId);
-  }
-  await db.query(`UPDATE agents SET machine_id = $2 WHERE id = $1`, [agentId, machineId]);
-  await db.query(`UPDATE agent_instances SET machine_id = $2, machine_slot = $3 WHERE id = $1`, [
-    agentId,
-    machineId,
-    slot,
-  ]);
 }
 
 /** The coding harness CLIs the machine's image carries, as its container reported them. */

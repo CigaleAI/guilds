@@ -47,6 +47,7 @@ import { RunGenerator, runGeneratorDatabase } from "./generate.js";
 import { HarnessLoop, harnessLoopDatabase } from "./harness-loop.js";
 import { HarnessMcpServer, harnessMcpDatabase } from "./harness-mcp.js";
 import { runTakesMessages } from "./lifecycle.js";
+import { listDeletingAgents, markAgentDeleting } from "../db/instances.js";
 import { AgentMachines, agentMachinesDatabase, type GenerationSandboxes } from "./machines.js";
 import {
   generationArtifacts,
@@ -87,6 +88,8 @@ function loopDatabase(db: Queryable) {
     deleteAgent: bindQuery(db, deleteAgent),
     deleteGuild: bindQuery(db, deleteGuild),
     getPendingRunWake: bindQuery(db, getPendingRunWake),
+    markAgentDeleting: bindQuery(db, markAgentDeleting),
+    listDeletingAgents: bindQuery(db, listDeletingAgents),
   };
 }
 
@@ -407,7 +410,11 @@ export class GenerationLoop implements GroupRunner {
     return this.generations.waitForLockRelease(seen);
   }
 
-  /** Deletes the agent once its runs stop and its machine lets it go. */
+  /**
+   * Deletes the agent once its runs stop and its machine lets it go: its deletion is recorded
+   * first, so it takes no work from then on and boot finishes it when the process stops midway;
+   * then every instance's processes stop and its home goes; then its notes and its row.
+   */
   async deleteAgent(agentId: string): Promise<void> {
     const agent = await this.db.getAgent(agentId);
     if (agent === null) {
@@ -417,6 +424,7 @@ export class GenerationLoop implements GroupRunner {
     try {
       this.generations.holdAgent(agentId);
       try {
+        await this.db.markAgentDeleting(agentId);
         logOperationFailure(await this.machines.removeAgent(agent));
         await this.notes.deleteAgent(agent.org_slug, agent.guild_name, agent.name);
         await this.db.deleteAgent(agentId);
@@ -425,6 +433,24 @@ export class GenerationLoop implements GroupRunner {
       }
     } finally {
       unlock();
+    }
+  }
+
+  /** At boot, finishes each move and each agent deletion the process stopped in the middle of. */
+  async resumeLifecycle(): Promise<void> {
+    await this.machines.resumeMoves();
+    for (const agentId of await this.db.listDeletingAgents()) {
+      logOperationFailure(await this.resumeDeletion(agentId));
+    }
+  }
+
+  /** Finishes one recorded deletion; returns the failure that stopped it. */
+  private async resumeDeletion(agentId: string): Promise<OperationFailure | null> {
+    try {
+      await this.deleteAgent(agentId);
+      return null;
+    } catch (error) {
+      return { message: "agent deletion resume failed", fields: { agent_id: agentId, operation: "agent.delete" }, error };
     }
   }
 
@@ -581,6 +607,7 @@ export class GenerationLoop implements GroupRunner {
   }
 
   async reconcile(): Promise<void> {
+    await this.resumeLifecycle();
     const now = new Date();
     for (const run of await this.db.listActiveRuns()) {
       await this.harness.endLostTurn(run);
