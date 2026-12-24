@@ -2451,6 +2451,48 @@ describe("generation", { concurrency: 1 }, () => {
     assert.equal(loop.isAgentBusy("a_1"), false);
   });
 
+  test("revoking execution cancels the running generations of two instances of one agent at once", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const policy = limitedPolicy({});
+    const db = new FakeDB({});
+    const second = { ...db.agent, instance_id: "a_1_i2", instance_ordinal: 2 };
+    const getAgent = db.getAgent.bind(db);
+    Object.assign(db, {
+      getAgent: async (agentId: string, instanceId?: string | null) => (instanceId === "a_1_i2" ? second : getAgent(agentId)),
+    });
+    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), {}, { policy });
+    await loop.beginGeneration("r_1", "a_1", "a_1");
+    await loop.beginGeneration("r_2", "a_1", "a_1_i2");
+    assert.deepEqual([loop.generations.instanceOf("r_1"), loop.generations.instanceOf("r_2")], ["a_1", "a_1_i2"]);
+    policy.standing = limitedPolicy({}, new PolicyError(402, "suspended")).standing;
+    t.mock.timers.tick(30_000);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.deepEqual([loop.generations.isCancelled("r_1"), loop.generations.isCancelled("r_2")], [true, true]);
+    loop.endGeneration("r_1");
+    loop.endGeneration("r_2");
+    assert.equal(loop.isAgentBusy("a_1"), false);
+  });
+
+  test("cancelling one instance's run by its id leaves the sibling instance's run generating", async () => {
+    const db = new FakeDB({});
+    const second = { ...db.agent, instance_id: "a_1_i2", instance_ordinal: 2 };
+    const getAgent = db.getAgent.bind(db);
+    Object.assign(db, {
+      getAgent: async (agentId: string, instanceId?: string | null) => (instanceId === "a_1_i2" ? second : getAgent(agentId)),
+    });
+    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), {});
+    // r_1 is the delivery, on the second instance; r_2 a direct run on the primary.
+    await loop.beginGeneration("r_1", "a_1", "a_1_i2");
+    await loop.beginGeneration("r_2", "a_1", "a_1");
+    const cancelling = loop.cancelRun("r_1");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.deepEqual([loop.generations.isCancelled("r_1"), loop.generations.isCancelled("r_2")], [true, false]);
+    loop.endGeneration("r_1");
+    await cancelling;
+    assert.equal(loop.generations.isGenerating("r_2"), true, "the direct run on the other instance keeps generating");
+    loop.endGeneration("r_2");
+  });
+
   test("an organisation the policy bars fails the model call before streaming", async () => {
     const db = new FakeDB({});
     const policy = limitedPolicy({});
