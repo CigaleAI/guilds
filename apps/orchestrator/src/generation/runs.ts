@@ -232,9 +232,8 @@ export class Runs {
   private async claimDirect(runId: string, agentId: string, pickedInstanceId: string | null): Promise<Claim> {
     const claim = await this.generations.claimInstance(runId, agentId, pickedInstanceId, null);
     if (claim === null) {
-      if (pickedInstanceId !== null) {
-        await this.generations.runnableAgent(agentId, pickedInstanceId);
-      }
+      // A bad pick is 404 and a guild being deleted 409 with its reason, as before the claim.
+      await this.generations.runnableAgent(agentId, pickedInstanceId ?? undefined);
       throw new RunRequestError(409, "agent is already generating");
     }
     return claim;
