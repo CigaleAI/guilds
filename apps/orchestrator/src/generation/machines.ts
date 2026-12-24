@@ -537,7 +537,7 @@ export class AgentMachines {
   /**
    * Stops the processes of every instance of the agent on its machine when it runs, and removes
    * their runtime files and their homes. The machine's container stays up for the other agents on
-   * it. Returns the failure of a stop that did not go through; the homes go either way.
+   * it. Returns the failure of a stop that did not go through, with every home kept.
    */
   async removeAgent(agent: AgentRow): Promise<OperationFailure | null> {
     const agentId = agent.id;
@@ -546,13 +546,16 @@ export class AgentMachines {
     this.touched.delete(agentId);
     const seats = await this.agentSeats(agent);
     const failure = await this.purgeAgentProcesses(agent, seats);
+    if (failure !== null) {
+      return failure;
+    }
     const workspace = await this.workspace(machineId);
     for (const seat of seats) {
       this.cancelBrowserIdle(seat.instanceId);
       this.closeConnections(seat.instanceId);
       await workspace.remove(seat.instanceId);
     }
-    return failure;
+    return null;
   }
 
   /**
@@ -607,14 +610,17 @@ export class AgentMachines {
   /**
    * Stops one instance's Chrome, CLI, and harness processes on the agent's machine when it runs,
    * then removes its runtime files and its home. Returns the failure of a stop that did not go
-   * through; the home goes either way.
+   * through, with the home kept.
    */
   async removeInstanceHome(agent: AgentRow, instanceId: InstanceId, slot: number): Promise<OperationFailure | null> {
     this.cancelBrowserIdle(instanceId);
     this.closeConnections(instanceId);
     const failure = await this.purgeAgentProcesses(agent, [{ ...agentSeat(agent), instanceId, slot }]);
+    if (failure !== null) {
+      return failure;
+    }
     await (await this.workspace(agent.machine_id)).remove(instanceId);
-    return failure;
+    return null;
   }
 
   /**

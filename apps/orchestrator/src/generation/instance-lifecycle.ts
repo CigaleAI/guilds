@@ -197,7 +197,8 @@ export class InstanceLifecycle {
   /**
    * Removes an idle instance other than the primary: held, its runs detached and its routines
    * paused in one transaction, then its processes stopped and its home removed, then its row. A
-   * repeat is 404.
+   * stop that fails is 503, the instance left `removing` with its home, for a repeat or the next
+   * boot to finish. A repeat after the row went is 404.
    */
   async remove(agentId: string, instanceId: string): Promise<void> {
     const { db, generations } = this.services;
@@ -223,23 +224,34 @@ export class InstanceLifecycle {
           machine_id: instance.machine_id,
           operation: "instance.remove",
         });
-        logOperationFailure(await this.finishRemoval(agent, instance.id, instance.machine_slot));
+        const failure = await this.finishRemoval(agent, instance.id, instance.machine_slot);
+        if (failure !== null) {
+          logOperationFailure(failure);
+          throw new RunRequestError(503, "could not stop the instance's processes; removal will retry");
+        }
       } finally {
         generations.releaseInstance(instance.id);
       }
     });
   }
 
-  /** Stops a removed instance's processes, removes its home, then its row. */
+  /**
+   * Stops a removed instance's processes, removes its home, then its row. A stop that fails
+   * returns its failure with the home and the row kept, the slot still held, for a retry.
+   */
   private async finishRemoval(agent: AgentRow, instanceId: InstanceId, slot: number): Promise<OperationFailure | null> {
     const failure = await this.services.machines.removeInstanceHome(agent, instanceId, slot);
+    if (failure !== null) {
+      return failure;
+    }
     await this.services.db.deleteInstanceRow(instanceId);
-    return failure;
+    return null;
   }
 
   /**
    * At boot: an instance left `provisioning` is discarded, its home then its row; one left
-   * `removing` resumes after its detach, its processes stopped and its home and row removed.
+   * `removing` resumes after its detach, its processes stopped and its home and row removed. One
+   * whose processes do not stop stays as it was, home and row, for the next boot.
    */
   async resumeAll(): Promise<void> {
     const { db, generations } = this.services;

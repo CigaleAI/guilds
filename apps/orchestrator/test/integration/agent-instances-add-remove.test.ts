@@ -16,6 +16,7 @@ import { InstanceLifecycle, instanceLifecycleDatabase } from "../../src/generati
 import { AgentMachines, agentMachinesDatabase, type GenerationSandboxes } from "../../src/generation/machines.js";
 import type { InstanceId } from "../../src/lib/instance-ids.js";
 import { OPEN_POLICY } from "../../src/policy/index.js";
+import { SandboxError } from "../../src/sandbox/sdk.js";
 import { MountedWorkspace } from "../../src/sandbox/workspace.js";
 import { connect } from "../../src/seed/connect.js";
 import { addTestAgent } from "../helpers/agents.js";
@@ -193,6 +194,53 @@ for (const remote of [false, true]) {
     assert.equal((await getInstance(database.pool, agentId, kept.id))?.state, "ready", "an unrelated instance stays");
     assert.ok(existsSync(path.join(home(kept.id), "file")));
     assert.ok(await getInstance(database.pool, agentId, agentId), "the primary stays");
+  });
+
+  test(`a removal whose processes do not stop keeps its home, its row removing and its slot until a boot stops them, on ${where}`, async () => {
+    const { agentId, machineId, lifecycle, home, sandboxes } = await setup(remote);
+    const sibling = await lifecycle.add(agentId, 2, CAPS);
+    const removed = await lifecycle.add(agentId, 3, CAPS);
+    for (const id of [sibling.id, removed.id]) writeFileSync(path.join(home(id), "kept.txt"), id);
+    let stops = false;
+    const stop = sandboxes.purgeAgent.bind(sandboxes);
+    sandboxes.purgeAgent = async (sandbox, seat) => {
+      if (!stops) {
+        throw new SandboxError("agent-stop failed");
+      }
+      await stop(sandbox, seat);
+    };
+    const slotHolders = async () => (await database.pool.query<{ id: string; state: string }>(
+      `SELECT id, state FROM agent_instances WHERE machine_id = $1 AND machine_slot = $2`,
+      [machineId, removed.machine_slot],
+    )).rows;
+    const kept = async () => {
+      assert.deepEqual(await slotHolders(), [{ id: removed.id, state: "removing" }], "the row stays removing and holds its slot");
+      assert.ok(existsSync(path.join(home(removed.id), "kept.txt")));
+      assert.equal((await getInstance(database.pool, agentId, sibling.id))?.state, "ready", "the sibling stays");
+      assert.ok(existsSync(path.join(home(sibling.id), "kept.txt")));
+    };
+
+    const lines = await captureLogLines(() =>
+      assert.rejects(lifecycle.remove(agentId, removed.id), refusal(503, /could not stop the instance's processes/)),
+    );
+    assert.deepEqual(
+      lines.filter((line) => line.operation === "agent.stop").map((line) => line.instance_id),
+      [removed.id],
+      "the failed stop is logged by instance id",
+    );
+    await kept();
+
+    // A boot whose stop fails again leaves everything in place.
+    await lifecycle.resumeAll();
+    await kept();
+
+    stops = true;
+    await lifecycle.resumeAll();
+    assert.deepEqual(await slotHolders(), [], "the slot is free");
+    assert.equal(existsSync(home(removed.id)), false);
+    assert.deepEqual(sandboxes.purgedInstances, [removed.id], "the sibling's processes are not stopped");
+    assert.equal((await getInstance(database.pool, agentId, sibling.id))?.state, "ready");
+    assert.ok(existsSync(path.join(home(sibling.id), "kept.txt")));
   });
 }
 

@@ -107,6 +107,14 @@ planned load and reserved disk count all its instances, whether it stays
 on its machine or moves, and the safe **Max disk** is the unreserved room
 shared among them.
 
+**Fixed.** Removing an instance, deleting an agent or deleting a guild
+no longer removes homes or rows when the processes on the machine fail
+to stop. The request returns 503 and the failure is logged. An instance
+stays `removing` and an agent stays deleting, with their homes and
+machine slots kept. Repeating the request, or the next startup, retries
+the stop, and only a stop that succeeds removes the homes and rows. A
+guild whose agents' processes fail to stop is kept.
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.

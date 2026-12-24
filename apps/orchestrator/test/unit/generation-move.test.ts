@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import path from "node:path";
 import { test } from "node:test";
 import { RunRequestError } from "../../src/generation/errors.js";
+import { SandboxError } from "../../src/sandbox/sdk.js";
 import { MountedWorkspace } from "../../src/sandbox/workspace.js";
 import { tempDir } from "../helpers/env.js";
 import { FakeDB, FakeSandboxes, makeLoop } from "../helpers/generation.js";
@@ -226,5 +227,39 @@ for (const remote of [false, true]) {
       assert.equal(existsSync(path.join(cut.root, "mach_1", id)), false);
     }
     assert.deepEqual(cut.db.deletingAgents, []);
+  });
+
+  test(`a deletion whose processes do not stop keeps every home and the agent deleting until boot stops them on ${where}`, async () => {
+    const { root, db, sandboxes } = twoInstances(remote);
+    mkdirSync(path.join(root, "mach_1", "a_other"), { recursive: true });
+    let stops = false;
+    const stop = sandboxes.purgeAgent.bind(sandboxes);
+    sandboxes.purgeAgent = async (sandbox, seat) => {
+      if (!stops) {
+        throw new SandboxError("agent-stop failed");
+      }
+      await stop(sandbox, seat);
+    };
+    const kept = () => {
+      for (const id of ["a_1", "inst_2"]) {
+        assert.equal(readFileSync(path.join(root, "mach_1", id, "notes.txt"), "utf8"), id);
+      }
+      assert.deepEqual(db.deletingAgents, ["a_1"], "the agent's row, with its instances' slots, stays deleting");
+    };
+    await assert.rejects(makeLoop(db, NOTES, root, sandboxes).deleteAgent("a_1"), refusal(503, /deletion will retry/));
+    kept();
+
+    // A boot whose stop fails again leaves everything in place.
+    await makeLoop(db, NOTES, root, sandboxes).resumeLifecycle();
+    kept();
+
+    stops = true;
+    await makeLoop(db, NOTES, root, sandboxes).resumeLifecycle();
+    for (const id of ["a_1", "inst_2"]) {
+      assert.equal(existsSync(path.join(root, "mach_1", id)), false);
+    }
+    assert.deepEqual(db.deletingAgents, []);
+    assert.deepEqual(sandboxes.purgedInstances, ["a_1", "inst_2"], "another agent's processes are not stopped");
+    assert.ok(existsSync(path.join(root, "mach_1", "a_other")), "another agent's home stays");
   });
 }
