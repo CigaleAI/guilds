@@ -117,6 +117,12 @@ Deleting a guild stops every agent's processes before it removes any
 home, so when one agent fails to stop, every agent of the guild keeps
 its home, row and slots, and a retry deletes the guild.
 
+**Fixed.** [Maintain › Restore](docs/operations/maintain.md#restore)
+loads a dump into an empty database. Restoring with `pg_restore --clean`
+over a database a later migration changed, such as a dump from before
+migration 0040 over the upgraded database, failed and left tables the
+next start could not migrate.
+
 **Fixed.** Moving an agent to another machine is refused with 409 while
 one of its instances is still being added or removed (`provisioning` or
 `removing`), before any process stops and again under the placement lock.

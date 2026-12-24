@@ -127,14 +127,23 @@ Stop the stack. Put the copy of `STATE_ROOT` back in place, with the
 docker compose up --detach --wait
 ```
 
-To load a dump instead, stop the orchestrator, restore into the
-running database, then start the orchestrator again:
+To load a dump instead, stop the orchestrator, recreate the database
+empty, restore the dump into it, then start the orchestrator again:
 
 ```text
 docker compose stop orchestrator
-docker compose exec -T postgres pg_restore -U agent_platform -d agent_platform --clean --if-exists < guilds.dump
+docker compose exec -T postgres dropdb -U agent_platform --force agent_platform
+docker compose exec -T postgres createdb -U agent_platform agent_platform
+docker compose exec -T postgres pg_restore -U agent_platform -d agent_platform < guilds.dump
 docker compose start orchestrator
 ```
+
+Restore into an empty database. A dump taken before an upgrade does not
+hold the tables later migrations added, and `pg_restore --clean` cannot
+drop a table those tables still point at, so a restore over the upgraded
+database fails and leaves a mix the next start cannot migrate. To go back
+to the version before an upgrade, run that version with the dump made
+before it.
 
 ## Run setup.sh again
 
