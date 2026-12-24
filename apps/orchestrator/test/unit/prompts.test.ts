@@ -387,6 +387,9 @@ test("a key agent without group_post, schedules, or report_issue loses only thos
   const caps = { scripts: false, notes: true, browser: false };
   const all = standingForCapabilities(text, caps);
   const without = standingForCapabilities(text, { ...caps, groupPost: false, schedules: false, issues: false });
+  for (const prompt of [all, without]) {
+    assert.match(prompt, /Whenever you ask an operator a question, assume they can see only your\s+message/);
+  }
   assert.ok(all.includes("It is only for coordination") && !without.includes("It is only for coordination"));
   assert.ok(all.includes("Schedule wake-up:") && !without.includes("Schedule wake-up:"));
   assert.ok(all.includes("Call `<tool>report_issue</tool>`") && !without.includes("report_issue"));
