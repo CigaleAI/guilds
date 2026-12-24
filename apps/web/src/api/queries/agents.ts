@@ -113,11 +113,15 @@ export function useCheckHarness(agentId: string) {
 
 const instancesPath = (agentId: string) => `/api/agents/${encodeURIComponent(agentId)}/instances`;
 
-/** The agent's instances, lowest ordinal first, and how many its plan allows. */
-export function useAgentInstances(agentId: string) {
+/**
+ * The agent's instances, lowest ordinal first, and how many its plan allows. With `live`, while
+ * the agent generates, it is read again every few seconds so each one's state stays current.
+ */
+export function useAgentInstances(agentId: string, live = false) {
   return useQuery({
     queryKey: agentKeys.agentInstances(agentId),
     queryFn: () => api<AgentInstances>(instancesPath(agentId)),
+    refetchInterval: live ? 5000 : false,
   });
 }
 

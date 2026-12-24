@@ -46,6 +46,17 @@ export const Running: Story = {
   },
 };
 
+/** An agent with several instances counts the ones generating; with one it shows only its state. */
+export const SeveralInstances: Story = {
+  args: {
+    name: "skyzo",
+    tone: "signal",
+    state: "running",
+    instances: "2 of 3 running",
+    focus: "One scout. Terminally online. Hunts metas, projects and mints.",
+  },
+};
+
 /** While the inspector loads the agent's live state. */
 export const Connecting: Story = {
   args: {
