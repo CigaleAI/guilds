@@ -152,13 +152,20 @@ docker compose exec -T postgres psql -U agent_platform -d postgres -v ON_ERROR_S
 docker compose start orchestrator
 ```
 
-If a step fails, the script stops with the orchestrator stopped and
-`agent_platform` untouched. Fix the dump, or start the orchestrator
-again on the current database with `docker compose start orchestrator`.
-Any partial `agent_platform_restore` is dropped by the next attempt.
-The switch also fails, and changes nothing, while an
-`agent_platform_before_restore` from an earlier restore still exists:
-drop that one first.
+If a step before the switch fails, including the switch itself, the
+script stops with the orchestrator stopped and `agent_platform`
+untouched. Fix the dump, or start the orchestrator again on the current
+database with `docker compose start orchestrator`. Any partial
+`agent_platform_restore` is dropped by the next attempt. The switch
+fails, and changes nothing, while an `agent_platform_before_restore`
+from an earlier restore still exists: drop that one first.
+
+Once the switch has committed, `agent_platform` holds the restored data
+and the original is already `agent_platform_before_restore`. If the
+last step fails then, the orchestrator does not start on either
+database: start it on the restored data again with
+`docker compose start orchestrator`, or go back to the original with
+the swap below.
 
 The database from before the restore stays as
 `agent_platform_before_restore`. Once the orchestrator runs well on the
@@ -168,13 +175,25 @@ restored data, drop it:
 docker compose exec -T postgres dropdb -U agent_platform agent_platform_before_restore
 ```
 
-To go back to it instead, stop the orchestrator and swap the names:
+To go back to it instead, stop the orchestrator and swap the names.
+Run this block as one script too: `set -e` stops it before the
+orchestrator starts if the swap fails.
 
 ```text
+set -eu
 docker compose stop orchestrator
 docker compose exec -T postgres psql -U agent_platform -d postgres -v ON_ERROR_STOP=1 \
   -c 'begin; alter database agent_platform rename to agent_platform_failed_restore; alter database agent_platform_before_restore rename to agent_platform; commit;'
 docker compose start orchestrator
+```
+
+The swap fails, and changes nothing, while an
+`agent_platform_failed_restore` from an earlier swap still exists. The
+script then stops with the orchestrator stopped and both databases as
+they were. Drop the old one, or rename it, and run the block again:
+
+```text
+docker compose exec -T postgres dropdb -U agent_platform agent_platform_failed_restore
 ```
 
 Restore into an empty database. A dump taken before an upgrade does not
