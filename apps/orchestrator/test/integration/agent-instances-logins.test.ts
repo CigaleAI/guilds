@@ -331,6 +331,49 @@ for (const provider of ["mounted", "remote"] as const) {
     assert.deepEqual(leftovers(home(added.id)), []);
   });
 
+  test(`a link to a name starting with two dots is followed through the copy, on fresh and populated destinations, on ${where}`, async () => {
+    const { agentId, machines, lifecycle, home, profile, seedPrimary } = await setup(provider, `org_lg_dots_${provider}`);
+    seedPrimary();
+    const fresh = await lifecycle.add(agentId, 2, CAPS);
+    const populated = await lifecycle.add(agentId, 3, CAPS);
+    const cookies = path.join(profile(populated.id), "Default", "Cookies");
+    mkdirSync(path.dirname(cookies), { recursive: true });
+    writeFileSync(cookies, "own-cookies");
+    // The old profile has the same `..cache` with the skipped lockfile in it.
+    mkdirSync(path.join(profile(populated.id), "..cache"));
+    writeFileSync(path.join(profile(populated.id), "..cache", "lockfile"), "old");
+    const agent = await getAgent(database.pool, agentId);
+    assert.ok(agent);
+    const source = profile(agentId);
+    mkdirSync(path.join(source, "..cache"));
+    writeFileSync(path.join(source, "..cache", "data"), "cached");
+    writeFileSync(path.join(source, "..cache", "lockfile"), "runtime");
+
+    // A link to the skipped lockfile would dangle once the copy is in place, old profile or not.
+    symlinkSync("..cache/lockfile", path.join(source, "lock"));
+    for (const destination of [fresh.id, populated.id]) {
+      const copy = { source: agentId, destination, browser: true, harnesses: [] };
+      await assert.rejects(lifecycle.copyLogins(agentId, copy), /a link leaves the home/, destination);
+      assert.deepEqual(leftovers(home(destination)), []);
+      await machines.prepareInstanceHome(agent, destination);
+    }
+    assert.equal(readFileSync(cookies, "utf8"), "own-cookies", "the destination keeps its cookies");
+    rmSync(path.join(source, "lock"));
+
+    // A link to the copied `..cache` resolves in the copy itself, on either destination.
+    symlinkSync("..cache", path.join(source, "cache"));
+    symlinkSync("..cache/data", path.join(source, "data"));
+    for (const destination of [fresh.id, populated.id]) {
+      await lifecycle.copyLogins(agentId, { source: agentId, destination, browser: true, harnesses: [] });
+      await machines.prepareInstanceHome(agent, destination);
+      assert.equal(readFileSync(path.join(profile(destination), "cache", "data"), "utf8"), "cached");
+      assert.equal(readFileSync(path.join(profile(destination), "data"), "utf8"), "cached");
+      assert.equal(readFileSync(path.join(profile(destination), "Default", "Cookies"), "utf8"), "primary-cookies");
+      assert.equal(existsSync(path.join(profile(destination), "..cache", "lockfile")), false);
+      assert.deepEqual(leftovers(home(destination)), []);
+    }
+  });
+
   test(`a source cut off between its renames is put back before it is copied, on ${where}`, async () => {
     const { agentId, lifecycle, home, profile, seedPrimary } = await setup(provider, `org_lg_source_${provider}`);
     seedPrimary();

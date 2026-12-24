@@ -56,9 +56,11 @@ function entryPath(home: string, entry: string): string {
   return path.join(home, normal);
 }
 
+/** Whether `target` is `root` or under it; a name like `..cache` is a child, not a step up. */
 function inside(root: string, target: string): boolean {
   const relative = path.relative(root, target);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  if (path.isAbsolute(relative)) return false;
+  return relative.split(path.sep)[0] !== "..";
 }
 
 /** Where `link` finally resolves, through every link on the way; null when it resolves nowhere. */

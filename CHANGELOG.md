@@ -138,6 +138,11 @@ as it was. A source instance whose own profile a cut-off copy left aside
 gets it back before it is read, so the copy no longer replaces the
 destination's cookies with an empty profile.
 
+**Fixed.** A browser profile copy treats a name starting with two dots,
+like `..cache`, as a file of the profile rather than a step out of it: a
+link to it is followed through the copy, so a valid one is kept on a fresh
+instance and one to a file the copy skips is refused, not left dangling.
+
 **Fixed.** A browser profile copy refuses a source whose profile is a
 file or a link, even to a folder, instead of replacing the destination's
 cookies with it, and a link ending in `/` or `/.` is kept only where it
