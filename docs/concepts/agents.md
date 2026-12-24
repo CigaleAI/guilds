@@ -206,7 +206,7 @@ with 409 while that instance generates.
 | New session without one | the instance picked, else the least loaded ready one | 409 `no instance is ready` |
 | Message to a run | the run's instance | 409 while that instance generates |
 | Group-chat delivery | the first eligible | waits |
-| Routine | the first eligible | stays due for the next tick |
+| Routine | its pinned instance, else the first eligible | stays due for the next tick |
 | Run wake-up, video job | the run's instance | tried at the next tick |
 
 Instances share the agent's routines, Memory, notes, group-chat cursor

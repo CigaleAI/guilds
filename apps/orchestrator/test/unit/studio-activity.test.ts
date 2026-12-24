@@ -303,6 +303,7 @@ test("posts, writes, and errors inside the window decide the outcome", () => {
           instance_id: null,
           paused_reason: null,
           paused_instance_id: null,
+          instance_ordinal: null,
           description: "Hunt",
           instruction: "Hunt for leads.",
           paused: false,

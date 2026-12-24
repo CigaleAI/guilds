@@ -7,6 +7,7 @@ const ROUTINE_FIELDS: Array<[string, (row: ScheduleRow) => string]> = [
   ["timing", (row) => JSON.stringify(rowTiming(row))],
   ["description", (row) => row.description],
   ["instruction", (row) => row.instruction],
+  ["instance", (row) => row.instance_id ?? "any"],
 ];
 
 function routineLabel(row: ScheduleRow): string {

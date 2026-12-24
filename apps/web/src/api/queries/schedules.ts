@@ -60,14 +60,14 @@ export function useUpdateSchedule(agentId: string) {
   });
 }
 
-/** Pausing keeps the planned wake; resuming plans the next one from now. */
+/** Pausing keeps the planned wake; resuming plans the next one from now, on the instance it names. */
 export function useSetSchedulePaused(agentId: string) {
   const refresh = useScheduleRefresh(agentId);
   return useMutation({
-    mutationFn: ({ scheduleId, paused }: SchedulePause) =>
+    mutationFn: ({ scheduleId, paused, instanceId }: SchedulePause) =>
       api<Schedule>(`${schedulesPath(agentId)}/${encodeURIComponent(scheduleId)}`, {
         method: "PATCH",
-        body: { paused },
+        body: { paused, ...(instanceId !== undefined ? { instance_id: instanceId } : {}) },
       }),
     onSuccess: refresh,
   });

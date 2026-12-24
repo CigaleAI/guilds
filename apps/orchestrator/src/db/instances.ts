@@ -86,6 +86,22 @@ export async function getInstance(
   return result.rows[0] ?? null;
 }
 
+/**
+ * One instance of the agent, locked against its removal for the rest of the transaction `db`
+ * runs; null when the agent has none with that id.
+ */
+export async function lockInstanceShared(
+  db: Queryable,
+  agentId: string,
+  instanceId: string,
+): Promise<InstanceRow | null> {
+  const result = await db.query<InstanceRow>(
+    `SELECT ${INSTANCE_COLUMNS} FROM agent_instances WHERE agent_id = $1 AND id = $2 FOR SHARE`,
+    [agentId, instanceId],
+  );
+  return result.rows[0] ?? null;
+}
+
 /** Sets an instance's lifecycle state. */
 export async function setInstanceState(
   db: Queryable,

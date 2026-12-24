@@ -122,6 +122,7 @@ export function scheduleRow(
     instance_id: null,
     paused_reason: null,
     paused_instance_id: null,
+    instance_ordinal: null,
     description: "",
     instruction: "ping",
     paused: false,

@@ -23,6 +23,7 @@ const ROW: ScheduleRow = {
   instance_id: null,
   paused_reason: null,
   paused_instance_id: null,
+  instance_ordinal: null,
   description: "Weekly sweep",
   instruction: "Sweep the feed.",
   paused: false,
@@ -46,6 +47,7 @@ function announcing(): { deps: RoutineWriteDeps; published: Array<[string, Routi
     setScheduleNextRun: async () => {},
     lockSchedule: async () => ROW,
     recordChangeIfAny: async () => {},
+    lockInstanceShared: async () => null,
   };
   const db: ScheduleDatabase = { ...queries, scheduleTransaction: (work) => work(queries) };
   const published: Array<[string, RoutineChange]> = [];

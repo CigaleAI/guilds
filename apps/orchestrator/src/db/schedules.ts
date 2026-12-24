@@ -23,7 +23,9 @@ export type ScheduleTimingColumns =
 export type ScheduleDefinition = ScheduleTimingColumns &
   Pick<Schedule, "description" | "instruction" | "paused">;
 
-export type ScheduleRow = Omit<Schedule, keyof ScheduleDefinition> & ScheduleDefinition;
+/** A routine, with the ordinal of the instance it is pinned to; null when it runs on any. */
+export type ScheduleRow = Omit<Schedule, keyof ScheduleDefinition> &
+  ScheduleDefinition & { instance_ordinal: number | null };
 
 export type AgentScheduleRow = ScheduleRow & {
   guild_routines_enabled: InferSelectModel<typeof guilds>["routines_enabled"];
@@ -43,6 +45,8 @@ export type NewSchedule = {
   instruction: string;
   wake: PlannedWake;
   paused?: boolean;
+  /** The instance it is pinned to; null or absent runs it on any. */
+  instanceId?: string | null;
 };
 
 /** A routine, by its agent and its id. */
@@ -59,12 +63,21 @@ export type ScheduleFields = {
   paused: boolean;
 };
 
-/** A routine's new definition and its next wake-up; a null `wake` keeps the planned one. */
+/**
+ * A routine's new definition, the instance it is pinned to (null for any), and its next wake-up;
+ * a null `wake` keeps the planned one.
+ */
 export type ScheduleUpdate = ScheduleFields & {
+  instanceId: string | null;
   wake: PlannedWake | null;
 };
 
-const SCHEDULE_COLUMNS = tableColumns(schedules);
+/** The ordinal of the instance the routine `table` names is pinned to, as `instance_ordinal`. */
+function instanceOrdinal(table: string): string {
+  return `(SELECT i.ordinal FROM agent_instances i WHERE i.id = ${table}.instance_id) AS instance_ordinal`;
+}
+
+const SCHEDULE_COLUMNS = `${tableColumns(schedules)}, ${instanceOrdinal("schedules")}`;
 
 /** One routine, locked for the rest of the transaction `db` runs; null when the agent has none such. */
 export async function lockSchedule(db: Queryable, key: ScheduleKey): Promise<ScheduleRow | null> {
@@ -84,8 +97,8 @@ export async function insertSchedule(
   const result = await pool.query<ScheduleRow>(
     `INSERT INTO schedules (
        id, agent_id, cron, wake_window, description, instruction, next_run_at, window_fires,
-       paused, created_at, updated_at
-     ) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $10)
+       paused, instance_id, created_at, updated_at
+     ) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $11, $10, $10)
      RETURNING ${SCHEDULE_COLUMNS}`,
     [
       schedule.scheduleId,
@@ -98,6 +111,7 @@ export async function insertSchedule(
       schedule.wake.windowFires,
       paused,
       stamp(now),
+      schedule.instanceId ?? null,
     ],
   );
   const row = result.rows[0] ?? null;
@@ -109,7 +123,7 @@ export async function insertSchedule(
 
 export async function listSchedules(pool: Queryable, agentId: string): Promise<AgentScheduleRow[]> {
   const result = await pool.query<AgentScheduleRow>(
-    `SELECT ${tableColumns(schedules, "s")},
+    `SELECT ${tableColumns(schedules, "s")}, ${instanceOrdinal("s")},
             g.routines_enabled AS guild_routines_enabled
      FROM schedules s
      JOIN agents a ON a.id = s.agent_id
@@ -128,7 +142,7 @@ export async function getAgentSchedule(
   scheduleId: string,
 ): Promise<AgentScheduleRow | null> {
   const result = await pool.query<AgentScheduleRow>(
-    `SELECT ${tableColumns(schedules, "s")},
+    `SELECT ${tableColumns(schedules, "s")}, ${instanceOrdinal("s")},
             g.routines_enabled AS guild_routines_enabled
      FROM schedules s
      JOIN agents a ON a.id = s.agent_id
@@ -144,7 +158,7 @@ export async function listSchedulesForGuild(
   guildId: string,
 ): Promise<GuildScheduleRow[]> {
   const result = await pool.query<GuildScheduleRow>(
-    `SELECT ${tableColumns(schedules, "s")},
+    `SELECT ${tableColumns(schedules, "s")}, ${instanceOrdinal("s")},
             a.name AS agent_name, a.avatar_shape, a.avatar_color,
             g.routines_enabled AS guild_routines_enabled
      FROM schedules s
@@ -197,7 +211,7 @@ export async function pauseSchedule(
   return result.rows[0] ?? null;
 }
 
-/** Resumes a routine, which next wakes at `wake`. */
+/** Resumes a routine, which next wakes at `wake`, and clears why it was paused. */
 export async function resumeSchedule(
   pool: Queryable,
   key: ScheduleKey,
@@ -205,7 +219,7 @@ export async function resumeSchedule(
   now: Date,
 ): Promise<ScheduleRow | null> {
   const result = await pool.query<ScheduleRow>(
-    `UPDATE schedules SET paused = false, next_run_at = $3, window_fires = $4, updated_at = $5
+    `UPDATE schedules SET paused = false, paused_reason = NULL, next_run_at = $3, window_fires = $4, updated_at = $5
      WHERE id = $1 AND agent_id = $2
      RETURNING ${SCHEDULE_COLUMNS}`,
     [key.scheduleId, key.agentId, stamp(wake.at), wake.windowFires, stamp(now)],
@@ -213,7 +227,7 @@ export async function resumeSchedule(
   return result.rows[0] ?? null;
 }
 
-/** Replaces a routine's definition. */
+/** Replaces a routine's definition and pin; one left unpaused loses why it was paused. */
 export async function updateSchedule(
   pool: Queryable,
   key: ScheduleKey,
@@ -223,6 +237,7 @@ export async function updateSchedule(
   const result = await pool.query<ScheduleRow>(
     `UPDATE schedules
         SET cron = $3, wake_window = $4::jsonb, description = $5, instruction = $6, paused = $7,
+            paused_reason = CASE WHEN $7 THEN paused_reason END, instance_id = $11,
             next_run_at = COALESCE($8, next_run_at), window_fires = COALESCE($9, window_fires),
             updated_at = $10
       WHERE id = $1 AND agent_id = $2
@@ -238,6 +253,7 @@ export async function updateSchedule(
       update.wake ? stamp(update.wake.at) : null,
       update.wake ? update.wake.windowFires : null,
       stamp(now),
+      update.instanceId,
     ],
   );
   return result.rows[0] ?? null;
@@ -258,7 +274,7 @@ export async function setScheduleNextRun(
 
 export async function listDueSchedules(pool: Queryable, now: Date): Promise<ScheduleRow[]> {
   const result = await pool.query<ScheduleRow>(
-    `SELECT ${tableColumns(schedules, "s")}
+    `SELECT ${tableColumns(schedules, "s")}, ${instanceOrdinal("s")}
      FROM schedules s
      JOIN agents a ON a.id = s.agent_id
      JOIN guilds g ON g.id = a.guild_id

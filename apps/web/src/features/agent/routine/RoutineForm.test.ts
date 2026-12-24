@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Schedule } from "../../../api/types/schedules";
-import { routineDraft, scheduleInput, timingNote } from "./RoutineForm";
+import { routineDraft, routineInstanceOptions, scheduleInput, timingNote } from "./RoutineForm";
 
 const window = { timezone: "Europe/Paris", start: "09:00", end: "17:00", max_wakes: 3 };
 
@@ -15,6 +15,10 @@ function routine(timing: Pick<Schedule, "cron" | "window">): Schedule {
     instruction: "Summarise the news.",
     label: "",
     paused: false,
+    instance_id: null,
+    instance_ordinal: null,
+    paused_reason: null,
+    paused_instance_id: null,
     next_run_at: null,
     last_run_at: null,
     created_at: "2026-10-01T00:00:00Z",
@@ -43,12 +47,41 @@ test("the form saves the timing its mode picks", () => {
     cron: "0 9 * * 1",
     description: "Morning digest",
     instruction: "Summarise the news.",
+    instance_id: null,
   });
-  assert.deepEqual(scheduleInput({ ...draft, mode: "window" }), {
+  assert.deepEqual(scheduleInput({ ...draft, mode: "window", instanceId: "inst_2" }), {
     window,
     description: "Morning digest",
     instruction: "Summarise the news.",
+    instance_id: "inst_2",
   });
+});
+
+test("a routine opens on the instance it is pinned to, and a new one on any", () => {
+  assert.equal(routineDraft(undefined, null).instanceId, null);
+  const pinned = { ...routine({ cron: "0 9 * * 1", window: null }), instance_id: "inst_2" };
+  assert.equal(routineDraft(pinned, null).instanceId, "inst_2");
+});
+
+test("a routine may run on any instance, each ready one, or the one it is pinned to", () => {
+  const instances: Array<{ id: string; ordinal: number; state: "ready" | "moving" }> = [
+    { id: "a_1", ordinal: 1, state: "ready" },
+    { id: "inst_2", ordinal: 2, state: "moving" },
+    { id: "inst_3", ordinal: 3, state: "ready" },
+  ];
+  const values = (pinnedId: string | null) =>
+    routineInstanceOptions(instances, pinnedId).map((option) => [option.value, option.label]);
+  assert.deepEqual(values(null), [
+    ["any", "Any"],
+    ["a_1", "#1"],
+    ["inst_3", "#3"],
+  ]);
+  assert.deepEqual(values("inst_2"), [
+    ["any", "Any"],
+    ["a_1", "#1"],
+    ["inst_2", "#2"],
+    ["inst_3", "#3"],
+  ]);
 });
 
 test("the timing reads in words, and not before a cron is typed", () => {

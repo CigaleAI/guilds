@@ -2501,6 +2501,31 @@ describe("generation", { concurrency: 1 }, () => {
     loop.endGeneration("r_2");
   });
 
+  test("interrupting a group delivery on one instance leaves a routine's run on the other generating and its routine reserved", async () => {
+    const db = new FakeDB({});
+    const second = { ...db.agent, instance_id: "a_1_i2", instance_ordinal: 2 };
+    const getAgent = db.getAgent.bind(db);
+    Object.assign(db, {
+      getAgent: async (agentId: string, instanceId?: string | null) => (instanceId === "a_1_i2" ? second : getAgent(agentId)),
+    });
+    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), {});
+    // r_2 is the routine's run, on the primary; r_1 the group delivery, on the second instance.
+    await loop.beginGeneration("r_2", "a_1", "a_1", "sch_1");
+    await loop.beginGeneration("r_1", "a_1", "a_1_i2");
+    assert.equal(loop.generations.isScheduleReserved("sch_1"), true);
+    const interrupting = loop.cancelRun("r_1");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.deepEqual([loop.generations.isCancelled("r_1"), loop.generations.isCancelled("r_2")], [true, false]);
+    loop.endGeneration("r_1");
+    await interrupting;
+    assert.equal(loop.generations.isGenerating("r_2"), true, "the routine's run keeps generating");
+    assert.equal(loop.generations.isScheduleReserved("sch_1"), true, "and its routine stays reserved");
+    await assert.rejects(loop.beginGeneration("r_3", "a_1", "a_1_i2", "sch_1"), "a second run of the routine is refused on the freed instance");
+    loop.endGeneration("r_2");
+    assert.equal(loop.generations.isScheduleReserved("sch_1"), false);
+    assert.equal(loop.isAgentBusy("a_1"), false);
+  });
+
   test("an organisation the policy bars fails the model call before streaming", async () => {
     const db = new FakeDB({});
     const policy = limitedPolicy({});

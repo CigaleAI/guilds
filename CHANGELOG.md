@@ -89,6 +89,13 @@ its instance after the first, and the inspector header reads `2 of 3
 running`. A recipe role may set `instances` (1 to 8): capture writes it,
 validation refuses more than the plan allows, and apply creates the
 instances. Log lines about one instance carry `instance_id`.
+A routine can be pinned to one instance: routine create and update take
+`instance_id` (a `ready` instance of the agent, or null for Any), and a
+routine's view carries `instance_id`, `instance_ordinal`, `paused_reason`
+and `paused_instance_id`. A pinned routine waits for its instance while it
+is busy, and **Trigger now** is then 409. A routine paused by its
+instance's removal resumes only with an `instance_id` in the same request;
+the routine form has an **Instance** select.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its

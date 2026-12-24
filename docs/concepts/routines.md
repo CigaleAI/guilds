@@ -154,11 +154,25 @@ marker. Exceeding the limit prevents the run from starting.
 
 ### Instances
 
-A routine belongs to the agent, not to an instance. Its run goes to the
-first eligible free [instance](agents.md#instances); with none free, the
-routine stays due for the next tick. One routine has at most one run
-generating, and different routines of one agent run on different
-instances at once.
+A routine belongs to the agent, not to an instance. By default it runs
+on **Any** instance: its run goes to the first eligible free
+[instance](agents.md#instances); with none free, the routine stays due
+for the next tick. One routine has at most one run generating, and
+different routines of one agent run on different instances at once.
+
+A routine can be pinned to one instance (`instance_id`). A pinned
+routine only ever runs there: while that instance is busy its wake-up
+stays due, even with another instance free, and fires once the instance
+is free; **Trigger now** returns 409. A pin must name a `ready` instance
+of the same agent, else the create or edit returns 422.
+
+Removing an instance pauses the routines pinned to it, with
+`paused_reason` `instance_removed` and the removed instance kept in
+`paused_instance_id`. Such a routine is never resumed onto Any by
+itself: a plain resume returns 409 `pick an instance or Any to resume
+this routine`, and an instance added later at the same ordinal does not
+take it. A resume that also sends `instance_id` (another instance, or
+null for Any) resumes it and plans its next wake-up from now.
 
 ## In the app
 
@@ -173,7 +187,10 @@ wake-ups run in UTC and random windows run in their own timezone.
 - Selecting one shows it in full: the timing in words, **Next wake**,
   **Last wake** (a link to that run), the number of wake-ups so far,
   when it was added, and the instruction.
-- A switch on each row pauses and resumes it.
+- A switch on each row pauses and resumes it. A routine paused because
+  its instance was removed shows "Paused: its instance was removed —
+  pick an instance or Any to resume", with an instance picker and
+  **Resume**.
 - **Trigger now** on each row starts one extra run
   ([Triggering now](#triggering-now)). It is disabled, with the
   reason as its tooltip, while any routine's start is pending and
@@ -182,7 +199,9 @@ wake-ups run in UTC and random windows run in their own timezone.
   unknown, after a server error or a lost connection, the notice says to check the
   agent's run history before triggering again.
 - **Edit routine** opens the routine's form filled with its timing,
-  description, and instruction.
+  description, and instruction. Its **Instance** select (Any, or an
+  instance by number) shows when the agent has more than one instance
+  or the routine is pinned.
 - In **Instruction**, use **Insert** to embed or reference a note,
   embed a table, or name a column. **Preview** opens links for
   inspection. You can also edit instructions from the guild's
@@ -256,6 +275,9 @@ A routine is a row of `schedules`:
 | `description` | the Markdown description |
 | `instruction` | the Markdown instruction |
 | `paused` | the routine's own pause |
+| `instance_id` | the instance it is pinned to, or null for Any |
+| `paused_reason` | `instance_removed` while its instance's removal keeps it paused, else null |
+| `paused_instance_id` | the instance whose removal last paused it |
 | `next_run_at` | the planned wake-up |
 | `last_run_at` | the last fire, or null |
 | `window_fires` | fires so far in the window that holds `next_run_at` |

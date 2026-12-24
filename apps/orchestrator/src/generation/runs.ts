@@ -260,11 +260,12 @@ export class Runs {
   /**
    * Creates and starts, as `runId`, the run a schedule wakes its agent with. The run reserves the
    * schedule until its generation ends. With `occurrence`, the run is that occurrence's and the
-   * schedule advances in the transaction that creates it.
+   * schedule advances in the transaction that creates it. A routine pinned to an instance runs
+   * on that instance alone.
    */
   async deliverScheduleRun(schedule: ScheduleRow, runId: string = newId("r"), occurrence?: ScheduleOccurrence): Promise<void> {
     const agentId = schedule.agent_id;
-    const prepared = await this.preparedDelivery(agentId, null);
+    const prepared = await this.preparedDelivery(agentId, null, undefined, schedule.instance_id);
     const instruction = await this.schedules.instructionFor(agentId, schedule);
     const expanded = await this.preparation.routineInstruction(prepared.agent, instruction).catch((error: Error) => {
       if (error instanceof ArtifactError) throw new DeliveryCreateError(error.message);
@@ -341,8 +342,11 @@ export class Runs {
     const when = now ?? new Date();
     for (const row of await this.db.listDueSchedules(when)) {
       // A routine whose run still generates keeps its next occurrence due until that run ends; one
-      // whose agent has no instance available stays due for the next tick.
-      if (this.generations.isScheduleReserved(row.id) || !(await this.generations.hasAvailableInstance(row.agent_id))) {
+      // whose agent, or whose pinned instance, has no instance available stays due for the next tick.
+      if (
+        this.generations.isScheduleReserved(row.id) ||
+        !(await this.generations.hasAvailableInstance(row.agent_id, row.instance_id))
+      ) {
         continue;
       }
       const next = planAfterFire(row, when);
@@ -400,15 +404,19 @@ export class Runs {
     abortWait.abort();
   }
 
-  /** The run a delivery creates, prepared; a delivery to a busy agent waits, one that cannot be prepared is dropped. */
+  /**
+   * The run a delivery creates, prepared, on `pinnedInstanceId` when given; a delivery to a busy
+   * agent or instance waits, one that cannot be prepared is dropped.
+   */
   private async preparedDelivery(
     agentId: string,
     throughSeq: number | null,
     deliveredThrough?: number,
+    pinnedInstanceId: string | null = null,
   ): Promise<PreparedRun> {
     let prepared: PreparedRun;
     try {
-      const instanceId = await this.generations.dispatchInstance(agentId);
+      const instanceId = await this.generations.dispatchInstance(agentId, pinnedInstanceId);
       if (instanceId === null) {
         throw new DeliveryBusyError();
       }

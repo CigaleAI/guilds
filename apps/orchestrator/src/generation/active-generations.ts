@@ -306,24 +306,29 @@ export class ActiveGenerations {
    * The instance new work of the agent goes to: its first eligible available instance, else its
    * first available one; null while none is available. A dispatch decision, not a claim: the
    * caller claims the instance when it starts, and a claim lost meanwhile is the busy outcome.
+   * Work pinned to `pinnedInstanceId` goes to that instance alone, and waits while it is busy.
    */
-  async dispatchInstance(agentId: string): Promise<string | null> {
+  async dispatchInstance(agentId: string, pinnedInstanceId: string | null = null): Promise<string | null> {
     const agent = await this.db.getAgent(agentId);
     if (agent === null) {
       throw new RunRequestError(404, "agent not found");
     }
-    return this.dispatchOn(agent);
+    return this.dispatchOn(agent, pinnedInstanceId);
   }
 
-  /** Whether new work of the agent would find an instance available now; false for a missing agent. */
-  async hasAvailableInstance(agentId: string): Promise<boolean> {
+  /**
+   * Whether new work of the agent, pinned to `pinnedInstanceId` when given, would find an instance
+   * available now; false for a missing agent.
+   */
+  async hasAvailableInstance(agentId: string, pinnedInstanceId: string | null = null): Promise<boolean> {
     const agent = await this.db.getAgent(agentId);
-    return agent !== null && (await this.dispatchOn(agent)) !== null;
+    return agent !== null && (await this.dispatchOn(agent, pinnedInstanceId)) !== null;
   }
 
-  private async dispatchOn(agent: AgentRow): Promise<string | null> {
+  private async dispatchOn(agent: AgentRow, pinnedInstanceId: string | null): Promise<string | null> {
     const agentId = agent.id;
-    const instances = await this.listedOrPrimary(agent);
+    const listed = await this.listedOrPrimary(agent);
+    const instances = pinnedInstanceId === null ? listed : listed.filter((instance) => instance.id === pinnedInstanceId);
     return firstEligible(instances, agent.config, (instanceId) =>
       this.isAvailable({ agentId, instanceId, guildId: agent.guild_id, machineId: null }),
     );

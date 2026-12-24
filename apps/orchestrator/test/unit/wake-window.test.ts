@@ -145,6 +145,7 @@ test("a simulated month never exceeds max_wakes per window", () => {
         instance_id: null,
         paused_reason: null,
         paused_instance_id: null,
+        instance_ordinal: null,
         description: "Wander",
         instruction: "Look around.",
         paused: false,
