@@ -48,7 +48,9 @@ sequenceDiagram
   another instance of the agent or the operator wrote in between, the
   write is refused and the result shows the live text and its version.
   The agent merges and writes again with `base_version` set to it. A
-  write of the live text changes nothing.
+  write of the live text changes nothing. When Memory lives in a notes
+  folder instead of the artifact store, its version is a number taken
+  from the hash of its text, and the check runs under the notes lock.
 - Before every replacement, the previous text is archived as a
   version. The operator can read every version. The agent only sees
   the live one.
@@ -120,7 +122,10 @@ version. It is the first view of the agent's **State** tab:
 - The live version opens in a Markdown editor with the provenance
   strip ([Artifacts](artifacts.md#every-change-is-recorded)). Save
   writes the text as given and archives the text it replaces, with
-  you as the author.
+  you as the author. Save is refused when the Memory changed since the
+  editor read it, for example when a run wrote it meanwhile: your text
+  stays in the editor, the live version reloads, and you merge before
+  saving again.
 - An earlier version opens read only, as the change against the
   version before it or as the whole text.
 - **Open step** opens the run that wrote a version at its

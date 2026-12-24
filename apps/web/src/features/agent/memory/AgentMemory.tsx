@@ -1,6 +1,7 @@
 import { useBlocker, useParams } from "@tanstack/react-router";
 import { Brain } from "lucide-react";
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { ApiError } from "../../../api/client";
 import { useAgentMemory, useLiveMemory, useSaveMemory } from "../../../api/queries/notes";
 import type { MemoryVersion } from "../../../api/types/notes";
 import { draftAfterSave } from "../../../app/drafts";
@@ -189,18 +190,37 @@ function LiveMemory({ agentId, guildId, displayPath, entry, draft, onDraft }: Li
           onChange={(text) => onDraft(text === saved ? null : text)}
           onDiscard={() => onDraft(null)}
           onSave={() =>
-            save.mutate(value, {
-              onSuccess: (_file, content) => {
-                onDraft((current) => draftAfterSave(current, content));
-                toast({ kind: "success", title: "Memory saved" });
+            save.mutate(
+              {
+                content: value,
+                ...(file.data?.version !== undefined
+                  ? { expected_version: file.data.version }
+                  : {}),
               },
-              onError: (error) =>
-                toast({
-                  kind: "error",
-                  title: "Couldn't save the memory",
-                  description: error.message,
-                }),
-            })
+              {
+                onSuccess: (_file, { content }) => {
+                  onDraft((current) => draftAfterSave(current, content));
+                  toast({ kind: "success", title: "Memory saved" });
+                },
+                onError: (error) => {
+                  if (error instanceof ApiError && error.status === 409) {
+                    void file.refetch();
+                    toast({
+                      kind: "warning",
+                      title: "The memory changed while you were editing",
+                      description:
+                        "Your text is kept. Compare it with the live memory before saving.",
+                    });
+                    return;
+                  }
+                  toast({
+                    kind: "error",
+                    title: "Couldn't save the memory",
+                    description: error.message,
+                  });
+                },
+              },
+            )
           }
           {...(file.data?.version !== undefined ? { revision: file.data.version } : {})}
           saving={save.isPending}

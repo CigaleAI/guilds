@@ -25,7 +25,11 @@ is still delivered. `sweep:workspaces --apply` rechecks each folder's
 owners under a database lock that new instances and moves also take,
 and keeps a folder that gained an owner after the plan. A run's
 `memory_write` is refused over a Memory that changed since the run read
-it, with the live text to merge, and takes an optional `base_version`.
+it, with the live text to merge, and takes an optional `base_version`;
+the same check holds when Memory lives in a notes folder. The
+**State › Memory** editor now refuses a save over a Memory written
+since it loaded, keeps your text, and reloads the live one. Saving
+the text Memory already holds no longer adds a version.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its

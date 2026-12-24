@@ -24,6 +24,7 @@ import {
   MEMORY_ARCHIVE_KEEP,
   MEMORY_DIR,
   MEMORY_FILE,
+  readMemory,
 } from "../memory/index.js";
 import { NotesError } from "./errors.js";
 import { migrateAgentLayout } from "./migrate.js";
@@ -416,6 +417,27 @@ export class NotesStore {
     return this.lock.run(() =>
       this.writeMemoryUnlocked(orgSlug, guildName, agentName, content, writer),
     );
+  }
+
+  /**
+   * Runs `fn` under the store's lock with the agent's live Memory text and a writer that replaces
+   * it inside that lock, so a check of the live text and the write it decides are one step.
+   */
+  async withMemory<T>(
+    orgSlug: string,
+    guildName: string,
+    agentName: string,
+    fn: (live: string, replace: (content: string, writer: MemoryWriter) => string) => Promise<T>,
+  ): Promise<T> {
+    return this.lock.run(async () => {
+      const agent = this.agentDir(orgSlug, guildName, agentName);
+      if (!isDir(agent)) {
+        throw new NotesError("agent folder not found");
+      }
+      const replace = (content: string, writer: MemoryWriter): string =>
+        this.writeMemoryUnlocked(orgSlug, guildName, agentName, content, writer);
+      return fn(readMemory(agent), replace);
+    });
   }
 
   async writeSharedNotesFile(

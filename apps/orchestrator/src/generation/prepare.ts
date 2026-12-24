@@ -17,7 +17,7 @@ import type { GroupRouter } from "../groupchat/router.js";
 import type { JsonObject } from "../lib/json.js";
 import { McpDisconnectedError } from "../mcp/errors.js";
 import type { McpPool } from "../mcp/pool.js";
-import { readMemory } from "../memory/index.js";
+import { memoryTextVersion, readMemory } from "../memory/index.js";
 import { NotesError } from "../notes/errors.js";
 import type { NotesStore } from "../notes/store.js";
 import {
@@ -307,7 +307,8 @@ export class RunPreparation {
     if (task === null) {
       throw new RunRequestError(422, "task prompt is required");
     }
-    return [system, task, readMemory(agentDir), null];
+    const memory = readMemory(agentDir);
+    return [system, task, memory, memoryTextVersion(memory)];
   }
 
   private async storedPrompts(artifacts: GenerationArtifacts, agent: AgentRow): Promise<PromptTexts> {

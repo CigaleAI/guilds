@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 import { ArtifactError } from "../artifacts/errors.js";
-import type { MemoryVersion } from "../artifacts/memory.js";
-import { validateMemory } from "../memory/index.js";
+import { acceptsRunMemoryWrite, type MemoryVersion, type RunMemoryState } from "../artifacts/memory.js";
+import { memoryTextVersion, validateMemory } from "../memory/index.js";
 import type { ToolServices } from "./services.js";
 import { callActor, nativeTool, type ToolInvocation, type ToolRun } from "./types.js";
 
@@ -61,13 +61,33 @@ async function writeMemoryThroughArtifacts(
 /** What a `memory_write` call asks for: the whole new text and the version it writes over. */
 type MemoryToolWrite = { content: string; baseVersion: number | undefined };
 
-async function writeMemoryThroughNotes(services: ToolServices, run: ToolRun, content: string): Promise<string> {
-  if (!services.notes) {
+/**
+ * Writes the Memory in the agent's notes folder over the version the run saw, by the protocol of
+ * the artifact path: the version is the one `memoryTextVersion` gives the text, and the run's
+ * state, read and set under the notes lock, stays in `metadata.memory`. A box with no database
+ * keeps no run state and writes unchecked.
+ */
+async function writeMemoryThroughNotes(services: ToolServices, run: ToolRun, write: MemoryToolWrite): Promise<string> {
+  const { notes, db } = services;
+  if (!notes) {
     throw new ArtifactError("artifact store is not available", 500);
   }
-  return services.notes.writeMemory(run.org_slug, run.guild_name, run.agent_name, content, {
-    source: run.run_id,
-    replacedBy: replacedBy(run),
+  const writer = { source: run.run_id, replacedBy: replacedBy(run) };
+  return notes.withMemory(run.org_slug, run.guild_name, run.agent_name, async (liveText, replace) => {
+    if (!db) {
+      return replace(write.content, writer);
+    }
+    const state: RunMemoryState = await db.getRunMemoryState(run.run_id);
+    const live = { version: memoryTextVersion(liveText), content: liveText };
+    if (!acceptsRunMemoryWrite(state, live.version, write.baseVersion)) {
+      await db.mergeRunMetadata(run.run_id, { memory: { ...state, conflict_version: live.version } }, new Date());
+      return refusedMemoryResult(live);
+    }
+    const written = liveText === write.content ? "memory.md unchanged" : replace(write.content, writer);
+    const next: RunMemoryState = { ...state, seen_version: memoryTextVersion(write.content) };
+    delete next.conflict_version;
+    await db.mergeRunMetadata(run.run_id, { memory: next }, new Date());
+    return written;
   });
 }
 
@@ -85,7 +105,7 @@ export const memoryWrite = nativeTool({
     validateMemory(content);
     return (
       (await writeMemoryThroughArtifacts(services, run, call, { content, baseVersion: base_version })) ??
-      (await writeMemoryThroughNotes(services, run, content))
+      (await writeMemoryThroughNotes(services, run, { content, baseVersion: base_version }))
     );
   },
 });

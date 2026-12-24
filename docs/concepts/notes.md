@@ -405,8 +405,9 @@ is 404. `display_path` names one note, whatever `agent_id` says.
 A read or a write answers `{ id, path, display_path, content, version }`;
 `task.md` and `memory.md` carry no `id`. A deleted or missing note is
 404. The agent routes serve `task.md` and `memory.md` alone
-([Task](task.md), [Memory](memory.md)); of the two, only `task.md`
-checks `expected_version`.
+([Task](task.md), [Memory](memory.md)); both check
+`expected_version`, which must be the live version, else 409 `version
+conflict`. Saving the text a file already holds keeps its version.
 
 `PUT /api/org/notes/*` updates the live note of that key, or creates
 it. `expected_version` is an integer: `0` means the note must not

@@ -576,6 +576,11 @@ export class FakeDB {
     return this.active_secret_agent_ids;
   }
 
+  async getRunMemoryState(runId: string) {
+    const metadata = this.run?.id === runId ? (this.run.metadata as { memory?: Record<string, number | boolean> } | undefined) : undefined;
+    return metadata?.memory ?? {};
+  }
+
   async mergeRunMetadata(runId: string, extra: Record<string, unknown>, now: Date) {
     if (this.run.id !== runId) {
       return;
@@ -1019,6 +1024,11 @@ export class RecordingDB {
 
   async markScheduleFired(scheduleId: string, now: Date, wake: PlannedWake) {
     this.fired.push({ id: scheduleId, now, next_run_at: wake.at, window_fires: wake.windowFires });
+  }
+
+  async getRunMemoryState(runId: string) {
+    const metadata = this.run?.id === runId ? (this.run.metadata as { memory?: Record<string, number | boolean> } | undefined) : undefined;
+    return metadata?.memory ?? {};
   }
 
   async mergeRunMetadata(runId: string, extra: Record<string, unknown>, now: Date) {

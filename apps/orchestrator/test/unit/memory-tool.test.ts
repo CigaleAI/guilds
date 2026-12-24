@@ -85,14 +85,13 @@ test("memory_write falls back to notes when artifacts are absent", async () => {
     guild_name: "research",
     agent_name: "researcher",
     notes: {
-      async writeMemory(
+      async withMemory<T>(
         org: string,
         guild: string,
         agent: string,
-        content: string,
-        options: { source: string; replacedBy: string },
+        fn: (live: string, replace: (content: string, options: { source: string; replacedBy: string }) => string) => Promise<T>,
       ) {
-        return `${org}/${guild}/${agent}:${content}:${options.source}:${options.replacedBy}`;
+        return fn("", (content, options) => `${org}/${guild}/${agent}:${content}:${options.source}:${options.replacedBy}`);
       },
     } as never,
   });
@@ -112,14 +111,13 @@ test("memory_write uses memory_replaced_by when the run already named the writer
     agent_name: "researcher",
     memory_replaced_by: "user manu (Files pane)",
     notes: {
-      async writeMemory(
+      async withMemory<T>(
         _org: string,
         _guild: string,
         _agent: string,
-        _content: string,
-        options: { replacedBy: string },
+        fn: (live: string, replace: (content: string, options: { replacedBy: string }) => string) => Promise<T>,
       ) {
-        return options.replacedBy;
+        return fn("", (_content, options) => options.replacedBy);
       },
     } as never,
   });

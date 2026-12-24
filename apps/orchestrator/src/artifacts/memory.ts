@@ -11,7 +11,7 @@ import {
 } from "../db/artifacts.js";
 import { compareColumnTimestamps, formatColumnTimestamp } from "../db/codecs.js";
 import { recordFileChange } from "../db/file-changes.js";
-import { type Queryable, stamp, withTransaction } from "../db/pg.js";
+import { type Queryable, withTransaction } from "../db/pg.js";
 import { ArtifactError } from "./errors.js";
 import { HISTORY_ARCHIVE_SEGMENT, MEMORY_KEY, memoryDisplayPath, revisionDisplayPath } from "./paths.js";
 import { assertBytes, hashArtifactContent, reachesAgent, type ArtifactStore, rowDisplayPath } from "./store.js";
@@ -105,7 +105,8 @@ export async function readMemoryVersion(
 /**
  * Replaces the agent's Memory with `content`, archiving the text it replaces with `detail`, and
  * returns its display path with its row. An agent writes its own Memory; the operator writes any
- * it reaches.
+ * it reaches. With `expectedVersion`, a write over another version is refused (409); the check and
+ * the write hold the Memory row in one transaction. A write of the live text changes nothing.
  */
 export async function writeMemory(
   store: ArtifactStore,
@@ -117,19 +118,36 @@ export async function writeMemory(
     throw new ArtifactError("memory is not writable", 422);
   }
   assertBytes(write.content);
-  const live = await liveMemory(store, actor, agentId);
-  if (write.expectedVersion !== undefined && live.version !== write.expectedVersion) {
-    throw new ArtifactError("version conflict", 409);
+  const created = await liveMemory(store, actor, agentId);
+  return withTransaction(store.db, async (client) => {
+    const live = await lockMemory(client, actor, agentId, created);
+    if (write.expectedVersion !== undefined && live.version !== write.expectedVersion) {
+      throw new ArtifactError("version conflict", 409);
+    }
+    return writeOverLive(client, actor, { live, agentId, detail: write.detail }, write.content);
+  });
+}
+
+/** Locks the agent's Memory row on `client` until its transaction ends and reads it again. */
+async function lockMemory(client: Queryable, actor: ArtifactActor, agentId: string, created: HashedArtifactRow): Promise<HashedArtifactRow> {
+  await client.query("SELECT 1 FROM artifacts WHERE id = $1 FOR UPDATE", [created.id]);
+  return (await loadMemoryRow(client, actor.orgId, agentId)) ?? created;
+}
+
+/** Writes `content` over the live Memory, or leaves it as it is when it already holds that text. */
+async function writeOverLive(client: Queryable, actor: ArtifactActor, replaced: ReplacedMemory, content: string): Promise<WrittenMemory> {
+  const { live } = replaced;
+  if (live.content_hash === hashArtifactContent(content)) {
+    return { href: rowDisplayPath(live), row: live };
   }
-  return withTransaction(store.db, (client) => replaceMemory(client, actor, { live, agentId, detail: write.detail }, write.content));
+  return replaceMemory(client, actor, replaced, content);
 }
 
 /** Writes `content` over the live Memory on `client` and records the change. */
 async function replaceMemory(client: Queryable, actor: ArtifactActor, replaced: ReplacedMemory, content: string): Promise<WrittenMemory> {
   const { live } = replaced;
   const hash = hashArtifactContent(content);
-  const now = new Date();
-  const writtenAt = live.content_hash === hash ? stamp(now) : await archiveMemory(client, actor, replaced, now);
+  const writtenAt = await archiveMemory(client, actor, replaced, new Date());
   const row = await updateMemoryContent(
     client,
     { id: live.id, content_text: content, search_text: MEMORY_KEY, content_hash: hash, written_at: writtenAt },
@@ -185,8 +203,7 @@ export async function writeRunMemory(store: ArtifactStore, actor: ArtifactActor,
   assertBytes(write.content);
   const created = await liveMemory(store, actor, agentId);
   return withTransaction(store.db, async (client) => {
-    await client.query("SELECT 1 FROM artifacts WHERE id = $1 FOR UPDATE", [created.id]);
-    const live = (await loadMemoryRow(client, actor.orgId, agentId)) ?? created;
+    const live = await lockMemory(client, actor, agentId, created);
     const run = await client.query<{ memory: RunMemoryState | null }>(
       "SELECT metadata->'memory' AS memory FROM runs WHERE id = $1 FOR UPDATE",
       [write.runId],
@@ -196,10 +213,7 @@ export async function writeRunMemory(store: ArtifactStore, actor: ArtifactActor,
       await setRunMemoryState(client, write.runId, { ...state, conflict_version: live.version });
       return { refused: { version: live.version, content: storedMemoryText(live) } };
     }
-    const written =
-      live.content_hash === hashArtifactContent(write.content)
-        ? { href: rowDisplayPath(live), row: live }
-        : await replaceMemory(client, actor, { live, agentId, detail: write.detail }, write.content);
+    const written = await writeOverLive(client, actor, { live, agentId, detail: write.detail }, write.content);
     const next: RunMemoryState = { ...state, seen_version: written.row.version };
     delete next.conflict_version;
     await setRunMemoryState(client, write.runId, next);

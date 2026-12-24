@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type pg from "pg";
 import { agentActor, operatorActor } from "../../src/artifacts/actors.js";
+import { ArtifactError } from "../../src/artifacts/errors.js";
+import { writeAgentHostFile } from "../../src/artifacts/host-files.js";
 import { readMemoryVersion, writeMemory, writeRunMemory, type RunMemoryResult } from "../../src/artifacts/memory.js";
 import { artifactStore, type ArtifactStore } from "../../src/artifacts/store.js";
 import { addAgent } from "../../src/agents/service.js";
@@ -15,6 +17,9 @@ import { connect } from "../../src/seed/connect.js";
 import { systemActor } from "../helpers/agents.js";
 import { tempDir } from "../helpers/env.js";
 import { templatesRoot } from "../helpers/fixtures.js";
+import { toolArtifacts } from "../../src/toolbox/artifacts.js";
+import { memoryWrite } from "../../src/toolbox/memory.js";
+import { toolFixture, toolInvocation } from "../helpers/toolbox.js";
 import { agentConfig, runSnapshot } from "../helpers/generation.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
 
@@ -147,4 +152,96 @@ describe("memory writes from runs", { concurrency: 1 }, () => {
     assert.deepEqual(await live(), before);
     assert.equal(result.written.row.version, before.version);
   });
+
+  test("an operator's write of the live text changes no version and records no change", async () => {
+    const before = await live();
+    const changes = await fileChangeCount();
+    const written = await writeMemory(store, operator, AGENT, { content: before.content, detail: "editor", expectedVersion: before.version });
+    assert.equal(written.row.version, before.version);
+    assert.deepEqual(await live(), before);
+    assert.equal(await fileChangeCount(), changes);
+  });
+
+  test("two operator writes over one version: the check holds the row, so the second is refused", async () => {
+    const before = await live();
+    const results = await Promise.allSettled([
+      writeMemory(store, operator, AGENT, { content: "- tab one\n", detail: "editor", expectedVersion: before.version }),
+      writeMemory(store, operator, AGENT, { content: "- tab two\n", detail: "editor", expectedVersion: before.version }),
+    ]);
+    const refused = results.filter((result) => result.status === "rejected");
+    assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+    assert.equal(refused.length, 1);
+    const reason = refused[0]?.status === "rejected" ? refused[0].reason : null;
+    assert.ok(reason instanceof ArtifactError && reason.status === 409);
+    assert.equal((await live()).version, before.version + 1);
+  });
+
+  test("the host-file writer is refused over a stale version and accepted over the live one", async () => {
+    const before = await live();
+    await runThatSaw("r_mem_host", before.version);
+    assert.ok("written" in (await write("r_mem_host", "- a run wrote meanwhile\n")));
+    const services = { store, db };
+    await assert.rejects(
+      writeAgentHostFile(services, operator, AGENT, { path: "memory.md", content: "- editor text\n", expectedVersion: before.version }),
+      (error: unknown) => error instanceof ArtifactError && error.status === 409,
+    );
+    assert.equal((await live()).content, "- a run wrote meanwhile\n");
+    const current = (await live()).version;
+    const saved = await writeAgentHostFile(services, operator, AGENT, { path: "memory.md", content: "- editor merged\n", expectedVersion: current });
+    assert.equal(saved.version, current + 1);
+  });
+
+  test("a refused memory_write shows the live Memory in its result alone, never in logs", async () => {
+    const marker = "- private-marker-7f3c\n";
+    await runThatSaw("r_mem_logs", (await live()).version);
+    await writeMemory(store, operator, AGENT, { content: marker, detail: "editor" });
+    const ctx = toolFixture({
+      run_id: "r_mem_logs",
+      agent_id: AGENT,
+      guild_id: GUILD,
+      sandbox: {} as never,
+      secrets: {},
+      artifacts: toolArtifacts(store) as never,
+      artifact_actor: agentActor({ orgId: ORG, guildId: GUILD, agentId: AGENT, agentName: "mem", runId: "r_mem_logs" }),
+    });
+    const logged: string[] = [];
+    const restore = captureOutput(logged);
+    let result: string;
+    try {
+      result = await memoryWrite.handler(ctx.services, ctx.run, ctx.hooks, toolInvocation("memory_write", { content: "- stale\n" }));
+    } finally {
+      restore();
+    }
+    assert.ok(result.includes(marker));
+    assert.equal(logged.join("").includes("private-marker-7f3c"), false);
+    const metadata = JSON.stringify((await getRun(db, "r_mem_logs"))?.metadata ?? {});
+    assert.equal(metadata.includes("private-marker-7f3c"), false);
+  });
 });
+
+async function fileChangeCount(): Promise<number> {
+  const result = await db.query<{ count: string }>("SELECT count(*) FROM file_changes WHERE org_id = $1", [ORG]);
+  return Number(result.rows[0]?.count ?? 0);
+}
+
+/** Collects what the process writes to stdout, stderr, and the console into `into`; returns the function that restores them. */
+function captureOutput(into: string[]): () => void {
+  const out = process.stdout.write.bind(process.stdout);
+  const err = process.stderr.write.bind(process.stderr);
+  const methods = ["log", "info", "warn", "error", "debug"] as const;
+  const saved = methods.map((name) => console[name]);
+  const collect = (chunk: unknown): boolean => {
+    into.push(String(chunk));
+    return true;
+  };
+  process.stdout.write = collect as typeof process.stdout.write;
+  process.stderr.write = collect as typeof process.stderr.write;
+  for (const name of methods) console[name] = (...args: unknown[]) => void into.push(args.map(String).join(" "));
+  return () => {
+    process.stdout.write = out;
+    process.stderr.write = err;
+    methods.forEach((name, index) => {
+      console[name] = saved[index]!;
+    });
+  };
+}

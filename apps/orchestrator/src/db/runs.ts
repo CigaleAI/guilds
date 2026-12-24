@@ -461,6 +461,15 @@ export async function appendRunError(
   return result.rows[0]?.errors ?? [];
 }
 
+/** The Memory versions a run keeps in `metadata.memory`; none for a run that keeps none or is gone. */
+export async function getRunMemoryState(pool: Queryable, runId: string): Promise<NonNullable<RunMetadata["memory"]>> {
+  const result = await pool.query<{ memory: RunMetadata["memory"] | null }>(
+    "SELECT metadata->'memory' AS memory FROM runs WHERE id = $1",
+    [runId],
+  );
+  return result.rows[0]?.memory ?? {};
+}
+
 export async function mergeRunMetadata(
   pool: Queryable,
   runId: string,
