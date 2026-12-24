@@ -6,7 +6,8 @@ import { RunRequestError, SandboxStoppedError } from "../generation/errors.js";
 import { generationLoopOf } from "../generation/operator.js";
 import type { AppDeps, RouteApp } from "./deps.js";
 import { currentUser } from "./identity.js";
-import { AgentParams, filePathParam } from "./params.js";
+import { filePathParam } from "./params.js";
+import { Type } from "typebox";
 import { proxyHttp, startSandboxWsProxy } from "./sandbox-proxy.js";
 
 /** How often operator input on a proxied sandbox view restarts its idle timer. */
@@ -25,8 +26,18 @@ export function sandboxRefusalCloseCode(error: Error): number {
   return error instanceof RunRequestError ? 1013 : 1008;
 }
 
-/** The daemon an agent's sandbox view is served by: its base URL and the headers it takes. */
-type SandboxTarget = (agentId: string) => Promise<[string, Record<string, string>, (() => Promise<boolean>)?]>;
+/** The agent, and the instance a view names; a path without one is the agent's primary's. */
+const ViewParams = Type.Object({ agent_id: Type.String(), instance_id: Type.Optional(Type.String()) });
+type ViewParams = { agent_id: string; instance_id?: string };
+
+/**
+ * The daemon an instance's sandbox view is served by: its base URL and the headers it takes. With
+ * no instance named, the agent's primary.
+ */
+type SandboxTarget = (
+  agentId: string,
+  instanceId?: string,
+) => Promise<[string, Record<string, string>, (() => Promise<boolean>)?]>;
 
 /** An agent's browser and terminal: started on request, then proxied over HTTP and WebSocket. */
 export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promise<void> {
@@ -45,8 +56,9 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
     socket: WebSocket,
     request: FastifyRequest,
     target: SandboxTarget,
-    agentId: string,
+    params: ViewParams,
   ): void {
+    const agentId = params.agent_id;
     let admitted = false;
     let pendingInput = false;
     let touchedAt = 0;
@@ -65,11 +77,13 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
       request,
       async () => {
         const agent = await admittedAgent(request, agentId);
-        const [base, extraHeaders, current] = await target(agent.id);
+        const [base, extraHeaders, current] = await target(agent.id, params.instance_id);
         if (socket.readyState !== socket.OPEN) throw new RunRequestError(409, "socket closed");
         admitted = true;
         if (pendingInput) touch();
         socket.once("close", watchExecution(policy, agent.org_id, () => socket.close(1008), current));
+        // A removed instance's views end for good: 1000, so a terminal does not reconnect at once.
+        socket.once("close", loop().machines.trackConnection(params.instance_id ?? agent.id, () => socket.close(1000, "instance removed")));
         return { base, extraHeaders, pathPart: filePathParam(request) };
       },
       sandboxRefusalCloseCode,
@@ -77,8 +91,17 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
     );
   }
 
-  /** Proxies `prefix` and `prefix/*`, HTTP and WebSocket, to the daemon `target` resolves. */
-  function registerSandboxProxy(prefix: string, target: SandboxTarget): void {
+  /**
+   * Proxies `prefix` and `prefix/*`, HTTP and WebSocket, to the daemon `target` resolves, for the
+   * agent's primary at `/api/agents/:agent_id/…` and for one named instance at
+   * `/api/agents/:agent_id/instances/:instance_id/…`.
+   */
+  function registerSandboxProxy(suffix: string, target: SandboxTarget): void {
+    registerSandboxProxyAt(`/api/agents/:agent_id/${suffix}`, target);
+    registerSandboxProxyAt(`/api/agents/:agent_id/instances/:instance_id/${suffix}`, target);
+  }
+
+  function registerSandboxProxyAt(prefix: string, target: SandboxTarget): void {
     const methods = ["HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
     for (const url of [prefix, `${prefix}/*`]) {
       const pathOf = url === prefix ? () => "" : filePathParam;
@@ -86,46 +109,48 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
         method: "GET",
         url,
         exposeHeadRoute: false,
-        schema: { params: AgentParams },
+        schema: { params: ViewParams },
         handler: async (request, reply) => {
           const agentId = (await admittedAgent(request, request.params.agent_id)).id;
-          const [base, headers] = await target(agentId);
+          const [base, headers] = await target(agentId, request.params.instance_id);
           await proxyHttp(request, reply, base, headers, pathOf(request));
         },
         wsHandler: (socket, request) => {
-          proxySandboxWs(socket, request, target, request.params.agent_id);
+          proxySandboxWs(socket, request, target, request.params);
         },
       });
       app.route({
         method: [...methods],
         url,
-        schema: { params: AgentParams },
+        schema: { params: ViewParams },
         handler: async (request, reply) => {
           const agentId = (await admittedAgent(request, request.params.agent_id)).id;
-          const [base, headers] = await target(agentId);
+          const [base, headers] = await target(agentId, request.params.instance_id);
           await proxyHttp(request, reply, base, headers, pathOf(request));
         },
       });
     }
   }
 
-  app.get("/api/agents/:agent_id/browser", { schema: { params: AgentParams } }, async (request) => {
-    const agent = await admittedAgent(request, request.params.agent_id);
-    await loop().machines.ensureBrowser(agent.id);
-    return { status: "ready" };
-  });
+  for (const prefix of ["/api/agents/:agent_id", "/api/agents/:agent_id/instances/:instance_id"]) {
+    app.get(`${prefix}/browser`, { schema: { params: ViewParams } }, async (request) => {
+      const agent = await admittedAgent(request, request.params.agent_id);
+      await loop().machines.ensureBrowser(agent.id, request.params.instance_id);
+      return { status: "ready" };
+    });
 
-  registerSandboxProxy("/api/agents/:agent_id/browser/vnc", (agentId) =>
-    loop().machines.browserProxyTarget(agentId),
+    app.post(`${prefix}/cli`, { schema: { params: ViewParams } }, async (request) => {
+      const agent = await admittedAgent(request, request.params.agent_id);
+      await loop().machines.ensureCli(agent.id, request.params.instance_id);
+      return { status: "ready" };
+    });
+  }
+
+  registerSandboxProxy("browser/vnc", (agentId, instanceId) =>
+    loop().machines.browserProxyTarget(agentId, instanceId),
   );
 
-  app.post("/api/agents/:agent_id/cli", { schema: { params: AgentParams } }, async (request) => {
-    const agent = await admittedAgent(request, request.params.agent_id);
-    await loop().machines.ensureCli(agent.id);
-    return { status: "ready" };
-  });
-
-  registerSandboxProxy("/api/agents/:agent_id/cli/tty", (agentId) =>
-    loop().machines.cliProxyTarget(agentId),
+  registerSandboxProxy("cli/tty", (agentId, instanceId) =>
+    loop().machines.cliProxyTarget(agentId, instanceId),
   );
 }

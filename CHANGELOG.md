@@ -59,6 +59,13 @@ Files are copied at mode 600, links that leave the home are refused, and
 Chrome's lock files are left out. An add with `copy_logins: true` copies the
 primary's profile and reports `logins: "copied"` or `"failed"`. Harness logins
 are not copied yet: each instance signs in on its own.
+An instance's terminal and browser are served at
+`/api/agents/:agent_id/instances/:instance_id/cli…` and `…/browser…`. The
+agent's own paths still serve its primary. A path that names an instance
+which is not the agent's or not `ready` returns 404. Removing an instance, or
+deleting its agent, closes that instance's open terminal and browser sockets
+with code 1000, so a tab left open never reaches a later instance at the
+same ordinal.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its

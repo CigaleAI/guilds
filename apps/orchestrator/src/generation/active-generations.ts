@@ -295,7 +295,10 @@ export class ActiveGenerations {
   }
 
   /** The agent, refused while it is missing or its guild is being deleted. */
-  async runnableAgent(agentId: string): Promise<AgentRow> {
+  async runnableAgent(agentId: string, instanceId?: string): Promise<AgentRow> {
+    if (instanceId !== undefined) {
+      return this.runnableInstance(agentId, instanceId);
+    }
     const agent = await this.db.getAgent(agentId);
     if (agent === null) {
       throw new RunRequestError(404, "agent not found");
@@ -305,6 +308,18 @@ export class ActiveGenerations {
     }
     await executionLimits(this.policy, agent.org_id);
     return agent;
+  }
+
+  /**
+   * One instance of the agent, as a row of the agent, for a view that names it: refused with 404
+   * unless it is the agent's and `ready`, so a tab left open never reaches a later instance.
+   */
+  private async runnableInstance(agentId: string, instanceId: string): Promise<AgentRow> {
+    const agent = await this.db.getAgent(agentId, asInstanceId(instanceId));
+    if (agent === null || agent.instance_id !== instanceId || agent.instance_state !== "ready" || agent.deleting_at) {
+      throw new RunRequestError(404, "instance not found");
+    }
+    return this.runnableAgent(agentId).then(() => agent);
   }
 
   runIds(): string[] {
