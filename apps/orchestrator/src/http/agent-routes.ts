@@ -22,6 +22,7 @@ import { OPEN_POLICY } from "../policy/index.js";
 import type { RouteApp, RouteDeps } from "./deps.js";
 import { currentUser } from "./identity.js";
 import { AgentParams, GuildParams } from "./params.js";
+import { instanceChangeLimit } from "./rate-limit.js";
 
 /** An instance to add: the ordinal it takes; a taken ordinal is 409, so a retry adds one. */
 const InstanceAddSchema = Type.Object({
@@ -84,6 +85,7 @@ export async function registerAgentRoutes(app: RouteApp, deps: RouteDeps): Promi
     generation: deps.generation ?? null,
     mcp: deps.mcp ?? null,
   };
+  const limited = await instanceChangeLimit(app, deps);
 
   app.get("/api/guilds/:guild_id/agents", { schema: { params: GuildParams } }, async (request) => {
     const user = await currentUser(db, request, deps);
@@ -158,7 +160,7 @@ export async function registerAgentRoutes(app: RouteApp, deps: RouteDeps): Promi
 
   app.post(
     "/api/agents/:agent_id/instances",
-    { schema: { params: AgentParams, body: InstanceAddSchema } },
+    { schema: { params: AgentParams, body: InstanceAddSchema }, ...limited },
     async (request, reply) => {
       const user = await currentUser(db, request, deps);
       const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
@@ -171,7 +173,7 @@ export async function registerAgentRoutes(app: RouteApp, deps: RouteDeps): Promi
 
   app.post(
     "/api/agents/:agent_id/instances/:instance_id/logins",
-    { schema: { params: InstanceParams, body: LoginCopySchema } },
+    { schema: { params: InstanceParams, body: LoginCopySchema }, ...limited },
     async (request, reply) => {
       const user = await currentUser(db, request, deps);
       const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
@@ -187,7 +189,7 @@ export async function registerAgentRoutes(app: RouteApp, deps: RouteDeps): Promi
 
   app.delete(
     "/api/agents/:agent_id/instances/:instance_id",
-    { schema: { params: InstanceParams } },
+    { schema: { params: InstanceParams }, ...limited },
     async (request, reply) => {
       const user = await currentUser(db, request, deps);
       const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);

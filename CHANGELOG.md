@@ -66,6 +66,9 @@ which is not the agent's or not `ready` returns 404. Removing an instance, or
 deleting its agent, closes that instance's open terminal and browser sockets
 with code 1000, so a tab left open never reaches a later instance at the
 same ordinal.
+Adding, removing and copying logins into instances is limited to 10 requests
+per minute per user on each of the three routes. A request over the limit
+returns 429 with `Retry-After` and changes nothing.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its

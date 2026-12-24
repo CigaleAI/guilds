@@ -119,6 +119,7 @@
     "@anthropic-ai/sdk": "^0.137.0",
     "@dicebear/core": "^10.7.0",
     "@dicebear/styles": "^10.6.0",
+    "@fastify/rate-limit": "^10.3.0",
     "@fastify/static": "^10.1.8",
     "@fastify/type-provider-typebox": "^6.3.0",
     "@fastify/websocket": "^11.3.6",
