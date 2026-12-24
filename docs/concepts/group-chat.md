@@ -645,8 +645,8 @@ identified.
 
 The chat state carries `guild_id`, `chat_seq`, `agent_message_count`,
 `agent_message_limit`, `limit_reached`, `dispatching`,
-`pending_agent_count`, `active_agents` (`[{id, name}]`, the agents in
-a group run), `errors`, and `last_recipient_decision` (with its
+`pending_agent_count`, `active_agents` (`[{id, name, run_id}]`, the
+agents in a group run and the run each responds in), `errors`, and `last_recipient_decision` (with its
 `through_seq`).
 
 ### Events

@@ -140,7 +140,8 @@ type DispatchHandle = {
 };
 
 /** A group run under way as the chat's state names it. */
-export type ActiveAgent = Pick<ActiveDelivery, "id" | "name">;
+/** An agent in a group run, and the run it is responding in. */
+export type ActiveAgent = Pick<ActiveDelivery, "id" | "name"> & { run_id: string };
 
 /** A guild's group chat as its operators and streams see it: its counters, its runs, its last pick. */
 export type GroupChatView = {
@@ -768,7 +769,7 @@ export class GroupChat {
       agent_message_limit: limit,
       dispatching: this.isDispatching(guildId),
       pending_agent_count: row.pending_agent_count,
-      active_agents: active.map((delivery) => ({ id: delivery.id, name: delivery.name })),
+      active_agents: active.map((delivery) => ({ id: delivery.id, name: delivery.name, run_id: delivery.runId })),
       limit_reached: count >= limit,
       errors: row.errors,
       last_recipient_decision:

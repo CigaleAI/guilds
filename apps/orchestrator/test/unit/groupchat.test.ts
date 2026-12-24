@@ -1286,7 +1286,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     await waitStarted(runner, 2);
     assert.deepEqual(runner.started, ["a_1", "a_2"]);
     const state = await chat.state("guild_1");
-    assert.deepEqual(state.active_agents, [{ id: "a_1", name: "researcher" }]);
+    assert.deepEqual(state.active_agents, [{ id: "a_1", name: "researcher", run_id: runner.runIds.get("a_1") }]);
     runner.gates.get("a_1")?.set();
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, [
