@@ -644,6 +644,11 @@ export class FakeDB {
   /** The agents whose deletion was recorded and not finished. */
   deletingAgents: string[] = [];
 
+  /** No run waits on any instance. */
+  async countActiveRunsByInstance(_agentId: string): Promise<Map<string, number>> {
+    return new Map();
+  }
+
   async listInstances(agentId: string) {
     if (this.agent.id !== agentId) {
       return [];
@@ -746,6 +751,11 @@ export class RecordingDB {
 
   async getAgent(agentId: string) {
     return agentId === this.agent.id ? this.agent : null;
+  }
+
+  /** No run waits on any instance. */
+  async countActiveRunsByInstance(_agentId: string): Promise<Map<string, number>> {
+    return new Map();
   }
 
   /** No instance beside the primary, no move or deletion under way. */
@@ -1338,6 +1348,9 @@ export function secretReaches(
 export const QUIET_LIFECYCLE = {
   async listInstances(_agentId: string): Promise<never[]> {
     return [];
+  },
+  async countActiveRunsByInstance(_agentId: string): Promise<Map<string, number>> {
+    return new Map();
   },
   async listAgentMoves(): Promise<AgentMove[]> {
     return [];

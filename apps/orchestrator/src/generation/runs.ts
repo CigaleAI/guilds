@@ -27,7 +27,6 @@ import {
 } from "../groupchat/delivery.js";
 import { groupChatUserMessage, wakeMessage } from "../groupchat/wake.js";
 import { newId } from "../lib/ids.js";
-import { primaryInstanceId } from "../lib/instance-ids.js";
 import { sleep } from "../lib/event.js";
 import { scheduleWakeUserMessage } from "../schedules/item.js";
 import type { Schedules } from "../schedules/service.js";
@@ -90,6 +89,9 @@ type ScheduleWake =
   | { outcome: "taken" }
   | { outcome: "failed"; failure: OperationFailure };
 
+/** How an operator opens a direct run: who opened it, and the instance picked for it, if any. */
+export type DirectRunStart = { startedByUserId?: string | null; instanceId?: string };
+
 /** Where a created run generates: its agent and instance, and the routine it reserves when it is a routine's. */
 type DeliverySeat = { agentId: string; instanceId: string; scheduleId?: string };
 
@@ -144,17 +146,21 @@ export class Runs {
   }
 
   /**
-   * Opens a direct run, started by `startedByUserId` when a person opened it. A run with a
-   * message or images starts generating; one with neither waits for its first message.
+   * Opens a direct run, started by `start.startedByUserId` when a person opened it, on
+   * `start.instanceId` when the operator picked one. A run with a message or images starts
+   * generating on the picked or first eligible instance; one with neither waits for its first
+   * message on the picked or least loaded `ready` instance.
    */
   async createRun(
     agentId: string,
     message: string | null,
     attachments: AttachmentRef[] = [],
-    startedByUserId: string | null = null,
+    start: DirectRunStart = {},
   ): Promise<RunView> {
     const opening = message === null && attachments.length ? "" : message;
-    const prepared = await this.preparation.prepare(agentId, null);
+    const startedByUserId = start.startedByUserId ?? null;
+    const instanceId = start.instanceId ?? (await this.directInstance(agentId, opening !== null));
+    const prepared = await this.preparation.prepare(agentId, null, undefined, instanceId);
     if (opening !== null && this.generations.isInstanceBusy({ agentId, instanceId: prepared.agent.instance_id })) {
       throw new RunRequestError(409, "agent is already generating");
     }
@@ -194,6 +200,17 @@ export class Runs {
       throw new RunRequestError(404, "run not found");
     }
     return runItem(row, this.generations.isGenerating(row.id));
+  }
+
+  /** The instance a direct run goes to when the operator picked none; 409 while none can take it. */
+  private async directInstance(agentId: string, generates: boolean): Promise<string> {
+    const instanceId = generates
+      ? await this.generations.dispatchInstance(agentId)
+      : await this.generations.idleInstance(agentId);
+    if (instanceId === null) {
+      throw new RunRequestError(409, generates ? "agent is already generating" : "no instance is ready");
+    }
+    return instanceId;
   }
 
   /** Creates the group run a delivery asks for, waits for its generation, and completes the delivery. */
@@ -323,12 +340,9 @@ export class Runs {
   async fireDueSchedules(now?: Date): Promise<void> {
     const when = now ?? new Date();
     for (const row of await this.db.listDueSchedules(when)) {
-      // A routine runs from its agent's primary instance until a routine can be pinned to another.
-      // A routine whose run still generates keeps its next occurrence due until that run ends.
-      if (
-        this.generations.isScheduleReserved(row.id) ||
-        this.generations.isInstanceBusy({ agentId: row.agent_id, instanceId: primaryInstanceId(row.agent_id) })
-      ) {
+      // A routine whose run still generates keeps its next occurrence due until that run ends; one
+      // whose agent has no instance available stays due for the next tick.
+      if (this.generations.isScheduleReserved(row.id) || !(await this.generations.hasAvailableInstance(row.agent_id))) {
         continue;
       }
       const next = planAfterFire(row, when);
@@ -394,7 +408,11 @@ export class Runs {
   ): Promise<PreparedRun> {
     let prepared: PreparedRun;
     try {
-      prepared = await this.preparation.prepare(agentId, throughSeq, deliveredThrough);
+      const instanceId = await this.generations.dispatchInstance(agentId);
+      if (instanceId === null) {
+        throw new DeliveryBusyError();
+      }
+      prepared = await this.preparation.prepare(agentId, throughSeq, deliveredThrough, instanceId);
     } catch (error) {
       if (error instanceof PolicyError) {
         throw new DeliveryDisabledError(error.message);

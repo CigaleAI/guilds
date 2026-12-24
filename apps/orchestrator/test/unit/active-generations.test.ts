@@ -56,6 +56,8 @@ function database(
       await pause("blocking");
       return options.blocked ? { summary: "login expired" } : null;
     }) as never,
+    listInstances: (async () => []) as never,
+    countActiveRunsByInstance: (async () => new Map()) as never,
   };
 }
 

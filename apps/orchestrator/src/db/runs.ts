@@ -174,6 +174,18 @@ function runHeaderConditions(filter: RunHeaderFilter, values: unknown[]): string
   return conditions;
 }
 
+/** How many active runs each instance of the agent has, by instance id; an instance with none is absent. */
+export async function countActiveRunsByInstance(pool: Queryable, agentId: string): Promise<Map<string, number>> {
+  const result = await pool.query<{ instance_id: string; count: number }>(
+    `SELECT instance_id, count(*)::int AS count
+     FROM runs
+     WHERE agent_id = $1 AND status = 'active' AND instance_id IS NOT NULL
+     GROUP BY instance_id`,
+    [agentId],
+  );
+  return new Map(result.rows.map((row) => [row.instance_id, row.count]));
+}
+
 export async function listActiveRuns(pool: Queryable): Promise<ActiveRunRow[]> {
   const result = await pool.query<ActiveRunRow>(
     `SELECT id, agent_id, status, config_snapshot, errors,

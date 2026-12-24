@@ -20,6 +20,8 @@ const AttachmentIdsField = Type.Optional(Type.Union([Type.Array(Type.String()), 
 const RunStartSchema = Type.Object({
   message: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   attachment_ids: AttachmentIdsField,
+  /** The instance the run goes to; the first eligible (or, without a message, the least loaded) one when absent. */
+  instance_id: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
 });
 
 /** The operator's message to a run: text, images, or both. */
@@ -56,6 +58,7 @@ export async function registerRunRoutes(app: RouteApp, deps: AppDeps): Promise<v
       const start = {
         message: request.body.message,
         attachmentIds: validateAttachmentIds(request.body.attachment_ids),
+        instanceId: request.body.instance_id,
       };
       const { run, withMessage } = await startRun(services, agent, user.id, start);
       return reply.code(withMessage ? 202 : 201).send(run);

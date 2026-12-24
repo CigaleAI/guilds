@@ -1,12 +1,15 @@
 import { AdmissionConflictError, type AdmissionCoordinator } from "../admission/coordinator.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import { getOpenBlockingIssue } from "../db/blocking-issues.js";
+import { listInstances } from "../db/instances.js";
+import { countActiveRunsByInstance } from "../db/runs.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { AsyncEvent } from "../lib/event.js";
 import { asInstanceId } from "../lib/instance-ids.js";
 import { executionLimits, type OrgPolicy } from "../policy/index.js";
 import type { SandboxHandle } from "../sandbox/sdk.js";
 import { CancelEvent } from "../toolbox/index.js";
+import { firstEligible, leastLoaded, type DispatchInstance } from "./dispatch.js";
 import { AgentDisabledError, ConflictError, RunRequestError } from "./errors.js";
 
 /** The refusal of a routine run while another run of the same routine generates. */
@@ -16,6 +19,8 @@ export const ROUTINE_RUNNING = "the routine is already running";
 export type ActiveGenerationsDatabase = {
   getAgent: BoundQuery<typeof getAgent>;
   getOpenBlockingIssue: BoundQuery<typeof getOpenBlockingIssue>;
+  listInstances: BoundQuery<typeof listInstances>;
+  countActiveRunsByInstance: BoundQuery<typeof countActiveRunsByInstance>;
 };
 
 /** The db/ functions the generations in progress read their agents and what disables them through, on `db`. */
@@ -23,6 +28,8 @@ export function activeGenerationsDatabase(db: Queryable): ActiveGenerationsDatab
   return {
     getAgent: bindQuery(db, getAgent),
     getOpenBlockingIssue: bindQuery(db, getOpenBlockingIssue),
+    listInstances: bindQuery(db, listInstances),
+    countActiveRunsByInstance: bindQuery(db, countActiveRunsByInstance),
   };
 }
 
@@ -292,6 +299,59 @@ export class ActiveGenerations {
       claim.admittedOrg = null;
     }
     this.notifyRelease();
+  }
+
+  /**
+   * The instance new work of the agent goes to: its first eligible available instance, else its
+   * first available one; null while none is available. A dispatch decision, not a claim: the
+   * caller claims the instance when it starts, and a claim lost meanwhile is the busy outcome.
+   */
+  async dispatchInstance(agentId: string): Promise<string | null> {
+    const agent = await this.db.getAgent(agentId);
+    if (agent === null) {
+      throw new RunRequestError(404, "agent not found");
+    }
+    return this.dispatchOn(agent);
+  }
+
+  /** Whether new work of the agent would find an instance available now; false for a missing agent. */
+  async hasAvailableInstance(agentId: string): Promise<boolean> {
+    const agent = await this.db.getAgent(agentId);
+    return agent !== null && (await this.dispatchOn(agent)) !== null;
+  }
+
+  private async dispatchOn(agent: AgentRow): Promise<string | null> {
+    const agentId = agent.id;
+    const instances = await this.listedOrPrimary(agent);
+    return firstEligible(instances, agent.config, (instanceId) =>
+      this.isAvailable({ agentId, instanceId, guildId: agent.guild_id, machineId: null }),
+    );
+  }
+
+  /** The `ready` instance of the agent with the fewest active runs, for a run opened without a message. */
+  async idleInstance(agentId: string): Promise<string | null> {
+    const agent = await this.db.getAgent(agentId);
+    if (agent === null) {
+      throw new RunRequestError(404, "agent not found");
+    }
+    const instances = await this.listedOrPrimary(agent);
+    const active = await this.db.countActiveRunsByInstance(agentId);
+    return leastLoaded(instances, (instanceId) => active.get(instanceId) ?? 0);
+  }
+
+  /** The agent's instances; its primary, as its row carries it, when none is listed. */
+  private async listedOrPrimary(agent: AgentRow): Promise<DispatchInstance[]> {
+    const instances = await this.db.listInstances(agent.id);
+    if (instances.length) {
+      return instances;
+    }
+    const primary = {
+      id: agent.instance_id,
+      ordinal: agent.instance_ordinal,
+      state: agent.instance_state,
+      harness_logins: agent.harness_logins,
+    };
+    return [primary];
   }
 
   /** The agent, refused while it is missing or its guild is being deleted. */

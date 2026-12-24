@@ -194,16 +194,17 @@ export class RunPreparation {
   }
 
   /**
-   * A run of the agent about to be created. A group run sees the chat through `throughSeq`;
-   * any other run sees all of it.
+   * A run of the agent about to be created, on `instanceId` (its primary by default). A group
+   * run sees the chat through `throughSeq`; any other run sees all of it.
    */
   async prepare(
     agentId: string,
     throughSeq: number | null,
     deliveredThrough?: number,
+    instanceId?: string,
   ): Promise<PreparedRun> {
     const { db, scripts, groupRouter } = this.services;
-    const agent = await this.services.generations.runnableAgent(agentId);
+    const agent = await this.services.generations.runnableAgent(agentId, instanceId);
     const { config, access } = await this.agentAccess(agent);
     const members = await db.listAgents(agent.guild_id);
     const [rawStanding, task, memory, memoryVersion] = await this.prompts(agent);
@@ -337,7 +338,7 @@ export class RunPreparation {
   /** The agent's home on its machine, created when it is missing. */
   private async prepareHome(agent: AgentRow): Promise<void> {
     const workspace = await this.services.machines.workspace(agent.machine_id);
-    await workspace.prepare(agent.id, agent.config.browser);
+    await workspace.prepare(agent.instance_id, agent.config.browser);
   }
 
   /** The collections the agent can read; none when the box keeps no artifacts or the store refuses. */
