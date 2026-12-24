@@ -248,7 +248,7 @@ export class GenerationLoop implements GroupRunner {
     this.secrets = new RunSecrets(db, this.machines);
     const { tools } = services;
     this.coding = new CodingRuns({ db, generations: this.generations, machines: this.machines, events: this.events, tools });
-    this.workspace = new WorkspaceLimits(db, this.events);
+    this.workspace = new WorkspaceLimits(db, this.events, this.generations);
     this.toolCalls = new ToolCalls({
       db,
       mcp: this.mcp,

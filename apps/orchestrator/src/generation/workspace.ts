@@ -10,6 +10,7 @@ import { agentSandbox, seatEnvironment } from "../sandbox/index.js";
 import type { SandboxHandle } from "../sandbox/sdk.js";
 import { measureMachine, measureWorkspace } from "../toolbox/code.js";
 import { createToolHooks, createToolRun, type ToolRun } from "../toolbox/index.js";
+import type { ActiveGenerations } from "./active-generations.js";
 import type { OperationFailure } from "./errors.js";
 import type { RunEventBus, RunGeneration } from "./events.js";
 import { agentSeat } from "./machines.js";
@@ -73,6 +74,8 @@ export class WorkspaceLimits {
   constructor(
     private readonly db: WorkspaceLimitsDatabase,
     private readonly events: RunEventBus,
+    /** The agents' lifecycle locks: a measure takes its agent's shared, so it never reads a home being replaced. */
+    private readonly lifecycle: Pick<ActiveGenerations, "withLifecycle">,
   ) {}
 
   /**
@@ -109,8 +112,10 @@ export class WorkspaceLimits {
   async recordSize(runId: string, agent: AgentRow, sandbox: SandboxHandle): Promise<OperationFailure | null> {
     const run = maintenanceRun(runId, agent, sandbox);
     try {
-      await this.db.setInstanceWorkspaceMib(agent.instance_id, await measureWorkspace(run, createToolHooks()));
-      await this.db.setMachineWorkspaceMib(agent.machine_id, await measureMachine(run, createToolHooks()));
+      await this.lifecycle.withLifecycle(agent.id, "shared", async () => {
+        await this.db.setInstanceWorkspaceMib(agent.instance_id, await measureWorkspace(run, createToolHooks()));
+        await this.db.setMachineWorkspaceMib(agent.machine_id, await measureMachine(run, createToolHooks()));
+      });
       return null;
     } catch (error) {
       return {
