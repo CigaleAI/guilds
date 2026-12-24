@@ -810,10 +810,13 @@ export class AgentMachines {
     return { source, target };
   }
 
-  /** The agent's home on the host: its folder in its machine's directory; refused for an agent that is gone. */
+  /**
+   * The home of the instance `agent` was loaded as, on the host: its folder in its machine's
+   * directory; refused for an agent that is gone.
+   */
   async agentWorkspace(agent: AgentRow | null): Promise<WorkspaceDir> {
     if (agent === null) throw new AgentGoneError();
-    return (await this.workspace(agent.machine_id)).files(agent.id);
+    return (await this.workspace(agent.machine_id)).files(agent.instance_id);
   }
 }
 

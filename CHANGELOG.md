@@ -148,6 +148,12 @@ file or a link, even to a folder, instead of replacing the destination's
 cookies with it, and a link ending in `/` or `/.` is kept only where it
 ends on a folder in the destination's home, as it does in the source's.
 
+**Fixed.** A run on a second instance reads and writes its own home: its
+file tools, `secret_store` and the files its connection tools save used
+the primary's home, and a made video landed there too. A video is now
+written to its run's instance on the machine the agent is on once the
+download ends, so a move during the download no longer loses it.
+
 **Fixed.** A link a copied browser profile keeps is checked where it lands
 once the copy is in place, not through the profile it replaces: a link out
 of the profile and back into it by name is kept, even on an instance with

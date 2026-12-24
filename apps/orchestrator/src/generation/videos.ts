@@ -1,6 +1,7 @@
 import { PolicyError } from "../policy/index.js";
 import { primaryInstanceId } from "../lib/instance-ids.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
+import { RowMissing } from "../db/errors.js";
 import {
   bindQuery,
   bindTransaction,
@@ -20,7 +21,7 @@ import {
   type VideoOutcome,
 } from "../db/videos.js";
 import type { MediaUsageMetadata } from "../db/schema/index.js";
-import { agentHome, writeAgentFile } from "../lib/agent-file.js";
+import { agentHome, writeAgentFile, type WorkspaceDir } from "../lib/agent-file.js";
 import {
   reportModelUsage,
   resolveModelCredentials,
@@ -199,9 +200,10 @@ export class RunVideos {
         AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
         this.services.fetch,
       );
-      // The write takes the agent's lifecycle lock shared, so it never lands in a home that is moving.
+      // The write takes the agent's lifecycle lock shared, so it never lands in a home that is moving,
+      // and finds the run's instance where it is now, under that lock.
       await this.services.generations.withLifecycle(agent.id, "shared", async () =>
-        writeAgentFile(await this.services.machines.agentWorkspace(agent), job.home_path, video.bytes),
+        writeAgentFile(await this.runHome(job), job.home_path, video.bytes),
       );
       bytes = video.bytes.length;
     } catch (error) {
@@ -214,6 +216,14 @@ export class RunVideos {
     }
     await this.report(asked, usage);
     return { bytes, usage, error: null };
+  }
+
+  /** The home of the instance the job's run works from, on the machine it is on now; the primary's for a run written before instances. */
+  private async runHome(job: VideoJobRow): Promise<WorkspaceDir> {
+    const { db, machines } = this.services;
+    const run = await db.getRun(job.run_id);
+    if (run === null) throw new RowMissing("the video's run is gone");
+    return machines.agentWorkspace(await db.getAgent(job.agent_id, run.instance_id));
   }
 
   private async report({ job, credentials }: AskedJob, usage: MediaUsageMetadata): Promise<void> {
