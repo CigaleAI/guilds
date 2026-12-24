@@ -267,7 +267,11 @@ test("R6 HTTP SSE and WS recordings replay over real HTTP", { timeout: 180_000 }
         const transcript = await groupSse;
         const missing = GROUP_EVENTS.filter((name) => !transcript.text.includes(name));
         assert.deepEqual(missing, [], `group SSE missing ${missing.join(", ")}`);
-        assert.equal(placeholders.maskText(transcript.text), loadTextFixture("sse/group.txt"));
+        // The delivery's run id is the dispatcher's own, never returned by a recorded response.
+        const groupRunIds = new Set(transcript.text.match(/(?<="run_id": ")r_[0-9A-Z]{26}(?=")/g) ?? []);
+        assert.equal(groupRunIds.size, 1, "the delivery's events name one run");
+        const masked = placeholders.maskText(transcript.text).replaceAll(`"run_id": "${[...groupRunIds][0]}"`, '"run_id": "<group-run>"');
+        assert.equal(masked, loadTextFixture("sse/group.txt"));
         // The group run stores the operator post that woke it; every direct run stores who opened it.
         const woken = await database.pool.query(
           `SELECT r.wake_group_message_id, m.author_user_id

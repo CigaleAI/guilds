@@ -15,7 +15,11 @@ agent's slot, home, harness logins and disk size, and every run points
 at it. Homes, runtime folders, git tokens and seats are keyed by
 instance, and a run is refused if its instance isn't ready. Lists,
 usage and the group cursor still show one agent. Nothing changes for
-a box that has one instance per agent.
+a box that has one instance per agent. A subscription agent's MCP
+grant is held per instance, so two instances' turns call tools at once
+under the agent's one path. A group interrupt cancels its deliveries by
+run id, which `group.delivery.started` and `group.delivery.finished`
+now carry as `run_id`.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its

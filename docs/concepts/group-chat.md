@@ -461,8 +461,14 @@ When a selected recipient is busy, including with a routine, it waits
 for the lock. The cursor does not advance until delivery succeeds or
 fails.
 
-An interrupting post commits first, then cancels the targeted runs
-through `cancelAgentRuns`. Each cancelled run ends like any other: the
+Each delivery's run id is chosen by the dispatcher when the delivery
+starts, kept from preparation to completion, and published on
+`group.delivery.started` and `group.delivery.finished`. An interrupting
+post commits first, then cancels those run ids: the targeted agents'
+deliveries, or every delivery when untagged. A delivery interrupted
+before its run is admitted is dropped; one interrupted while its run is
+being created is cancelled as soon as it is admitted; one already
+finished is left alone. Each cancelled run ends like any other: the
 agent's cursor moves through that run's snapshot, and the agent is
 pending again for the new message.
 
@@ -652,7 +658,7 @@ The guild's stream sends:
 | `group.message.committed` | a message is posted; carries the message |
 | `group.limit_reached` | a post leaves the chat at the agent message limit; carries the chat state |
 | `group.idle` | no agent is pending; carries the chat state |
-| `group.delivery.started` | a group run starts for an agent (`agent_id`, `agent_name`, `through_seq`) |
-| `group.delivery.finished` | that run ends (`agent_id`, `through_seq`) |
+| `group.delivery.started` | a group run starts for an agent (`agent_id`, `agent_name`, `through_seq`, `run_id`) |
+| `group.delivery.finished` | that run ends (`agent_id`, `through_seq`, `run_id`) |
 | `group.delivery.failed` | a delivery fails; carries the error entry |
 | `group.cleared` | an admin clears the chat; carries the chat state |

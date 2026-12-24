@@ -200,7 +200,9 @@ export class Runs {
         deliveredThrough,
       }),
     ];
-    const runId = newId("r");
+    const runId = delivery.runId ?? newId("r");
+    // An interrupt before admission drops the delivery: no run, and the cursor moves past it.
+    if (delivery.interrupted?.()) return;
     const runMetadata = preparedRunMetadata(prepared, recipients ? { recipients } : null);
     const woke = wakeMessage(prepared.historyRows, agentId, deliveredThrough);
     await this.startDelivery(runId, agentId, prepared.agent.instance_id, () =>
@@ -221,6 +223,8 @@ export class Runs {
         new Date(),
       ),
     );
+    // An interrupt between that check and the run's creation found nothing to cancel.
+    if (delivery.interrupted?.()) this.generations.cancelEvent(runId)?.set();
     await this.generations.task(runId);
     await this.db.completeGroupDelivery(
       { id: runId, agent_id: agentId, group_chat_through_seq: throughSeq },

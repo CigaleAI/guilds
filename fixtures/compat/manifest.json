@@ -113,7 +113,7 @@
       "path": "sse/group.txt",
       "source": "GET /api/guilds/{guild_id}/group-chat/stream",
       "generator_version": "1",
-      "sha256": "2e2c10fea1fc1b31ce8208f0ca7584b808e2c9ae15160ae213b128627dcff44c"
+      "sha256": "7e63adee3979fcdd88eef15836276921514d9d2f00e510662bed05ac1c14af17"
     },
     {
       "path": "sse/run-cancel.txt",

@@ -33,6 +33,7 @@ import { getAgent, listAgents } from "../db/agents.js";
 import { getRun } from "../db/runs.js";
 import type { GroupChatFailure, RecipientRouting } from "../db/schema/index.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
+import { newId } from "../lib/ids.js";
 
 const EVENT_QUEUE_LIMIT = 4096;
 
@@ -89,10 +90,10 @@ function groupChatDatabase(db: Queryable) {
 export type GroupChatDatabase = ReturnType<typeof groupChatDatabase>;
 
 /** A group run starting: its agent, the agent's name while it runs, and the snapshot it sees. */
-export type DeliveryStarted = { agent_id: string; agent_name: string | null; through_seq: number };
+export type DeliveryStarted = { agent_id: string; agent_name: string | null; through_seq: number; run_id: string | null };
 
 /** A group run that finished: its agent, and the snapshot it saw. */
-export type DeliveryFinished = { agent_id: string; through_seq: number };
+export type DeliveryFinished = { agent_id: string; through_seq: number; run_id: string | null };
 
 /** An agent's routine that was created, edited, paused, resumed or deleted. */
 export type RoutinesChanged = { agent_id: string; action: string; schedule_id: string };
@@ -442,8 +443,13 @@ export class GroupChat {
     if (runner === null) {
       return;
     }
-    const targets = interruptTargets([...this._active_for(guildId).keys()], taggedAgentIds);
-    await Promise.all(targets.map((agentId) => runner.cancelAgentRuns(agentId)));
+    const active = this._active_for(guildId);
+    const targets = interruptTargets([...active.keys()], taggedAgentIds).flatMap((agentId) => {
+      const delivery = active.get(agentId);
+      return delivery ? [delivery] : [];
+    });
+    for (const delivery of targets) delivery.interrupted = true;
+    await Promise.all(targets.map((delivery) => runner.cancelRun(delivery.runId)));
   }
 
   async _tags(guildId: string, text: string): Promise<GroupTags> {
@@ -653,6 +659,8 @@ export class GroupChat {
       id: agent.id,
       name: agent.name,
       throughSeq: through.snapshot,
+      runId: newId("r"),
+      interrupted: false,
     };
     active.set(delivery.id, delivery);
     const recipients = through.pick ? serializeRecipientDecision(through.pick.decision) : null;
@@ -661,6 +669,8 @@ export class GroupChat {
       throughSeq: through.snapshot,
       deliveredThrough: agent.group_chat_delivered_through,
       recipients,
+      runId: delivery.runId,
+      interrupted: () => delivery.interrupted,
     }).finally(() => {
       active.delete(delivery.id);
       this._kick(guildId).set();
@@ -677,6 +687,7 @@ export class GroupChat {
       agent_id: delivery.agentId,
       agent_name: active?.name ?? null,
       through_seq: delivery.throughSeq,
+      run_id: delivery.runId ?? null,
     });
     const seen = runner.lockGeneration;
     try {
@@ -685,6 +696,7 @@ export class GroupChat {
       await this.publish(guildId, "group.delivery.finished", {
         agent_id: delivery.agentId,
         through_seq: delivery.throughSeq,
+        run_id: delivery.runId ?? null,
       });
     } catch (error) {
       await this._delivery_error(guildId, delivery, { error, seen });

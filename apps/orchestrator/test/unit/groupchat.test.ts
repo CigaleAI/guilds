@@ -444,6 +444,7 @@ class FakeRunner implements GroupRunner {
       throw new DeliveryDisabledError("agent is disabled by a blocking issue");
     }
     this.started.push(agentId);
+    if (delivery.runId) this.runIds.set(agentId, delivery.runId);
     const gate = this.gates.get(agentId) ?? this.gate;
     if (gate) {
       await gate.wait();
@@ -452,7 +453,12 @@ class FakeRunner implements GroupRunner {
     this.delivery_cursors.push(deliveredThrough);
   }
 
-  async cancelAgentRuns(agentId: string): Promise<void> {
+  /** The run id each started delivery was given, by agent. */
+  runIds = new Map<string, string>();
+
+  async cancelRun(runId: string): Promise<void> {
+    const agentId = [...this.runIds].find(([, id]) => id === runId)?.[0];
+    if (agentId === undefined) return;
     this.cancelled.push(agentId);
     this.gates.get(agentId)?.set();
   }
@@ -465,7 +471,7 @@ async function waitStarted(runner: FakeRunner, count: number): Promise<void> {
 }
 
 function activeDelivery(id: string, throughSeq: number): ActiveDelivery {
-  return { id, name: id, throughSeq };
+  return { id, name: id, throughSeq, runId: `r_${id}`, interrupted: false };
 }
 
 async function waitDispatch(chat: GroupChat, guildId = "guild_1"): Promise<void> {
@@ -1352,6 +1358,33 @@ describe("groupchat", { concurrency: 1 }, () => {
     await waitDispatch(chat);
     assert.deepEqual(runner.cancelled, ["a_1"]);
     assert.deepEqual(runner.deliveries.at(-1), ["a_1", 2]);
+  });
+
+  test("interrupt_cancels_the_run_id_each_delivery_published_and_untagged_cancels_every_delivery", async () => {
+    const { chat } = seed();
+    const runner = new FakeRunner();
+    const cancelledRuns: string[] = [];
+    const cancel = runner.cancelRun.bind(runner);
+    runner.cancelRun = async (runId: string) => {
+      cancelledRuns.push(runId);
+      await cancel(runId);
+    };
+    runner.gates.set("a_1", new AsyncEvent());
+    runner.gates.set("a_2", new AsyncEvent());
+    chat.bind(runner);
+    const queue = chat.subscribe("guild_1");
+    await chat.postUser("guild_1", "@researcher @writer dig into this.", OPERATOR);
+    await waitStarted(runner, 2);
+    const started: Record<string, string> = {};
+    while (!queue.empty()) {
+      const [name, data] = await queue.get();
+      if (name === "group.delivery.started") started[String(data.agent_id)] = String(data.run_id);
+    }
+    assert.deepEqual(started, Object.fromEntries(runner.runIds), "each delivery publishes the run id it runs under");
+    assert.notEqual(started.a_1, started.a_2);
+    await chat.postUserInterruption("guild_1", "stop, both of you.", OPERATOR);
+    await waitDispatch(chat);
+    assert.deepEqual(new Set(cancelledRuns), new Set([started.a_1, started.a_2]));
   });
 
   test("post_without_interrupt_cancels_nothing", async () => {

@@ -379,6 +379,17 @@ export class GenerationLoop implements GroupRunner {
     return this.generations.isAgentBusy(agentId);
   }
 
+  async cancelRun(runId: string): Promise<void> {
+    try {
+      await this.cancel(runId);
+    } catch (error) {
+      // The run is not created yet, or ended before the cancel reached it.
+      if (!(error instanceof RunRequestError)) {
+        throw error;
+      }
+    }
+  }
+
   async cancelAgentRuns(agentId: string): Promise<void> {
     for (const runId of this.generations.runIdsOf(agentId)) {
       try {

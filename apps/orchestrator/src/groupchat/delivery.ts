@@ -29,14 +29,18 @@ export type GroupDelivery = {
   throughSeq: number;
   deliveredThrough: number;
   recipients: RecipientRouting | null;
+  /** The id the delivery's run is created under, chosen by the dispatcher so an interrupt can name it. */
+  runId?: string;
+  /** Whether an interrupt reached the delivery: before admission it is dropped, after it its run is cancelled. */
+  interrupted?: () => boolean;
 };
 
 export type GroupRunner = {
   isAgentBusy(agentId: string): boolean;
   waitForLockRelease(seen: number): Promise<void>;
   deliverGroupRun(delivery: GroupDelivery): Promise<void>;
-  /** Stops the run the agent is generating, if any. */
-  cancelAgentRuns(agentId: string): Promise<void>;
+  /** Stops the run, if it is still generating; a run not yet created or already ended is left alone. */
+  cancelRun(runId: string): Promise<void>;
   lockGeneration: number;
 };
 
@@ -45,6 +49,10 @@ export type ActiveDelivery = {
   id: string;
   name: string;
   throughSeq: number;
+  /** The id of the delivery's run, from preparation to completion. */
+  runId: string;
+  /** Set by an interrupt; the run checks it once it is admitted. */
+  interrupted: boolean;
   task?: Promise<void>;
 };
 
