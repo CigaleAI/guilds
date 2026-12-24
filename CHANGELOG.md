@@ -29,7 +29,12 @@ it, with the live text to merge, and takes an optional `base_version`;
 the same check holds when Memory lives in a notes folder. The
 **State › Memory** editor now refuses a save over a Memory written
 since it loaded, keeps your text, and reloads the live one. Saving
-the text Memory already holds no longer adds a version.
+the text Memory already holds no longer adds a version. A routine's
+run now reserves the routine until it ends: a tick leaves its next
+wake-up due, and **Trigger now** is 409 `the routine is already
+running`. The ticker's run records the occurrence it is for
+(`scheduled_for`) and advances the routine in the same transaction,
+so a restart or a second process cannot run one occurrence twice.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its

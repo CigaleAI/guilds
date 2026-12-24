@@ -633,8 +633,8 @@ export class GenerationLoop implements GroupRunner {
   }
 
   /** Admits a generation of the run on its agent; the agent's machine stops counting down to its idle stop. */
-  async beginGeneration(runId: string, agentId: string, instanceId?: string): Promise<void> {
-    const machineId = await this.generations.start(runId, agentId, instanceId);
+  async beginGeneration(runId: string, agentId: string, instanceId?: string, scheduleId?: string): Promise<void> {
+    const machineId = await this.generations.start(runId, agentId, instanceId, scheduleId ?? null);
     const orgId = this.generations.orgOf(runId);
     if (orgId && this.policy !== OPEN_POLICY) {
       this.accessWatches.set(runId, watchExecution(this.policy, orgId, () => {

@@ -959,6 +959,10 @@ export class RecordingDB {
       memory_prompt_hash: memoryPromptHash,
       metadata: {},
     };
+    // An occurrence's run advances its schedule in the same transaction.
+    if (input.occurrence && input.scheduleId) {
+      await this.markScheduleFired(input.scheduleId, input.occurrence.firedAt, input.occurrence.next);
+    }
   }
 
   async createGroupRun(input: NewGroupRun, now: Date) {

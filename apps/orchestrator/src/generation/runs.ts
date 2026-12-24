@@ -8,7 +8,9 @@ import {
   createRun,
   createScheduleRun,
   getRun,
+  type ScheduleOccurrence,
 } from "../db/runs.js";
+import { ScheduleOccurrenceTaken } from "../db/errors.js";
 import {
   getAgentSchedule,
   listDueSchedules,
@@ -30,7 +32,7 @@ import { sleep } from "../lib/event.js";
 import { scheduleWakeUserMessage } from "../schedules/item.js";
 import type { Schedules } from "../schedules/service.js";
 import { planAfterFire, rowTiming } from "../schedules/timing.js";
-import type { ActiveGenerations } from "./active-generations.js";
+import { ROUTINE_RUNNING, type ActiveGenerations } from "./active-generations.js";
 import {
   AgentDisabledError,
   ConflictError,
@@ -85,11 +87,16 @@ type ScheduleWake =
   | { outcome: "started" }
   | { outcome: "busy" }
   | { outcome: "disabled" }
+  | { outcome: "taken" }
   | { outcome: "failed"; failure: OperationFailure };
+
+/** Where a created run generates: its agent and instance, and the routine it reserves when it is a routine's. */
+type DeliverySeat = { agentId: string; instanceId: string; scheduleId?: string };
 
 /** How a created run starts generating: the loop admits it, ends it, and generates it. */
 export type GenerationStarter = {
-  beginGeneration(runId: string, agentId: string, instanceId?: string): Promise<void>;
+  /** With `scheduleId`, the generation also reserves that routine until it ends. */
+  beginGeneration(runId: string, agentId: string, instanceId?: string, scheduleId?: string): Promise<void>;
   endGeneration(runId: string): void;
   generateInBackground(runId: string, generation: number): void;
 };
@@ -174,7 +181,7 @@ export class Runs {
       await create();
     } else {
       try {
-        await this.startCreated(runId, agentId, create, prepared.agent.instance_id);
+        await this.startCreated(runId, { agentId, instanceId: prepared.agent.instance_id }, create);
       } catch (error) {
         if (isAdmissionRefusal(error)) {
           throw new RunRequestError(409, error.message);
@@ -206,7 +213,7 @@ export class Runs {
     if (delivery.interrupted?.()) return;
     const runMetadata = preparedRunMetadata(prepared, recipients ? { recipients } : null);
     const woke = wakeMessage(prepared.historyRows, agentId, deliveredThrough);
-    await this.startDelivery(runId, agentId, prepared.agent.instance_id, () =>
+    await this.startDelivery(runId, { agentId, instanceId: prepared.agent.instance_id }, () =>
       this.db.createGroupRun(
         {
           runId,
@@ -233,8 +240,12 @@ export class Runs {
     );
   }
 
-  /** Creates and starts, as `runId`, the run a schedule wakes its agent with. */
-  async deliverScheduleRun(schedule: ScheduleRow, runId: string = newId("r")): Promise<void> {
+  /**
+   * Creates and starts, as `runId`, the run a schedule wakes its agent with. The run reserves the
+   * schedule until its generation ends. With `occurrence`, the run is that occurrence's and the
+   * schedule advances in the transaction that creates it.
+   */
+  async deliverScheduleRun(schedule: ScheduleRow, runId: string = newId("r"), occurrence?: ScheduleOccurrence): Promise<void> {
     const agentId = schedule.agent_id;
     const prepared = await this.preparedDelivery(agentId, null);
     const instruction = await this.schedules.instructionFor(agentId, schedule);
@@ -249,7 +260,7 @@ export class Runs {
       expanded,
       previousRunAt: schedule.last_run_at ? iso(schedule.last_run_at) : null,
     });
-    await this.startDelivery(runId, agentId, prepared.agent.instance_id, () =>
+    await this.startDelivery(runId, { agentId, instanceId: prepared.agent.instance_id, scheduleId: schedule.id }, () =>
       this.db.createScheduleRun(
         {
           runId,
@@ -262,6 +273,7 @@ export class Runs {
           ...preparedPromptHashes(prepared),
           scheduleId: schedule.id,
           runMetadata: { ...(preparedRunMetadata(prepared) ?? {}), instruction_hash: wake[1].instruction_hash },
+          ...(occurrence ? { occurrence } : {}),
         },
         new Date(),
       ),
@@ -284,12 +296,15 @@ export class Runs {
     if (row.guild_routines_enabled && new Date(row.next_run_at).getTime() <= now.getTime()) {
       throw new RunRequestError(409, "the routine is already due; the scheduler starts it");
     }
+    if (this.generations.isScheduleReserved(row.id)) {
+      throw new RunRequestError(409, ROUTINE_RUNNING);
+    }
     const runId = newId("r");
     try {
       await this.deliverScheduleRun(row, runId);
     } catch (error) {
       if (error instanceof DeliveryBusyError) {
-        throw new RunRequestError(409, "agent is already generating");
+        throw new RunRequestError(409, this.generations.isScheduleReserved(row.id) ? ROUTINE_RUNNING : "agent is already generating");
       }
       if (error instanceof DeliveryDisabledError || error instanceof DeliveryCreateError) {
         throw new RunRequestError(409, error.message);
@@ -309,26 +324,33 @@ export class Runs {
     const when = now ?? new Date();
     for (const row of await this.db.listDueSchedules(when)) {
       // A routine runs from its agent's primary instance until a routine can be pinned to another.
-      if (this.generations.isInstanceBusy({ agentId: row.agent_id, instanceId: primaryInstanceId(row.agent_id) })) {
+      // A routine whose run still generates keeps its next occurrence due until that run ends.
+      if (
+        this.generations.isScheduleReserved(row.id) ||
+        this.generations.isInstanceBusy({ agentId: row.agent_id, instanceId: primaryInstanceId(row.agent_id) })
+      ) {
         continue;
       }
-      const wake = await this.wakeSchedule(row);
-      if (wake.outcome === "busy" || wake.outcome === "disabled") {
+      const next = planAfterFire(row, when);
+      const wake = await this.wakeSchedule(row, { scheduledFor: new Date(row.next_run_at), firedAt: when, next });
+      if (wake.outcome !== "failed") {
+        // A started run advanced the schedule as it was created; a taken occurrence was advanced by the run that took it.
         continue;
       }
-      if (wake.outcome === "failed") {
-        logOperationFailure(wake.failure);
-      }
-      await this.db.markScheduleFired(row.id, when, planAfterFire(row, when));
+      logOperationFailure(wake.failure);
+      await this.db.markScheduleFired(row.id, when, next);
     }
   }
 
   /** Delivers the run a due schedule wakes its agent with, and says how the wake-up went. */
-  private async wakeSchedule(schedule: ScheduleRow): Promise<ScheduleWake> {
+  private async wakeSchedule(schedule: ScheduleRow, occurrence: ScheduleOccurrence): Promise<ScheduleWake> {
     try {
-      await this.deliverScheduleRun(schedule);
+      await this.deliverScheduleRun(schedule, newId("r"), occurrence);
       return { outcome: "started" };
     } catch (error) {
+      if (error instanceof ScheduleOccurrenceTaken) {
+        return { outcome: "taken" };
+      }
       if (error instanceof DeliveryBusyError) {
         return { outcome: "busy" };
       }
@@ -392,14 +414,9 @@ export class Runs {
    * Starts a delivered run. An agent that became busy meanwhile makes the delivery wait for it to
    * be free; one a blocking issue disabled meanwhile puts the delivery off.
    */
-  private async startDelivery(
-    runId: string,
-    agentId: string,
-    instanceId: string,
-    create: () => Promise<void>,
-  ): Promise<void> {
+  private async startDelivery(runId: string, seat: DeliverySeat, create: () => Promise<void>): Promise<void> {
     try {
-      await this.startCreated(runId, agentId, create, instanceId);
+      await this.startCreated(runId, seat, create);
     } catch (error) {
       if (error instanceof ConflictError) {
         throw new DeliveryBusyError();
@@ -412,13 +429,8 @@ export class Runs {
   }
 
   /** Admits the run's generation, creates the run, and generates it; a run that fails to be created frees its agent. */
-  private async startCreated(
-    runId: string,
-    agentId: string,
-    create: () => Promise<void>,
-    instanceId?: string,
-  ): Promise<void> {
-    await this.starter.beginGeneration(runId, agentId, instanceId);
+  private async startCreated(runId: string, seat: DeliverySeat, create: () => Promise<void>): Promise<void> {
+    await this.starter.beginGeneration(runId, seat.agentId, seat.instanceId, seat.scheduleId);
     try {
       await create();
     } catch (error) {

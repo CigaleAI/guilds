@@ -1,8 +1,9 @@
 import type { InferSelectModel } from "drizzle-orm";
-import { InstanceNotReady, RowMissing } from "./errors.js";
+import { InstanceNotReady, RowMissing, ScheduleOccurrenceTaken } from "./errors.js";
 import type { InstanceId } from "../lib/instance-ids.js";
 import { formatJsonb } from "./codecs.js";
-import { type Queryable, stamp, withTransaction } from "./pg.js";
+import { isUniqueViolation, type Queryable, stamp, withTransaction } from "./pg.js";
+import { markScheduleFired, type PlannedWake } from "./schedules.js";
 import { messages, runs, type MessageMetadata, type MessagePayload, type RunError, type RunMetadata, type RunScriptSnapshot, type SecretRef } from "./schema/index.js";
 import { incrementUsage, messageCostUsd } from "./usage.js";
 
@@ -101,7 +102,15 @@ export type NewScheduleRun = {
   memoryPromptHash: string;
   scheduleId?: string | null | undefined;
   runMetadata?: Run["metadata"] | undefined;
+  /** The occurrence a scheduler's run is for, and the schedule's next wake-up; a manual trigger has none. */
+  occurrence?: ScheduleOccurrence | undefined;
 };
+
+/**
+ * The occurrence of a routine a run is for: the due time it was planned at, when it fired, and
+ * the wake-up after it. The run's insert and the schedule's advance commit together.
+ */
+export type ScheduleOccurrence = { scheduledFor: Date; firedAt: Date; next: PlannedWake };
 
 /** A run of any kind and the messages it opens with. */
 export type NewRun = {
@@ -119,6 +128,8 @@ export type NewRun = {
   memoryPromptHash: string;
   groupChatThroughSeq?: number | null | undefined;
   scheduleId?: string | null | undefined;
+  /** The routine occurrence the run is for, unique per schedule. */
+  scheduledFor?: Date | null | undefined;
   runMetadata?: Run["metadata"] | undefined;
   wakeGroupMessageId?: number | null | undefined;
   startedByUserId?: string | null | undefined;
@@ -263,12 +274,12 @@ export async function insertRun(pool: Queryable, run: NewRun, now: Date): Promis
          id, agent_id, org_id, status, config_snapshot, created_at, updated_at,
          system_prompt_hash, task_prompt_hash, memory_prompt_hash,
          kind, group_chat_through_seq, metadata, schedule_id,
-         wake_group_message_id, started_by_user_id, instance_id, instance_ordinal
+         wake_group_message_id, started_by_user_id, instance_id, instance_ordinal, scheduled_for
        )
        VALUES (
          $1, $2,
          (SELECT p.org_id FROM agents a JOIN guilds p ON p.id = a.guild_id WHERE a.id = $2),
-         'active', $3::jsonb, $4, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15
+         'active', $3::jsonb, $4, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15, $16
        )`,
       [
         run.runId,
@@ -286,6 +297,7 @@ export async function insertRun(pool: Queryable, run: NewRun, now: Date): Promis
         run.startedByUserId ?? null,
         run.instanceId,
         ordinal,
+        run.scheduledFor ? stamp(run.scheduledFor) : null,
       ],
     );
     for (const [seq, [payload, metadata]] of rows.entries()) {
@@ -362,6 +374,29 @@ export async function createScheduleRun(
   run: NewScheduleRun,
   now: Date,
 ): Promise<void> {
+  const { occurrence } = run;
+  if (!occurrence) {
+    await insertScheduleRun(pool, run, now);
+    return;
+  }
+  // The occurrence's run and the schedule's advance commit together, so a restart between them
+  // cannot fire the occurrence again, and a second insert for it is refused by the unique index.
+  try {
+    await withTransaction(pool, async (client) => {
+      await insertScheduleRun(client, run, now);
+      if (run.scheduleId) {
+        await markScheduleFired(client, run.scheduleId, occurrence.firedAt, occurrence.next);
+      }
+    });
+  } catch (error) {
+    if (isUniqueViolation(error) && error.constraint === "runs_schedule_occurrence") {
+      throw new ScheduleOccurrenceTaken(run.scheduleId ?? "");
+    }
+    throw error;
+  }
+}
+
+async function insertScheduleRun(pool: Queryable, run: NewScheduleRun, now: Date): Promise<void> {
   await insertRun(
     pool,
     {
@@ -377,6 +412,7 @@ export async function createScheduleRun(
       taskPromptHash: run.taskPromptHash,
       memoryPromptHash: run.memoryPromptHash,
       scheduleId: run.scheduleId,
+      scheduledFor: run.occurrence?.scheduledFor ?? null,
       runMetadata: run.runMetadata,
     },
     now,

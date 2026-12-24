@@ -9,6 +9,9 @@ import type { SandboxHandle } from "../sandbox/sdk.js";
 import { CancelEvent } from "../toolbox/index.js";
 import { AgentDisabledError, ConflictError, RunRequestError } from "./errors.js";
 
+/** The refusal of a routine run while another run of the same routine generates. */
+export const ROUTINE_RUNNING = "the routine is already running";
+
 /** The db/ functions the generations in progress read their agents and what disables them through. */
 export type ActiveGenerationsDatabase = {
   getAgent: BoundQuery<typeof getAgent>;
@@ -115,6 +118,11 @@ export class ActiveGenerations {
   }
 
   /** Whether the instance is claimed, or held by its own, its agent's, or its guild's hold. */
+  /** Whether a run of the schedule holds its reservation, from its claim to the end of its generation. */
+  isScheduleReserved(scheduleId: string): boolean {
+    return this.schedules.has(scheduleId);
+  }
+
   isInstanceBusy(seat: InstanceSeat): boolean {
     return !this.isAvailable({ guildId: "", machineId: null, ...seat });
   }
@@ -255,7 +263,7 @@ export class ActiveGenerations {
       scheduleId,
     );
     if (claim === null) {
-      throw new ConflictError("agent is already generating");
+      throw new ConflictError(scheduleId !== null && this.schedules.has(scheduleId) ? ROUTINE_RUNNING : "agent is already generating");
     }
     await this.revalidate(claim);
     this.begin(claim);

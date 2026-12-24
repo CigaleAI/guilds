@@ -1,4 +1,5 @@
 import { asInstanceId } from "../../src/lib/instance-ids.js";
+import type { ScheduleOccurrence } from "../../src/db/runs.js";
 import assert from "node:assert/strict";
 import { PLATFORM_SEED_TOOLS } from "../../src/access/runtime.js";
 import { existsSync, mkdirSync, readFileSync as _readFileSync, writeFileSync } from "node:fs";
@@ -981,13 +982,18 @@ describe("generation", { concurrency: 1 }, () => {
     const { loop, db } = await seededLoop();
     const now = new Date("2026-09-12T16:00:00Z");
     db.due_schedules = [scheduleRow()];
-    loop.runs.deliverScheduleRun = async (row) => {
+    const occurrences: Array<ScheduleOccurrence | undefined> = [];
+    loop.runs.deliverScheduleRun = async (row, _runId, occurrence) => {
       db.delivered = row.id;
+      occurrences.push(occurrence);
     };
     await loop.runs.fireDueSchedules(now);
     assert.equal(db.delivered, "sch_1");
-    assert.equal(db.fired[0]?.id, "sch_1");
-    assert.equal((db.fired[0]?.next_run_at as Date).getTime(), nextRunAt(now, "*/30 * * * *").getTime());
+    // The occurrence's run advances the schedule as it is created, so the tick does not.
+    assert.deepEqual(db.fired, []);
+    assert.equal(occurrences[0]?.scheduledFor.getTime(), new Date(scheduleRow().next_run_at).getTime());
+    assert.equal(occurrences[0]?.firedAt.getTime(), now.getTime());
+    assert.equal(occurrences[0]?.next.at.getTime(), nextRunAt(now, "*/30 * * * *").getTime());
   });
 
   test("delete_guild_blocks_new_runs_while_deleting", async () => {

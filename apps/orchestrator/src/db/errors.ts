@@ -98,3 +98,11 @@ export class AgentHasInstances extends Error {
     this.name = "AgentHasInstances";
   }
 }
+
+/** A routine occurrence that already has its run: another tick or process created it first. */
+export class ScheduleOccurrenceTaken extends Error {
+  constructor(scheduleId: string) {
+    super(`schedule ${scheduleId} already has a run for this occurrence`);
+    this.name = "ScheduleOccurrenceTaken";
+  }
+}
