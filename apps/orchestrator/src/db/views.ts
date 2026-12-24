@@ -56,6 +56,8 @@ export type RunView = Pick<
   | "memory_prompt_hash"
   | "kind"
   | "group_chat_through_seq"
+  | "instance_id"
+  | "instance_ordinal"
 > & {
   config_snapshot: PublicRunConfigSnapshot;
   generating: boolean;
@@ -89,6 +91,8 @@ export function runItem(row: RunRow, generating: boolean): RunView {
     updated_at: iso(row.updated_at),
     kind: row.kind,
     group_chat_through_seq: row.group_chat_through_seq,
+    instance_id: row.instance_id,
+    instance_ordinal: row.instance_ordinal,
     ...scheduleFields(row.schedule_id, row.metadata),
     ...turnChangeFields(row.metadata),
   };

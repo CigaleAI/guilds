@@ -18486,7 +18486,9 @@
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
-          "group_chat_through_seq": null
+          "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1
         }
       }
     },
@@ -19351,6 +19353,8 @@
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
           "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1,
           "pending_wake": null
         }
       }
@@ -20328,6 +20332,8 @@
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
           "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1,
           "pending_wake": null
         }
       }
@@ -21193,6 +21199,8 @@
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
           "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1,
           "pending_wake": null
         }
       }
@@ -22059,7 +22067,9 @@
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
-          "group_chat_through_seq": null
+          "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1
         }
       }
     },
@@ -36910,7 +36920,9 @@
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
-          "group_chat_through_seq": null
+          "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1
         }
       }
     },
@@ -37777,6 +37789,8 @@
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
           "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1,
           "pending_wake": null
         }
       }
@@ -38641,7 +38655,9 @@
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
-          "group_chat_through_seq": null
+          "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1
         }
       }
     },
@@ -39508,6 +39524,8 @@
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
           "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1,
           "pending_wake": null
         }
       }
@@ -40381,6 +40399,8 @@
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
           "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1,
           "pending_wake": null
         }
       }
@@ -41429,7 +41449,9 @@
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
-          "group_chat_through_seq": null
+          "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1
         }
       }
     },

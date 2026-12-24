@@ -2,6 +2,7 @@ import { Type } from "typebox";
 import { requireVisibleAgent } from "../agents/access.js";
 import {
   addAgentInstance,
+  listAgentInstances,
   copyAgentLogins,
   deleteAgent,
   removeAgentInstance,
@@ -157,6 +158,12 @@ export async function registerAgentRoutes(app: RouteApp, deps: RouteDeps): Promi
       return reconfigureAgentFromPage(services, request.params.agent_id, user.id, patch);
     },
   );
+
+  app.get("/api/agents/:agent_id/instances", { schema: { params: AgentParams } }, async (request) => {
+    const user = await currentUser(db, request, deps);
+    const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
+    return listAgentInstances(services, agent);
+  });
 
   app.post(
     "/api/agents/:agent_id/instances",

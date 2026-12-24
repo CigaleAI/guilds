@@ -212,3 +212,28 @@ test("a subscription agent's instance whose login check failed is passed over, w
   await markHarnessLogin(database.pool, primaryInstanceId(owner), { harness: "codex", account: null }, now);
   assert.equal(await generations.dispatchInstance(owner), owner, "both eligible: lowest ordinal first");
 });
+
+test("the agent's instances list each one's ordinal, state and whether it generates; a run names its instance", { timeout: 60_000 }, async () => {
+  hold = deferred<void>();
+  const started = await startRun({ message: "on two", instance_id: second });
+  assert.equal(started.statusCode, 202, started.body);
+  assert.equal(started.json().instance_id, second);
+  assert.equal(started.json().instance_ordinal, 2);
+  const listed = await app.inject({ method: "GET", url: `/api/agents/${agentId}/instances`, headers: OWNER });
+  assert.equal(listed.statusCode, 200, listed.body);
+  const body = listed.json() as { instances: Array<Record<string, unknown>>; max_instances: number };
+  assert.deepEqual(
+    body.instances.map((instance) => [instance.id, instance.ordinal, instance.state, instance.generating]),
+    [
+      [agentId, 1, "ready", false],
+      [second, 2, "ready", true],
+    ],
+  );
+  assert.equal(body.max_instances, 1, "the default policy allows one");
+  const stranger = await app.inject({
+    method: "GET",
+    url: `/api/agents/${agentId}/instances`,
+    headers: { "X-Guilds-User": "user_stranger", "X-Guilds-Org": "org_home" },
+  });
+  assert.ok([401, 403, 404].includes(stranger.statusCode), stranger.body);
+});
