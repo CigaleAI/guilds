@@ -106,6 +106,14 @@ For those, the orchestrator opens the folder on the host directly.
 It guards that access: a path must stay inside the home, and a link
 cannot lead out of it ([Agent home files](#agent-home-files)).
 
+### Instances
+
+Each [instance](agents.md#instances) has a home of its own,
+`/home/<instance id>`; the first instance's is `/home/<agent id>`.
+Files, browser profile, harness logins and git tokens in one home are
+not seen by another. A home is made when its instance's first run
+starts, and removed with its instance.
+
 ## In the app
 
 **CLI** tab, on every agent's inspector: nothing starts until

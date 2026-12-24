@@ -178,6 +178,12 @@ For the same reason, an operator cannot place an agent on a machine
 that hosts an agent of a guild they cannot see
 ([Security register](../architecture/security-register.md#sec-26--a-member-could-place-an-agent-beside-a-private-guilds-agents)).
 
+### Instances
+
+Each [instance](agents.md#instances) of an agent takes a slot on the
+agent's machine, so `maxAgentsPerMachine` counts instances. Every
+instance of an agent is on the same machine; a move moves them all.
+
 ## In the app
 
 ### Settings › Machines

@@ -110,6 +110,13 @@ with.
 - Run transcripts are not artifacts. No agent tool searches runs or
   earlier Memory versions. `note_find` searches notes.
 
+### Instances
+
+Every [instance](agents.md#instances) of an agent shares its one
+Memory. A `memory_write` over a Memory another run changed since it
+read it is refused with the live text, so two instances don't
+overwrite each other.
+
 ## In the app
 
 The agent's **State › Memory** view shows Memory and every earlier

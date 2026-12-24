@@ -70,6 +70,26 @@ Adding, removing and copying logins into instances is limited to 10 requests
 per minute per user on each of the three routes. A request over the limit
 returns 429 with `Retry-After` and changes nothing.
 
+**Added.** An agent can work from several instances at once.
+`MAX_INSTANCES_PER_AGENT` (default 1, at most 8) sets how many core's
+policy allows; an extension's policy sets its own `maxInstancesPerAgent`.
+New work goes to the first instance that is ready, free and, for a
+subscription agent, has a recorded harness login. If none has a login,
+the first free one takes it and fails as a single instance would. A
+failed login never disables the agent. A run opened without a message
+goes to the ready instance with the fewest active runs.
+`POST /api/agents/:agent_id/runs` takes an optional `instance_id`, and
+`GET /api/agents/:agent_id/instances` lists each instance's ordinal,
+state, logins, disk and whether it is generating, with `max_instances`.
+A run's view carries `instance_id` and `instance_ordinal`. **Settings ›
+Machine** lists the instances with **Add instance** (copying the first
+instance's browser logins by default) and **Remove**. **New session**,
+**CLI** and **Browser** offer an instance picker, a session's title names
+its instance after the first, and the inspector header reads `2 of 3
+running`. A recipe role may set `instances` (1 to 8): capture writes it,
+validation refuses more than the plan allows, and apply creates the
+instances. Log lines about one instance carry `instance_id`.
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.

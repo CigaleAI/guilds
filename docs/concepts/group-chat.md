@@ -213,6 +213,12 @@ Clearing removes only the chat. Agents keep their
 [Memory](memory.md) and notes, and past runs keep the messages their
 prompts were built from.
 
+### Instances
+
+An agent with several [instances](agents.md#instances) still has one
+group-chat cursor and at most one live delivery, on whichever instance
+is free first.
+
 ## In the app
 
 ### The chat

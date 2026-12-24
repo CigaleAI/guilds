@@ -210,6 +210,12 @@ GitHub connection deletes the repositories added through it, and
 deleting a secret deletes the repositories whose access token it
 holds.
 
+### Instances
+
+Each [instance](../agents.md#instances) clones into its own home and
+holds its own short-lived git tokens; a branch pushed from one instance
+is fetched by another like any remote branch.
+
 ## In the app
 
 ### The guild's Settings

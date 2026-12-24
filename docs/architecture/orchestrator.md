@@ -318,14 +318,20 @@ refusal of the store with 404, but an invalid path with 422
 
 ### Work queuing
 
-An agent runs at most one generation at a time (`ActiveGenerations` in
-`generation/active-generations.ts`). Direct, group, and schedule work
-all take that same lock. Work waits in that registry, in group
-dispatch, and in the schedule's `next_run_at`, never in a job table.
+Each instance of an agent runs at most one generation at a time
+(`ActiveGenerations` in `generation/active-generations.ts`): a caller
+claims an instance, revalidates it, and begins or releases the claim.
+New work picks its instance first (`generation/dispatch.ts`): the first
+ready, unclaimed instance that is eligible (for a subscription agent,
+its home has a recorded harness login), else the first unclaimed one.
+Direct, group, and schedule work all take the same claims. Work waits
+in that registry, in group dispatch, and in the schedule's
+`next_run_at`, never in a job table.
 
-| Incoming work | If the agent is already generating |
+| Incoming work | If no instance of the agent is free |
 | --- | --- |
 | Direct chat (message) | HTTP **409**; the operator retries |
+| Message to a run | HTTP **409** while the run's instance generates |
 | Group delivery | **Wait** for lock release, then retry |
 | Due schedule | **Skip** this tick; `next_run_at` stays due |
 

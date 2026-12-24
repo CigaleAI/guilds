@@ -152,6 +152,14 @@ reference for the agent to read when needed. The instruction has its
 own two-level, 64 KB embed limit. An inaccessible embed becomes a
 marker. Exceeding the limit prevents the run from starting.
 
+### Instances
+
+A routine belongs to the agent, not to an instance. Its run goes to the
+first eligible free [instance](agents.md#instances); with none free, the
+routine stays due for the next tick. One routine has at most one run
+generating, and different routines of one agent run on different
+instances at once.
+
 ## In the app
 
 ### Routine tab
