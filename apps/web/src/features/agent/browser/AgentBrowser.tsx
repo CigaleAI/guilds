@@ -7,6 +7,9 @@ import type { RfbConnection } from "../../../api/types/agents";
 import { isNovncUi } from "../../../api/wire";
 import { copyText } from "../../../app/clipboard";
 import { Button, IconButton, TextField, EmptyState, StatusBadge } from "@guildsrun/ui";
+import { InstancePicker } from "../instances/InstancePicker";
+import { instanceViewPath } from "../instances/instances";
+import { useInstancePick } from "../instances/useInstancePick";
 /** The browser desktop is fixed at 1280 × 720 and scales to the pane. */
 const desktopRatio = 16 / 9;
 
@@ -32,12 +35,10 @@ const embedStyle = `
   }
 `;
 
-function viewerUrl(agentId: string, nonce: number): string {
-  const base = `/api/agents/${encodeURIComponent(agentId)}/browser/vnc`;
+function viewerUrl(viewPath: string, nonce: number): string {
+  const base = `/${viewPath}/browser/vnc`;
   // noVNC opens its socket at the origin root plus `path`, so the path carries no leading slash.
-  const socket = encodeURIComponent(
-    `api/agents/${encodeURIComponent(agentId)}/browser/vnc/websockify`,
-  );
+  const socket = encodeURIComponent(`${viewPath}/browser/vnc/websockify`);
   return `${base}/vnc.html?autoconnect=1&reconnect=1&resize=scale&path=${socket}&_=${nonce}`;
 }
 
@@ -118,11 +119,13 @@ export function AgentBrowser() {
   const enabled = agent.data?.config.browser ?? false;
   const [session, setSession] = useState<Session>({ kind: "starting" });
   const [attempt, setAttempt] = useState(0);
+  const instance = useInstancePick(agentId);
+  const viewPath = instanceViewPath(agentId, instance.instanceId);
 
   useEffect(() => {
     if (!enabled) return;
     let current = true;
-    api(`/api/agents/${encodeURIComponent(agentId)}/browser`).then(
+    api(`/${viewPath}/browser`).then(
       () => current && setSession({ kind: "live", nonce: Date.now() }),
       (error: Error) =>
         current &&
@@ -131,11 +134,15 @@ export function AgentBrowser() {
     return () => {
       current = false;
     };
-  }, [agentId, enabled, attempt]);
+  }, [viewPath, enabled, attempt]);
 
   const restart = () => {
     setSession({ kind: "starting" });
     setAttempt((count) => count + 1);
+  };
+  const onPick = (instanceId: string) => {
+    setSession({ kind: "starting" });
+    instance.pick(instanceId);
   };
 
   if (agent.data && !enabled) return <BrowserOff guildId={guildId} agentId={agentId} />;
@@ -145,9 +152,11 @@ export function AgentBrowser() {
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-7 py-5">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm text-fg-2">
-          Chromium on the agent's machine. Its signed-in profile stays in /home/{agentId}/.browser.
+          Chromium on the agent's machine. Its signed-in profile stays in{" "}
+          {`/home/${instance.instanceId}/.browser`}.
         </span>
         <span className="flex-1" />
+        <InstancePicker instance={instance} onPick={onPick} />
         <StatusBadge status={badge.status}>{badge.label}</StatusBadge>
         <IconButton
           icon={RotateCw}
@@ -159,7 +168,7 @@ export function AgentBrowser() {
       {session.kind === "live" ? (
         <Viewer
           key={session.nonce}
-          agentId={agentId}
+          viewPath={viewPath}
           name={agent.data?.name ?? "Agent"}
           nonce={session.nonce}
         />
@@ -177,9 +186,9 @@ export function AgentBrowser() {
   );
 }
 
-type ViewerProps = { agentId: string; name: string; nonce: number };
+type ViewerProps = { viewPath: string; name: string; nonce: number };
 
-function Viewer({ agentId, name, nonce }: ViewerProps) {
+function Viewer({ viewPath, name, nonce }: ViewerProps) {
   const area = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const rfb = useRef<RfbConnection | null>(null);
@@ -305,7 +314,7 @@ function Viewer({ agentId, name, nonce }: ViewerProps) {
         <iframe
           ref={frame}
           title={`${name} browser`}
-          src={viewerUrl(agentId, nonce)}
+          src={viewerUrl(viewPath, nonce)}
           onLoad={onLoad}
           style={{ width: size.width, height: size.height }}
           className="rounded-lg bg-panel"

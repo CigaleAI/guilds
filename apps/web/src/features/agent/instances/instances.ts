@@ -88,3 +88,12 @@ export function pickedInstance(
 export function instanceSuffix(ordinal: number): string {
   return ordinal > 1 ? ` · ${instanceLabel(ordinal)}` : "";
 }
+
+/**
+ * The path, without a leading slash, an instance's terminal and browser are served under: the
+ * agent's own for its first instance, else the instance's.
+ */
+export function instanceViewPath(agentId: string, instanceId: string): string {
+  const agent = `api/agents/${encodeURIComponent(agentId)}`;
+  return instanceId === agentId ? agent : `${agent}/instances/${encodeURIComponent(instanceId)}`;
+}

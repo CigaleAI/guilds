@@ -4,6 +4,7 @@ import {
   instanceLabel,
   instanceOptions,
   instanceSuffix,
+  instanceViewPath,
   pickedInstance,
   instanceStatus,
   loginMissing,
@@ -76,4 +77,9 @@ test("a picker offers Any and each ready instance, and nothing while fewer than 
 test("a session's label names its instance after the first", () => {
   assert.equal(instanceSuffix(1), "");
   assert.equal(instanceSuffix(2), " · #2");
+});
+
+test("an instance's terminal and browser are under the agent's path for the first, else the instance's", () => {
+  assert.equal(instanceViewPath("a_1", "a_1"), "api/agents/a_1");
+  assert.equal(instanceViewPath("a_1", "inst_2"), "api/agents/a_1/instances/inst_2");
 });

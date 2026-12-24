@@ -4,15 +4,19 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../../../api/client";
 import { useAgent } from "../../../api/queries/agents";
 import { Button, IconButton, EmptyState, StatusBadge } from "@guildsrun/ui";
+import { InstancePicker } from "../instances/InstancePicker";
+import { instanceViewPath } from "../instances/instances";
+import { useInstancePick } from "../instances/useInstancePick";
+
 type Session =
   | { kind: "idle" }
   | { kind: "starting" }
   | { kind: "live"; nonce: number }
   | { kind: "failed"; detail: string };
 
-function terminalUrl(agentId: string, nonce: number): string {
+function terminalUrl(viewPath: string, nonce: number): string {
   // ttyd opens its socket and its token request next to the page, so the path ends in a slash.
-  return `/api/agents/${encodeURIComponent(agentId)}/cli/tty/?_=${nonce}`;
+  return `/${viewPath}/cli/tty/?_=${nonce}`;
 }
 
 /**
@@ -24,7 +28,15 @@ export function AgentCli() {
   const { agentId } = useParams({ from: "/guilds/$guildId/agents/$agentId" });
   const agent = useAgent(agentId);
   const [session, setSession] = useState<Session>({ kind: "idle" });
+  const instance = useInstancePick(agentId);
+  const viewPath = instanceViewPath(agentId, instance.instanceId);
+  const home = `/home/${instance.instanceId}`;
   const mounted = useRef(true);
+  // Another instance's terminal is another shell: the tab waits to be started on it.
+  const onPick = (instanceId: string) => {
+    instance.pick(instanceId);
+    setSession({ kind: "idle" });
+  };
 
   useEffect(() => {
     mounted.current = true;
@@ -35,7 +47,7 @@ export function AgentCli() {
 
   const start = () => {
     setSession({ kind: "starting" });
-    api(`/api/agents/${encodeURIComponent(agentId)}/cli`, { method: "POST" }).then(
+    api(`/${viewPath}/cli`, { method: "POST" }).then(
       () => mounted.current && setSession({ kind: "live", nonce: Date.now() }),
       (error: Error) =>
         mounted.current &&
@@ -49,11 +61,14 @@ export function AgentCli() {
         <EmptyState
           icon={SquareTerminal}
           title="Open a terminal on this agent's machine"
-          description={`Starting it wakes the machine, which stays up for five minutes after the last input. The machine is shared with the other agents on it. The shell runs in /home/${agentId} with the agent's port block; no secret values reach it.`}
+          description={`Starting it wakes the machine, which stays up for five minutes after the last input. The machine is shared with the other agents on it. The shell runs in ${home} with the agent's port block; no secret values reach it.`}
           action={
-            <Button size="sm" onClick={start}>
-              Start the terminal
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <InstancePicker instance={instance} onPick={onPick} />
+              <Button size="sm" onClick={start}>
+                Start the terminal
+              </Button>
+            </div>
           }
         />
       </div>
@@ -64,11 +79,12 @@ export function AgentCli() {
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-7 py-5">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm text-fg-2">
-          Bash in /home/{agentId}, on the machine the agent shares with the other agents there. It
+          Bash in {home}, on the machine the agent shares with the other agents there. It
           stays up for five minutes after the last input; once it stops, the terminal waits until you
           restart it. No secret values reach it.
         </span>
         <span className="flex-1" />
+        <InstancePicker instance={instance} onPick={onPick} />
         <StatusBadge
           status={session.kind === "live" ? "ok" : session.kind === "failed" ? "failed" : "running"}
         >
@@ -85,7 +101,7 @@ export function AgentCli() {
         <iframe
           key={session.nonce}
           title={`${agent.data?.name ?? "Agent"} terminal`}
-          src={terminalUrl(agentId, session.nonce)}
+          src={terminalUrl(viewPath, session.nonce)}
           className="min-h-0 w-full flex-1 rounded-lg bg-panel"
         />
       ) : session.kind === "failed" ? (
