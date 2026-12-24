@@ -73,6 +73,8 @@ returns 429 with `Retry-After` and changes nothing.
 **Added.** An agent can work from several instances at once.
 `MAX_INSTANCES_PER_AGENT` (default 1, at most 8) sets how many core's
 policy allows; an extension's policy sets its own `maxInstancesPerAgent`.
+A pull request's preview (`scripts/preview-stack.sh`) sets it to 2 in its
+own `.env` and checks the agent `preview` has room for a second instance.
 New work goes to the first instance that is ready, free and, for a
 subscription agent, has a recorded harness login. If none has a login,
 the first free one takes it and fails as a single instance would. A

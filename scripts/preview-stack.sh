@@ -18,6 +18,9 @@
 #   PREVIEW_MODEL          required; a {provider}/{model} id, the provider being the part before the first slash
 #   PREVIEW_RUNTIME_IMAGE  the agent runtime image, pulled; ghcr.io/cigaleai/guilds-agent-runtime:latest by default
 #   PREVIEW_PORT           the orchestrator's loopback port; 18090 by default. `down` reads it too
+#
+# The preview's agents may have two instances each (MAX_INSTANCES_PER_AGENT=2, written to the copy's
+# .env only), so a reviewer can add a second instance; an install keeps its default of one.
 set -euo pipefail
 
 # The stack takes its values from the copy's .env, never from the caller's shell or a Makefile's exports.
@@ -87,6 +90,28 @@ id_of() {
   python3 -c 'import json, sys; d = json.load(sys.stdin); print((d[0] if isinstance(d, list) else d)["id"])'
 }
 
+# Fails unless the preview agent may have two instances and its machine has a free slot for the
+# second: the limit the orchestrator applies, read back, not the value written to .env.
+check_instance_room() {
+  local agent
+  agent="$(curl -fsS "$base/api/guilds/$2/agents" | id_of)" || fail "the preview agent could not be read"
+  curl -fsS "$base/api/agents/$agent/instances" >"$state/instances.json" || fail "the preview agent's instances could not be read"
+  curl -fsS "$base/api/orgs/$1/machines" >"$state/machines.json" || fail "the organisation's machines could not be read"
+  python3 - "$state/instances.json" "$state/machines.json" "$agent" <<'PY' || fail "the preview has no room for a second instance"
+import json, sys
+instances = json.load(open(sys.argv[1]))
+machines = json.load(open(sys.argv[2]))
+if instances["max_instances"] != 2:
+    sys.exit(f"preview: the agent may have {instances['max_instances']} instances, not 2")
+machine = next((m for m in machines if any(a["id"] == sys.argv[3] for a in m["agents"])), None)
+if machine is None:
+    sys.exit("preview: the agent is on no machine")
+taken = sum(len(a["slots"]) for a in machine["agents"]) + machine["hidden_slots"]
+if taken + 1 > 32:
+    sys.exit(f"preview: {machine['name']} has {32 - taken} free slots, not one for a second instance")
+PY
+}
+
 up() {
   for name in PREVIEW_PASSWORD PREVIEW_MODEL_KEY PREVIEW_MODEL; do
     [[ -n "${!name:-}" ]] || fail "$name is required"
@@ -110,6 +135,7 @@ up() {
     echo "preview: $runtime_image could not be pulled, so no agent machine can start: $(tail -n 1 "$state/pull.log")" >&2
   fi
   set_env SANDBOX_IMAGE "$runtime_image"
+  set_env MAX_INSTANCES_PER_AGENT 2
 
   local caddy_image
   caddy_image="$("${compose[@]}" config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["caddy"]["image"])')"
@@ -154,6 +180,7 @@ up() {
     python3 -c 'import json, os; print(json.dumps({"name": "preview", "config": {"model": os.environ["PREVIEW_MODEL"]}, "focus": "Tries the pull request this preview serves."}))' |
       curl -fsS -o /dev/null -H "Content-Type: application/json" --data-binary @- "$base/api/guilds/$guild/agents" ||
       fail "the preview agent could not be created"
+    check_instance_room "$org" "$guild"
   fi
 
   # From outside: the tunnel's hostname can take a while to resolve.
