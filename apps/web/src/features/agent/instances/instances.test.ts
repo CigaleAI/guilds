@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  activityOutdated,
   instanceLabel,
   instanceOptions,
   instanceRunningRunId,
@@ -92,6 +93,18 @@ test("the summary counts running instances only when there are several", () => {
     runningSummary([{ generating: true }, { generating: false }, { generating: true }]),
     "2 of 3 running",
   );
+});
+
+test("an agent read as generating is outdated once its loaded instances show none generating", () => {
+  const running = { generating: true };
+  const stopped = { generating: false };
+  assert.equal(activityOutdated(true, [running, running]), false, "2 of 2 running");
+  assert.equal(activityOutdated(true, [running, stopped]), false, "1 of 2 running");
+  assert.equal(activityOutdated(true, [stopped, stopped]), true, "0 of 2 running");
+  assert.equal(activityOutdated(false, [stopped, stopped]), false, "already idle");
+  assert.equal(activityOutdated(false, [running, stopped]), false, "idle agent, one running");
+  assert.equal(activityOutdated(true, []), false, "instances not loaded");
+  assert.equal(activityOutdated(true, [stopped]), true, "single instance stopped");
 });
 
 test("a picker offers Any and each ready instance, and nothing while fewer than two are ready", () => {

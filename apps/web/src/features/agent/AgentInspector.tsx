@@ -19,7 +19,12 @@ import {
 import { useState } from "react";
 import { useFinishedChatIdleClose } from "./chat/chatLinger";
 import { DisabledAgentNotice } from "./DisabledAgentNotice";
-import { useAgent, useAgentInstances, useDeleteAgent } from "../../api/queries/agents";
+import {
+  useAgent,
+  useAgentInstances,
+  useDeleteAgent,
+  useReconcileAgentActivity,
+} from "../../api/queries/agents";
 import { useBrokenEmbeds } from "../../api/queries/notes";
 import { agentLook, agentStateOf } from "../../app/agents";
 import { useDisablingIssue } from "../../app/issues";
@@ -48,7 +53,7 @@ import {
 import { BrowserLoginStrip } from "./BrowserLoginStrip";
 import { ChatSessionChrome } from "./chat/SessionChrome";
 import { capabilityOn } from "./settings/configForm";
-import { runningSummary } from "./instances/instances";
+import { activityOutdated, runningSummary } from "./instances/instances";
 
 /** The inspector as a sheet ("modal") or the whole window ("full"), remembered across visits. */
 const viewModeKey = "guilds-agent-view-mode";
@@ -205,8 +210,16 @@ export function AgentInspector() {
     setFull(!full);
   };
   const close = () => void navigate({ to: "/guilds/$guildId", params: { guildId } });
-  useFinishedChatIdleClose(agentId, Boolean(agent.data?.generating), onChat, close);
-  const instances = useAgentInstances(agentId, Boolean(agent.data?.generating));
+  const generating = Boolean(agent.data?.generating);
+  useFinishedChatIdleClose(agentId, generating, onChat, close);
+  const instances = useAgentInstances(agentId, generating);
+  const instanceList = instances.data?.instances ?? [];
+  useReconcileAgentActivity(
+    guildId,
+    agentId,
+    activityOutdated(generating, instanceList),
+    instances.dataUpdatedAt,
+  );
 
   return (
     <Sheet open onOpenChange={(open) => !open && close()}>
@@ -219,7 +232,7 @@ export function AgentInspector() {
               name={agent.data.name}
               {...agentLook(agent.data)}
               state={agentStateOf(agent.data, disabling)}
-              instances={runningSummary(instances.data?.instances ?? [])}
+              instances={runningSummary(instanceList)}
               {...(agent.data.focus ? { focus: agent.data.focus } : {})}
               actions={
                 <AgentActions

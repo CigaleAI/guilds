@@ -88,6 +88,19 @@ export function runningSummary(
   return `${instances.filter((instance) => instance.generating).length} of ${instances.length} running`;
 }
 
+/**
+ * Whether the agent read as generating is outdated: its instances, read since, show none
+ * generating. False while the instances are not loaded (an empty list).
+ */
+export function activityOutdated(
+  agentGenerating: boolean,
+  instances: readonly Pick<AgentInstance, "generating">[],
+): boolean {
+  return (
+    agentGenerating && instances.length > 0 && !instances.some((instance) => instance.generating)
+  );
+}
+
 /** The picker's value for "let dispatch choose". */
 export const ANY_INSTANCE = "any";
 

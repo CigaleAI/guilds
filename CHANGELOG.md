@@ -214,6 +214,11 @@ still holds it. A new instance at its ordinal is offered and opens only
 once you pick it; a tab showing **Instance removed** offers an instance
 added elsewhere within seconds.
 
+**Fixed.** An agent whose runs all end while its inspector is open on a
+tab other than **Chat**, such as runs cancelled from another client, reads
+idle within seconds in the inspector header, the sidebar and the guild's
+active count, instead of staying running until the page is reloaded.
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.

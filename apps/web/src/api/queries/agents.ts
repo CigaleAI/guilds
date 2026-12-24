@@ -5,6 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { api } from "../client";
 import type {
   Agent,
@@ -123,6 +124,24 @@ export function useAgentInstances(agentId: string, live = false) {
     queryFn: () => api<AgentInstances>(instancesPath(agentId)),
     refetchInterval: live ? 5000 : false,
   });
+}
+
+/**
+ * Re-reads the agent and its guild's agents whenever instances read at `instancesReadAt` show the
+ * agent's activity is `outdated`, as when its runs end with no Chat open to say so.
+ */
+export function useReconcileAgentActivity(
+  guildId: string,
+  agentId: string,
+  outdated: boolean,
+  instancesReadAt: number,
+) {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!outdated) return;
+    void client.invalidateQueries({ queryKey: agentKeys.agent(agentId) });
+    void client.invalidateQueries({ queryKey: agentKeys.agents(guildId) });
+  }, [client, guildId, agentId, outdated, instancesReadAt]);
 }
 
 /** Adds an instance at `ordinal`; with `copy_logins`, its browser starts with the first instance's profile. */
