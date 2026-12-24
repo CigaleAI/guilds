@@ -320,3 +320,6 @@ export type AgentInstance = {
 
 /** An agent's instances, lowest ordinal first, and how many its plan allows. */
 export type AgentInstances = { instances: AgentInstance[]; max_instances: number };
+
+/** An instance to add: its ordinal, and whether its browser starts with the first instance's profile. */
+export type InstanceAddInput = { ordinal: number; copy_logins: boolean };

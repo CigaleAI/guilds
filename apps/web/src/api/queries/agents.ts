@@ -16,6 +16,7 @@ import type {
   AgentHarness,
   AgentInstance,
   AgentInstances,
+  InstanceAddInput,
   Harness,
   HarnessOffer,
   HarnessCheck,
@@ -124,7 +125,7 @@ export function useAgentInstances(agentId: string) {
 export function useAddInstance(agentId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: { ordinal: number; copy_logins: boolean }) =>
+    mutationFn: (input: InstanceAddInput) =>
       api<Pick<AgentInstance, "id" | "ordinal" | "state">>(instancesPath(agentId), {
         method: "POST",
         body: input,
