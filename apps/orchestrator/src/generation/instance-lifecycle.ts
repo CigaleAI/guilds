@@ -3,6 +3,7 @@
  * finishing at boot what a restart cut off. An added instance is `provisioning` until its home is
  * made; a removed one is `removing` from the moment its runs are detached until its row goes.
  */
+import { writeLog } from "../observability/log.js";
 import type { AgentRow } from "../db/agents.js";
 import {
   addInstance,
@@ -139,7 +140,7 @@ export class InstanceLifecycle {
     } catch (error) {
       return {
         message: "login copy failed",
-        fields: { agent_id: agent.id, machine_id: agent.machine_id, operation: "instance.copy_logins" },
+        fields: { agent_id: agent.id, instance_id: added.id, machine_id: agent.machine_id, operation: "instance.copy_logins" },
         error,
       };
     }
@@ -216,6 +217,12 @@ export class InstanceLifecycle {
           const [status, message] = DETACH_REFUSALS[refused];
           throw new RunRequestError(status, message);
         }
+        writeLog("info", "instance detached: its runs ended, its wake-ups cancelled, its routines paused", {
+          agent_id: agentId,
+          instance_id: instance.id,
+          machine_id: instance.machine_id,
+          operation: "instance.remove",
+        });
         logOperationFailure(await this.finishRemoval(agent, instance.id, instance.machine_slot));
       } finally {
         generations.releaseInstance(instance.id);
@@ -250,11 +257,18 @@ export class InstanceLifecycle {
       if (agent === null) {
         return null;
       }
+      const fields = { agent_id: instance.agent_id, instance_id: instance.id, machine_id: instance.machine_id };
+      writeLog("info", `instance left ${instance.state} is finished at boot`, { ...fields, operation: `instance.${instance.state}` });
       return await this.finishRemoval(agent, instance.id, instance.machine_slot);
     } catch (error) {
       return {
         message: "instance settle failed",
-        fields: { agent_id: instance.agent_id, machine_id: instance.machine_id, operation: `instance.${instance.state}` },
+        fields: {
+          agent_id: instance.agent_id,
+          instance_id: instance.id,
+          machine_id: instance.machine_id,
+          operation: `instance.${instance.state}`,
+        },
         error,
       };
     }

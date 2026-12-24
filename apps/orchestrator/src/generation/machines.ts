@@ -290,7 +290,11 @@ export class AgentMachines {
       }
       return null;
     } catch (error) {
-      return { message: "browser stop failed", fields: { agent_id: agentId, operation: "browser.stop" }, error };
+      return {
+        message: "browser stop failed",
+        fields: { agent_id: agentId, instance_id: instanceId, operation: "browser.stop" },
+        error,
+      };
     }
   }
 
@@ -638,7 +642,7 @@ export class AgentMachines {
     } catch (error) {
       return {
         message: "agent stop failed",
-        fields: { agent_id: agent.id, machine_id: agent.machine_id, operation: "agent.stop" },
+        fields: { agent_id: agent.id, instance_id: seat.instanceId, machine_id: agent.machine_id, operation: "agent.stop" },
         error,
       };
     }

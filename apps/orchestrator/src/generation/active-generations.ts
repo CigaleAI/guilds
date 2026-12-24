@@ -1,3 +1,4 @@
+import { writeLog } from "../observability/log.js";
 import { AdmissionConflictError, type AdmissionCoordinator } from "../admission/coordinator.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import { getOpenBlockingIssue } from "../db/blocking-issues.js";
@@ -454,6 +455,12 @@ export class ActiveGenerations {
       await this.admission.acquire("agent", claim.instanceId, orgId, max);
     } catch (error) {
       if (error instanceof AdmissionConflictError) {
+        writeLog("info", "generation refused: the plan's concurrent runs are taken", {
+          agent_id: claim.agentId,
+          instance_id: claim.instanceId,
+          run_id: claim.runId,
+          operation: "generation.admit",
+        });
         throw new ConflictError(error.message);
       }
       throw error;
