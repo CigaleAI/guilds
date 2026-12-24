@@ -248,6 +248,89 @@ for (const provider of ["mounted", "remote"] as const) {
     assert.deepEqual(leftovers(home(fresh.id)), []);
   });
 
+  test(`a source profile that is a file or a link refuses the copy and the destination still prepares, on ${where}`, async () => {
+    const { agentId, machines, lifecycle, home, profile, seedPrimary } = await setup(provider, `org_lg_kind_${provider}`);
+    seedPrimary();
+    const added = await lifecycle.add(agentId, 2, CAPS, true);
+    const third = await lifecycle.add(agentId, 3, CAPS);
+    const cookies = path.join(profile(third.id), "Default", "Cookies");
+    mkdirSync(path.dirname(cookies));
+    writeFileSync(cookies, "third-cookies");
+    const agent = await getAgent(database.pool, agentId);
+    assert.ok(agent);
+    const copy = { source: added.id, destination: third.id, browser: true, harnesses: [] };
+    const kept = () => {
+      assert.equal(readFileSync(cookies, "utf8"), "third-cookies", "the destination keeps its cookies");
+      assert.ok(lstatSync(profile(third.id)).isDirectory() && !lstatSync(profile(third.id)).isSymbolicLink());
+      assert.deepEqual(leftovers(home(third.id)), []);
+    };
+    const own = path.join(home(added.id), "own-profile");
+    renameSync(profile(added.id), own);
+
+    // A file, a link to the home itself, a link to a real profile, and each beside a profile aside.
+    const kinds: Array<[string, () => void]> = [
+      ["a file", () => writeFileSync(profile(added.id), "not a profile")],
+      ["a link to the home", () => symlinkSync(".", profile(added.id))],
+      ["a link to a profile", () => symlinkSync("own-profile", profile(added.id))],
+    ];
+    for (const [kind, make] of kinds) {
+      for (const aside of [false, true]) {
+        make();
+        if (aside) mkdirSync(path.join(home(added.id), ".browser.replaced"));
+        await assert.rejects(lifecycle.copyLogins(agentId, copy), /\.browser is not a folder on the source instance/, `${kind}, aside ${aside}`);
+        kept();
+        if (aside) assert.ok(existsSync(path.join(home(added.id), ".browser.replaced")), "nothing of the source is dropped");
+        await machines.prepareInstanceHome(agent, third.id);
+        kept();
+        rmSync(path.join(home(added.id), ".browser.replaced"), { recursive: true, force: true });
+        rmSync(profile(added.id), { force: true });
+      }
+    }
+
+    // The source's real profile back: the copy goes through and the destination prepares on it.
+    renameSync(own, profile(added.id));
+    await lifecycle.copyLogins(agentId, copy);
+    await machines.prepareInstanceHome(agent, third.id);
+    assert.equal(readFileSync(cookies, "utf8"), "primary-cookies");
+    assert.deepEqual(leftovers(home(third.id)), []);
+  });
+
+  test(`a link asking for a folder with a trailing slash refuses the copy where the destination has a file, on ${where}`, async () => {
+    const { agentId, machines, lifecycle, home, profile, seedPrimary } = await setup(provider, `org_lg_slash_${provider}`);
+    seedPrimary();
+    const added = await lifecycle.add(agentId, 2, CAPS);
+    const cookies = path.join(profile(added.id), "Default", "Cookies");
+    mkdirSync(path.dirname(cookies));
+    writeFileSync(cookies, "own-cookies");
+    const agent = await getAgent(database.pool, agentId);
+    assert.ok(agent);
+    const copy = { source: agentId, destination: added.id, browser: true, harnesses: [] };
+    // A folder on the source, a file of the same name on the destination.
+    mkdirSync(path.join(home(agentId), "shared"));
+    writeFileSync(path.join(home(added.id), "shared"), "a file");
+
+    for (const text of ["../shared/", "../shared/.", "../shared//", "../shared/./"]) {
+      const link = path.join(profile(agentId), "shared");
+      symlinkSync(text, link);
+      await assert.rejects(lifecycle.copyLogins(agentId, copy), /a link leaves the home/, text);
+      assert.equal(readFileSync(cookies, "utf8"), "own-cookies", "the destination keeps its cookies");
+      assert.deepEqual(leftovers(home(added.id)), []);
+      await machines.prepareInstanceHome(agent, added.id);
+      assert.equal(readFileSync(cookies, "utf8"), "own-cookies");
+      rmSync(link);
+    }
+
+    // A folder on the destination too: the same link is kept and the destination prepares.
+    rmSync(path.join(home(added.id), "shared"));
+    mkdirSync(path.join(home(added.id), "shared"));
+    symlinkSync("../shared/", path.join(profile(agentId), "shared"));
+    await lifecycle.copyLogins(agentId, copy);
+    await machines.prepareInstanceHome(agent, added.id);
+    assert.equal(readFileSync(cookies, "utf8"), "primary-cookies");
+    assert.ok(lstatSync(path.join(profile(added.id), "shared")).isSymbolicLink());
+    assert.deepEqual(leftovers(home(added.id)), []);
+  });
+
   test(`a source cut off between its renames is put back before it is copied, on ${where}`, async () => {
     const { agentId, lifecycle, home, profile, seedPrimary } = await setup(provider, `org_lg_source_${provider}`);
     seedPrimary();

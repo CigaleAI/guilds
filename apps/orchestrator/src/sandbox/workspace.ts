@@ -34,7 +34,7 @@ export type MachineWorkspace = {
   removeMachine(): Promise<void>;
   snapshot(snapshotId: string): Promise<void>;
   /**
-   * Replaces each entry, a path relative to a home, of the destination instance's home with a copy
+   * Replaces each entry, a folder at a path relative to a home, of the destination instance's home with a copy
    * of the source's, both on this machine of this worker. Each copy is staged beside its
    * destination and swapped in, so a failure leaves the destination as it was. A provider without
    * it cannot copy logins between instances.
@@ -112,23 +112,34 @@ function besides(destination: string) {
   };
 }
 
-/** Whether `dir` is a folder with nothing in it. */
+/** Whether a real folder, not a link to one, is at `dir`. */
+async function realFolder(dir: string): Promise<boolean> {
+  const stat = await lstat(dir).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+    return null;
+  });
+  return stat?.isDirectory() ?? false;
+}
+
+/** Whether `dir` is a real folder with nothing in it. */
 async function emptyFolder(dir: string): Promise<boolean> {
-  const stat = await lstat(dir);
-  return stat.isDirectory() && (await readdir(dir)).length === 0;
+  return await realFolder(dir) && (await readdir(dir)).length === 0;
 }
 
 /**
  * Settles what a copy cut off left beside `destination`, before anything uses or replaces it. Cut
  * off between its two renames, the destination's own entry is aside and the destination missing,
  * or an empty folder made since: the entry is put back. Cut off after the swap, the entry aside is
- * the old one, dropped. A partial staged copy is dropped.
+ * the old one, dropped. A partial staged copy is dropped. A copy only ever swaps a folder in: with
+ * anything else at the destination, a file or a link, neither is dropped, and what uses the entry
+ * refuses it.
  */
 async function recoverAside(destination: string): Promise<void> {
   const { stage, replaced } = besides(destination);
   await rm(stage, { recursive: true, force: true });
   if (!(await present(replaced))) return;
   if (await present(destination)) {
+    if (!(await realFolder(destination))) return;
     if (!(await emptyFolder(destination))) {
       await rm(replaced, { recursive: true, force: true });
       return;
@@ -193,6 +204,8 @@ async function folderFinal(tree: FinalTree, file: string): Promise<boolean> {
  */
 async function follow(walk: Walk, from: string, target: string): Promise<string | null> {
   if (path.isAbsolute(target)) return null;
+  // A trailing `/` or `/.` asks for a folder, as it does of the kernel.
+  const folder = /(^|\/)\.?$/.test(target);
   const parts = target.split(path.sep).filter((part) => part !== "" && part !== ".");
   let current = from;
   for (const [index, part] of parts.entries()) {
@@ -203,6 +216,7 @@ async function follow(walk: Walk, from: string, target: string): Promise<string 
     if (index < parts.length - 1 && !(await folderFinal(walk.tree, reached))) return null;
     current = reached;
   }
+  if (folder && !(await folderFinal(walk.tree, current))) return null;
   return current;
 }
 
@@ -230,6 +244,8 @@ async function swapIn(from: string, to: string, entry: string): Promise<void> {
   // A copy cut off on the source left its own entry aside: back in place before it is read.
   await recoverAside(source);
   if (!(await present(source))) throw new SandboxError(`${entry} is missing on the source instance`);
+  // A file, or a link even to a folder, would replace the destination's profile with no profile.
+  if (!(await realFolder(source))) throw new SandboxError(`${entry} is not a folder on the source instance`);
   await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
   await recoverAside(destination);
   try {

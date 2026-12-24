@@ -138,6 +138,11 @@ as it was. A source instance whose own profile a cut-off copy left aside
 gets it back before it is read, so the copy no longer replaces the
 destination's cookies with an empty profile.
 
+**Fixed.** A browser profile copy refuses a source whose profile is a
+file or a link, even to a folder, instead of replacing the destination's
+cookies with it, and a link ending in `/` or `/.` is kept only where it
+ends on a folder in the destination's home, as it does in the source's.
+
 **Fixed.** A link a copied browser profile keeps is checked where it lands
 once the copy is in place, not through the profile it replaces: a link out
 of the profile and back into it by name is kept, even on an instance with
