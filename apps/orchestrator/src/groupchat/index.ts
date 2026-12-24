@@ -532,7 +532,12 @@ export class GroupChat {
     const members = await this.db.listAgents(guildId);
     const tagged = new Set<string>();
     const fanout = new Set<string>();
-    for (const agent of pending) {
+    // A post leaves its author's cursor where it was, so an agent whose only unseen messages are
+    // its own is pending but has nothing to answer: it is no option, and the plan moves it past.
+    const offered = pending.filter((agent) =>
+      rows.some((row) => row.seq > agent.group_chat_delivered_through && row.author_agent_id !== agent.id),
+    );
+    for (const agent of offered) {
       const name = agent.name;
       const deliveredThrough = agent.group_chat_delivered_through;
       if (taggedRecipientNamesAfter(rows, members, deliveredThrough).has(name)) {
@@ -550,7 +555,7 @@ export class GroupChat {
       decision = await router.recipients({
         rows,
         members,
-        pending,
+        pending: offered,
         taggedNames: tagged,
         ruleNames: fanout,
       });

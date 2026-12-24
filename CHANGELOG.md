@@ -19,7 +19,11 @@ a box that has one instance per agent. A subscription agent's MCP
 grant is held per instance, so two instances' turns call tools at once
 under the agent's one path. A group interrupt cancels its deliveries by
 run id, which `group.delivery.started` and `group.delivery.finished`
-now carry as `run_id`.
+now carry as `run_id`. An agent's group post no longer moves its own
+cursor; only the dispatcher does, so a tag sent while the agent posts
+is still delivered. `sweep:workspaces --apply` rechecks each folder's
+owners under a database lock that new instances and moves also take,
+and keeps a folder that gained an owner after the plan.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its

@@ -80,6 +80,13 @@ agent, the agent gets **one** run that shows the whole recent chat. If
 none does, the cursor just moves forward. So an agent that is behind by
 five messages gets one run, not five.
 
+Only the dispatcher moves a cursor, to the snapshot a delivery was
+given. An agent's own post leaves its cursor where it was: the post
+says who wrote it, not that the agent read what came before. So a tag
+sent while another instance of the agent posts from a routine still
+reaches a delivery. An agent whose only unseen messages are its own
+is not woken; its cursor just moves forward.
+
 An agent has at most one group run at a time. Whether it may run beside
 other agents depends on how it was woken:
 

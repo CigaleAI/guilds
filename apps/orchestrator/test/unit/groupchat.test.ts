@@ -272,13 +272,6 @@ class MemoryGroupDB {
       guild.group_chat_seq = Number(guild.group_chat_seq) + 1;
       guild.group_agent_message_count = Number(guild.group_agent_message_count) + 1;
       const seq = Number(guild.group_chat_seq);
-      const agent = this.agents[agentId];
-      if (agent) {
-        agent.group_chat_delivered_through = Math.max(
-          Number(agent.group_chat_delivered_through),
-          seq,
-        );
-      }
       return this.insert(
         guildId,
         seq,
@@ -520,7 +513,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     assert.equal(message.author_name, "ada");
   });
 
-  test("posting_agent_advances_own_cursor", async () => {
+  test("posting_agent_leaves_own_cursor_to_the_dispatcher", async () => {
     const { db, chat } = seed();
     await chat.postUser("guild_1", "Plan the release.", OPERATOR);
     const ack = await chat.postFromRun(
@@ -531,10 +524,11 @@ describe("groupchat", { concurrency: 1 }, () => {
       "I found the constraints.",
     );
     assert.equal(ack, "posted id=2 seq=2");
-    assert.equal(db.agents.a_1?.group_chat_delivered_through, 2);
+    // A post says who wrote it, not that its author read what came before.
+    assert.equal(db.agents.a_1?.group_chat_delivered_through, 0);
     assert.equal(db.agents.a_2?.group_chat_delivered_through, 0);
     const state = await chat.state("guild_1");
-    assert.equal(state.pending_agent_count, 1);
+    assert.equal(state.pending_agent_count, 2);
     assert.equal(state.agent_message_count, 1);
     const listed = await chat.listMessages("guild_1");
     assert.deepEqual(
@@ -1041,6 +1035,33 @@ describe("groupchat", { concurrency: 1 }, () => {
     assert.equal(state.dispatching, false);
   });
 
+  test("a tag followed by the agent's post from a routine on another instance is delivered once, and the cursor moves once", async () => {
+    const { db, chat } = seed();
+    const runner = new FakeRunner();
+    // Another instance of the researcher is running a routine: the delivery waits for it.
+    runner.busy.add("a_1");
+    const advances: Array<[string, number]> = [];
+    const advance = db.advanceGroupCursor.bind(db);
+    db.advanceGroupCursor = async (agentId: string, seq: number) => {
+      advances.push([agentId, seq]);
+      return advance(agentId, seq);
+    };
+    chat.bind(runner);
+    await chat.postUser("guild_1", "@researcher check the release notes", OPERATOR);
+    await sleep(50);
+    assert.deepEqual(runner.deliveries, []);
+    // The routine run posts before the tag was delivered.
+    assert.equal(await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "Nightly digest ready."), "posted id=2 seq=2");
+    assert.equal(db.agents.a_1?.group_chat_delivered_through, 0);
+    runner.busy.clear();
+    runner.release();
+    await waitDispatch(chat);
+    assert.deepEqual(runner.deliveries, [["a_1", 2]]);
+    assert.deepEqual(runner.delivery_cursors, [0]);
+    assert.deepEqual(advances.filter(([agentId]) => agentId === "a_1"), [["a_1", 2]]);
+    assert.equal(db.agents.a_1?.group_chat_delivered_through, 2);
+  });
+
   test("dispatcher_skips_busy_agent_for_idle_peer", async () => {
     const { db, chat } = seed();
     const runner = new FakeRunner();
@@ -1139,8 +1160,10 @@ describe("groupchat", { concurrency: 1 }, () => {
     chat.bind(runner);
     await chat.wake("guild_1");
     await waitDispatch(chat);
-    assert.deepEqual(runner.deliveries, [["a_2", 2]]);
-    assert.deepEqual(runner.delivery_cursors, [0]);
+    // The author's post does not mark the user's post read: a direct run posted it, and no
+    // delivery gave it the user's post, so both agents get one.
+    assert.deepEqual(runner.deliveries, [["a_1", 2], ["a_2", 2]]);
+    assert.deepEqual(runner.delivery_cursors, [0, 0]);
     assert.equal(db.agents.a_2?.group_chat_delivered_through, 2);
   });
 
