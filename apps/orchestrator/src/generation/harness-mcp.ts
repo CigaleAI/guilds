@@ -26,7 +26,7 @@ import { guildsToolCalls, type GenerationTools, type ToolCalls } from "./tool-ca
 
 // The orchestrator's MCP server, which serves a subscription agent's harness the Guilds tools its
 // run offers, over MCP's Streamable HTTP transport answered with plain JSON. Each generation's
-// turn holds one grant: a random token bound to its agent and run, held only in this process,
+// turn holds one grant: a random token bound to its agent, instance and run, held only in this process,
 // compared by its digest, and revoked when the generation ends. A call goes the way a model's
 // call goes, one at a time in arrival order, and is kept as the run's rows.
 
@@ -183,8 +183,11 @@ function stopText(stop: HarnessTurnStop): string {
  * running in this process, and the requests their harnesses send.
  */
 export class HarnessMcpServer {
-  /** Each agent's grant, while its generation runs; an agent generates one run at a time. */
-  private readonly grants = new Map<string, HarnessGrant>();
+  /**
+   * Each agent's grants, by the instance whose generation holds it: an agent generates one run
+   * per instance at a time, so its instances' turns hold separate grants under one path.
+   */
+  private readonly grants = new Map<string, Map<string, HarnessGrant>>();
 
   constructor(
     private readonly services: HarnessMcpServices,
@@ -194,7 +197,8 @@ export class HarnessMcpServer {
 
   /**
    * Opens the generation's grant: a new token, bound to its agent and run, that the server accepts
-   * until `close`, and that the run's rows are redacted of. An agent's earlier grant is revoked.
+   * until `close`, and that the run's rows are redacted of. The instance's earlier grant is
+   * revoked; the agent's other instances keep theirs.
    */
   open(gen: SubscriptionGeneration, tools: GenerationTools): HarnessMcpOpening {
     const base = tools.run.sandbox?.control?.harnessMcpUrl ?? this.baseUrl;
@@ -203,19 +207,26 @@ export class HarnessMcpServer {
     const secrets = { ...tools.secrets, [HARNESS_MCP_TOKEN_SECRET]: token };
     const redacting: GenerationTools = { ...tools, secrets, run: { ...tools.run, secrets: { ...tools.run.secrets, [HARNESS_MCP_TOKEN_SECRET]: token } } };
     const grant: HarnessGrant = { gen, tools: redacting, digest: tokenDigest(token), calls: new AsyncLock(), stop: null, connected: false };
-    this.grants.set(gen.agent.id, grant);
+    let held = this.grants.get(gen.agent.id);
+    if (held === undefined) {
+      held = new Map();
+      this.grants.set(gen.agent.id, held);
+    }
+    held.set(gen.agent.instance_id, grant);
     return { grant, access: { url: `${base}/mcp/${encodeURIComponent(gen.agent.id)}`, token } };
   }
 
   /** Revokes the grant, then waits for the call it is running; a call still waiting is refused. */
   async close(grant: HarnessGrant): Promise<void> {
-    if (this.grants.get(grant.gen.agent.id) === grant) {
-      this.grants.delete(grant.gen.agent.id);
+    const held = this.grants.get(grant.gen.agent.id);
+    if (held?.get(grant.gen.agent.instance_id) === grant) {
+      held.delete(grant.gen.agent.instance_id);
+      if (held.size === 0) this.grants.delete(grant.gen.agent.id);
     }
     await grant.calls.run(() => undefined);
   }
 
-  /** Whether the grant is still the one its agent holds. */
+  /** Whether the grant is still the one its instance holds. */
   private async checkGrant(grant: HarnessGrant): Promise<void> {
     const control = grant.tools.run.sandbox?.control;
     if (control && !(await control.current())) throw new HarnessMcpRefused();
@@ -223,20 +234,22 @@ export class HarnessMcpServer {
   }
 
   private isOpen(grant: HarnessGrant): boolean {
-    return this.grants.get(grant.gen.agent.id) === grant;
+    return this.grants.get(grant.gen.agent.id)?.get(grant.gen.agent.instance_id) === grant;
   }
 
   /**
-   * The grant a request to agent `agentId`'s path holds by its `Authorization` header; refused
-   * with `HarnessMcpRefused` when it holds none, whatever the reason.
+   * The grant a request to agent `agentId`'s path holds by its `Authorization` header, chosen
+   * among the agent's open grants by the token's digest; refused with `HarnessMcpRefused` when
+   * it holds none, whatever the reason.
    */
   private grantOf(agentId: string, authorization: string | undefined): HarnessGrant {
     const token = bearerToken(authorization);
-    const grant = this.grants.get(agentId);
-    if (token === null || grant === undefined || !timingSafeEqual(tokenDigest(token), grant.digest)) {
-      throw new HarnessMcpRefused();
+    if (token === null) throw new HarnessMcpRefused();
+    const digest = tokenDigest(token);
+    for (const grant of this.grants.get(agentId)?.values() ?? []) {
+      if (timingSafeEqual(digest, grant.digest)) return grant;
     }
-    return grant;
+    throw new HarnessMcpRefused();
   }
 
   /**
