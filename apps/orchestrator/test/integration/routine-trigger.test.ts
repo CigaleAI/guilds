@@ -96,6 +96,17 @@ after(async () => {
   await dropIsolatedDatabase(dbName);
 });
 
+/**
+ * The one wake-up message the routine `scheduleId` sent to the model. Other agents' routines may
+ * still run in the background, so the first message of the test is not necessarily this routine's.
+ */
+function wakeOf(scheduleId: string): string {
+  const marker = `"id": ${JSON.stringify(scheduleId)}`;
+  const wakes = lastMessages.filter((message) => message.startsWith("Schedule wake-up: ") && message.includes(marker));
+  assert.equal(wakes.length, 1, `one wake-up for ${scheduleId}, got ${wakes.length}`);
+  return wakes[0] ?? "";
+}
+
 async function newAgent(name: string): Promise<string> {
   const agent = await app.inject({
     method: "POST",
@@ -161,9 +172,9 @@ test("triggering a cron routine starts one run on its instruction and keeps its 
   assert.equal(run.kind, "schedule");
   assert.equal(run.status, "completed");
   assert.deepEqual(await scheduleRunIds(scheduleId), [runId]);
-  assert.match(lastMessages[0] ?? "", /^Schedule wake-up: /);
-  assert.match(lastMessages[0] ?? "", /Write the cron digest\./);
-  assert.match(lastMessages[0] ?? "", /"previous_run_at": null/);
+  const wake = wakeOf(scheduleId);
+  assert.match(wake, /Write the cron digest\./);
+  assert.match(wake, /"previous_run_at": null/);
 
   const fired = await scheduleOf(agentId, scheduleId);
   assert.ok(fired.last_run_at);
@@ -173,7 +184,7 @@ test("triggering a cron routine starts one run on its instruction and keeps its 
   const second = await trigger(agentId, scheduleId);
   assert.equal(second.statusCode, 201, second.body);
   await idle(agentId);
-  assert.match(lastMessages[0] ?? "", new RegExp(`"previous_run_at": "${new Date(fired.last_run_at).toISOString().slice(0, 19)}`));
+  assert.match(wakeOf(scheduleId), new RegExp(`"previous_run_at": "${new Date(fired.last_run_at).toISOString().slice(0, 19)}`));
   assert.equal((await scheduleRunIds(scheduleId)).length, 2);
 });
 
@@ -189,7 +200,7 @@ test("triggering a window routine leaves its wake-up and window count as planned
   assert.equal(new Date(after.next_run_at).toISOString(), new Date(planned.next_run_at).toISOString());
   assert.equal(after.window_fires, 3);
   assert.ok(after.last_run_at);
-  assert.match(lastMessages[0] ?? "", /Look around the window\./);
+  assert.match(wakeOf(scheduleId), /Look around the window\./);
 });
 
 test("another agent's, a missing, or an unseen routine is not found", { timeout: 60_000 }, async () => {
@@ -332,7 +343,7 @@ test("a wake reads live embeds as its agent and keeps references and the saved i
   const started = await trigger(agentId, id);
   assert.equal(started.statusCode, 201, started.body);
   await idle(agentId);
-  const message = lastMessages[0] ?? "";
+  const message = wakeOf(id);
   assert.match(message, /Updated brief/);
   assert.ok(message.includes(`[[${path}]]`));
   assert.match(message, /not reachable/);
