@@ -1,7 +1,7 @@
 import { resolveTarget } from "../policy/targets.js";
 import { lockAgentPlacement } from "../db/machines.js";
-import { listInstances, type InstanceRow } from "../db/instances.js";
-import type { InstanceLifecycle } from "../generation/instance-lifecycle.js";
+import { listInstances } from "../db/instances.js";
+import type { AddedInstance, InstanceLifecycle, LoginCopy } from "../generation/instance-lifecycle.js";
 import type { DatabaseError } from "pg";
 import type { ArtifactActor } from "../artifacts/types.js";
 import type { ArtifactStore } from "../artifacts/store.js";
@@ -73,7 +73,7 @@ export type AgentServices = {
   generation:
     | (Pick<GenerationLoop, "isDeletingGuild" | "isAgentBusy" | "deleteAgent"> & {
         machines: Pick<AgentMachines, "moveAgent" | "agentBrowserChanged">;
-        instances?: Pick<InstanceLifecycle, "add" | "remove">;
+        instances?: Pick<InstanceLifecycle, "add" | "remove" | "copyLogins">;
       })
     | null;
 };
@@ -551,7 +551,7 @@ export async function moveAgentToMachine(
 }
 
 /** The generation loop's instance lifecycle; refused on a box that cannot add or remove one. */
-function instancesOf(services: AgentServices): Pick<InstanceLifecycle, "add" | "remove"> {
+function instancesOf(services: AgentServices): Pick<InstanceLifecycle, "add" | "remove" | "copyLogins"> {
   const instances = generationOf(services).instances;
   if (!instances) {
     throw new AgentError(409, "this box cannot add or remove instances");
@@ -560,12 +560,23 @@ function instancesOf(services: AgentServices): Pick<InstanceLifecycle, "add" | "
 }
 
 /** Adds an instance of the agent at `ordinal`, within the policy's caps on instances. */
-export async function addAgentInstance(services: AgentServices, agent: AgentRow, ordinal: number): Promise<InstanceRow> {
+export async function addAgentInstance(
+  services: AgentServices,
+  agent: AgentRow,
+  ordinal: number,
+  copyLogins = false,
+): Promise<AddedInstance> {
   const limits = await executionLimits(services.policy, agent.org_id);
-  return instancesOf(services).add(agent.id, ordinal, {
+  const caps = {
     maxInstancesPerAgent: limits.maxInstancesPerAgent ?? 1,
     maxPerMachine: limits.maxAgentsPerMachine ?? undefined,
-  });
+  };
+  return instancesOf(services).add(agent.id, ordinal, caps, copyLogins);
+}
+
+/** Replaces one instance's browser profile with another instance's; harness logins are refused. */
+export async function copyAgentLogins(services: AgentServices, agent: AgentRow, copy: LoginCopy): Promise<void> {
+  await instancesOf(services).copyLogins(agent.id, copy);
 }
 
 /** Removes one instance of the agent, by id; never the primary. */

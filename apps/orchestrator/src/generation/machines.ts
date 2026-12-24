@@ -13,6 +13,7 @@ import type { AgentConfig } from "../db/schema/index.js";
 import { moveAgent, type AgentMoveLimits } from "../machines/placement.js";
 import { errorMessage, errorName, writeLog } from "../observability/log.js";
 import {
+  BROWSER_PROFILE,
   machineSpec,
   type AgentSeat,
   type MachineSpec,
@@ -75,6 +76,9 @@ export function agentMachine(agent: AgentRow): MachineSpec {
     memory_mib: agent.machine_memory_mib,
   });
 }
+
+/** One instance's place on its agent's machine. */
+export type InstanceSeat = Pick<AgentSeat, "instanceId" | "slot">;
 
 /** An agent row's seat on its machine. */
 export function agentSeat(agent: AgentRow): AgentSeat {
@@ -544,6 +548,26 @@ export class AgentMachines {
   /** Makes an added instance's home on the agent's machine, empty, as a new agent's is. */
   async prepareInstanceHome(agent: AgentRow, instanceId: InstanceId): Promise<void> {
     await (await this.workspace(agent.machine_id)).prepare(instanceId, agent.config.browser === true);
+  }
+
+  /**
+   * Replaces the destination instance's browser profile with a copy of the source's, both
+   * browsers stopped first. Refused before anything changes on a provider that cannot copy
+   * between homes; a failed copy leaves the destination's profile as it was.
+   */
+  async copyBrowserProfile(agent: AgentRow, source: InstanceSeat, destination: InstanceSeat): Promise<void> {
+    const workspace = await this.workspace(agent.machine_id);
+    if (!workspace.copyBetween) {
+      throw new RunRequestError(409, "this machine's provider cannot copy logins between instances");
+    }
+    const sandbox = await this.sandboxes.connectRunning(agent.machine_id);
+    for (const seat of [source, destination]) {
+      this.cancelBrowserIdle(seat.instanceId);
+      if (sandbox !== null) {
+        await this.sandboxes.stopBrowser(sandbox, { ...agentSeat(agent), ...seat });
+      }
+    }
+    await workspace.copyBetween(source.instanceId, destination.instanceId, [BROWSER_PROFILE]);
   }
 
   /**

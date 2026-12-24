@@ -51,6 +51,14 @@ pinned to it. Its runs keep their ordinal and refuse **Resume** with
 `maxInstancesPerAgent` defaults to 1, and `maxAgentsPerMachine` now counts
 instances. At startup, an instance left mid-add is discarded and a removal
 left unfinished is completed.
+`POST /api/agents/:agent_id/instances/:instance_id/logins` with
+`{ source_instance_id, browser: true }` replaces that instance's browser
+profile with a copy of another instance's. Both browsers stop first, and the
+copy is staged and swapped in, so a failed copy leaves the profile as it was.
+Files are copied at mode 600, links that leave the home are refused, and
+Chrome's lock files are left out. An add with `copy_logins: true` copies the
+primary's profile and reports `logins: "copied"` or `"failed"`. Harness logins
+are not copied yet: each instance signs in on its own.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its

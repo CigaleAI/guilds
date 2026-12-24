@@ -1,8 +1,8 @@
 import { Type } from "typebox";
 import { requireVisibleAgent } from "../agents/access.js";
-import { AgentError } from "../agents/errors.js";
 import {
   addAgentInstance,
+  copyAgentLogins,
   deleteAgent,
   removeAgentInstance,
   listBrokenTaskEmbeds,
@@ -27,6 +27,17 @@ import { AgentParams, GuildParams } from "./params.js";
 const InstanceAddSchema = Type.Object({
   ordinal: Type.Integer({ minimum: 2, maximum: 8 }),
   copy_logins: Type.Optional(Type.Boolean()),
+});
+
+/**
+ * What to copy into an instance from another of the agent's: its browser profile, which replaces
+ * the destination's. Harness logins are named so a client can ask; each is refused until its copy
+ * is verified against its provider.
+ */
+const LoginCopySchema = Type.Object({
+  source_instance_id: Type.String(),
+  browser: Type.Boolean(),
+  harnesses: Type.Optional(Type.Array(Type.String(), { maxItems: 8 })),
 });
 
 /** One instance of an agent, by its id. */
@@ -151,12 +162,26 @@ export async function registerAgentRoutes(app: RouteApp, deps: RouteDeps): Promi
     async (request, reply) => {
       const user = await currentUser(db, request, deps);
       const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
-      if (request.body.copy_logins) {
-        // The login copy is phase 4c; until it lands, an instance signs in on its own.
-        throw new AgentError(422, "copy_logins is not available yet; sign in on the new instance");
-      }
-      const instance = await addAgentInstance(services, agent, request.body.ordinal);
-      return reply.code(201).send({ id: instance.id, ordinal: instance.ordinal, state: instance.state });
+      const instance = await addAgentInstance(services, agent, request.body.ordinal, request.body.copy_logins === true);
+      return reply
+        .code(201)
+        .send({ id: instance.id, ordinal: instance.ordinal, state: instance.state, logins: instance.logins });
+    },
+  );
+
+  app.post(
+    "/api/agents/:agent_id/instances/:instance_id/logins",
+    { schema: { params: InstanceParams, body: LoginCopySchema } },
+    async (request, reply) => {
+      const user = await currentUser(db, request, deps);
+      const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
+      await copyAgentLogins(services, agent, {
+        source: request.body.source_instance_id,
+        destination: request.params.instance_id,
+        browser: request.body.browser,
+        harnesses: request.body.harnesses ?? [],
+      });
+      return reply.code(204).send();
     },
   );
 

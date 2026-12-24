@@ -48,7 +48,7 @@ export function instanceLifecycleDatabase(db: Queryable): Omit<InstanceLifecycle
 /** What instance lifecycle is run with. */
 export type InstanceLifecycleServices = {
   db: InstanceLifecycleDatabase;
-  machines: Pick<AgentMachines, "prepareInstanceHome" | "removeInstanceHome">;
+  machines: Pick<AgentMachines, "prepareInstanceHome" | "removeInstanceHome" | "copyBrowserProfile">;
   generations: ActiveGenerations;
 };
 
@@ -65,6 +65,19 @@ const DETACH_REFUSALS = {
   video_pending: [409, "a run of this instance has a video under way"],
 } as const;
 
+/** What an operator copies from one instance of an agent into another. */
+export type LoginCopy = {
+  source: string;
+  destination: string;
+  /** The whole browser profile, which replaces the destination's. */
+  browser: boolean;
+  /** Harness logins by harness name; none is copied until its copy is verified against its provider. */
+  harnesses: readonly string[];
+};
+
+/** An added instance, and whether the primary's browser profile was copied into it. */
+export type AddedInstance = InstanceRow & { logins: "copied" | "failed" | "none" };
+
 export class InstanceLifecycle {
   constructor(private readonly services: InstanceLifecycleServices) {}
 
@@ -72,7 +85,7 @@ export class InstanceLifecycle {
    * Adds an instance at `ordinal`: its row `provisioning` in the lowest free slot, then its home
    * made empty, then `ready`, and waiters signalled. A repeat at a taken ordinal is 409.
    */
-  async add(agentId: string, ordinal: number, caps: InstanceCaps): Promise<InstanceRow> {
+  async add(agentId: string, ordinal: number, caps: InstanceCaps, copyLogins = false): Promise<AddedInstance> {
     if (!Number.isInteger(ordinal) || ordinal < 2 || ordinal > 8) {
       throw new RunRequestError(422, "ordinal must be an integer from 2 to 8");
     }
@@ -90,12 +103,93 @@ export class InstanceLifecycle {
       const added = result.instance;
       await machines.prepareInstanceHome(agent, added.id);
       generations.holdInstance(added.id);
+      let logins: AddedInstance["logins"] = "none";
       try {
+        if (copyLogins && agent.config.browser === true) {
+          const failure = await this.copyPrimaryProfile(agent, added);
+          logOperationFailure(failure);
+          logins = failure === null ? "copied" : "failed";
+        }
         await db.setInstanceState(added.id, "ready");
       } finally {
         generations.releaseInstance(added.id);
       }
-      return { ...added, state: "ready" };
+      return { ...added, state: "ready", logins };
+    });
+  }
+
+  /**
+   * Copies the primary's browser profile into an instance being added, the primary held for the
+   * copy. Returns the failure that stopped it; the added home is then left as it was made, empty.
+   */
+  private async copyPrimaryProfile(agent: AgentRow, added: InstanceRow): Promise<OperationFailure | null> {
+    const { generations, machines } = this.services;
+    try {
+      generations.holdInstance(agent.instance_id);
+      try {
+        await machines.copyBrowserProfile(
+          agent,
+          { instanceId: agent.instance_id, slot: agent.machine_slot },
+          { instanceId: added.id, slot: added.machine_slot },
+        );
+      } finally {
+        generations.releaseInstance(agent.instance_id);
+      }
+      return null;
+    } catch (error) {
+      return {
+        message: "login copy failed",
+        fields: { agent_id: agent.id, machine_id: agent.machine_id, operation: "instance.copy_logins" },
+        error,
+      };
+    }
+  }
+
+  /**
+   * Replaces one instance's browser profile with another's, both instances idle and held and
+   * both browsers stopped. Harness logins are refused: a copied file is not proof the provider
+   * still accepts the login on two homes, so each instance signs in on its own until a harness's
+   * copy is verified. A failed copy leaves the destination as it was.
+   */
+  async copyLogins(agentId: string, copy: LoginCopy): Promise<void> {
+    if (copy.harnesses.length > 0) {
+      throw new RunRequestError(422, "harness logins are not copied yet; sign in on each instance");
+    }
+    if (!copy.browser) {
+      throw new RunRequestError(422, "nothing to copy");
+    }
+    if (copy.source === copy.destination) {
+      throw new RunRequestError(422, "an instance does not copy from itself");
+    }
+    const { db, generations, machines } = this.services;
+    await generations.withLifecycle(agentId, "exclusive", async () => {
+      const agent = await db.getAgent(agentId);
+      if (agent === null || agent.deleting_at) {
+        throw new RunRequestError(404, "agent not found");
+      }
+      if (agent.config.browser !== true) {
+        throw new RunRequestError(409, "the agent has no browser");
+      }
+      const source = await db.getInstance(agentId, copy.source);
+      const destination = await db.getInstance(agentId, copy.destination);
+      if (source?.state !== "ready" || destination?.state !== "ready") {
+        throw new RunRequestError(404, "instance not found");
+      }
+      generations.holdInstance(source.id);
+      try {
+        generations.holdInstance(destination.id);
+        try {
+          await machines.copyBrowserProfile(
+            agent,
+            { instanceId: source.id, slot: source.machine_slot },
+            { instanceId: destination.id, slot: destination.machine_slot },
+          );
+        } finally {
+          generations.releaseInstance(destination.id);
+        }
+      } finally {
+        generations.releaseInstance(source.id);
+      }
     });
   }
 

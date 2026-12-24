@@ -1,0 +1,213 @@
+import assert from "node:assert/strict";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { AdmissionCoordinator } from "../../src/admission/coordinator.js";
+import type { Database } from "../../src/db/client.js";
+import { getAgent } from "../../src/db/agents.js";
+import { insertGuild } from "../../src/db/guilds.js";
+import { ActiveGenerations, activeGenerationsDatabase } from "../../src/generation/active-generations.js";
+import { RunRequestError } from "../../src/generation/errors.js";
+import { InstanceLifecycle, instanceLifecycleDatabase } from "../../src/generation/instance-lifecycle.js";
+import { AgentMachines, agentMachinesDatabase, type GenerationSandboxes } from "../../src/generation/machines.js";
+import { OPEN_POLICY } from "../../src/policy/index.js";
+import { MountedWorkspace, type MachineWorkspace } from "../../src/sandbox/workspace.js";
+import { connect } from "../../src/seed/connect.js";
+import { addTestAgent } from "../helpers/agents.js";
+import { tempDir } from "../helpers/env.js";
+import { agentConfig, FakeSandboxes } from "../helpers/generation.js";
+import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
+
+// Phase 4 of agent instances: copying a browser profile from one instance into another, on a
+// mounted workspace and on a provider with storage of its own. Harness logins are refused until
+// their copy is verified against a provider.
+
+const dbName = uniqueDbName("agent_platform_instance_logins");
+const CAPS = { maxInstancesPerAgent: 3, maxPerMachine: undefined };
+let database: Database;
+let agentCount = 0;
+
+before(async () => {
+  database = await connect(await createIsolatedDatabase(dbName));
+  await insertGuild(database.pool, { guildId: "guild_lg", name: "logins", orgId: "org_home" }, new Date());
+});
+
+after(async () => {
+  await database?.close();
+  await dropIsolatedDatabase(dbName);
+});
+
+type Provider = "mounted" | "remote" | "without copy";
+
+/** A workspace of a provider that cannot copy between homes. */
+function withoutCopy(workspace: MachineWorkspace): MachineWorkspace {
+  return {
+    identity: workspace.identity,
+    prepare: (id, browser) => workspace.prepare(id, browser),
+    files: (id) => workspace.files(id),
+    hasHome: (id) => workspace.hasHome(id),
+    move: (id, destination) => workspace.move(id, destination),
+    remove: (id) => workspace.remove(id),
+    removeMachine: () => workspace.removeMachine(),
+    snapshot: (id) => workspace.snapshot(id),
+  };
+}
+
+/** A fresh agent with a browser, and a lifecycle over the real database with homes under a temporary root. */
+async function setup(provider: Provider) {
+  agentCount += 1;
+  const agentId = `a_lg_${agentCount}`;
+  const config = agentConfig({ browser: true });
+  await addTestAgent(database.pool, "org_home", { agentId, guildId: "guild_lg", name: `lg-${agentCount}`, config }, new Date());
+  const root = tempDir("guilds-logins-");
+  class Worker extends MountedWorkspace {
+    constructor(id: string) {
+      super(root, id, { hostId: "west", volume: "disk", generation: "1" });
+    }
+  }
+  const sandboxes = provider === "mounted"
+    ? new FakeSandboxes()
+    : Object.assign(new FakeSandboxes(), {
+      workspace: async (id: string) => provider === "remote" ? new Worker(id) : withoutCopy(new Worker(id)),
+    });
+  const machineId = (await getAgent(database.pool, agentId))?.machine_id ?? "";
+  sandboxes.running.add(machineId);
+  const generations = new ActiveGenerations(activeGenerationsDatabase(database.pool), new AdmissionCoordinator(), OPEN_POLICY);
+  const machines = new AgentMachines(
+    { db: agentMachinesDatabase(database.pool), sandboxes: sandboxes as unknown as GenerationSandboxes, workspaceRoot: root, generations },
+    0,
+  );
+  const db = { ...instanceLifecycleDatabase(database.pool), getAgent: (id: string) => getAgent(database.pool, id) };
+  const lifecycle = new InstanceLifecycle({ db, machines, generations });
+  const home = (id: string) => path.join(root, machineId, id);
+  const profile = (id: string) => path.join(home(id), ".browser");
+  /** The primary's profile: a cookie file, a running Chrome's lock link, and a nested folder. */
+  const seedPrimary = () => {
+    mkdirSync(path.join(profile(agentId), "Default"), { recursive: true });
+    writeFileSync(path.join(profile(agentId), "Default", "Cookies"), "primary-cookies", { mode: 0o644 });
+    symlinkSync("host-123", path.join(profile(agentId), "SingletonLock"));
+    symlinkSync("Default/Cookies", path.join(profile(agentId), "cookies-link"));
+  };
+  return { agentId, root, sandboxes, generations, lifecycle, home, profile, seedPrimary };
+}
+
+const refusal = (status: number, pattern: RegExp) => (error: unknown) =>
+  error instanceof RunRequestError && error.status === status && pattern.test(error.message);
+
+/** Files a home holds besides its own: what a cut-off copy would leave behind. */
+const leftovers = (dir: string) => readdirSync(dir).filter((name) => name.endsWith(".copying") || name.endsWith(".replaced"));
+
+for (const provider of ["mounted", "remote"] as const) {
+  const where = `a ${provider} workspace`;
+
+  test(`a copy replaces the destination's profile with the source's, both browsers stopped, on ${where}`, async () => {
+    const { agentId, sandboxes, lifecycle, home, profile, seedPrimary } = await setup(provider);
+    seedPrimary();
+    const added = await lifecycle.add(agentId, 2, CAPS);
+    writeFileSync(path.join(profile(added.id), "Old"), "the destination's own");
+    sandboxes.stopped.length = 0;
+
+    await lifecycle.copyLogins(agentId, { source: agentId, destination: added.id, browser: true, harnesses: [] });
+    const cookies = path.join(profile(added.id), "Default", "Cookies");
+    assert.equal(readFileSync(cookies, "utf8"), "primary-cookies");
+    assert.equal(lstatSync(cookies).mode & 0o777, 0o600, "files keep mode 600");
+    assert.equal(existsSync(path.join(profile(added.id), "Old")), false, "the profile is replaced whole");
+    assert.equal(existsSync(path.join(profile(added.id), "SingletonLock")), false, "a running Chrome's lock is left out");
+    assert.ok(lstatSync(path.join(profile(added.id), "cookies-link")).isSymbolicLink(), "a link inside the home stays a link");
+    assert.equal(readFileSync(path.join(profile(agentId), "Default", "Cookies"), "utf8"), "primary-cookies", "the source is untouched");
+    assert.deepEqual(leftovers(home(added.id)), []);
+    assert.equal(sandboxes.stopped.filter((stop) => stop.what === "browser").length, 2, "both browsers stop first");
+  });
+
+  test(`a link that leaves the home refuses the copy and leaves the destination as it was, on ${where}`, async () => {
+    const { agentId, root, lifecycle, home, profile, seedPrimary } = await setup(provider);
+    seedPrimary();
+    const added = await lifecycle.add(agentId, 2, CAPS);
+    writeFileSync(path.join(profile(added.id), "Old"), "the destination's own");
+    writeFileSync(path.join(root, "outside"), "secret");
+    symlinkSync(path.join(root, "outside"), path.join(profile(agentId), "Default", "escape"));
+
+    await assert.rejects(
+      lifecycle.copyLogins(agentId, { source: agentId, destination: added.id, browser: true, harnesses: [] }),
+      /a link leaves the home/,
+    );
+    assert.equal(readFileSync(path.join(profile(added.id), "Old"), "utf8"), "the destination's own");
+    assert.equal(existsSync(path.join(profile(added.id), "Default")), false);
+    assert.deepEqual(leftovers(home(added.id)), []);
+  });
+
+  test(`a copy cut off at either step is undone or finished by the next, on ${where}`, async () => {
+    const { agentId, lifecycle, home, profile, seedPrimary } = await setup(provider);
+    seedPrimary();
+    const added = await lifecycle.add(agentId, 2, CAPS);
+    const other = await lifecycle.add(agentId, 3, CAPS);
+    writeFileSync(path.join(profile(other.id), "Own"), "unrelated");
+
+    // Cut off while staging: a partial copy beside the destination.
+    mkdirSync(path.join(home(added.id), ".browser.copying"), { recursive: true });
+    writeFileSync(path.join(home(added.id), ".browser.copying", "partial"), "x");
+    await lifecycle.copyLogins(agentId, { source: agentId, destination: added.id, browser: true, harnesses: [] });
+    assert.equal(existsSync(path.join(profile(added.id), "partial")), false);
+    assert.deepEqual(leftovers(home(added.id)), []);
+
+    // Cut off between the two renames: the destination's profile aside, the staged copy beside it.
+    renameSync(profile(added.id), path.join(home(added.id), ".browser.replaced"));
+    mkdirSync(path.join(home(added.id), ".browser.copying"));
+    // The next copy fails on a link that leaves the home: the destination gets its own profile back.
+    symlinkSync("/etc/passwd", path.join(profile(agentId), "escape"));
+    await assert.rejects(
+      lifecycle.copyLogins(agentId, { source: agentId, destination: added.id, browser: true, harnesses: [] }),
+      /a link leaves the home/,
+    );
+    assert.equal(readFileSync(path.join(profile(added.id), "Default", "Cookies"), "utf8"), "primary-cookies");
+    assert.deepEqual(leftovers(home(added.id)), []);
+    assert.equal(readFileSync(path.join(profile(other.id), "Own"), "utf8"), "unrelated", "an unrelated instance is untouched");
+  });
+
+  test(`an instance added with copy_logins starts with the primary's profile, on ${where}`, async () => {
+    const { agentId, lifecycle, profile, seedPrimary } = await setup(provider);
+    seedPrimary();
+    const added = await lifecycle.add(agentId, 2, CAPS, true);
+    assert.equal(added.logins, "copied");
+    assert.equal(added.state, "ready");
+    assert.equal(readFileSync(path.join(profile(added.id), "Default", "Cookies"), "utf8"), "primary-cookies");
+    const plain = await lifecycle.add(agentId, 3, CAPS);
+    assert.equal(plain.logins, "none");
+    assert.deepEqual(readdirSync(profile(plain.id)), [], "without copy_logins the profile is empty");
+  });
+}
+
+test("harness logins, an empty copy, a self copy, and a busy instance are refused before anything changes", async () => {
+  const { agentId, generations, lifecycle, profile, seedPrimary } = await setup("mounted");
+  seedPrimary();
+  const added = await lifecycle.add(agentId, 2, CAPS);
+  const copy = { source: agentId, destination: added.id, browser: true, harnesses: [] };
+  await assert.rejects(lifecycle.copyLogins(agentId, { ...copy, harnesses: ["claude"] }), refusal(422, /harness logins/));
+  await assert.rejects(lifecycle.copyLogins(agentId, { ...copy, browser: false }), refusal(422, /nothing to copy/));
+  await assert.rejects(lifecycle.copyLogins(agentId, { ...copy, destination: agentId }), refusal(422, /itself/));
+  await assert.rejects(lifecycle.copyLogins(agentId, { ...copy, destination: "inst_missing" }), refusal(404, /not found/));
+  generations.holdInstance(added.id);
+  await assert.rejects(lifecycle.copyLogins(agentId, copy), refusal(409, /held/));
+  generations.releaseInstance(added.id);
+  assert.deepEqual(readdirSync(profile(added.id)), []);
+
+  // The primary busy while an instance is added with copy_logins: the add succeeds, the copy is reported failed.
+  generations.holdInstance(agentId);
+  const third = await lifecycle.add(agentId, 3, CAPS, true);
+  generations.releaseInstance(agentId);
+  assert.deepEqual([third.state, third.logins], ["ready", "failed"]);
+  assert.deepEqual(readdirSync(profile(third.id)), [], "a failed copy leaves the new home empty");
+});
+
+test("a provider that cannot copy between homes refuses the copy before anything changes", async () => {
+  const { agentId, sandboxes, lifecycle, profile, seedPrimary } = await setup("without copy");
+  seedPrimary();
+  const added = await lifecycle.add(agentId, 2, CAPS);
+  sandboxes.stopped.length = 0;
+  await assert.rejects(
+    lifecycle.copyLogins(agentId, { source: agentId, destination: added.id, browser: true, harnesses: [] }),
+    refusal(409, /cannot copy logins/),
+  );
+  assert.deepEqual(sandboxes.stopped, [], "no browser stopped");
+  assert.deepEqual(readdirSync(profile(added.id)), []);
+});

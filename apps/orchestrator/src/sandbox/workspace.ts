@@ -2,7 +2,7 @@ import type { CleanupTarget } from "../db/machine-cleanup.js";
 import { type InstanceId } from "../lib/instance-ids.js";
 import type { Queryable } from "../db/pg.js";
 import { SandboxError } from "./sdk.js";
-import { cp, lstat, mkdir, rename, rm } from "node:fs/promises";
+import { chmod, copyFile, cp, lstat, mkdir, readdir, readlink, rename, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 import {
   agentDisplayPath, readAgentFile, readAgentFolder, writeAgentFile,
@@ -33,7 +33,89 @@ export type MachineWorkspace = {
   remove(agentId: string): Promise<void>;
   removeMachine(): Promise<void>;
   snapshot(snapshotId: string): Promise<void>;
+  /**
+   * Replaces each entry, a path relative to a home, of the destination instance's home with a copy
+   * of the source's, both on this machine of this worker. Each copy is staged beside its
+   * destination and swapped in, so a failure leaves the destination as it was. A provider without
+   * it cannot copy logins between instances.
+   */
+  copyBetween?(source: string, destination: string, entries: readonly string[]): Promise<void>;
 };
+
+/** Files a running Chrome keeps for itself, never copied into another profile. */
+const RUNTIME_FILES: ReadonlySet<string> = new Set([
+  "SingletonLock", "SingletonSocket", "SingletonCookie", "DevToolsActivePort", "lockfile",
+]);
+
+/** A path relative to a home, inside it. */
+function entryPath(home: string, entry: string): string {
+  const normal = path.normalize(entry);
+  if (!entry || path.isAbsolute(normal) || normal === "." || normal.split(path.sep).includes("..")) {
+    throw new SandboxError("invalid home entry");
+  }
+  return path.join(home, normal);
+}
+
+function inside(root: string, target: string): boolean {
+  const relative = path.relative(root, target);
+  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+}
+
+/**
+ * Copies `source` to `target`, files at mode 600 and folders at 700. A link is copied as a link
+ * only when it stays inside `root`; one that leaves it refuses the copy. Sockets, pipes, and a
+ * browser's runtime files are left out.
+ */
+async function copyTree(source: string, target: string, root: string): Promise<void> {
+  const stat = await lstat(source);
+  if (stat.isSymbolicLink()) {
+    const link = await readlink(source);
+    if (!inside(root, path.resolve(path.dirname(source), link))) {
+      throw new SandboxError("a link leaves the home");
+    }
+    await symlink(link, target);
+  } else if (stat.isDirectory()) {
+    await mkdir(target, { mode: 0o700 });
+    for (const name of await readdir(source)) {
+      if (!RUNTIME_FILES.has(name)) await copyTree(path.join(source, name), path.join(target, name), root);
+    }
+  } else if (stat.isFile()) {
+    await copyFile(source, target);
+    await chmod(target, 0o600);
+  }
+}
+
+/** Copies one entry beside its destination, then swaps it in; the destination is as it was on failure. */
+async function swapIn(from: string, to: string, entry: string): Promise<void> {
+  const source = entryPath(from, entry);
+  const destination = entryPath(to, entry);
+  // Hidden beside the destination, so a home's listing never shows a copy under way.
+  const name = path.basename(destination).replace(/^\.?/, ".");
+  const stage = path.join(path.dirname(destination), `${name}.copying`);
+  const replaced = path.join(path.dirname(destination), `${name}.replaced`);
+  if (!(await present(source))) throw new SandboxError(`${entry} is missing on the source instance`);
+  await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
+  // A copy cut off between its two renames left the destination's own entry aside: put it back.
+  if (!(await present(destination)) && (await present(replaced))) await rename(replaced, destination);
+  await rm(stage, { recursive: true, force: true });
+  await rm(replaced, { recursive: true, force: true });
+  try {
+    await copyTree(source, stage, from);
+  } catch (error) {
+    await rm(stage, { recursive: true, force: true });
+    throw error;
+  }
+  const existed = await present(destination);
+  if (existed) await rename(destination, replaced);
+  try {
+    await rename(stage, destination);
+  } catch (error) {
+    if (existed) await rename(replaced, destination);
+    await rm(stage, { recursive: true, force: true });
+    throw error;
+  }
+  await rm(replaced, { recursive: true, force: true });
+}
 
 function child(root: string, id: string): string {
   if (!id || id === "." || id === ".." || /[\\/\0]/.test(id)) throw new SandboxError("invalid workspace identifier");
@@ -46,6 +128,15 @@ async function directory(dir: string): Promise<boolean> {
     return null;
   });
   if (stat && !stat.isDirectory()) throw new SandboxError("workspace must be a directory");
+  return stat !== null;
+}
+
+/** Whether anything, a link included, is at `file`. */
+async function present(file: string): Promise<boolean> {
+  const stat = await lstat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  });
   return stat !== null;
 }
 
@@ -117,6 +208,16 @@ export class MountedWorkspace implements MachineWorkspace {
 
   async removeMachine(): Promise<void> {
     await rm(this.machine, { recursive: true, force: true });
+  }
+
+  async copyBetween(source: string, destination: string, entries: readonly string[]): Promise<void> {
+    const from = child(this.machine, source);
+    const to = child(this.machine, destination);
+    if (source === destination) throw new SandboxError("an instance does not copy from itself");
+    if (!(await this.hasHome(source)) || !(await directory(to))) throw new SandboxError("instance home missing");
+    for (const entry of entries) {
+      await swapIn(from, to, entry);
+    }
   }
 
   async snapshot(snapshotId: string): Promise<void> {
