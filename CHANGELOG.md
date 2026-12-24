@@ -211,7 +211,8 @@ instance is being removed.
 **Browser** tab's instance picker, nor among the instances the
 **Instance removed** panel opens, even while the tab's list of instances
 still holds it. A new instance at its ordinal is offered and opens only
-once you pick it.
+once you pick it; a tab showing **Instance removed** offers an instance
+added elsewhere within seconds.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its

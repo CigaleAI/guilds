@@ -19,14 +19,15 @@ export type ViewSessionState = ViewInstanceOptions & {
 /**
  * The view of one tab, which starts `idle` (waiting for the operator) or `starting`. Each fetch of
  * the agent's instances checks that the view's instance is still there, and a disconnected or
- * removed view fetches them again. An instance the tab saw removed is never offered again.
+ * removed view fetches them again. A removed view keeps fetching them every few seconds, so an
+ * instance added since is offered. An instance the tab saw removed is never offered again.
  */
 export function useViewSession(agentId: string, initial: "idle" | "starting"): ViewSessionState {
-  const instances = useAgentInstances(agentId);
   const [session, dispatch] = useReducer(viewSessionReducer, {
     kind: initial,
     instanceId: agentId,
   });
+  const instances = useAgentInstances(agentId, session.kind === "removed");
   const [seenRemoved, setSeenRemoved] = useState<ReadonlySet<string>>(() => new Set());
   const removedIds = removedInstanceIds(seenRemoved, session);
   if (removedIds !== seenRemoved) setSeenRemoved(removedIds);
