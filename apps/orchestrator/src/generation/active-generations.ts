@@ -6,7 +6,7 @@ import { listInstances, type InstanceRow } from "../db/instances.js";
 import { countActiveRunsByInstance } from "../db/runs.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { AsyncEvent } from "../lib/event.js";
-import { asInstanceId } from "../lib/instance-ids.js";
+import { isInstanceId } from "../lib/instance-ids.js";
 import { executionLimits, type OrgPolicy } from "../policy/index.js";
 import type { SandboxHandle } from "../sandbox/sdk.js";
 import { CancelEvent } from "../toolbox/index.js";
@@ -203,7 +203,7 @@ export class ActiveGenerations {
       if (blocking !== null) {
         throw new AgentDisabledError(blocking.summary);
       }
-      const agent = await this.db.getAgent(claim.agentId, asInstanceId(claim.instanceId));
+      const agent = isInstanceId(claim.instanceId) ? await this.db.getAgent(claim.agentId, claim.instanceId) : null;
       if (agent === null) {
         await this.refuseVanishedInstance(claim.agentId);
       }
@@ -278,7 +278,7 @@ export class ActiveGenerations {
     if (this.runs.has(runId)) {
       throw new ConflictError("generation already in progress");
     }
-    const agent = await this.db.getAgent(agentId, asInstanceId(instanceId));
+    const agent = isInstanceId(instanceId) ? await this.db.getAgent(agentId, instanceId) : null;
     if (agent === null) {
       throw new RunRequestError(404, "agent not found");
     }
@@ -418,7 +418,7 @@ export class ActiveGenerations {
    * unless it is the agent's and `ready`, so a tab left open never reaches a later instance.
    */
   private async runnableInstance(agentId: string, instanceId: string): Promise<AgentRow> {
-    const agent = await this.db.getAgent(agentId, asInstanceId(instanceId));
+    const agent = isInstanceId(instanceId) ? await this.db.getAgent(agentId, instanceId) : null;
     if (agent === null || agent.instance_id !== instanceId || agent.instance_state !== "ready" || agent.deleting_at) {
       throw new RunRequestError(404, "instance not found");
     }

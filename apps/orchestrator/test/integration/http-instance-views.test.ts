@@ -122,6 +122,12 @@ test(
       assert.equal(foreign.statusCode, 404, "an instance of another agent is not found");
       const unknown = await app.inject({ method: "GET", url: `/api/agents/${agentId}/instances/inst_missing/cli/tty/`, headers: AUTH });
       assert.equal(unknown.statusCode, 404, unknown.body);
+      for (const malformed of ["a%20b", "..%2Fx", "inst_short"]) {
+        const view = await app.inject({ method: "POST", url: `/api/agents/${agentId}/instances/${malformed}/cli`, headers: AUTH });
+        assert.equal(view.statusCode, 404, `${malformed}: ${view.body}`);
+        const removal = await app.inject({ method: "DELETE", url: `/api/agents/${agentId}/instances/${malformed}`, headers: AUTH });
+        assert.equal(removal.statusCode, 404, `${malformed}: ${removal.body}`);
+      }
 
       await app.listen({ host: "127.0.0.1", port: 0 });
       const address = app.server.address();

@@ -1,4 +1,4 @@
-import { asAgentId, asInstanceId, type InstanceId } from "../lib/instance-ids.js";
+import { asAgentId, isInstanceId, type InstanceId } from "../lib/instance-ids.js";
 import type { CleanupTarget } from "../db/machine-cleanup.js";
 import type { WorkspaceDir } from "../lib/agent-file.js";
 import { MountedWorkspace, sameWorker, type WorkerCleanup, type MachineWorkspace } from "../sandbox/workspace.js";
@@ -276,7 +276,7 @@ export class AgentMachines {
    */
   async stopAgentBrowser(agentId: string, instanceId: string = agentId): Promise<OperationFailure | null> {
     this.cancelBrowserIdle(instanceId);
-    const agent = await this.db.getAgent(agentId, asInstanceId(instanceId));
+    const agent = isInstanceId(instanceId) ? await this.db.getAgent(agentId, instanceId) : null;
     if (agent === null) {
       return null;
     }

@@ -243,6 +243,10 @@ test("an operator's pick takes the run to that instance; a busy or unknown pick 
   assert.equal(refused.statusCode, 409, refused.body);
   const unknown = await startRun({ message: "nowhere", instance_id: "inst_missing" });
   assert.equal(unknown.statusCode, 404, unknown.body);
+  for (const malformed of ["../x", "a b", "inst_short"]) {
+    const refusedPick = await startRun({ message: "malformed", instance_id: malformed });
+    assert.equal(refusedPick.statusCode, 404, `${malformed}: ${refusedPick.body}`);
+  }
 });
 
 test("a run opened without a message goes to the ready instance with the fewest active runs", { timeout: 60_000 }, async () => {

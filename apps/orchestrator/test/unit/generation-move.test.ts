@@ -3,12 +3,15 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import path from "node:path";
 import { test } from "node:test";
 import { RunRequestError } from "../../src/generation/errors.js";
+import { newId } from "../../src/lib/ids.js";
 import { SandboxError } from "../../src/sandbox/sdk.js";
 import { MountedWorkspace } from "../../src/sandbox/workspace.js";
 import { tempDir } from "../helpers/env.js";
 import { FakeDB, FakeSandboxes, makeLoop } from "../helpers/generation.js";
 
 type MoveCall = { agentId: string; machineId: string; options: unknown };
+
+const SECOND = newId("inst");
 
 /** A FakeDB whose agent a_1 sits on mach_1, and that records the moves it is asked for. */
 function movableDb(result: "moved" | "gone" | Error = "moved"): FakeDB & { moves: MoveCall[] } {
@@ -153,8 +156,8 @@ function remoteSandboxes(root: string): FakeSandboxes {
 function twoInstances(remote: boolean) {
   const root = tempDir("guilds-move-");
   const db = movableDb();
-  db.extraInstances = [{ id: "inst_2", ordinal: 2, machine_slot: 1 }];
-  for (const id of ["a_1", "inst_2"]) {
+  db.extraInstances = [{ id: SECOND, ordinal: 2, machine_slot: 1 }];
+  for (const id of ["a_1", SECOND]) {
     mkdirSync(path.join(root, "mach_1", id), { recursive: true });
     writeFileSync(path.join(root, "mach_1", id, "notes.txt"), id);
   }
@@ -171,8 +174,8 @@ for (const remote of [false, true]) {
     const loop = makeLoop(db, {}, root, sandboxes);
     await loop.machines.moveAgent("a_1", "mach_2");
     assert.deepEqual(sandboxes.stopped, [{ agentId: "a_1", what: "purge" }, { agentId: "a_1", what: "purge" }]);
-    assert.deepEqual(sandboxes.purgedInstances, ["a_1", "inst_2"]);
-    for (const id of ["a_1", "inst_2"]) {
+    assert.deepEqual(sandboxes.purgedInstances, ["a_1", SECOND]);
+    for (const id of ["a_1", SECOND]) {
       assert.equal(existsSync(path.join(root, "mach_1", id)), false);
       assert.equal(readFileSync(path.join(root, "mach_2", id, "notes.txt"), "utf8"), id);
     }
@@ -185,13 +188,13 @@ for (const remote of [false, true]) {
       const worker = remote ? { provider: "west", id: "1/disk" } : { provider: "local", id: `local/${path.resolve(root)}` };
       // The database moved; the process stopped after `movedBeforeCut` homes had moved.
       db.agentMoves = [{ agentId: "a_1", fromMachineId: "mach_1", toMachineId: "mach_2", worker }];
-      for (const id of ["a_1", "inst_2"].slice(0, movedBeforeCut)) {
+      for (const id of ["a_1", SECOND].slice(0, movedBeforeCut)) {
         mkdirSync(path.join(root, "mach_2"), { recursive: true });
         renameSync(path.join(root, "mach_1", id), path.join(root, "mach_2", id));
       }
       const loop = makeLoop(db, {}, root, sandboxes);
       await loop.resumeLifecycle();
-      for (const id of ["a_1", "inst_2"]) {
+      for (const id of ["a_1", SECOND]) {
         assert.equal(existsSync(path.join(root, "mach_1", id)), false, `${movedBeforeCut}: ${id} left`);
         assert.equal(readFileSync(path.join(root, "mach_2", id, "notes.txt"), "utf8"), id);
       }
@@ -204,7 +207,7 @@ for (const remote of [false, true]) {
     db.agentMoves = [{ agentId: "a_1", fromMachineId: "mach_1", toMachineId: "mach_2", worker: { provider: "gone", id: "0/x" } }];
     await makeLoop(db, {}, root, sandboxes).resumeLifecycle();
     assert.equal(db.agentMoves.length, 1);
-    assert.equal(readFileSync(path.join(root, "mach_1", "inst_2", "notes.txt"), "utf8"), "inst_2");
+    assert.equal(readFileSync(path.join(root, "mach_1", SECOND, "notes.txt"), "utf8"), SECOND);
   });
 
   test(`a deletion stops and removes every instance and resumes at boot on ${where}`, async () => {
@@ -212,8 +215,8 @@ for (const remote of [false, true]) {
     mkdirSync(path.join(root, "mach_1", "a_other"), { recursive: true });
     const loop = makeLoop(db, NOTES, root, sandboxes);
     await loop.deleteAgent("a_1");
-    assert.deepEqual(sandboxes.purgedInstances, ["a_1", "inst_2"]);
-    for (const id of ["a_1", "inst_2"]) {
+    assert.deepEqual(sandboxes.purgedInstances, ["a_1", SECOND]);
+    for (const id of ["a_1", SECOND]) {
       assert.equal(existsSync(path.join(root, "mach_1", id)), false);
     }
     assert.ok(existsSync(path.join(root, "mach_1", "a_other")), "an unrelated home stays");
@@ -223,7 +226,7 @@ for (const remote of [false, true]) {
     const cut = twoInstances(remote);
     cut.db.deletingAgents = ["a_1"];
     await makeLoop(cut.db, NOTES, cut.root, cut.sandboxes).resumeLifecycle();
-    for (const id of ["a_1", "inst_2"]) {
+    for (const id of ["a_1", SECOND]) {
       assert.equal(existsSync(path.join(cut.root, "mach_1", id)), false);
     }
     assert.deepEqual(cut.db.deletingAgents, []);
@@ -241,7 +244,7 @@ for (const remote of [false, true]) {
       await stop(sandbox, seat);
     };
     const kept = () => {
-      for (const id of ["a_1", "inst_2"]) {
+      for (const id of ["a_1", SECOND]) {
         assert.equal(readFileSync(path.join(root, "mach_1", id, "notes.txt"), "utf8"), id);
       }
       assert.deepEqual(db.deletingAgents, ["a_1"], "the agent's row, with its instances' slots, stays deleting");
@@ -255,11 +258,11 @@ for (const remote of [false, true]) {
 
     stops = true;
     await makeLoop(db, NOTES, root, sandboxes).resumeLifecycle();
-    for (const id of ["a_1", "inst_2"]) {
+    for (const id of ["a_1", SECOND]) {
       assert.equal(existsSync(path.join(root, "mach_1", id)), false);
     }
     assert.deepEqual(db.deletingAgents, []);
-    assert.deepEqual(sandboxes.purgedInstances, ["a_1", "inst_2"], "another agent's processes are not stopped");
+    assert.deepEqual(sandboxes.purgedInstances, ["a_1", SECOND], "another agent's processes are not stopped");
     assert.ok(existsSync(path.join(root, "mach_1", "a_other")), "another agent's home stays");
   });
 }
