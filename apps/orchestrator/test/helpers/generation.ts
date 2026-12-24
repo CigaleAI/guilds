@@ -15,11 +15,11 @@ import { secretPayload } from "../../src/credentials/validate.js";
 import {
   GenerationLoop,
   LOOP_TIMINGS,
-  type GenerationDatabase,
   type GenerationLoopDeps,
   type GenerationLoopServices,
   type GenerationLoopTimings,
 } from "../../src/generation/index.js";
+import type { GenerationDatabase } from "../../src/generation/database.js";
 import { RunEventBus, type RunEventsDatabase } from "../../src/generation/events.js";
 import { type GenerationSandboxes } from "../../src/generation/machines.js";
 import type { ToolboxDatabase, ToolServices } from "../../src/toolbox/services.js";

@@ -8,7 +8,6 @@ import {
   renameSync,
   rmdirSync,
   rmSync,
-  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -17,16 +16,14 @@ import { EMPTY_MEMORY } from "../artifacts/memory.js";
 import { isRelativeTo, pythonQuote } from "../lib/contain.js";
 import { AsyncLock } from "../lib/lock.js";
 import {
-  archiveFilename,
-  archiveHeader,
   isRelativeMemoryArchivePath,
   LEGACY_MEMORY_DIR,
-  MEMORY_ARCHIVE_KEEP,
   MEMORY_DIR,
   MEMORY_FILE,
   readMemory,
 } from "../memory/index.js";
 import { NotesError } from "./errors.js";
+import { archiveMemory } from "./memory-archive.js";
 import { migrateAgentLayout } from "./migrate.js";
 import {
   FIXED_AGENT_FILES,
@@ -49,6 +46,7 @@ import {
   rglobFiles,
   ROUTINES_DIR,
   statIfFile,
+  writeFileRestoringOnFailure,
 } from "./paths.js";
 
 export const SYSTEM_PROMPT = "system.md";
@@ -668,20 +666,8 @@ export class NotesStore {
 
   private writeFile(filePath: string, content: string): string {
     const repo = this.repoPath(filePath);
-    const previous = statIfFile(filePath) ? readFileSync(filePath, "utf8") : null;
-    const created = !existsSync(filePath);
-    try {
-      mkdirSync(path.dirname(filePath), { recursive: true });
-      writeFileSync(filePath, content, "utf8");
-      return repo;
-    } catch (error) {
-      if (created && existsSync(filePath)) {
-        unlinkSync(filePath);
-      } else if (previous !== null) {
-        writeFileSync(filePath, previous, "utf8");
-      }
-      throw error;
-    }
+    writeFileRestoringOnFailure(filePath, content);
+    return repo;
   }
 
   private pruneEmptyParents(filePath: string, stop: string): void {
@@ -715,32 +701,13 @@ export class NotesStore {
     const now = new Date();
     let archivedName = "";
     if (previous !== null) {
-      const started = statSync(filePath).mtime;
-      archivedName = archiveFilename(now, writer.source);
-      const archivePath = path.join(this.agentDir(orgSlug, guildName, agentName), MEMORY_DIR, archivedName);
-      const header = archiveHeader({ started, ended: now, replacedBy: writer.replacedBy });
-      this.writeFile(archivePath, `${header}\n${previous}`);
-      this.pruneMemoryArchive(orgSlug, guildName, agentName);
+      archivedName = archiveMemory(agent, previous, writer, now);
     }
     this.writeFile(filePath, content);
     if (archivedName) {
       return `memory.md written; previous archived as ${MEMORY_DIR}/${archivedName}`;
     }
     return "memory.md written";
-  }
-
-  private pruneMemoryArchive(orgSlug: string, guildName: string, agentName: string): void {
-    const root = resolved(path.join(this.agentDir(orgSlug, guildName, agentName), MEMORY_DIR));
-    if (!isDir(root)) {
-      return;
-    }
-    const files = readdirSync(root)
-      .map((name) => path.join(root, name))
-      .filter((child) => statIfFile(child) && path.extname(child) === ".md")
-      .sort();
-    for (const old of files.slice(0, Math.max(0, files.length - MEMORY_ARCHIVE_KEEP))) {
-      unlinkSync(old);
-    }
   }
 
   /**

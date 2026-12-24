@@ -4,22 +4,8 @@ import type { ArtifactStore } from "../artifacts/store.js";
 import { browseService } from "../browse/service.js";
 import { imageService } from "../images/service.js";
 import { videoService } from "../videos/service.js";
-import { deleteAgent, getAgent, listAgents } from "../db/agents.js";
-import { deleteGuild, getGuild } from "../db/guilds.js";
-import { bindQuery, type Queryable } from "../db/pg.js";
-import {
-  appendRunError,
-  completeGroupDelivery,
-  completeRun,
-  getRun,
-  insertMessage,
-  listActiveRuns,
-  listRuns,
-  nextGeneration,
-  nextSeq,
-  reopenRun,
-  type RunRow,
-} from "../db/runs.js";
+import type { Queryable } from "../db/pg.js";
+import type { RunRow } from "../db/runs.js";
 import { runItem, type RunView } from "../db/views.js";
 import { guildGroupChat, type GroupChat } from "../groupchat/index.js";
 import type { GroupDelivery, GroupRunner } from "../groupchat/delivery.js";
@@ -33,91 +19,40 @@ import { OPEN_POLICY, watchExecution, type OrgPolicy } from "../policy/index.js"
 import { agentSchedules, type Schedules } from "../schedules/service.js";
 import { agentScripts, type Scripts } from "../scripts/catalog.js";
 import { defaultGroupRouter } from "../typesafe/group.js";
-import { getPendingRunWake } from "../db/wakes.js";
 import { pendingWakeItem, type PendingWakeView } from "../wakes/item.js";
 import { agentWakes, type Wakes } from "../wakes/service.js";
 import { AdmissionCoordinator } from "../admission/coordinator.js";
-import { ActiveGenerations, activeGenerationsDatabase, type Claim } from "./active-generations.js";
+import { ActiveGenerations, type Claim } from "./active-generations.js";
 import { terminalCapOf } from "./caps.js";
-import { CodingRuns, codingRunsDatabase } from "./coding.js";
-import { generationLive, ModelCompletion, modelCompletionDatabase } from "./completion.js";
+import { generationDatabase, type GenerationDatabase } from "./database.js";
+import { CodingRuns } from "./coding.js";
+import { generationLive, ModelCompletion } from "./completion.js";
 import { isAdmissionRefusal, logOperationFailure, RunRequestError, type OperationFailure } from "./errors.js";
-import { RunEventBus, runEventsDatabase } from "./events.js";
-import { RunGenerator, runGeneratorDatabase } from "./generate.js";
-import { HarnessLoop, harnessLoopDatabase } from "./harness-loop.js";
-import { HarnessMcpServer, harnessMcpDatabase } from "./harness-mcp.js";
+import { RunEventBus } from "./events.js";
+import { RunGenerator } from "./generate.js";
+import { HarnessLoop } from "./harness-loop.js";
+import { HarnessMcpServer } from "./harness-mcp.js";
 import { runTakesMessages } from "./lifecycle.js";
-import { listDeletingAgents, markAgentDeleting } from "../db/instances.js";
-import { INSTANCE_REMOVED, InstanceLifecycle, instanceLifecycleDatabase } from "./instance-lifecycle.js";
-import { AgentMachines, agentMachinesDatabase, type GenerationSandboxes } from "./machines.js";
+import { INSTANCE_REMOVED, InstanceLifecycle } from "./instance-lifecycle.js";
+import { AgentMachines, type GenerationSandboxes } from "./machines.js";
 import {
   generationArtifacts,
   RunPreparation,
-  runPreparationDatabase,
   type ConnectorPool,
 } from "./prepare.js";
-import { RunSecrets, runSecretsDatabase } from "./run-secrets.js";
-import { Runs, runsDatabase } from "./runs.js";
-import { ToolCalls, toolCallsDatabase } from "./tool-calls.js";
-import { RunVideos, runVideosDatabase } from "./videos.js";
-import { RunWakes, runWakesDatabase } from "./wakes.js";
+import { RunSecrets } from "./run-secrets.js";
+import { Runs } from "./runs.js";
+import { ToolCalls } from "./tool-calls.js";
+import { RunVideos } from "./videos.js";
+import { RunWakes } from "./wakes.js";
 import { toolServices, type ToolServices } from "../toolbox/services.js";
-import { WorkspaceLimits, workspaceLimitsDatabase } from "./workspace.js";
+import { WorkspaceLimits } from "./workspace.js";
 import type { GenerationArtifacts } from "./prepare.js";
 
 /** How long a loop's machines wait idle before they stop, and how often its scheduler wakes the due schedules. */
 export type GenerationLoopTimings = { idleTimeoutMs: number; schedulerTickMs: number };
 
 export const LOOP_TIMINGS: GenerationLoopTimings = { idleTimeoutMs: 5 * 60 * 1000, schedulerTickMs: 30_000 };
-
-/** The db/ functions the loop's own run and delete operations read and write through, on `db`. */
-function loopDatabase(db: Queryable) {
-  return {
-    getRun: bindQuery(db, getRun),
-    getAgent: bindQuery(db, getAgent),
-    getGuild: bindQuery(db, getGuild),
-    listAgents: bindQuery(db, listAgents),
-    listRuns: bindQuery(db, listRuns),
-    listActiveRuns: bindQuery(db, listActiveRuns),
-    nextGeneration: bindQuery(db, nextGeneration),
-    nextSeq: bindQuery(db, nextSeq),
-    insertMessage: bindQuery(db, insertMessage),
-    appendRunError: bindQuery(db, appendRunError),
-    completeRun: bindQuery(db, completeRun),
-    reopenRun: bindQuery(db, reopenRun),
-    completeGroupDelivery: bindQuery(db, completeGroupDelivery),
-    deleteAgent: bindQuery(db, deleteAgent),
-    deleteGuild: bindQuery(db, deleteGuild),
-    getPendingRunWake: bindQuery(db, getPendingRunWake),
-    markAgentDeleting: bindQuery(db, markAgentDeleting),
-    listDeletingAgents: bindQuery(db, listDeletingAgents),
-  };
-}
-
-/** The db/ functions a generation loop and each of its parts read and write through, on `db`. */
-function generationDatabase(db: Queryable) {
-  return {
-    ...activeGenerationsDatabase(db),
-    ...runEventsDatabase(db),
-    ...agentMachinesDatabase(db),
-    ...runPreparationDatabase(db),
-    ...modelCompletionDatabase(db),
-    ...codingRunsDatabase(db),
-    ...workspaceLimitsDatabase(db),
-    ...toolCallsDatabase(db),
-    ...runSecretsDatabase(db),
-    ...runsDatabase(db),
-    ...runWakesDatabase(db),
-    ...runVideosDatabase(db),
-    ...harnessLoopDatabase(db),
-    ...harnessMcpDatabase(db),
-    ...runGeneratorDatabase(db),
-    ...loopDatabase(db),
-    ...instanceLifecycleDatabase(db),
-  };
-}
-
-export type GenerationDatabase = ReturnType<typeof generationDatabase>;
 
 /** One run as its own page reads it: its view, and its pending wake-up, or null. */
 export type RunDetailView = RunView & { pending_wake: PendingWakeView | null };
