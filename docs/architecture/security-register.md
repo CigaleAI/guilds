@@ -10,6 +10,10 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-83](#sec-83--deleting-an-agent-or-a-guild-removed-homes-when-the-agents-processes-failed-to-stop) | Deleting an agent or a guild removed homes when the agent's processes failed to stop | Fixed 2026-12-24 |
+| [SEC-82](#sec-82--an-instances-home-or-browser-profile-could-be-lost-by-a-cut-off-copy-a-stale-sweep-or-a-failed-stop) | An instance's home or browser profile could be lost by a cut-off copy, a stale sweep or a failed stop | Fixed 2026-12-24 |
+| [SEC-81](#sec-81--a-grant-a-tab-or-a-run-could-keep-acting-on-an-instance-after-it-was-removed-moved-or-replaced) | A grant, a tab or a run could keep acting on an instance after it was removed, moved or replaced | Fixed 2026-12-24 |
+| [SEC-80](#sec-80--two-instances-of-one-agent-could-act-with-each-others-credentials-and-files) | Two instances of one agent could act with each other's credentials and files | Fixed 2026-12-24 |
 | [SEC-79](#sec-79--sandbox-http-forwarded-platform-credentials) | Sandbox HTTP forwarded platform credentials | Fixed 2026-12-17 |
 | [SEC-78](#sec-78--machine-deletion-lost-the-worker-identity) | Machine deletion lost the worker identity | Fixed 2026-12-17 |
 | [SEC-77](#sec-77--a-cursor-turn-loads-the-plugins-of-the-account-it-runs-on) | A Cursor turn loads the plugins of the account it runs on | Open |
@@ -89,6 +93,170 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-83 — Deleting an agent or a guild removed homes when the agent's processes failed to stop
+
+**Status:** fixed 2026-12-24.
+
+**Found:** 2026-12-24, reviewing how agent instances (#67) are
+removed: a failed stop on an agent's deletion went the same way.
+
+**Where:** `AgentMachines.removeAgent`
+(`apps/orchestrator/src/generation/machines.ts`), and `deleteAgent`
+and `deleteGuild` (`apps/orchestrator/src/generation/index.ts`).
+
+**Exposure:** released versions carry it. `removeAgent` stopped the
+agent's processes, then removed its home whether the stop went
+through or not. `deleteAgent` and `deleteGuild` logged a failed stop
+and went on to delete the rows. A process still running, the
+harness or Chrome, kept going with its home deleted under it. The
+agent's rows and its slot were gone, so nothing retried the stop.
+
+**Fix:** a stop that fails is 503 and keeps the agent's homes, rows
+and slots. The agent stays deleting, takes no work, and its deletion
+is retried on a repeat or at boot. A guild deletion stops every one of
+its agents before it removes any home, so a failed stop keeps the whole
+guild.
+
+**Residual risk:** a stop that never succeeds keeps the home and the
+slot until an operator resolves it.
+
+## SEC-82 — An instance's home or browser profile could be lost by a cut-off copy, a stale sweep or a failed stop
+
+**Status:** fixed 2026-12-24, before agent instances shipped.
+
+**Found:** 2026-12-23 to 2026-12-24, designing and reviewing agent
+instances (#67).
+
+**Where:** the login copy between instances (`swapIn` and
+`recoverAside`, `apps/orchestrator/src/sandbox/workspace.ts`), the
+removal of an instance
+(`apps/orchestrator/src/generation/instance-lifecycle.ts`), and the
+workspace sweeper (`apps/orchestrator/src/sandbox/sweep.ts`,
+`apps/orchestrator/scripts/sweep-workspaces.ts`).
+
+**Exposure:** no release carried it. A browser profile copy is staged
+beside the destination and swapped in with two renames. A crash
+between the renames left the profile aside as `.browser.replaced`.
+Preparing the home then made an empty `.browser`, and the next copy,
+even one that failed, deleted `.browser.replaced` with its cookies. A
+removal whose processes did not stop could still remove the home. The
+sweeper deleted the folders its plan listed as orphaned, and an
+instance placed or a move started after the plan could own one.
+
+**Fix:**
+
+- A profile left aside is put back before the home is prepared and
+  before a source profile is read. A source whose profile is a file or
+  a link is refused.
+- Removing an instance whose processes do not stop is 503 and keeps
+  its home, row and slot; the removal is retried on a repeat or at
+  boot.
+- Every write of a home's owner, in `agent_instances` and
+  `agent_moves`, takes a shared database lock (triggers in migration
+  0040). The sweeper takes it exclusively per folder, rechecks the
+  folder's owners, and deletes only a folder still orphaned. The homes
+  it keeps come from `protectedHomes()`.
+
+**Residual risk:** a profile copy replaces the destination's own
+profile by design; nothing is merged. A copy cut off mid-way keeps the
+old profile aside until the home is next prepared or takes part in
+a copy.
+
+## SEC-81 — A grant, a tab or a run could keep acting on an instance after it was removed, moved or replaced
+
+**Status:** fixed 2026-12-24, before agent instances shipped.
+
+**Found:** 2026-12-23 to 2026-12-24, designing and reviewing agent
+instances (#67).
+
+**Where:** `HarnessMcpServer`
+(`apps/orchestrator/src/generation/harness-mcp.ts`), the CLI and
+Browser tabs (`apps/orchestrator/src/generation/machines.ts`,
+`apps/orchestrator/src/http/sandbox-routes.ts`), their instance
+pickers (`apps/web/src/features/agent/instances/viewSession.ts`), a
+move (`apps/orchestrator/src/machines/placement.ts`), and the claim of
+an instance (`apps/orchestrator/src/generation/active-generations.ts`).
+
+**Exposure:** no release carried it. During the design and review:
+
+- Closing a grant, a replaced worker or a stale token could revoke the
+  sibling instance's grant, and a group interrupt could cancel the
+  sibling's run.
+- The CLI and Browser tabs read the instance, its sandbox and its slot
+  before the agent's lifecycle lock. A tab that waited on a removal
+  could start the removed instance's terminal. One that waited on a
+  move could pair the new sandbox with the old slot.
+- The web pickers kept offering a removed instance. A tab could
+  reconnect to it, or to a new instance at the same ordinal.
+- A move after a removal that returned 503 seated every instance
+  `moving`, then `ready`, turning the removed instance runnable again.
+
+**Fix:**
+
+- Each grant revokes only itself. A group interrupt cancels its
+  deliveries by run id.
+- A tab reads the instance, its machine and its slot under the
+  lifecycle lock. Each instance's terminal and browser have their own
+  path, and close when the instance is removed or its agent deleted.
+- A tab excludes every instance it saw removed, and opens a
+  replacement only when the user picks it.
+- A move is refused with 409 while an instance is `provisioning` or
+  `removing`. An instance removed between its pick and its claim
+  counts as a busy seat.
+
+**Residual risk:** a Browser tab's socket closes with no code, so the
+tab learns of a removal from the instance list. A process already
+started keeps running until the removal stops it.
+
+## SEC-80 — Two instances of one agent could act with each other's credentials and files
+
+**Status:** fixed 2026-12-24, before agent instances shipped.
+
+**Found:** 2026-12-23 to 2026-12-24, designing and reviewing agent
+instances (#67).
+
+**Where:** `HarnessMcpServer`
+(`apps/orchestrator/src/generation/harness-mcp.ts`), the homes and
+runtime folders (`apps/orchestrator/src/sandbox/index.ts`), the run's
+home (`AgentMachines.agentWorkspace`,
+`apps/orchestrator/src/generation/machines.ts`), video downloads
+(`apps/orchestrator/src/generation/videos.ts`), and the login copy
+(`POST /api/agents/:agent_id/instances/:instance_id/logins`;
+`copyTree` and `stageCopy`,
+`apps/orchestrator/src/sandbox/workspace.ts`).
+
+**Exposure:** no release carried it. During the design and review:
+
+- Both instances call tools under the agent's one path,
+  `/mcp/<agent id>`. One grant per agent would let one instance's turn
+  revoke the sibling's grant, or use it.
+- A run on a second instance used the primary's home for its file
+  tools, `secret_store`, connection tools and video downloads. It read,
+  wrote and removed the primary's files.
+- A login copy kept a link as it was. An absolute link, or one that
+  left either home through another link, would leave the destination
+  reading files in the source's home.
+
+**Fix:**
+
+- `HarnessMcpServer` keeps one grant per instance's generation, and a
+  call is matched to its grant by the token's digest. Opening a grant
+  revokes only that instance's earlier one.
+- Homes, runtime folders, git tokens and harness logins
+  (`agent_instances.harness_logins`) are keyed by instance id. A run's
+  tools use its instance's home. A video is written to its run's
+  instance, found under the lifecycle lock once the download ends.
+- A login copy refuses an absolute link and a link that leaves the
+  source home. Each kept link is checked again where it lands in the
+  destination's final tree.
+
+**Residual risk:** instances of one agent share its secrets, access,
+Memory and routines by design. On one machine they run as the same
+user and read each other's homes, tokens (SEC-64) and browsers
+(SEC-53), as any agents on that machine do (SEC-24). A login copy
+gives the destination the source's cookies on purpose. A token a
+process already read stays valid until its grant closes.
 
 ## SEC-79 — Sandbox HTTP forwarded platform credentials
 
