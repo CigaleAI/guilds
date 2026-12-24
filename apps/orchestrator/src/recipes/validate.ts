@@ -27,7 +27,7 @@ import { isDisplayPath } from "../artifacts/paths.js";
 import { operatorAccessCuts } from "./access-edits.js";
 import { collectRecipeNotePaths, recipeNotePath } from "./rewrite.js";
 import { browserRoles, finding, type RecipeRule, type ValidationContext } from "./findings.js";
-import { roleRepositories, roleRunsOnSubscription, subscriptionHarnessOf, subscriptionLoopSettings } from "./prepare.js";
+import { roleInstances, roleRepositories, roleRunsOnSubscription, subscriptionHarnessOf, subscriptionLoopSettings } from "./prepare.js";
 import { validateDesign } from "./validate-design.js";
 
 /** A check of one role of the recipe. */
@@ -145,6 +145,21 @@ function harnessFindings(role: RecipeRole): RecipeFinding[] {
 function agentCapacity(recipe: RecipeDocument, ctx: ValidationContext): RecipeFinding[] {
   if (ctx.remainingAgents === null || recipe.roles.length <= ctx.remainingAgents) return [];
   return [finding("capacity.agents", "error", "roles", `recipe needs ${recipe.roles.length} agents; ${ctx.remainingAgents} remaining`)];
+}
+
+/** A role asking for more instances than the organisation's plan lets one agent have. */
+function instanceCapacity(recipe: RecipeDocument, ctx: ValidationContext): RecipeFinding[] {
+  const max = ctx.maxInstancesPerAgent ?? 1;
+  return recipe.roles
+    .filter((role) => roleInstances(role) > max)
+    .map((role) =>
+      finding(
+        "capacity.instances",
+        "error",
+        `roles.${role.role}.instances`,
+        `role ${role.role} asks for ${roleInstances(role)} instances; the plan allows ${max} per agent`,
+      ),
+    );
 }
 
 /** More browser agents than the organisation has room for. */
@@ -484,6 +499,7 @@ function accessCuts(recipe: RecipeDocument): RecipeFinding[] {
 
 const MECHANICAL_RULES: RecipeRule[] = [
   agentCapacity,
+  instanceCapacity,
   browserCapacity,
   subscriptionCapacity,
   unusedRepositories,

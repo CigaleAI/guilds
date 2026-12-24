@@ -74,6 +74,7 @@ import type { ValidationContext } from "./findings.js";
 import {
   prepareRecipeForApply,
   roleBrowses,
+  roleInstances,
   roleRunsOnSubscription,
   roleTaskText,
   schedulesForRole,
@@ -118,10 +119,6 @@ function rolesNeeds(recipe: RecipeDocument): Array<AgentNeeds & { role: string }
   );
 }
 
-/** How many instances the role's agent is created with. */
-export function roleInstances(role: Pick<RecipeRole, "instances">): number {
-  return role.instances ?? 1;
-}
 
 /**
  * What blocks the roles on a machine: a role whose minimum the machine is below, a role whose
