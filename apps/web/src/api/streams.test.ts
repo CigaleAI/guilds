@@ -183,12 +183,13 @@ function pollRun(client: QueryClient, id: string): Promise<void> {
 
 /**
  * Mounts `useRunStream` and the messages of run `r_1` of agent `a_1`, and of run `otherRunId` when
- * given, each generating with the operator's message both cached and on the server, runs `check`,
- * and unmounts them.
+ * given, each with the operator's message both cached and on the server, generating on the server
+ * and cached as `cachedGenerating`, runs `check`, and unmounts them.
  */
 async function withRunStream(
   check: (mounted: MountedStream<RunStreamState>, server: RunServer) => Promise<void>,
   otherRunId?: string,
+  cachedGenerating = true,
 ): Promise<void> {
   const ids = otherRunId ? [run.id, otherRunId] : [run.id];
   const server: RunServer = {
@@ -211,7 +212,7 @@ async function withRunStream(
         const { useRunStream } = await import("./streams");
         client.setDefaultOptions({ queries: { staleTime: Infinity } });
         for (const id of ids) {
-          client.setQueryData(runKeys.run(id), server.runs.get(id));
+          client.setQueryData(runKeys.run(id), { ...run, id, generating: cachedGenerating });
           client.setQueryData(runKeys.runMessages(id), server.messages.get(id));
         }
         client.setQueryData(runKeys.agentRuns(run.agent_id), [run]);
@@ -341,6 +342,106 @@ test("events_delayed_past_the_idle_read_duplicate_no_row", async () => {
     await settle(() => undefined);
     assert.deepEqual(client.getQueryData(messagesKey), rows);
   });
+});
+
+/** Streams part of a reply, then has the poll alone read that the run finished with `the reply`. */
+async function idleAfterPartialReply(
+  { client, source, state, settle }: MountedStream<RunStreamState>,
+  server: RunServer,
+): Promise<void> {
+  await settle(() => source.onopen?.());
+  await settle(() => source.send("assistant.delta", '{"text": "half a sen"}'));
+  await settle(() =>
+    source.send(
+      "tool.progress",
+      '{"run_id": "r_1", "tool_call_id": "call_1", "lines": ["building"]}',
+    ),
+  );
+  await settle(() => pollRun(client, "r_1"));
+  assert.equal(state().live?.text, "half a sen");
+  assert.equal(state().progress.size, 1);
+
+  finishOnServer(server, "r_1", "the reply");
+  await settle(() => pollRun(client, "r_1"));
+  await settle(() => undefined);
+}
+
+test("a_partial_reply_left_by_a_silent_stream_clears_once_the_run_reads_idle", async () => {
+  await withRunStream(async (mounted, server) => {
+    await idleAfterPartialReply(mounted, server);
+    assert.equal(mounted.state().live, null);
+    assert.equal(mounted.state().progress.size, 0);
+    assert.deepEqual(mounted.client.getQueryData(["run", "r_1", "messages"]), [
+      runRow(1, "question of r_1"),
+      runRow(2, "the reply"),
+    ]);
+  });
+});
+
+test("deltas_delayed_past_the_idle_read_leave_no_stale_fragment", async () => {
+  await withRunStream(async (mounted, server) => {
+    const { client, source, state, settle } = mounted;
+    await idleAfterPartialReply(mounted, server);
+
+    await settle(() => source.send("assistant.reasoning.delta", '{"text": "thinking"}'));
+    assert.equal(state().live, null);
+    await settle(() => source.send("assistant.delta", '{"text": "tence"}'));
+    assert.equal(state().live, null);
+
+    await settle(() => source.send("message.committed", JSON.stringify(runRow(2, "the reply"))));
+    await settle(() =>
+      source.send("generation.finished", '{"generation": 1, "standing": "completed"}'),
+    );
+    await settle(() => undefined);
+    assert.deepEqual(client.getQueryData(["run", "r_1", "messages"]), [
+      runRow(1, "question of r_1"),
+      runRow(2, "the reply"),
+    ]);
+    assert.equal(state().live, null);
+  });
+});
+
+test("the_next_turn_streams_after_an_idle_read", async () => {
+  await withRunStream(async (mounted, server) => {
+    const { client, source, state, settle } = mounted;
+    await idleAfterPartialReply(mounted, server);
+
+    await settle(() => source.send("generation.started", '{"generation": 2}'));
+    await settle(() => source.send("assistant.delta", '{"text": "next"}'));
+    assert.equal(state().live?.text, "next");
+    assert.equal(client.getQueryData<Run>(["run", "r_1"])?.generating, true);
+
+    const next = runRow(3, "next reply");
+    server.messages.set("r_1", [...(server.messages.get("r_1") ?? []), next]);
+    await settle(() => source.send("message.committed", JSON.stringify(next)));
+    await settle(() =>
+      source.send("generation.finished", '{"generation": 2, "standing": "completed"}'),
+    );
+    assert.equal(state().live, null);
+  });
+});
+
+test("the_next_turn_streams_once_a_poll_reads_the_run_generating", async () => {
+  await withRunStream(async (mounted, server) => {
+    const { client, source, state, settle } = mounted;
+    await idleAfterPartialReply(mounted, server);
+
+    server.runs.set("r_1", run);
+    await settle(() => pollRun(client, "r_1"));
+    await settle(() => source.send("assistant.delta", '{"text": "next"}'));
+    assert.equal(state().live?.text, "next");
+  });
+});
+
+test("a_delta_streams_while_a_stale_cache_reads_idle_from_the_start", async () => {
+  await withRunStream(
+    async ({ source, state, settle }) => {
+      await settle(() => source.send("assistant.delta", '{"text": "half a sen"}'));
+      assert.equal(state().live?.text, "half a sen");
+    },
+    undefined,
+    false,
+  );
 });
 
 test("a_studio_session_error_hands_its_detail_to_on_error", async () => {

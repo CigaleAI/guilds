@@ -211,7 +211,9 @@ and re-reads it. Studio
 and Builder streams do the same for the coach. While a run or a coach
 generates, its data is also re-read every 2.5 s, in case the stream
 falls silent. Once a run reads idle after generating, its messages are
-read again, so they hold everything the generation committed.
+read again, so they hold everything the generation committed, and the
+streamed turn and progress lines are dropped. Reasoning and text that
+arrive after that are ignored until the run generates again.
 
 A group message the operator sends while the agents it targets are
 generating waits in a queue in the tab (`features/guild/messageQueue.ts`)

@@ -275,9 +275,10 @@ open it.
 connector's card in place: it reads connected, or shows the settings
 it still needs, without reloading the page.
 
-**Fixed.** An agent's chat shows the final reply when a run ends while
-the page's live updates are interrupted, such as behind a proxy that
-holds them back, without reloading the page.
+**Fixed.** An agent's chat shows the final reply, with no partly
+streamed copy below it, when a run ends while the page's live updates
+are interrupted, such as behind a proxy that holds them back, without
+reloading the page.
 
 **Changed.** A guild's **Prompt map** tab connects agents and
 their routines to shared notes and tables. Icons open in **Preview**.

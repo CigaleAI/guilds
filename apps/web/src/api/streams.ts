@@ -190,17 +190,21 @@ const runEvents = Object.keys(runEventGuards);
 /** What a run's stream shows before it is committed: the turn being written, and running calls' progress. */
 export type RunStreamState = { live: LiveTurn | null; progress: ToolProgress };
 
-/** Re-reads a run's messages when its cached view stops generating, whether a poll or the stream said so. */
-function useMessagesRereadOnIdle(runId: string | undefined): void {
-  const client = useQueryClient();
+/** Calls `onIdle` when a run's cached view stops generating, whether a poll or the stream said so. */
+function useRunIdleTransition(
+  runId: string | undefined,
+  onIdle: (idleRunId: string) => void,
+): void {
   const generating = useRun(runId).data?.generating ?? false;
+  const latestOnIdle = useRef(onIdle);
+  useEffect(() => {
+    latestOnIdle.current = onIdle;
+  });
   const generatingRunId = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (runId && !generating && generatingRunId.current === runId) {
-      void client.invalidateQueries({ queryKey: runKeys.runMessages(runId) });
-    }
+    if (runId && !generating && generatingRunId.current === runId) latestOnIdle.current(runId);
     generatingRunId.current = generating ? runId : undefined;
-  }, [client, runId, generating]);
+  }, [runId, generating]);
 }
 
 /**
@@ -208,8 +212,8 @@ function useMessagesRereadOnIdle(runId: string | undefined): void {
  * call reports arrive as `progress` until its result is committed, committed rows go straight
  * into the cached transcript, each replacing the row of its seq, and the end of a generation
  * marks the cached run idle and refreshes it. Once the cached run stops generating, even when the
- * stream is silent, its messages are re-read. Each (re)connect drops what was streamed and
- * re-reads the run.
+ * stream is silent, what was streamed is dropped, its messages are re-read, and deltas are ignored
+ * until it generates again. Each (re)connect drops what was streamed and re-reads the run.
  */
 export function useRunStream(agentId: string, runId: string | undefined): RunStreamState {
   const client = useQueryClient();
@@ -221,7 +225,24 @@ export function useRunStream(agentId: string, runId: string | undefined): RunStr
     setLive(null);
     setProgress(new Map());
   }
-  useMessagesRereadOnIdle(runId);
+
+  /** Drops the streamed turn and the progress lines. */
+  const dropStreamed = () => {
+    setLive(null);
+    setProgress(new Map());
+  };
+
+  // Only an observed stop makes an idle cache trustworthy: on mount or reconnect it may be stale.
+  const settled = useRef(false);
+  useEffect(() => {
+    settled.current = false;
+  }, [runId]);
+  useRunIdleTransition(runId, (idleRunId) => {
+    settled.current = true;
+    dropStreamed();
+    void client.invalidateQueries({ queryKey: runKeys.runMessages(idleRunId) });
+  });
+
   const refreshRun = () => {
     if (!runId) return;
     void client.invalidateQueries({ queryKey: runKeys.run(runId) });
@@ -232,10 +253,13 @@ export function useRunStream(agentId: string, runId: string | undefined): RunStr
 
   /** Drops the streamed turn and the progress lines, and re-reads the run. */
   const resetToServer = () => {
-    setLive(null);
-    setProgress(new Map());
+    dropStreamed();
     refreshRun();
   };
+
+  /** Whether the run was seen to stop and still reads idle, so a delta belongs to a finished turn. */
+  const isSettled = (id: string) =>
+    settled.current && !client.getQueryData<Run>(runKeys.run(id))?.generating;
 
   /** Writes whether the run generates into its cached view and its agent's cached run list. */
   const cacheGenerating = (id: string, generating: boolean) => {
@@ -252,10 +276,14 @@ export function useRunStream(agentId: string, runId: string | undefined): RunStr
       if (!runId) return;
       const handlers: LiveEventHandlers<RunEvents> = {
         "generation.started": () => cacheGenerating(runId, true),
-        "assistant.reasoning.delta": (delta) =>
-          setLive((turn) => applyLiveDelta(turn, "assistant.reasoning.delta", delta)),
-        "assistant.delta": (delta) =>
-          setLive((turn) => applyLiveDelta(turn, "assistant.delta", delta)),
+        "assistant.reasoning.delta": (delta) => {
+          if (isSettled(runId)) return;
+          setLive((turn) => applyLiveDelta(turn, "assistant.reasoning.delta", delta));
+        },
+        "assistant.delta": (delta) => {
+          if (isSettled(runId)) return;
+          setLive((turn) => applyLiveDelta(turn, "assistant.delta", delta));
+        },
         "message.committed": (message) => {
           client.setQueryData<RunMessage[]>(runKeys.runMessages(runId), (messages) =>
             messages
