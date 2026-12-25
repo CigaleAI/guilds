@@ -3,7 +3,8 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { coachPollMs } from "./coachPoll";
+import { useEffect } from "react";
+import { coachPollMs, endedGeneration } from "./coachPoll";
 import { api } from "../client";
 import { generatingPollMs } from "./runs";
 import { recipeKeys } from "./recipes";
@@ -81,14 +82,24 @@ export function useStartBuilder() {
   });
 }
 
-/** While the coach works, the session and its conversation are re-read every few seconds, in case the stream falls silent. */
+/**
+ * While the coach works, the session and its conversation are re-read every few seconds, in case
+ * the stream falls silent. Once the session reads idle, its conversation is re-read.
+ */
 export function useBuilderSession(id: string) {
-  return useQuery({
+  const client = useQueryClient();
+  const session = useQuery({
     queryKey: builderKeys.builder(id),
     queryFn: () => api<BuilderSession>(builderPath(id)),
     refetchInterval: (query) =>
       query.state.data && query.state.data.generation_state !== "idle" ? generatingPollMs : false,
   });
+  const ended = endedGeneration(session.data);
+  useEffect(() => {
+    // The last poll of the conversation can precede the generation's last rows.
+    if (ended !== null) void client.invalidateQueries({ queryKey: builderKeys.builderMessages(id) });
+  }, [client, id, ended]);
+  return session;
 }
 
 export function useBuilderMessages(id: string, generating: boolean) {

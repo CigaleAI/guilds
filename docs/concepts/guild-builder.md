@@ -441,7 +441,8 @@ The workspace follows the session's stream: `generation.started`,
 `recipe.changed`, `generation.finished`, `session.error`. It shows a
 `session.error`'s detail as a toast. The stream sends a keepalive
 every 15 s. While the coach works, the workspace also re-reads the
-session and its messages every 2.5 s.
+session and its messages every 2.5 s, and the messages once more when
+the session reads idle.
 
 ### Storage
 

@@ -1,4 +1,4 @@
-import type { StudioMessage } from "../types/studio";
+import type { StudioMessage, StudioSession } from "../types/studio";
 import { isJsonObject, isNotionWriteProposal, parseJson } from "../wire";
 import { generatingPollMs } from "./runs";
 
@@ -15,4 +15,11 @@ export function coachPollMs(
   generating: boolean,
 ): number | false {
   return generating || messages?.some(awaitsNotion) ? generatingPollMs : false;
+}
+
+/** The number of the generation an idle session last ended; null while the coach works or before the session is read. */
+export function endedGeneration(
+  session: Pick<StudioSession, "generation_state" | "generation_number"> | undefined,
+): number | null {
+  return session?.generation_state === "idle" ? session.generation_number : null;
 }

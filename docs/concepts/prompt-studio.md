@@ -969,7 +969,8 @@ SSE events: `generation.started`, `assistant.delta`,
 `assistant.reasoning.delta`, `message.committed`, `draft.changed`,
 `generation.finished`, `session.error`. The view shows a
 `session.error`'s detail as a toast. While the coach works, the web
-app also re-reads the session and its messages every 2.5 s
+app also re-reads the session and its messages every 2.5 s, and the
+messages once more when the session reads idle
 ([Web app](../architecture/web-app.md#state-and-events)).
 
 ### Code paths

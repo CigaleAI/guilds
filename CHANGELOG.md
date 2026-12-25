@@ -33,6 +33,10 @@ open it.
 connector's card in place: it reads connected, or shows the settings
 it still needs, without reloading the page.
 
+**Fixed.** The Studio and Builder chats show the coach's last messages
+when a turn ends while the page's live updates are interrupted,
+without reloading the page.
+
 **Changed.** A guild's **Prompt map** tab connects agents and
 their routines to shared notes and tables. Icons open in **Preview**.
 Choose **Edit** to change Tasks, instructions and notes. Use the play
