@@ -230,11 +230,22 @@ agent_gone() {
   [ "${#AGENT_PIDS[@]}" = 0 ] && [ "${#AMBIGUOUS_PIDS[@]}" = 0 ]
 }
 
+# Prints the process's command name, `?` for each character outside [A-Za-z0-9._-] and for a name
+# that cannot be read.
+safe_command_name() {
+  local LC_ALL=C name
+  name="$(cat "/proc/$1/comm" 2>/dev/null || true)"
+  name="${name//[^A-Za-z0-9._-]/?}"
+  echo "${name:-?}"
+}
+
 # Ends every process of the agent whose home is given, in the scope (`browser` or `any`), wherever
 # it runs: TERM, two seconds, KILL, one second. Fails, naming what is left on stderr, when a
-# process of the agent is still alive, or an ambiguous one is, which is never signalled.
+# process of the agent is still alive, or an ambiguous one is, which is never signalled. A process
+# is named by its pid, marks and command name only: arguments and environments hold secrets, as the
+# terminal's URL token.
 stop_agent_processes() {
-  local home="$1" scope="$2" pid cmdline claim
+  local home="$1" scope="$2" pid claim
   agent_gone "$home" "$scope" && return 0
   kill -TERM "${AGENT_PIDS[@]}" 2>/dev/null || true
   wait_until 20 agent_gone "$home" "$scope" && return 0
@@ -247,35 +258,117 @@ stop_agent_processes() {
   for pid in "${AGENT_PIDS[@]}" "${AMBIGUOUS_PIDS[@]}"; do
     claim="still running for ${home}"
     ! ambiguous "$pid" || claim="may be ${home}'s"
-    cmdline="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
-    echo "${claim}: ${pid}${PROC_MARKS[$pid]}${cmdline}" >&2
+    echo "${claim}: ${pid}${PROC_MARKS[$pid]}$(safe_command_name "$pid")" >&2
   done
   return 1
 }
 
-# Ends a process group: TERM, two seconds, KILL, one second. Fails when it is still alive. A group
-# in which a process is marked `other` is not the agent's, whatever pid file names it (its leader's
-# pid reused), and is left alone.
+# Whether the process is this agent's group leader as an earlier runtime started it, without the
+# home in its environment: a terminal, which passed the home to `env` in its arguments, or a
+# browser supervisor, which holds GUILDS_BROWSER_SUPERVISE=1 and runs agent-browser-start for the
+# agent id.
+earlier_runtime_leader() {
+  local pid="$1" home="$2" i
+  local -a argv
+  { mapfile -d '' -t argv < "/proc/$pid/cmdline"; } 2>/dev/null || return 1
+  for i in "${!argv[@]}"; do
+    case "${PROC_MARKS[$pid]:-}" in
+      "") [ "${argv[$i]}" != "GUILDS_AGENT_HOME=$home" ] || return 0 ;;
+      " browser ")
+        if [ "${argv[$i]##*/}" = agent-browser-start ] && [ "${argv[$((i + 1))]:-}" = "${home##*/}" ]; then
+          return 0
+        fi
+        ;;
+    esac
+  done
+  return 1
+}
+
+# Prints whose the process group is, from what the last scan_processes for the home found:
+#   own        a member is marked `home`, or the leader is the agent's from an earlier runtime
+#   other      a member is marked `other`, and none `home`
+#   ambiguous  members are marked both, or one is this script or an ancestor of it, which the scan
+#              leaves unmarked
+#   none       nothing proves whose it is
+group_owner() {
+  local pgid="$1" home="$2" pid marks=""
+  pid="$$"
+  while [ -n "$pid" ] && (( pid > 0 )); do
+    if [ "${PROC_GROUP[$pid]:-}" = "$pgid" ]; then
+      echo ambiguous
+      return 0
+    fi
+    pid="${PROC_PARENT[$pid]:-}"
+  done
+  for pid in "${!PROC_MARKS[@]}"; do
+    [ "${PROC_GROUP[$pid]}" != "$pgid" ] || marks+="${PROC_MARKS[$pid]}"
+  done
+  if [[ "$marks" == *" home "* && "$marks" == *" other "* ]]; then
+    echo ambiguous
+  elif [[ "$marks" == *" other "* ]]; then
+    echo other
+  elif [[ "$marks" == *" home "* ]] || earlier_runtime_leader "$pgid" "$home"; then
+    echo own
+  else
+    echo none
+  fi
+}
+
+# Ends a process group of the agent whose home is given: TERM, two seconds, KILL, one second. A pid
+# file may name a group that is not the agent's (its leader's pid reused), so a group is signalled
+# only when group_owner proves it is the agent's. The group may have ended and its id been reused
+# during the wait, so KILL needs proof again: a member that was in the group before TERM, by pid and
+# start time, as the members that carry the home may end before one that cleared its environment, or
+# group_owner's. A group that holds a process of another agent by then gets no KILL, whichever
+# members remain. A group of another agent, or of none, is left alone. Fails when the group is still
+# alive, when it may be the agent's, which is never signalled, when it holds a process of another
+# agent before KILL, or when /proc does not tell.
 stop_group() {
-  local pgid="$1" home="$2" pid
+  local pgid="$1" home="$2" pid owner
+  local -A members=()
   [[ "$pgid" =~ ^[0-9]+$ ]] && (( pgid > 1 )) || return 0
   group_alive "$pgid" || return 0
   scan_processes "$home" || return 1
-  for pid in "${!PROC_MARKS[@]}"; do
-    if [ "${PROC_GROUP[$pid]}" = "$pgid" ] && [[ "${PROC_MARKS[$pid]}" == *" other "* ]]; then
+  case "$(group_owner "$pgid" "$home")" in
+    own) ;;
+    other)
       echo "process group $pgid is another agent's" >&2
       return 0
-    fi
+      ;;
+    none)
+      echo "process group $pgid is not ${home}'s" >&2
+      return 0
+      ;;
+    *)
+      echo "process group $pgid may be ${home}'s" >&2
+      return 1
+      ;;
+  esac
+  for pid in "${!PROC_GROUP[@]}"; do
+    [ "${PROC_GROUP[$pid]}" != "$pgid" ] || members[$pid:${PROC_START[$pid]}]=1
   done
   kill -TERM -- "-$pgid" 2>/dev/null || true
   wait_until 20 group_gone "$pgid" && return 0
+  scan_processes "$home" || return 1
+  owner="$(group_owner "$pgid" "$home")"
+  if [ "$owner" = ambiguous ] || [ "$owner" = other ]; then
+    echo "process group $pgid may be ${home}'s" >&2
+    return 1
+  fi
+  for pid in "${!PROC_GROUP[@]}"; do
+    if [ "${PROC_GROUP[$pid]}" = "$pgid" ] && [ -n "${members[$pid:${PROC_START[$pid]}]:-}" ]; then
+      owner=own
+    fi
+  done
+  [ "$owner" = own ] || return 0
   kill -KILL -- "-$pgid" 2>/dev/null || true
   wait_until 10 group_gone "$pgid"
 }
 
 # Ends the process group whose leader's pid the file holds, for the agent whose home is given,
 # then removes the file if it still holds that pid: a start that ran meanwhile wrote its own
-# supervisor's there, which stays. Fails, and keeps the file, when the group is still alive.
+# supervisor's there, which stays. The file of a group that is not the agent's is removed too, and
+# the group left alone. Fails, and keeps the file, when stop_group fails.
 stop_group_file() {
   local pid_file="$1" home="$2" pid
   [ -s "$pid_file" ] || return 0

@@ -70,5 +70,6 @@ if wait_until 100 ready "$token"; then
 fi
 
 echo "terminal failed to start" >&2
-tail -n 20 "$LOG" >&2 || true
+# ttyd logs its base path, which holds the token, and the log keeps those of earlier starts.
+tail -n 20 "$LOG" | sed -E 's#/t/[0-9A-Fa-f]+#/t/<token>#g' >&2 || true
 exit 1

@@ -143,12 +143,27 @@ machine.
   earlier revision of this fix, caught in CI before release, signalled
   every unreadable process it could and so could end another agent's
   Chrome processes or unrelated processes of the same user.
+- The process group a pid file names is signalled only when the stop
+  proves it is the instance's: a member was started with its home, or
+  the leader is an earlier runtime's terminal or browser supervisor of
+  the same instance. The proof is checked again before `KILL`: a
+  group that holds another agent's process by then is not killed, and
+  fails the stop. A group of another agent, or of no agent, is left
+  alone, and one the stop cannot tell fails it. A failed stop names a
+  process by its pid, marks and command name only, never its arguments,
+  and the terminal's start failure masks every base-path token in the
+  log lines it prints. An earlier revision of this fix, caught in review
+  before release, signalled a stale pid file's group without proving
+  whose it was, and logged the arguments of the processes left running,
+  which could hold the terminal's URL token.
 
 **Residual risk:** the runtime finds an instance's processes by the
 `GUILDS_AGENT_HOME` it starts them with. A process that clears its
 environment, or that makes itself non-dumpable, leaves its process
 group and session and is re-parented to init, is stopped only by the
-container's end. On a machine whose
+container's end. An earlier runtime's terminal and browser supervisor
+are recognised by their arguments, which another process of the machine
+could imitate. On a machine whose
 runtime image predates the proof line, every removal waits for a
 container restart.
 

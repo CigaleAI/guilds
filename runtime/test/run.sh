@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Tests of agent-browser-start and agent-stop, run as any user without Docker: the scripts run from
+# Tests of agent-browser-start, agent-cli-start and agent-stop, run as any user without Docker: the scripts run from
 # a scratch directory laid out as on the runtime image, with /run/guilds and /home moved into it
-# (GUILDS_RUN_ROOT, GUILDS_HOME_ROOT) and the display, noVNC, relay and Chrome replaced by the
-# servers in stubs/. Prints PASS, FAIL or SKIP for each case; exits 1 when any fails.
+# (GUILDS_RUN_ROOT, GUILDS_HOME_ROOT) and the display, noVNC, relay, Chrome and ttyd replaced by
+# the programs in stubs/. Prints PASS, FAIL or SKIP for each case; exits 1 when any fails.
 #
 #   runtime/test/run.sh                         tests runtime/
 #   RUNTIME_DIR=<dir> runtime/test/run.sh       tests the scripts in <dir>
@@ -211,7 +211,8 @@ case_successor_pid_kept() {
   mkdir -p "${pid_file%/*}"
   setsid sleep 300 &
   successor=$!
-  setsid bash -c 'trap "echo $1 > $2; exit 0" TERM; while :; do sleep 0.1; done' _ "$successor" "$pid_file" &
+  env "GUILDS_AGENT_HOME=$(home_of "$id")" \
+    setsid bash -c 'trap "echo $1 > $2; exit 0" TERM; while :; do sleep 0.1; done' _ "$successor" "$pid_file" &
   old=$!
   echo "$old" > "$pid_file"
   sleep 0.2
@@ -329,6 +330,203 @@ case_unreadable_child() {
   kill -KILL "$child" 2>/dev/null
 }
 
+# j. A stale pid file naming a process group of no agent: the purge is verified and never signals it.
+case_unrelated_group() {
+  local id=unrelated out status run_dir group record="$work/unrelated.term"
+  run_dir="$(run_dir_of "$id")"
+  mkdir -p "$run_dir"
+  setsid bash -c 'trap "echo TERM >> $1" TERM; while :; do sleep 0.1; done' _ "$record" &
+  group=$!
+  echo "$group" > "$run_dir/browser.pid"
+  sleep 0.2
+  out="$(agent_stop "$id" purge)"
+  status=$?
+  expect "the purge is verified" verified "$out" "verified purge $id" "$status"
+  expect "the group is alive" alive "$group"
+  sleep 0.2
+  expect "the group received no TERM" test ! -e "$record"
+  kill -KILL -- "-$group" 2>/dev/null
+}
+
+# k. A stale pid file naming an unreadable process group related to no agent: the purge is verified
+# and never signals it.
+case_unreadable_group() {
+  local id=unreadable out status run_dir group record="$work/unreadable.term"
+  if [ "$(id -u)" = 0 ]; then
+    case_skipped="run as root, which may read every environment"
+    return
+  fi
+  run_dir="$(run_dir_of "$id")"
+  mkdir -p "$run_dir"
+  setsid python3 -c 'import ctypes, signal, sys, time
+signal.signal(signal.SIGTERM, lambda *_: open(sys.argv[1], "a").write("TERM\n"))
+ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)
+time.sleep(300)' "$record" &
+  group=$!
+  echo "$group" > "$run_dir/browser.pid"
+  expect "the group's environment is unreadable" wait_for environ_unreadable "$group"
+  out="$(agent_stop "$id" purge)"
+  status=$?
+  expect "the purge is verified" verified "$out" "verified purge $id" "$status"
+  expect "the group is alive" alive "$group"
+  sleep 0.2
+  expect "the group received no TERM" test ! -e "$record"
+  kill -KILL "$group" 2>/dev/null
+}
+
+# l. A pid file naming a process group that holds a process of another agent and one of this agent:
+# the purge fails, keeps the pid file, and never signals the other agent's process.
+case_ambiguous_group() {
+  local id=mixed out status pid_file group record="$work/mixed.term"
+  pid_file="$(run_dir_of "$id")/browser.pid"
+  mkdir -p "${pid_file%/*}"
+  env "GUILDS_AGENT_HOME=$(home_of mixed-other)" setsid bash -c '
+    trap "echo TERM >> $1" TERM
+    env "GUILDS_AGENT_HOME=$2" sleep 300 &
+    while :; do sleep 0.1; done' _ "$record" "$(home_of "$id")" &
+  group=$!
+  echo "$group" > "$pid_file"
+  sleep 0.2
+  out="$(agent_stop "$id" purge 2>"$work/ambiguous-group.err")"
+  status=$?
+  expect "the purge fails" test "$status" = 1
+  expect "the purge prints no proof" test -z "$out"
+  expect "the purge says whose the group may be" \
+    grep -qxF "process group $group may be $(home_of "$id")'s" "$work/ambiguous-group.err"
+  expect "the pid file stays" test "$(cat "$pid_file" 2>/dev/null)" = "$group"
+  expect "the other agent's process is alive" alive "$group"
+  sleep 0.2
+  expect "the other agent's process received no TERM" test ! -e "$record"
+  kill -KILL -- "-$group" 2>/dev/null
+}
+
+# m. An earlier runtime's terminal, which holds the home in its arguments only, ends with the purge
+# when the pid file names it.
+case_earlier_terminal() {
+  local id=earlier-terminal home out status run_dir terminal record="$work/earlier-terminal.term"
+  home="$(home_of "$id")"
+  run_dir="$(run_dir_of "$id")"
+  mkdir -p "$run_dir"
+  TERM_RECORD="$record" setsid bash -c 'trap "echo TERM >> $TERM_RECORD; exit 0" TERM; while :; do sleep 0.1; done' \
+    ttyd --port 1 env "HOME=$home" "GUILDS_AGENT_HOME=$home" bash &
+  terminal=$!
+  echo "$terminal" > "$run_dir/cli.pid"
+  sleep 0.2
+  out="$(agent_stop "$id" purge)"
+  status=$?
+  expect "the purge is verified" verified "$out" "verified purge $id" "$status"
+  expect "the terminal received TERM" test -s "$record"
+  expect "the terminal is gone" eval "! alive $terminal"
+  kill -KILL -- "-$terminal" 2>/dev/null
+}
+
+# n. An earlier runtime's browser supervisor with no child that holds the home ends with the purge
+# when the pid file names it.
+case_earlier_supervisor() {
+  local id=earlier-supervisor out status run_dir supervisor
+  run_dir="$(run_dir_of "$id")"
+  mkdir -p "$run_dir"
+  GUILDS_BROWSER_SUPERVISE=1 setsid bash -c 'while :; do sleep 0.1; done' "$bin/agent-browser-start" "$id" &
+  supervisor=$!
+  echo "$supervisor" > "$run_dir/browser.pid"
+  sleep 0.2
+  out="$(agent_stop "$id" purge)"
+  status=$?
+  expect "the purge is verified" verified "$out" "verified purge $id" "$status"
+  expect "the supervisor is gone" eval "! alive $supervisor"
+  kill -KILL -- "-$supervisor" 2>/dev/null
+}
+
+# o. A process of the agent that comes back after every kill with a secret in its arguments: the
+# failed purge names it by pid, marks and command name, without the secret.
+case_arguments_not_logged() {
+  local id=secret home out status respawner err="$work/arguments.err"
+  home="$(home_of "$id")"
+  setsid bash -c 'while :; do
+    env "GUILDS_AGENT_HOME=$1" bash -c "while :; do sleep 300; done" x --base-path /t/SECRETTOKEN123
+  done' _ "$home" &
+  respawner=$!
+  sleep 0.2
+  out="$(agent_stop "$id" purge 2>"$err")"
+  status=$?
+  kill -KILL -- "-$respawner" 2>/dev/null
+  expect "the purge fails" test "$status" = 1
+  expect "the purge prints no proof" test -z "$out"
+  expect "the purge names the process" grep -qE "^still running for $home: [0-9]+ home bash$" "$err"
+  expect "the purge does not print the secret" eval "! grep -q SECRETTOKEN123 '$err'"
+}
+
+# p. A process group whose leader, started with the home, ends on TERM, and whose other member
+# cleared its environment and ignores TERM: the purge ends that member and is verified.
+case_cleared_environment_member() {
+  local id=cleared out status run_dir leader member
+  run_dir="$(run_dir_of "$id")"
+  mkdir -p "$run_dir"
+  env "GUILDS_AGENT_HOME=$(home_of "$id")" setsid bash -c '
+    trap "exit 0" TERM
+    env -i bash -c "trap \"\" TERM; echo \$\$ > \"\$1\"; while :; do sleep 0.1; done" _ "$1" &
+    while :; do sleep 0.1; done' _ "$work/cleared.pid" &
+  leader=$!
+  echo "$leader" > "$run_dir/browser.pid"
+  expect "the member is started" wait_for test -s "$work/cleared.pid"
+  member="$(cat "$work/cleared.pid")"
+  expect "the member is in the leader's group" test "$(leader_of "$member")" = "$leader"
+  out="$(agent_stop "$id" purge)"
+  status=$?
+  expect "the purge is verified" verified "$out" "verified purge $id" "$status"
+  expect "the leader is gone" eval "! alive $leader"
+  expect "the member is gone" eval "! alive $member"
+  # The cleanup cannot find it by its environment.
+  kill -KILL "$member" 2>/dev/null
+}
+
+# q. A process group whose leader, started with the home, ignores TERM and starts a process of
+# another agent in the group on TERM: the purge fails, keeps the pid file, and does not kill the
+# other agent's process.
+case_other_agent_joins_group() {
+  local id=joined out status pid_file leader other
+  pid_file="$(run_dir_of "$id")/browser.pid"
+  mkdir -p "${pid_file%/*}"
+  env "GUILDS_AGENT_HOME=$(home_of "$id")" setsid bash -c '
+    start_other() {
+      [ ! -e "$2" ] || return 0
+      env "GUILDS_AGENT_HOME=$1" sleep 300 &
+      echo $! > "$2"
+    }
+    trap "start_other \"\$1\" \"\$2\"" TERM
+    while :; do sleep 0.1; done' _ "$(home_of joined-other)" "$work/joined.pid" &
+  leader=$!
+  echo "$leader" > "$pid_file"
+  sleep 0.2
+  out="$(agent_stop "$id" purge 2>"$work/joined.err")"
+  status=$?
+  other="$(cat "$work/joined.pid" 2>/dev/null)"
+  expect "the purge fails" test "$status" = 1
+  expect "the purge prints no proof" test -z "$out"
+  expect "the purge says whose the group may be" \
+    grep -qxF "process group $leader may be $(home_of "$id")'s" "$work/joined.err"
+  expect "the pid file stays" test "$(cat "$pid_file" 2>/dev/null)" = "$leader"
+  expect "the other agent's process is in the group" test "$(leader_of "$other")" = "$leader"
+  expect "the other agent's process is alive" alive "$other"
+  kill -KILL -- "-$leader" 2>/dev/null
+}
+
+# r. A terminal that fails to start, with an earlier start's token in its log: the start fails and
+# prints the log with every token masked.
+case_terminal_tokens_masked() {
+  local id=masked port=$((base + 80)) run_dir status err="$work/masked.err"
+  run_dir="$(run_dir_of "$id")"
+  mkdir -p "$run_dir"
+  echo "ttyd --base-path /t/0123abcdef" > "$run_dir/cli.log"
+  timeout 30 "$bin/agent-cli-start" "$id" "$port" $((port + 1)) $((port + 2)) >/dev/null 2>"$err"
+  status=$?
+  expect "the start fails" test "$status" = 1
+  expect "the log holds this start's token" grep -qE '/t/[0-9a-f]{48}' "$run_dir/cli.log"
+  expect "both starts' tokens are masked" test "$(grep -cF '/t/<token>' "$err")" = 2
+  expect "no token of this start is printed" eval "! grep -qE '[0-9A-Fa-f]{48}' '$err'"
+  expect "no token of the earlier start is printed" eval "! grep -qF 0123abcdef '$err'"
+}
+
 environ_unreadable() {
   ! cat "/proc/$1/environ" >/dev/null 2>&1
 }
@@ -344,7 +542,9 @@ wait_for() {
 
 failures=0
 for name in stop_overlaps_restart orphan_purge siblings_untouched fail_closed successor_pid_kept \
-  dead_display lock_survives_purge unreadable_bystander unreadable_child; do
+  dead_display lock_survives_purge unreadable_bystander unreadable_child \
+  unrelated_group unreadable_group ambiguous_group earlier_terminal earlier_supervisor \
+  arguments_not_logged cleared_environment_member other_agent_joins_group terminal_tokens_masked; do
   case_failed=0
   case_skipped=""
   started=$SECONDS
