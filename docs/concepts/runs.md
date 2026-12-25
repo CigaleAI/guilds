@@ -858,11 +858,11 @@ has no log read and records no reply.
 
 An interrupted group or schedule run that the operator has not
 resumed records `generation.interrupted` (`orchestrator restarted`)
-and is marked completed. For a group run, startup also advances the
-agent's group cursor through the stored snapshot, and group dispatch
-resumes. A direct run, or a resumed one, stays active. Startup then
-starts the idle timer of every running machine on which no agent
-generates.
+on its latest generation and is marked completed. For a group run,
+startup also advances the agent's group cursor through the stored
+snapshot, and group dispatch resumes. A direct run, or a resumed one,
+stays active. Startup then starts the idle timer of every running
+machine on which no agent generates.
 
 ### Resume
 
