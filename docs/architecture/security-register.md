@@ -192,7 +192,15 @@ its agents before it removes any home, so a failed stop keeps the whole
 guild.
 
 **Residual risk:** a stop that never succeeds keeps the home and the
-slot until an operator resolves it.
+slot until an operator resolves it. A guild deletion whose home
+removal fails after an earlier agent's homes went is 503 and keeps
+every row, slot and note, but the removed homes stay gone; guild
+deletion records no deleting state, so until the operator retries, the
+guild's agents stay live and a run started meanwhile (schedule, group
+chat, operator) starts in a new empty home. The retry is safe: stops
+are repeated and removing a missing home is a no-op. Closing that
+window would need a persisted guild-deleting state, which this fix
+does not add.
 
 ## SEC-82 — An instance's home or browser profile could be lost by a cut-off copy, a stale sweep or a failed stop
 

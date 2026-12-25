@@ -12,6 +12,7 @@ import * as generationMod from "../../src/generation/index.js";
 import { generationLive } from "../../src/generation/completion.js";
 import { PolicyError } from "../../src/policy/index.js";
 import { SandboxError } from "../../src/sandbox/sdk.js";
+import { MountedWorkspace } from "../../src/sandbox/workspace.js";
 import { ConflictError, RunLimitError, RunRequestError, SandboxStoppedError } from "../../src/generation/errors.js";
 import { pendingToolCalls } from "../../src/generation/tool-calls.js";
 import { LLMError, type ModelEndpoint, type ModelRequest } from "../../src/llm/completion.js";
@@ -832,6 +833,51 @@ describe("generation", { concurrency: 1 }, () => {
     assert.ok(!loop.isDeletingGuild("guild_1"), "the guild is released for a retry");
 
     stops = true;
+    await loop.deleteGuild("guild_1");
+    assert.deepEqual(db.purged, ["guild_1"]);
+    assert.deepEqual(notes.deleted, [["acme", "research"]]);
+    for (const agentId of ["a_1", "a_2"]) {
+      assert.ok(!existsSync(path.join(tmp, "mach_1", agentId)));
+    }
+  });
+
+  test("delete_guild_whose_second_home_is_not_removed_is_503_keeps_rows_and_slots_then_retries", async () => {
+    const tmp = tempDir("guilds-gen-");
+    for (const agentId of ["a_1", "a_2"]) {
+      const workspace = path.join(tmp, "mach_1", agentId);
+      mkdirSync(workspace, { recursive: true });
+      writeFileSync(path.join(workspace, "scratch.txt"), agentId);
+    }
+    const db = guildDb(["a_1", "a_2"]);
+    const notes = guildNotes();
+    const failing = { on: true };
+    class Busy extends MountedWorkspace {
+      override async remove(id: string): Promise<void> {
+        if (failing.on && id === "a_2") {
+          throw Object.assign(new Error("ENOTEMPTY: directory not empty"), { code: "ENOTEMPTY" });
+        }
+        await super.remove(id);
+      }
+    }
+    const sandboxes = Object.assign(new FakeSandboxes(), { workspace: async (id: string) => new Busy(tmp, id) });
+    sandboxes.running.add("mach_1");
+    const loop = makeLoop(db, notes, tmp, sandboxes);
+    await assert.rejects(() => loop.deleteGuild("guild_1"), (error: unknown) => {
+      assert.ok(error instanceof RunRequestError);
+      assert.equal(error.status, 503);
+      assert.match(error.detail, /homes already removed stay gone: retry the deletion/);
+      return true;
+    });
+    assert.ok(!existsSync(path.join(tmp, "mach_1", "a_1")), "the home removed before the failure stays gone");
+    assert.equal(readFileSync(path.join(tmp, "mach_1", "a_2", "scratch.txt"), "utf8"), "a_2");
+    assert.deepEqual(db.purged, [], "the guild's rows, with their slots, stay");
+    assert.deepEqual(await db.listAgents("guild_1"), [{ id: "a_1" }, { id: "a_2" }]);
+    assert.equal((await db.getAgent?.("a_1"))?.machine_slot, 0);
+    assert.equal((await db.getAgent?.("a_2"))?.machine_slot, 1);
+    assert.deepEqual(notes.deleted, []);
+    assert.equal(loop.isDeletingGuild("guild_1"), false, "the guild is released for a retry");
+
+    failing.on = false;
     await loop.deleteGuild("guild_1");
     assert.deepEqual(db.purged, ["guild_1"]);
     assert.deepEqual(notes.deleted, [["acme", "research"]]);

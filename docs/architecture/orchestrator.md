@@ -434,7 +434,11 @@ tree.
   every actionable agent is busy. Schedule retry does **not** wait:
   a busy agent is skipped and the 30-second ticker retries.
 - Guild deletion sets a deleting-guild guard, refuses new runs and
-  group actions with 409, and releases the guard in `finally`.
+  group actions with 409, and releases the guard in `finally`. Every
+  agent stops before any home goes. A home that fails to be removed
+  is 503 with the guild's rows, slots and notes kept, but homes
+  removed before it stay gone: the operator must retry the deletion,
+  which finishes them (removing a missing home is a no-op).
 - Secret changes re-resolve the active-run secret snapshots of the
   agents they reach and replace no container: secrets travel on
   each command, and a generation resolves them at its start.
