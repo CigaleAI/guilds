@@ -10,6 +10,7 @@ import {
   COACH_MODEL,
   FAKE_NOTION_HOST,
   NOTES_PAGE_ID,
+  NOTION_CONNECTION_ID,
   PARENT_PAGE_ID,
   SPOOF_CONNECTION_ID,
 } from "./fixture.mjs";
@@ -72,14 +73,24 @@ async function openSession(surface, guildId) {
     await send("POST", `${url}/logins/${seq}`, { decision: "grant" });
   }
 
-  /** Has the coach propose the write `directive` names, decides it, and returns the settled proposal. */
-  async function decide(directive, decision) {
+  /** Has the coach propose the write `directive` names, and returns the seq it waits at. */
+  async function propose(directive) {
     const { seq, result } = await say(directive);
     assert.equal(result.state, "pending", JSON.stringify(result));
+    return seq;
+  }
+
+  /** Decides the write proposed at `seq`, and returns the settled proposal. */
+  function settle(seq, decision) {
     return send("POST", `${url}/notion-writes/${seq}`, { decision });
   }
 
-  return { say, grant, decide };
+  /** Has the coach propose the write `directive` names, decides it, and returns the settled proposal. */
+  async function decide(directive, decision) {
+    return settle(await propose(directive), decision);
+  }
+
+  return { url, say, grant, propose, settle, decide };
 }
 
 /** Reads, creates once and appends once on `surface`, each write sent exactly once. */
@@ -119,6 +130,21 @@ async function loseAnswer(session, directive, outcome) {
   assert.deepEqual(calls.calls.map((call) => call.outcome), [outcome]);
   const seconds = Math.round((Date.now() - started) / 1000);
   step(`answer ${outcome}`, `${settled.state} after ${seconds}s, ${calls.total} call recorded`);
+}
+
+/** Writes a one-agent recipe into a Builder session and applies it as the guild `name`, whose id it returns. */
+async function applyRecipe({ url }, name) {
+  const { recipe } = await send("GET", url);
+  const { body, body_version } = recipe;
+  body.meta.name = name;
+  body.guild.name_suggestion = name;
+  body.roles = [{ role: "test-smoke-writer", config: { model }, task: { body: "Wait for a message." } }];
+  await send("PUT", `${url}/recipe`, { expected_body_version: body_version, recipe: body });
+  const { errors } = await send("POST", `${url}/validate`);
+  assert.deepEqual(errors, []);
+  await send("POST", `${url}/publish`);
+  const applied = await send("POST", `${url}/deploy`, { guild_name: name });
+  return applied.guild_id;
 }
 
 /** The status the proxy answers a CONNECT to `target` with. */
@@ -194,3 +220,40 @@ step("the Builder grant in a new Studio session", ungranted.result.error);
 const help = await fresh.say("hello");
 assert.match(help.reply, /fake: request/);
 step("any other message", "the directives are listed");
+
+const designer = await openSession("builder");
+await designer.grant();
+let appliedId;
+const applying = await callsOf(async () => {
+  appliedId = await applyRecipe(designer, "test-smoke-applied");
+});
+assert.equal(applying.total, 0);
+step("Builder apply", `guild ${appliedId}, ${applying.total} calls`);
+const access = await send("GET", `${base}/api/guilds/${appliedId}/access`);
+const inherited = access.mcp.find((server) => server.connection_id === NOTION_CONNECTION_ID);
+assert.equal(inherited?.enabled, true, JSON.stringify(inherited));
+assert.equal(inherited.source_scope, "org");
+step("the applied guild's Notion login", `active via ${inherited.source_scope}`);
+const appliedStudio = await openSession("studio", appliedId);
+const unread = await appliedStudio.say(`fake: fetch ${PARENT_PAGE_ID}`);
+assert.equal(unread.result.error, "access_required");
+step("the Builder grant in the applied guild's Studio", unread.result.error);
+
+// Last: nothing brings the login back.
+const staged = [];
+for (const [surface, session] of Object.entries({ studio, builder })) {
+  const seq = await session.propose(`fake: create ${PARENT_PAGE_ID} test-${surface}-disconnected | No.`);
+  staged.push({ surface, session, seq });
+}
+const disconnected = await fetch(`${base}/api/mcp/connections/${NOTION_CONNECTION_ID}`, { method: "DELETE" });
+assert.equal(disconnected.status, 204);
+const lapsed = await callsOf(async () => {
+  for (const { surface, session, seq } of staged) {
+    const { state, outcome } = await session.settle(seq, "allow_once");
+    assert.equal(state, "expired");
+    assert.equal(outcome.message, "Access unavailable. Nothing was written.");
+    step(`${surface} create, allowed after the disconnect`, `${state}, ${outcome.message}`);
+  }
+});
+assert.equal(lapsed.total, 0);
+step("call log after the disconnect", `${lapsed.total} calls`);

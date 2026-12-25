@@ -47,6 +47,19 @@ its real address back. The proxy refuses that address, so calls fail
 and none reaches Notion. Start the preview again to restore the
 fake.
 
+### Inherited login and session grant
+
+`conn_previewfakenotion` is an organisation login, so every guild in
+the preview inherits it: the Notion card on a guild's **Tools** page
+reads "Active via org". That lets the guild's agents use the login. It
+grants a coach nothing.
+
+A Studio or Builder coach reads through the login only after you grant
+it in that session. A Studio grant ends with its session. A Builder
+grant ends with its session, or earlier, when the session's recipe is
+applied. It reaches neither the guild the recipe creates nor any
+Studio session.
+
 ## Directives
 
 The coach does what your message says, and nothing else. It makes one
@@ -139,6 +152,68 @@ Open the Builder and choose `local/fake-coach` as **Coach**.
    `fake: fetch 7e570000-0000-4000-8000-000000000001`. The result is
    `access_required`: the Builder's grant is its own.
 
+### Builder apply
+
+The scripted coach writes no recipe, so you write one.
+
+Start a Builder session with `local/fake-coach`, send `fake: request`,
+and choose **Grant read access**. On the session's page, run this in
+the browser console:
+
+```js
+const url = `/api/builder/sessions/${location.pathname.split("/").at(-1)}`;
+const { recipe } = await (await fetch(url)).json();
+const { body, body_version } = recipe;
+body.meta.name = "test-recipe";
+body.guild.name_suggestion = "test-applied";
+body.roles = [
+  { role: "test-writer", config: { model: "local/fake-coach" }, task: { body: "Wait for a message." } },
+];
+const written = await fetch(`${url}/recipe`, {
+  method: "PUT",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ expected_body_version: body_version, recipe: body }),
+});
+console.log(written.status, await written.json());
+```
+
+It prints 200. Reload the page: the blueprint shows `test-writer` and
+no error. Empty the call log. Choose **Deploy guild**, which approves
+the recipe, then **Create guild**. On the recipe's own page, the first
+button is **Approve and apply**.
+
+1. **The login is inherited.** Open the **Tools** page of
+   `test-applied`. The Notion card with the account
+   `test-fake-workspace` reads "Active via org".
+2. **The grant is not.** Start a Studio session with the guild
+   `test-applied` and send
+   `fake: fetch 7e570000-0000-4000-8000-000000000001`. The result is
+   `access_required` until you grant the login there.
+3. **The apply calls nothing.** Before you grant the login in step 2,
+   the log's `total` is 0.
+
+### Disconnect
+
+Do this part last: it ends the fake login for the rest of the preview.
+Start the preview again to restore it.
+
+1. Open two windows side by side: a Studio session, and a Builder
+   session whose recipe was not applied. Grant the login in each, then
+   send
+   `fake: create 7e570000-0000-4000-8000-000000000001 test-disconnected | No.`
+   Decide neither card.
+2. Empty the call log. In a third window, open **Settings › Tools**
+   and choose **Disconnect** on the Notion card with the account
+   `test-fake-workspace`. Or run this in the browser console:
+   `await fetch("/api/mcp/connections/conn_previewfakenotion", { method: "DELETE" })`.
+3. Choose **Allow once** on each card. Each reads "Access unavailable.
+   Nothing was written." (state `expired`), and the log does not
+   change.
+
+Keep both sessions visible until step 3. A page that reads its
+conversation again after the disconnect shows the card already
+expired, without **Allow once**.
+
 ## What needs a live model
 
 The coach follows directives and judges nothing. These need a preview
@@ -148,8 +223,7 @@ with a real model, and real Notion where they reach it:
   explains it;
 - what a coach does after a decision, a refusal, or an uncertain
   write;
-- a recipe or a proposal that uses what was read, and so the end of a
-  Builder grant when its recipe is applied;
+- a recipe or a proposal that uses what was read;
 - Notion's own sign-in, permissions, limits, and answers.
 
 ## Without Docker
