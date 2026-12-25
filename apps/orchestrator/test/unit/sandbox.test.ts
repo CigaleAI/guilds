@@ -664,13 +664,32 @@ test("the agent library validates ports and displays and waits a bounded time", 
   assert.equal(check("wait_until 2 false"), 1);
 });
 
-test("the agent library ends a whole process group and reports one that is gone", { skip: process.platform !== "linux" }, () => {
-  const library = path.join(runtimeScripts(), "lib", "guilds", "agent-lib.sh");
+/** Runs the body with the agent library, `$home`, and `$leader`: a process group started with the `env` arguments, not a descendant of the script. */
+function withDetachedGroup(envArgs: string, body: string): { status: number | null; stderr: string } {
+  const root = runtimeScripts();
   const script =
-    'source "$0"; setsid bash -c "sleep 60 & sleep 60" & leader=$!; '
-    + "wait_until 20 group_alive $leader || exit 3; stop_group $leader || exit 4; "
-    + "group_alive $leader && exit 5; stop_group $leader";
-  assert.equal(bash(["-c", script, library]).status, 0);
+    `source "$0"; pid_file="$1"; home="$2"; `
+    + `( setsid env ${envArgs} bash -c 'echo $$ > "$0"; sleep 60 & sleep 60' "$pid_file" > /dev/null 2>&1 & ); `
+    + `wait_until 20 test -s "$pid_file" || exit 3; leader="$(cat "$pid_file")"; `
+    + `trap 'kill -KILL -- "-$leader" 2>/dev/null' EXIT; group_alive "$leader" || exit 3; ${body}`;
+  return bash(["-c", script, path.join(root, "lib", "guilds", "agent-lib.sh"), path.join(root, "leader.pid"), path.join(root, "home", "a_1")]);
+}
+
+test("the agent library ends a whole process group of the agent and reports one that is gone", { skip: process.platform !== "linux" }, () => {
+  const result = withDetachedGroup(
+    'GUILDS_AGENT_HOME="$home"',
+    'stop_group "$leader" "$home" || exit 4; group_alive "$leader" && exit 5; stop_group "$leader" "$home"',
+  );
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("the agent library leaves a process group that is not the agent's alive", { skip: process.platform !== "linux" }, () => {
+  const result = withDetachedGroup(
+    "-u GUILDS_AGENT_HOME",
+    'stop_group "$leader" "$home" || exit 4; group_alive "$leader" || exit 5',
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /^process group \d+ is not .+\/home\/a_1's$/m);
 });
 
 test("runtime hides the --no-sandbox infobar and ships Chromium language packs", () => {
