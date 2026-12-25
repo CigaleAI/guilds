@@ -8,6 +8,17 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Changed.** The platform Guidelines describe what an agent can do in
+its writable repositories, and leave branch naming, pushes, pull
+requests, review, and delivery to its Task. **Breaking for a guild that
+relied on the earlier convention** of an `agent/<name>/<topic>` branch
+and a pull request: before upgrading, put any required branch, pull
+request, and review rules into its agents' Tasks and enable branch
+protection on the git host. After upgrading, compare the prompt of a
+fresh run, and revert to the prior build if guidance or access
+boundaries regress
+([SEC-85](docs/architecture/security-register.md#sec-85--guilds-that-relied-on-the-platforms-branch-and-pull-request-convention-lose-it)).
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.

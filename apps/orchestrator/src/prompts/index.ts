@@ -150,8 +150,7 @@ export function stateIntroForCapabilities(caps: StandingCaps): string {
 export const REPOSITORIES_INTRO =
   "`repositories` lists the git repositories you work in: `name`, the `path` of your " +
   "working tree, the `default_branch`, and `read_only`, true for one you only read. " +
-  "Before each of your turns the platform clones a missing one and fetches the others; " +
-  "you branch, commit, and push yourself.";
+  "Before each of your turns the platform clones a missing one and fetches the others.";
 
 /** The guild roster as the State section lists it: each agent and its purpose, then the operators. */
 export function formatStateRoster(state: RunState): string {
