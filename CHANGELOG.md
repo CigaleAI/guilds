@@ -70,6 +70,17 @@ Adding, removing and copying logins into instances is limited to 10 requests
 per minute per user on each of the three routes. A request over the limit
 returns 429 with `Retry-After` and changes nothing.
 
+**Changed.** The platform Guidelines describe what an agent can do in
+its writable repositories, and leave branch naming, pushes, pull
+requests, review, and delivery to its Task. **Breaking for a guild that
+relied on the earlier convention** of an `agent/<name>/<topic>` branch
+and a pull request: before upgrading, put any required branch, pull
+request, and review rules into its agents' Tasks and enable branch
+protection on the git host. After upgrading, compare the prompt of a
+fresh run, and revert to the prior build if guidance or access
+boundaries regress
+([SEC-85](docs/architecture/security-register.md#sec-85--guilds-that-relied-on-the-platforms-branch-and-pull-request-convention-lose-it)).
+
 **Added.** An agent can work from several instances at once.
 `MAX_INSTANCES_PER_AGENT` (default 1, at most 8) sets how many core's
 policy allows; an extension's policy sets its own `maxInstancesPerAgent`.
@@ -256,6 +267,12 @@ the instance was used in the meantime or is generating.
 **Fixed.** A **Browser** or **CLI** view whose machine closes its
 connection is closed with the machine's code when a server may send it,
 else 1011, and the reason `upstream closed`; it closed with no code.
+
+**Fixed.** Prompt Studio's effective prompt shows the repository
+guidance, pull request tool, and State `repositories` that the agent's
+next run gets, and none of them when the agent picks a repository it
+can no longer use, since that run would not start
+([SEC-86](docs/architecture/security-register.md#sec-86--studios-effective-prompt-shows-every-repository-variant-instead-of-the-agents)).
 
 **Breaking for extensions.** A sandbox provider's `purgeAgent` resolves
 to `"verified"` when the runtime proved the stop and `"unverified"`

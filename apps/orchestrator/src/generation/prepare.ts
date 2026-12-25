@@ -5,8 +5,8 @@ import { resolveAgentConfig } from "../agents/config.js";
 import { AgentValidationError, validateAgentConfig } from "../agents/validation.js";
 import { agentActor } from "../artifacts/actors.js";
 import { ArtifactError } from "../artifacts/errors.js";
-import { HARNESS_MCP_TOOL_PREFIX, harnessKeepsOwnPrompt } from "../coding/harnesses.js";
-import { pullRequestToolOf } from "../coding/git.js";
+import { harnessKeepsOwnPrompt } from "../coding/harnesses.js";
+import { repositoryPromptCaps, runToolNaming } from "../coding/repository-prompt.js";
 import { stateRepositories, type PickedRepository } from "../coding/repositories.js";
 import { modelSourceOf, type AgentConfig, type ResolvedAgentConfig, type RunTaskSource } from "../db/schema/index.js";
 import { ARTIFACT_TOOLS, FILE_TOOLS, NOTE_TOOLS, SCHEDULE_TOOLS } from "../seed/catalog.js";
@@ -21,7 +21,6 @@ import { memoryTextVersion, readMemory } from "../memory/index.js";
 import { NotesError } from "../notes/errors.js";
 import type { NotesStore } from "../notes/store.js";
 import {
-  OWN_TOOL_NAMES,
   PromptError,
   composeSystemPrompt,
   connectorGuidance,
@@ -125,18 +124,6 @@ export type PromptCapabilities = {
 };
 
 /**
- * How a run of an agent with `config` names its tools to its model: under the MCP prefix of the
- * harness that runs a subscription agent's turns, else by their own names.
- */
-export function runToolNaming(config: Pick<AgentConfig, "model" | "harness">): ToolNaming {
-  const harness = config.harness;
-  if (modelSourceOf(config).kind === "key" || harness === null) {
-    return OWN_TOOL_NAMES;
-  }
-  return { prefix: HARNESS_MCP_TOOL_PREFIX[harness] };
-}
-
-/**
  * What the standing prompt of a run with `offer` tells an agent with `config`, which works in
  * `repositories`: an agent with repositories also reads how it works in them, which of them it
  * only reads, and the tool its run offers that opens the pull requests of the others; one on a
@@ -150,10 +137,9 @@ function promptCapabilities(config: AgentConfig, offer: RunOffer, repositories: 
   const memory = config.memory;
   const offers = (names: readonly string[]) => names.some((name) => tools.includes(name));
   const harness = modelSourceOf(config).kind === "subscription";
-  const worksInRepositories = repositories.length > 0;
-  const writable = repositories.filter((repository) => !repository.read_only);
+  const scripts = config.scripting && offers(SCRIPT_TOOLS);
   return {
-    scripts: config.scripting && offers(SCRIPT_TOOLS),
+    ...repositoryPromptCaps({ harness, scripts, repositories, mcp: offer.mcp }),
     notes: offers(NOTE_TOOLS),
     files: offers(FILE_TOOLS),
     browser: Boolean(config.browser),
@@ -165,12 +151,7 @@ function promptCapabilities(config: AgentConfig, offer: RunOffer, repositories: 
     groupPost: tools.includes("group_post"),
     schedules: offers(SCHEDULE_TOOLS),
     issues: tools.includes("report_issue"),
-    harness,
     harnessRules: harness && config.harness !== null && harnessKeepsOwnPrompt(config.harness),
-    repositories: worksInRepositories,
-    readOnlyRepositories: worksInRepositories && writable.length < repositories.length,
-    writableRepositories: worksInRepositories && writable.length > 0,
-    pullRequestTool: worksInRepositories ? pullRequestToolOf(writable, offer.mcp) : null,
     toolNaming: runToolNaming(config),
   };
 }

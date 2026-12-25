@@ -122,8 +122,9 @@ repository between generations.
 The system prompt of an agent that picks repositories says which ones
 it has and where, which of them it only reads, how it works in them (a
 subscription agent's turn starts in them; an agent on a key reads that
-a script runs git in them), how it branches, commits and pushes the
-others, and how its pull request is opened
+a script runs git in them), that it can branch, commit, and push in the
+writable ones and follows its [Task](../task.md) for the workflow, and
+whether it has a tool that opens a pull request
 ([System prompt](../system-prompt.md#capability-parts-of-the-guidelines)).
 
 ### Read-only repositories
@@ -159,7 +160,8 @@ and an agent on a key calls as any of its tools. Like every writing
 tool it starts Off. An agent whose run offers it reads its name, as
 its run calls it, in its system prompt. One whose run offers none, or
 whose repositories it pushes to are on a host without a connector,
-reads that the pushed branch ends its part.
+reads that it has no tool that opens a pull request. Whether a change
+needs one is for the agent's Task to say.
 
 ### Git identity
 

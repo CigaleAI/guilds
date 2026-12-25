@@ -5,6 +5,7 @@ import path from "node:path";
 import { renderMemorySection } from "../memory/index.js";
 import { installedManifests } from "../connectors/servers.js";
 import { agentHome } from "../lib/agent-file.js";
+import type { RepositoryPromptCaps } from "../coding/repository-prompt.js";
 import type { FunctionTool } from "../lib/tool-schema.js";
 import type { RunState } from "../state/index.js";
 
@@ -151,8 +152,7 @@ export function stateIntroForCapabilities(caps: StandingCaps): string {
 export const REPOSITORIES_INTRO =
   "`repositories` lists the git repositories you work in: `name`, the `path` of your " +
   "working tree, the `default_branch`, and `read_only`, true for one you only read. " +
-  "Before each of your turns the platform clones a missing one and fetches the others; " +
-  "you branch, commit, and push yourself.";
+  "Before each of your turns the platform clones a missing one and fetches the others.";
 
 /** The guild roster as the State section lists it: each agent and its purpose, then the operators. */
 export function formatStateRoster(state: RunState): string {
@@ -226,6 +226,53 @@ export function standingForMemory(standing: string, memory: boolean, memoryWrite
   return resolveCapabilities(standing, { memory_write: memoryWrite, memory, no_memory: !memory });
 }
 
+/** The capability tags of the standing prompt that tell an agent of its repositories. */
+type RepositoryPart =
+  | "pull_request_tool"
+  | "no_pull_request_tool"
+  | "read_only_repositories"
+  | "writable_repositories"
+  | "harness_repositories"
+  | "script_repositories"
+  | "repositories"
+  | "no_repositories";
+
+/** Whether each repository part of the standing prompt is on, a part before the one that holds it. */
+function repositoryParts(caps: Pick<StandingCaps, keyof RepositoryPromptCaps>): Record<RepositoryPart, boolean> {
+  const repositories = caps.repositories === true;
+  const offersPullRequestTool = (caps.pullRequestTool ?? null) !== null;
+  return {
+    pull_request_tool: offersPullRequestTool,
+    no_pull_request_tool: !offersPullRequestTool,
+    read_only_repositories: caps.readOnlyRepositories === true,
+    writable_repositories: caps.writableRepositories === true,
+    harness_repositories: repositories && caps.harness === true,
+    script_repositories: repositories && caps.harness !== true && caps.scripts,
+    repositories,
+    no_repositories: !repositories,
+  };
+}
+
+/** `standing` with `tool` named where it names the run's pull request tool; as it is when there is none. */
+function namePullRequestTool(standing: string, tool: string | null): string {
+  return tool === null ? standing : standing.replaceAll(PULL_REQUEST_TOOL_TAG, `<tool>${tool}</tool>`);
+}
+
+/** What strips every repository part, those for an agent without repositories included. */
+const HIDDEN_REPOSITORY_PARTS = { ...repositoryParts({ scripts: false }), no_repositories: false };
+
+/**
+ * Resolves only the repository capability tags, and names the pull request tool. Other capability
+ * tags stay as they are. Null `caps`, for a repository selection that cannot be shown, leaves out
+ * every part that tells whether the agent has repositories.
+ */
+export function standingForRepositories(standing: string, caps: RepositoryPromptCaps | null): string {
+  if (caps === null) {
+    return resolveCapabilities(standing, HIDDEN_REPOSITORY_PARTS);
+  }
+  return namePullRequestTool(resolveCapabilities(standing, repositoryParts(caps)), caps.pullRequestTool);
+}
+
 /**
  * The standing prompt with each capability part this run has unwrapped and each other one
  * stripped, and the run's pull request tool named where the prompt names it.
@@ -233,8 +280,6 @@ export function standingForMemory(standing: string, memory: boolean, memoryWrite
 export function standingForCapabilities(standing: string, caps: StandingCaps): string {
   const memory = memoryOn(caps);
   const browserOptimized = caps.browserOptimized === true;
-  const repositories = caps.repositories === true;
-  const pullRequestTool = caps.pullRequestTool ?? null;
   const resolved = resolveCapabilities(standing, {
     scripts: caps.scripts,
     notes: caps.notes,
@@ -250,18 +295,11 @@ export function standingForCapabilities(standing: string, caps: StandingCaps): s
     group_post: caps.groupPost !== false,
     schedules: caps.schedules !== false,
     issues: caps.issues !== false,
-    pull_request_tool: pullRequestTool !== null,
-    no_pull_request_tool: pullRequestTool === null,
-    read_only_repositories: caps.readOnlyRepositories === true,
-    writable_repositories: caps.writableRepositories === true,
-    harness_repositories: repositories && caps.harness === true,
-    script_repositories: repositories && caps.harness !== true && caps.scripts,
-    repositories,
-    no_repositories: !repositories,
+    ...repositoryParts(caps),
     harness_rules: caps.harnessRules === true,
     harness: caps.harness === true,
   });
-  return pullRequestTool === null ? resolved : resolved.replaceAll(PULL_REQUEST_TOOL_TAG, `<tool>${pullRequestTool}</tool>`);
+  return namePullRequestTool(resolved, caps.pullRequestTool ?? null);
 }
 
 const PREVIEW_CAPS = {
@@ -272,17 +310,25 @@ const PREVIEW_CAPS = {
   browserOptimized: false,
 } as const;
 
-/** Compose a run prompt, resolving only the Memory capability from the agent's flag. */
+/** What a composed preview of an agent's prompt resolves: its Memory parts and its repository parts. */
+export type AgentPromptPreview = {
+  memory: boolean;
+  memoryWrite: boolean;
+  /** Null when the repository selection cannot be shown. */
+  repositories: RepositoryPromptCaps | null;
+};
+
+/** Compose a run prompt, resolving only the Memory and repository capabilities, from `preview`. */
 export function composeAgentSystemPrompt(
   standing: string,
   task: string,
   state: RunState,
   memory: string,
-  memoryEnabled = true,
-  memoryWrite = memoryEnabled,
+  preview: AgentPromptPreview,
 ): string {
+  const { memory: memoryEnabled, memoryWrite, repositories } = preview;
   return composeSystemPrompt(
-    standingForMemory(standing, memoryEnabled, memoryWrite),
+    standingForRepositories(standingForMemory(standing, memoryEnabled, memoryWrite), repositories),
     task,
     state,
     memory,
