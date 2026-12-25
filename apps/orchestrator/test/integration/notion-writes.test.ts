@@ -1,5 +1,6 @@
 // The Notion reads and writes the Studio and Builder coaches ask for, through the coach's own turn
-// and the public decision routes, against a fake MCP that records every call.
+// and the public decision routes, against a fake MCP that records every call, or through the real pool
+// against an MCP server that records every request.
 
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
@@ -18,11 +19,14 @@ import {
 } from "../../src/db/conversations.js";
 import { connectMcp, replaceMcpTools } from "../../src/db/mcp.js";
 import { insertMember } from "../../src/db/orgs.js";
+import type { Queryable } from "../../src/db/pg.js";
 import { insertUser } from "../../src/db/users.js";
 import { newId } from "../../src/lib/ids.js";
 import { mcpDatabase } from "../../src/mcp/database.js";
 import { McpError, McpRpcError } from "../../src/mcp/errors.js";
-import type { RemoteCall } from "../../src/mcp/pool.js";
+import { McpPool, type McpToolCall, type RemoteCall } from "../../src/mcp/pool.js";
+import { CALL_TOOL_TIMEOUT_MS } from "../../src/mcp/session.js";
+import { proxyFetch } from "../../src/net/http.js";
 import { NotesStore } from "../../src/notes/store.js";
 import type { NotionWriteProposal } from "../../src/notion-writes/proposal.js";
 import { recipeApply } from "../../src/recipes/apply.js";
@@ -34,6 +38,7 @@ import { HEX_MASTER_KEY, tempDir } from "../helpers/env.js";
 import { templatesRoot } from "../helpers/fixtures.js";
 import { completionCalling, completionReply, toolCall } from "../helpers/generation.js";
 import { TEST_MODEL, connectModelProvider } from "../helpers/models.js";
+import { resultReply, rpcErrorReply, startNotionMcp, type CallReply, type RpcRequest } from "../helpers/notion-mcp.js";
 import { limitedPolicy } from "../helpers/policy.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
 import { linkedInNotionRecipe } from "../helpers/recipe-docs.js";
@@ -67,8 +72,11 @@ const REQUEST_TOOL = { studio: "studio_request_connection_access", builder: "bui
 const READ_TOOL = { studio: "studio_call_connection_tool", builder: "builder_call_connection_tool" };
 const PROPOSE_TOOL = { studio: "studio_propose_notion_write", builder: "builder_propose_notion_write" };
 
-/** The app over its own database, a Notion login of the organisation, and a fake MCP. */
-async function openBox() {
+/** The real MCP pool over a box's database. */
+type PoolOver = (db: Queryable) => McpPool;
+
+/** The app over its own database, a Notion login of the organisation, and a fake MCP, or the pool `pooled` makes when given. */
+async function openBox(pooled: PoolOver | null = null) {
   const name = uniqueDbName("agent_platform_notion_writes");
   databases.push(name);
   process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
@@ -93,13 +101,17 @@ async function openBox() {
           : { page_id: PAGE },
       ),
   };
-  const mcp = {
+  const fake = {
     database: mcpDatabase(db),
     async call(connection: { id: string }, _server: object, call: RemoteCall): Promise<string> {
       calls.push({ connection: connection.id, tool: call.tool, arguments: call.arguments });
       return provider.answer(call);
     },
+    async callOnce({ connectionId, ...call }: McpToolCall) {
+      return { text: await fake.call({ id: connectionId }, {}, call), isError: false };
+    },
   };
+  const mcp = pooled?.(db) ?? fake;
   const studio = new StudioService({ db, artifacts, scripts, schedules, notesSystemPath: notes.systemPath(), mcp });
   const builder = new BuilderService({ db, capabilities, apply, policy, mcp });
   const app = await buildApp(database, { db, notes, artifacts, scripts, schedules, capabilities, apply, studio, builder });
@@ -118,7 +130,7 @@ async function openBox() {
   };
 
   const login = async (serverId: string, ownerScope: "org" | "guild" | "agent", ownerId: string): Promise<string> => {
-    const [ciphertext, nonce] = encryptPayload({ token: TOKEN }, Buffer.from(HEX_MASTER_KEY, "hex"));
+    const [ciphertext, nonce] = encryptPayload({ token: TOKEN, refresh_token: "notion-refresh-token" }, Buffer.from(HEX_MASTER_KEY, "hex"));
     const connection = await connectMcp(
       db,
       { connectionId: newId("conn"), bindingId: newId("bind"), serverId, ownerScope, ownerId, ciphertext, nonce, status: "connected", accountHint: "Acme" },
@@ -220,8 +232,8 @@ async function openBox() {
 type Box = Awaited<ReturnType<typeof openBox>>;
 
 /** Runs `body` in a box of its own, closed whatever happens. */
-async function inBox(body: (box: Box) => Promise<void>): Promise<void> {
-  const box = await openBox();
+async function inBox(body: (box: Box) => Promise<void>, pooled: PoolOver | null = null): Promise<void> {
+  const box = await openBox(pooled);
   try {
     await body(box);
   } finally {
@@ -312,7 +324,7 @@ for (const surface of SURFACES) {
 
       const next = await propose(surface, id);
       provider.answer = async () => {
-        throw new McpRpcError(`invalid parent for ${TOKEN}`);
+        throw new McpRpcError(-32602, `invalid parent for ${TOKEN}`);
       };
       const refused = await decide(surface, id, next.seq);
       assert.equal(refused.json().state, "failed");
@@ -511,3 +523,231 @@ test("a Builder access request is answered once", { timeout: 90_000 }, () =>
     assert.deepEqual(regranted.json(), { detail: "access request is already declined" });
     assert.equal((await propose("builder", id)).body.error, "access_required");
   }));
+
+const PAGE_TEXT = {
+  "notion-create-pages": JSON.stringify({ pages: [{ id: CREATED }] }),
+  "notion-update-page": JSON.stringify({ page_id: PAGE }),
+  "notion-fetch": "The plan.",
+};
+
+/** The result a tool answers when it worked, marked as an error when `isError` is. */
+function pageReply(call: RpcRequest, isError = false): CallReply {
+  const text = Object.entries(PAGE_TEXT).find(([tool]) => tool === call.params?.name)?.[1] ?? "";
+  return resultReply(call, { content: [{ type: "text", text }], isError });
+}
+
+type NotionMcp = Awaited<ReturnType<typeof startNotionMcp>>;
+
+/** Runs `body` in a box whose Notion logins reach an MCP server through the real pool, each request within `timeoutMs`. */
+async function overWire(
+  body: (box: Box, notion: NotionMcp, pool: McpPool) => Promise<void>,
+  timeoutMs = CALL_TOOL_TIMEOUT_MS,
+): Promise<void> {
+  const notion = await startNotionMcp(TOKEN, (call) => pageReply(call));
+  let pool: McpPool | null = null;
+  const pooled: PoolOver = (db) => {
+    pool = new McpPool(mcpDatabase(db));
+    pool.endpointFetch = proxyFetch("", timeoutMs);
+    return pool;
+  };
+  try {
+    await inBox(async (box) => {
+      await box.db.query(
+        `UPDATE connectors
+            SET manifest = jsonb_set(manifest, '{endpoint,url}', to_jsonb($2::text)), oauth_client = $3
+          WHERE id = $1`,
+        [box.notionId, notion.url, JSON.stringify({ client_id: "client", client_secret: null, redirect_uris: [] })],
+      );
+      assert.ok(pool);
+      await body(box, notion, pool);
+    }, pooled);
+  } finally {
+    await notion.close();
+  }
+}
+
+/** Has the coach read the page, and asserts that it read it. */
+async function readPage(box: Box, surface: Surface, id: string): Promise<void> {
+  const read = { connection_id: box.orgLogin, tool: "notion-fetch", arguments: { id: PAGE } };
+  assert.match(String((await box.coach(surface, id, READ_TOOL[surface], read)).body.content), /The plan\./);
+}
+
+/** Makes the server end every session as the next `tools/call` arrives, which it then answers with a 404. */
+function loseSessionOnNextCall(notion: NotionMcp): void {
+  notion.answer = (call) => {
+    notion.forgetSessions();
+    notion.answer = (next) => pageReply(next);
+    return pageReply(call);
+  };
+}
+
+/** Makes the server revoke the access token as the next `tools/call` arrives, which it then answers with a 401. */
+function revokeTokenOnNextCall(notion: NotionMcp): void {
+  notion.answer = (call) => {
+    notion.revokeToken();
+    notion.answer = (next) => pageReply(next);
+    return pageReply(call);
+  };
+}
+
+for (const surface of SURFACES) {
+  test(`${surface}: a session lost on the call is sent again for a read, never for a write`, { timeout: 90_000 }, () =>
+    overWire(async (box, notion) => {
+      const { id, seq } = await box.waiting(surface);
+      loseSessionOnNextCall(notion);
+      await readPage(box, surface, id);
+      assert.equal(notion.calls(), 2);
+
+      notion.requests.length = 0;
+      loseSessionOnNextCall(notion);
+      assert.equal((await box.decide(surface, id, seq)).json().state, "failed");
+      assert.equal(notion.calls(), 1);
+    }));
+
+  test(`${surface}: a 401 on the call is sent again for a read, never for a write`, { timeout: 90_000 }, () =>
+    overWire(async (box, notion) => {
+      const { id, seq } = await box.waiting(surface);
+      revokeTokenOnNextCall(notion);
+      await readPage(box, surface, id);
+      assert.equal(notion.calls(), 2);
+      assert.equal(notion.refreshes, 1);
+
+      notion.requests.length = 0;
+      revokeTokenOnNextCall(notion);
+      assert.equal((await box.decide(surface, id, seq)).json().state, "failed");
+      assert.equal(notion.calls(), 1);
+    }));
+}
+
+test("a stale session and a revoked token are renewed before a write is sent once", { timeout: 90_000 }, () =>
+  overWire(async (box, notion) => {
+    const { id, seq } = await box.waiting("studio");
+    await readPage(box, "studio", id);
+    const second = await box.propose("studio", id);
+
+    notion.requests.length = 0;
+    notion.forgetSessions();
+    assert.equal((await box.decide("studio", id, seq)).json().state, "succeeded");
+    assert.equal(notion.calls(), 1);
+
+    notion.requests.length = 0;
+    notion.revokeToken();
+    assert.equal((await box.decide("studio", id, second.seq)).json().state, "succeeded");
+    assert.equal(notion.calls(), 1);
+    assert.equal(notion.refreshes, 1);
+  }));
+
+const APPENDED = { operation: "append", title: undefined, content: "One more line" };
+const VALIDATION_ERROR = JSON.stringify({ object: "error", status: 400, code: "validation_error", message: "bad parent" });
+
+const ANSWERS: Array<{ name: string; input?: Json; answer: (call: RpcRequest) => CallReply; state: string }> = [
+  { name: "a created page", answer: (call) => pageReply(call), state: "succeeded" },
+  { name: "an appended page", input: APPENDED, answer: (call) => pageReply(call), state: "succeeded" },
+  { name: "an error result that names a created page", answer: (call) => pageReply(call, true), state: "uncertain" },
+  { name: "an error result that names the appended page", input: APPENDED, answer: (call) => pageReply(call, true), state: "uncertain" },
+  {
+    name: "an error result that holds Notion's validation error",
+    answer: (call) => resultReply(call, { content: [{ type: "text", text: VALIDATION_ERROR }], isError: true }),
+    state: "failed",
+  },
+  { name: "a JSON-RPC invalid params error", answer: (call) => rpcErrorReply(call, -32602, "bad arguments"), state: "failed" },
+  { name: "a JSON-RPC internal error", answer: (call) => rpcErrorReply(call, -32603, "internal error"), state: "uncertain" },
+  { name: "a JSON-RPC server error", answer: (call) => rpcErrorReply(call, -32000, "upstream timed out"), state: "uncertain" },
+  { name: "a 403", answer: () => ({ status: 403, body: "" }), state: "failed" },
+  { name: "a 502", answer: () => ({ status: 502, body: "" }), state: "uncertain" },
+  { name: "a connection closed without an answer", answer: () => "dropped", state: "uncertain" },
+];
+
+test("a write is sent once and settled by what the server answered", { timeout: 90_000 }, (t) =>
+  overWire(async (box, notion) => {
+    const id = await box.newSession("studio");
+    await box.grant("studio", id);
+    for (const { name, input, answer, state } of ANSWERS) {
+      await t.test(`${name} is ${state}`, async () => {
+        const { seq } = await box.propose("studio", id, input);
+        notion.requests.length = 0;
+        notion.answer = answer;
+        assert.equal((await box.decide("studio", id, seq)).json().state, state);
+        assert.equal(notion.calls(), 1);
+      });
+    }
+  }));
+
+test("a write whose call times out after it was sent is uncertain", { timeout: 90_000 }, () =>
+  overWire(async (box, notion) => {
+    const { id, seq } = await box.waiting("studio");
+    notion.answer = () => "held";
+    assert.equal((await box.decide("studio", id, seq)).json().state, "uncertain");
+    assert.equal(notion.calls(), 1);
+  }, 2_000));
+
+/** Answers the next `tools/call` with a 307 to `/moved`, and each later one as usual. */
+function redirectNextCall(notion: NotionMcp): void {
+  notion.answer = () => {
+    notion.answer = (next) => pageReply(next);
+    return { status: 307, body: "", location: "/moved" };
+  };
+}
+
+for (const surface of SURFACES) {
+  test(`${surface}: a redirect of the call is followed for a read, never for a write`, { timeout: 90_000 }, () =>
+    overWire(async (box, notion) => {
+      const { id, seq } = await box.waiting(surface);
+      redirectNextCall(notion);
+      await readPage(box, surface, id);
+      assert.equal(notion.calls(), 2);
+      assert.equal(notion.moved, 1);
+
+      notion.requests.length = 0;
+      notion.moved = 0;
+      redirectNextCall(notion);
+      assert.equal((await box.decide(surface, id, seq)).json().state, "uncertain");
+      assert.equal(notion.calls(), 1);
+      assert.equal(notion.moved, 0);
+    }));
+
+  test(`${surface}: a login disconnected after the write's checks takes no write`, { timeout: 90_000 }, () =>
+    overWire(async (box, notion, pool) => {
+      const { id, seq } = await box.waiting(surface);
+      const callOnce = pool.callOnce.bind(pool);
+      pool.callOnce = async (call) => {
+        await box.db.query("UPDATE mcp_connections SET status = 'disconnected' WHERE id = $1", [box.orgLogin]);
+        return callOnce(call);
+      };
+      notion.requests.length = 0;
+      const { state, outcome } = (await box.decide(surface, id, seq)).json();
+      assert.equal(state, "failed");
+      assert.equal(outcome.message, "The write was not sent to Notion.");
+      assert.deepEqual(notion.requests, []);
+    }));
+}
+
+const UNSENT: Array<{ name: string; arrange: (notion: NotionMcp) => void }> = [
+  { name: "initialize answers a 503", arrange: (notion) => { notion.initializeReply = { status: 503, body: "" }; } },
+  { name: "initialize times out", arrange: (notion) => { notion.initializeReply = "held"; } },
+  { name: "initialize loses its connection", arrange: (notion) => { notion.initializeReply = "dropped"; } },
+  {
+    name: "the token refresh fails",
+    arrange: (notion) => {
+      notion.revokeToken();
+      notion.refreshStatus = 503;
+    },
+  },
+];
+
+test("a write that fails before its call is sent failed", { timeout: 90_000 }, (t) =>
+  overWire(async (box, notion) => {
+    const id = await box.newSession("studio");
+    await box.grant("studio", id);
+    for (const { name, arrange } of UNSENT) {
+      await t.test(name, async () => {
+        const { seq } = await box.propose("studio", id);
+        notion.requests.length = 0;
+        notion.initializeReply = null;
+        arrange(notion);
+        assert.equal((await box.decide("studio", id, seq)).json().state, "failed");
+        assert.ok(notion.requests.includes("initialize"));
+        assert.equal(notion.calls(), 0);
+      });
+    }
+  }, 2_000));

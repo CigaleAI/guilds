@@ -188,6 +188,10 @@ async function reauthorizeLogin(pool: SessionPool, connection: McpConnectionRow,
   return refreshLogin(pool, connection, server);
 }
 
+/**
+ * Runs `action` on the login's session, and once more after a 401 to an OAuth login, which gets a new
+ * credential first. An action that must not reach the server twice does not run in it.
+ */
 export async function withAuthRetry<T>(
   pool: SessionPool,
   login: Login,

@@ -284,11 +284,6 @@
       "count": 1
     }
   },
-  "src/mcp/pool.ts": {
-    "limits/bumpy-road": {
-      "count": 1
-    }
-  },
   "src/memory/history.ts": {
     "limits/inline-parameter-type": {
       "count": 2

@@ -51,8 +51,13 @@ const TOOLS = [
   },
 ];
 
-/** A failure Notion reports in a tool's result rather than as a protocol error. */
-class ToolError extends Error {}
+/** A refusal Notion reports in a tool's result rather than as a protocol error, under its API's error `code`. */
+class ToolError extends Error {
+  constructor(message, code = "validation_error") {
+    super(message);
+    this.code = code;
+  }
+}
 
 /** The write markers, and what becomes of the answer to a write whose title or content holds one. */
 const LOST_ANSWERS = [
@@ -75,7 +80,7 @@ function workspaceTools() {
   function requirePage(id) {
     const page = pages.get(pageKey(id));
     if (!page) {
-      throw new ToolError(`page ${id} was not found`);
+      throw new ToolError(`page ${id} was not found`, "object_not_found");
     }
     return page;
   }
@@ -154,7 +159,8 @@ export function fakeNotion(token) {
       if (!(error instanceof ToolError)) {
         throw error;
       }
-      return { content: [{ type: "text", text: `Error: ${error.message}` }], isError: true };
+      const refusal = { object: "error", code: error.code, message: error.message };
+      return { content: [{ type: "text", text: JSON.stringify(refusal) }], isError: true };
     }
   }
 

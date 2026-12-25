@@ -181,18 +181,31 @@ the operator could not review whole is refused" in
 lost answer could create the same page or append the same text again.
 
 **Fix:** an approval claims the pending proposal under the session's
-lock before anything is sent, so a second one is 409. A lost or unclear
-answer ends as `uncertain` and is never sent again. The operator and the
-coach are told to check Notion first.
+lock before anything is sent, so a second one is 409. The write goes
+through `McpPool.callOnce`, which starts a new MCP session and renews
+the login's credential first, then sends one `tools/call`. A failure
+before that call is an `McpCallNotSentError`, and the write is `failed`.
+A 401, a lost session, or a redirect on that call ends the write; a
+redirect is not followed. After the call is sent, only a definite
+refusal is `failed`. A result marked `isError` never succeeds, and a
+timeout, a server error, a redirect, or an unclear answer is
+`uncertain`. The operator and the coach are told to check Notion first.
 
-**Residual risk:** the MCP pool repeats a call after a 401 or a lost MCP
-session, where the server ran nothing. A server that ran the call and
-still answered so would write twice. After an `uncertain` outcome, a new
-proposal the operator allows can duplicate a write that did happen.
+**Residual risk:** after an `uncertain` outcome, a new proposal the
+operator allows can duplicate a write that did happen. A server that
+wrote and still answered with a refusal reads as `failed`. A server that
+redirects every call takes no write: each one ends as `uncertain`.
 
-**Regression test:** "one approval sends once, replayed or raced" and "a
-lost answer is uncertain, a refusal failed, and neither is sent again"
-in `apps/orchestrator/test/integration/notion-writes.test.ts`.
+**Regression test:** "one approval sends once, replayed or raced", "a
+lost answer is uncertain, a refusal failed, and neither is sent again",
+"a session lost on the call is sent again for a read, never for a
+write", "a 401 on the call is sent again for a read, never for a write",
+"a stale session and a revoked token are renewed before a write is sent
+once", "a write is sent once and settled by what the server answered",
+"a write whose call times out after it was sent is uncertain", "a
+redirect of the call is followed for a read, never for a write", and "a
+write that fails before its call is sent failed" in
+`apps/orchestrator/test/integration/notion-writes.test.ts`.
 
 ## SEC-89 — A write could go through the wrong login, or after access was revoked
 
@@ -210,12 +223,15 @@ session, the grant, the login, its connector, and the listed tool are
 read again. If one no longer holds, the proposal expires and nothing is
 sent. Only the platform-published `notion` connector counts
 (`isVerifiedNotion` in `apps/orchestrator/src/connectors/servers.ts`).
+`McpPool.callOnce` then reads the login and its connector by id once
+more, and refuses a login that is gone or not connected.
 
-**Residual risk:** access revoked in the moment between that check and
-the call does not stop the call.
+**Residual risk:** access revoked in the moment between those checks and
+the call, while the session starts, does not stop the call.
 
 **Regression test:** "a write whose login was disconnected is never
-sent", "a Studio write expires with its session and with its read
+sent", "a login disconnected after the write's checks takes no write",
+"a Studio write expires with its session and with its read
 grant", and "an organisation's server named Notion takes no write" in
 `apps/orchestrator/test/integration/notion-writes.test.ts`.
 

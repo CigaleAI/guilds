@@ -67,7 +67,7 @@ export function notionWriteDecision(proposal: NotionWriteProposal): RequestDecis
     },
     failed: {
       accepted: false,
-      line: `Allowed the Notion write (${what}); Notion refused it.`,
+      line: `Allowed the Notion write (${what}); it was not written.`,
     },
     uncertain: {
       accepted: true,

@@ -77,7 +77,7 @@ A write then reads as one of these, also after a reload:
 | State | What it means |
 |---|---|
 | Succeeded | Notion named the page it wrote |
-| Failed | Notion refused; nothing was written |
+| Failed | The write was not sent, or Notion refused it; nothing was written |
 | Uncertain | The answer was lost or not understood. The write may have happened: check Notion before asking for it again |
 | Declined | The operator said no |
 | Expired | Access unavailable: the session ended, or its access to the login did, before the write was sent |
@@ -426,7 +426,7 @@ stateDiagram-v2
   pending --> approved_sending: Allow once
   approved_sending --> expired: a recheck fails, nothing sent
   approved_sending --> succeeded: Notion names the page
-  approved_sending --> failed: Notion refuses
+  approved_sending --> failed: not sent, or definite refusal
   approved_sending --> uncertain: answer lost or not understood
 ```
 
@@ -447,9 +447,19 @@ A pending proposal whose session or access is gone becomes `expired`
 when the messages are read. One still `approved_sending` after 10
 minutes becomes `uncertain`.
 
-The orchestrator never repeats a write whose outcome it does not know.
-The MCP pool repeats a call only after a 401 or a lost MCP session,
-where the server ran nothing.
+The orchestrator sends an allowed write at most once
+(`McpPool.callOnce`). It first reads the login again, starts a new MCP
+session, and renews the login's token when it has expired or the server
+refuses it. Then it sends one `tools/call`. No answer to that call, a
+401, a lost session, or a redirect included, sends it again.
+
+What comes back settles the write:
+
+| State | What came back |
+|---|---|
+| `succeeded` | A result that names the page and is not marked `isError` |
+| `failed` | A Notion error whose code rejects the request, such as `validation_error` or `object_not_found`; a JSON-RPC error -32600, -32601, or -32602; or an HTTP 4xx other than 408 and 429. Also any failure before the call is sent: a disconnected login, a failed token refresh, or a session that does not start |
+| `uncertain` | Anything else: a timeout, a closed connection, a redirect, a 5xx, any other JSON-RPC error, or a result that names neither the page nor such a refusal |
 
 The server builds the remote call itself:
 

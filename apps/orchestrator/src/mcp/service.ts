@@ -1,7 +1,6 @@
-import { McpDisconnectedError, McpError } from "./errors.js";
 import { mcpSchema } from "./tools.js";
-import { markDisconnected, mcpDatabase } from "./database.js";
-import type { McpPool, RemoteCall } from "./pool.js";
+import { markDisconnected, mcpDatabase, storedLogin } from "./database.js";
+import type { McpPool, McpToolCall } from "./pool.js";
 import { isReadOnlyRemote, type LoadedConnector } from "../connectors/servers.js";
 import type { McpConnectionRow, McpToolRow } from "../db/mcp.js";
 import type { Queryable } from "../db/pg.js";
@@ -26,9 +25,6 @@ export type ListedConnectionTool = Pick<
   McpToolRow,
   "namespaced_name" | "remote_name" | "description" | "input_schema" | "read_only_hint"
 >;
-
-/** A call of a connection's tool: the connection, the tool's remote name, its arguments, and who calls it. */
-export type McpToolCall = RemoteCall & { connectionId: string };
 
 /**
  * Why a login stopped working. `unauthorised`: its server refuses the credentials it holds, or
@@ -90,14 +86,7 @@ export async function currentTools(
  * that is gone throws `McpDisconnectedError`; a connector that is gone throws `McpError`.
  */
 export async function callTool(pool: Pick<McpPool, "call" | "database">, call: McpToolCall): Promise<string> {
-  const connection = await pool.database.getMcpConnection(call.connectionId);
-  if (connection === null) {
-    throw new McpDisconnectedError("connection not found");
-  }
-  const server = await pool.database.getMcpServer(connection.mcp_server_id);
-  if (server === null) {
-    throw new McpError("mcp server not found");
-  }
+  const { connection, server } = await storedLogin(pool.database, call.connectionId);
   return pool.call(connection, server, { tool: call.tool, arguments: call.arguments, caller: call.caller });
 }
 

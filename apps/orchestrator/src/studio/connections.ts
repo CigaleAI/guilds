@@ -53,7 +53,7 @@ export function loginStatus(record: LoginRecord): StudioLoginStatus {
 }
 
 /** The pool Studio calls a granted connection's tools through. */
-export type StudioMcpClient = Pick<McpPool, "call" | "database">;
+export type StudioMcpClient = Pick<McpPool, "call" | "callOnce" | "database">;
 
 // A connection is in Studio's reach when an agent of the source guild could
 // inherit it: platform, this organisation, this guild, or a live member.
