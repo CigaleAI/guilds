@@ -142,11 +142,17 @@ function recordedCostSource(metadata: UsageMetadata): CostSource | undefined {
   return (metadata.image_usage ?? metadata.video_usage)?.cost_source;
 }
 
-/** What a message's metadata adds to its guild's day, or null when it reports no usage and no missing tokens. */
+/**
+ * What a message's metadata adds to its guild's day, or null when it reports no usage and no missing
+ * tokens. Only a harness turn says its tokens are missing, and every harness turn runs on the
+ * operator's subscription, so such a message is a subscription report too.
+ */
 export function dailyUsageContribution(metadata: UsageMetadata): DailyUsageCounts | null {
   const delta = usageDelta(metadata);
   if (delta === null) {
-    return metadata.usage_extent === "none" ? { ...NO_DAILY_USAGE, missing_token_reports: 1 } : null;
+    return metadata.usage_extent === "none"
+      ? { ...NO_DAILY_USAGE, subscription_reports: 1, missing_token_reports: 1 }
+      : null;
   }
   const source = recordedCostSource(metadata);
   const isSubscription = source === "subscription";
@@ -163,18 +169,21 @@ export function dailyUsageContribution(metadata: UsageMetadata): DailyUsageCount
   };
 }
 
-/** The operations of the run errors that record a cancel, not a failure. */
-const CANCEL_OPERATIONS = new Set(["generation.cancelled", "wake.cancelled"]);
+/** The operation of the run error that records the run's own cancel, not a failure. */
+const RUN_CANCEL_OPERATION = "generation.cancelled";
+
+/** The operation of the run error that records what happened to the run's pending wake-up, not to the run. */
+const WAKE_CANCEL_OPERATION = "wake.cancelled";
 
 /**
- * Whether a run that completes with `errors` failed: its last error is of its latest generation,
- * no older than the newest one its messages name, `lastGeneration`, and records no cancel. A
- * generation can fail before it writes a message. A run whose messages name no generation, null,
- * has only the error's.
+ * Whether a run that completes with `errors` failed: its last error, those about its wake-up left
+ * out, is of its latest generation, no older than the newest one its messages name,
+ * `lastGeneration`, and is not the run's cancel. A generation can fail before it writes a message.
+ * A run whose messages name no generation, null, has only the error's.
  */
 export function isTerminalFailure(errors: readonly RunError[], lastGeneration: number | null): boolean {
-  const last = errors.at(-1);
-  if (last === undefined || CANCEL_OPERATIONS.has(last.operation)) {
+  const last = errors.findLast((error) => error.operation !== WAKE_CANCEL_OPERATION);
+  if (last === undefined || last.operation === RUN_CANCEL_OPERATION) {
     return false;
   }
   return lastGeneration === null || last.generation >= lastGeneration;

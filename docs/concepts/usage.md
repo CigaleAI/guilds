@@ -78,11 +78,13 @@ adds it to the row of its guild and of the date it is made on:
   price adds 0 and counts as **unpriced**. A harness turn has no
   price: it adds 0 and counts as a **subscription** turn.
 - **Partial** turns: harness turns whose tokens are a floor.
-- **Missing** turns: harness turns that reported no tokens. They count
-  here and in no total.
+- **Missing** turns: harness turns that reported no tokens. Each also
+  counts as a **subscription** turn. They count here and in no total.
 - **Failed runs**: a run counts once, in the guild its agent is in,
   on the date it first completes with a failure. It failed when its
-  last error is of its latest generation and is not a cancel. A run
+  last error is of its latest generation and is not the run's cancel.
+  The cancel of its pending wake-up is no error of the run: a run that
+  ended on a cap counts as failed with or without one. A run
   whose later generation succeeded recovered and does not count, nor
   does a run that is still active, such as a direct run open for the
   operator's next message.
@@ -188,7 +190,7 @@ logged and never fails the run
 | Monthly totals | per organisation, by UTC month |
 | Daily rows | per guild, by UTC date, from the date the box began to count them; deleted with the guild |
 | Trend | the last 30 UTC dates, summed over the guilds the caller can see |
-| Failed runs | one per run, on the date it first completes with a failure; cancels and recovered runs do not count |
+| Failed runs | one per run, on the date it first completes with a failure; cancelled and recovered runs do not count, and a cancelled wake-up does not hide a failure |
 | Usage callback failure | logged; the run goes on |
 
 ## Reference
@@ -278,8 +280,10 @@ ran.
 
 A run whose failure was counted has `usage_failure_counted` in its
 `metadata`, set in the transaction that completes it, so completing it
-again counts nothing. The cancels are `generation.cancelled` and
-`wake.cancelled`.
+again counts nothing. A run whose last error is `generation.cancelled`
+was cancelled and did not fail. `wake.cancelled`, recorded after the
+cap error when a capped run's pending wake-up is cancelled, is passed
+over: the error before it decides.
 
 ### HTTP
 

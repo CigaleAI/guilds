@@ -69,6 +69,12 @@ test("spend tells a free day from one without a price", () => {
   );
 });
 
+test("a turn that reported no tokens has no subscription price, beside the known cost when there is one", () => {
+  const missing = { ...idle, subscription_reports: 1, missing_token_reports: 1 };
+  assert.equal(spendText(missing), "no subscription price for 1 turn");
+  assert.equal(spendText({ ...missing, cost_usd: 0.25 }), "$0.25, no subscription price for 1 turn");
+});
+
 test("a day's status says what its figures cover", () => {
   const day = countedDay("2026-12-25");
   assert.equal(dayStatus(unavailable), "Unavailable");
@@ -119,6 +125,23 @@ test("the spend chart marks the days that hold usage without a price", () => {
     chart.summary,
     "Known spend: $0.25, price unavailable for 1 call, no subscription price for 1 turn.",
   );
+});
+
+test("the spend chart marks the days that hold a turn that reported no tokens", () => {
+  const missing = { subscription_reports: 1, missing_token_reports: 1 };
+  const chart = spendChart([
+    countedDay("2026-12-24", missing),
+    countedDay("2026-12-25", { ...missing, cost_usd: 0.25 }),
+  ]);
+  assert.deepEqual(
+    chart.days.map((day) => [day.texts, day.isIncomplete]),
+    [
+      [["no subscription price for 1 turn"], true],
+      [["$0.25, no subscription price for 1 turn"], true],
+    ],
+  );
+  assert.equal(chart.incompleteNote, "Some usage has no price");
+  assert.equal(chart.summary, "Known spend: $0.25, no subscription price for 2 turns.");
 });
 
 test("the failed runs chart counts failures alone", () => {

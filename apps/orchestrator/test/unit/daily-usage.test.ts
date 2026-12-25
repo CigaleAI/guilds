@@ -54,8 +54,12 @@ test("a partial subscription turn adds the tokens it reported, and no cost", () 
   );
 });
 
-test("a turn that reported no tokens adds a missing report alone", () => {
-  assert.deepEqual(dailyUsageContribution({ usage_extent: "none" }), { ...NO_DAILY_USAGE, missing_token_reports: 1 });
+test("a turn that reported no tokens adds a missing report and a subscription report, and no tokens or cost", () => {
+  assert.deepEqual(dailyUsageContribution({ usage_extent: "none" }), {
+    ...NO_DAILY_USAGE,
+    subscription_reports: 1,
+    missing_token_reports: 1,
+  });
 });
 
 test("a model call with no known price adds its tokens and an unpriced report", () => {
@@ -117,11 +121,24 @@ test("a run without errors did not fail", () => {
 
 test("a cancelled run did not fail", () => {
   assert.equal(isTerminalFailure([runError("generation.cancelled", 1)], 1), false);
+  assert.equal(isTerminalFailure([runError("generation.cancelled", 1), runError("wake.cancelled", 1)], 1), false);
+});
+
+test("a run that ended on a cap failed, whether or not its pending wake-up was cancelled after", () => {
+  for (const cap of ["generation.max_tool_calls", "generation.max_input_tokens"]) {
+    assert.equal(isTerminalFailure([runError(cap, 1)], 1), true);
+    assert.equal(isTerminalFailure([runError(cap, 1), runError("wake.cancelled", 1)], 1), true);
+  }
+});
+
+test("a run whose only error is its wake-up's cancel did not fail", () => {
   assert.equal(isTerminalFailure([runError("wake.cancelled", 1)], 1), false);
+  assert.equal(isTerminalFailure([runError("wake.cancelled", 1)], null), false);
 });
 
 test("a run whose later generation succeeded recovered from its error", () => {
   assert.equal(isTerminalFailure([runError("llm.complete", 1)], 2), false);
+  assert.equal(isTerminalFailure([runError("llm.complete", 1), runError("wake.cancelled", 2)], 2), false);
 });
 
 test("the UTC date changes at UTC midnight", () => {
