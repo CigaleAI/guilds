@@ -401,6 +401,15 @@ The move is refused in these cases:
 - The target machine is below the agent's minimum (422).
 - The box runs no generation loop (503, `generation is
   unavailable`).
+- The agent's processes are not proven stopped on the machine it
+  leaves (503). Nothing moves and no move is recorded: retry it.
+
+A machine whose runtime image is older than the orchestrator cannot
+prove the stop. When nothing on it generates, its container is
+recycled and the move completes in the same call. Else the move is
+503, the container is recycled when the last generation on it ends,
+and the move must be retried once the container is gone
+([Orchestrator](../architecture/orchestrator.md#concurrency-rules)).
 
 ### The container
 

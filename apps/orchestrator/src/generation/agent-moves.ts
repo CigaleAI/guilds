@@ -43,10 +43,11 @@ export class AgentMoves {
   /**
    * Moves an agent, every instance with it, to another machine of its organisation. Both machines
    * must keep their directories under one workspace root. Every instance's processes stop on the
-   * machine it leaves; a stop that is not proven refuses the move with 503, nothing moved. The
-   * database moves next, so the target's slots are held by the instances' own rows and the move is
-   * recorded; then each home moves; then the move ends. A move cut off after the database moved is
-   * resumed: by the next move of the agent, or at boot.
+   * machine it leaves; a stop that is not proven refuses the move with 503, nothing moved and
+   * nothing recorded, so only an explicit retry moves the agent. The database moves next, so the
+   * target's slots are held by the instances' own rows and the move is recorded; then each home
+   * moves; then the move ends. A move cut off after the database moved is resumed: by the next
+   * move of the agent, or at boot.
    */
   async moveAgent(
     agentId: string,
@@ -83,7 +84,10 @@ export class AgentMoves {
       const failure = await this.cleanup.purgeSeats(agent, seats);
       if (failure !== null) {
         logOperationFailure(failure);
-        throw new RunRequestError(503, `could not stop the agent's processes (${failure.message}); it was not moved`);
+        throw new RunRequestError(
+          503,
+          `could not stop the agent's processes (${failure.message}); it was not moved: retry the move`,
+        );
       }
       const moved = await this.db.moveAgent(agentId, machineId, { ...limits, worker: moveWorker(source.identity) });
       if (moved === null) {

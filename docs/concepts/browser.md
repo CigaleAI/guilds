@@ -64,9 +64,12 @@ the agent in progress.
 Removing an instance frees its slot only once `agent-stop` proves none
 of its processes, Chrome included, is left, so the next instance in
 that slot never shows the removed one's profile. A machine whose
-runtime image is older than the orchestrator cannot prove it: its
-container is recycled first, and the removal returns 503 until the
-container is gone ([Orchestrator](../architecture/orchestrator.md#concurrency-rules)).
+runtime image is older than the orchestrator cannot prove it. When
+nothing on that machine generates, its container is recycled and the
+removal completes in the same call. Else the removal returns 503, the
+instance stays `removing`, and the container is recycled when the last
+generation ends; a repeat after that, or the next startup, finishes the
+removal ([Orchestrator](../architecture/orchestrator.md#concurrency-rules)).
 
 ### Language and timezone
 

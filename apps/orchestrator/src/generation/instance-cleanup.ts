@@ -12,8 +12,11 @@ import type { MachineWorkspace } from "../sandbox/workspace.js";
 import type { OperationFailure } from "./errors.js";
 import type { AgentMachines, GenerationSandboxes } from "./machines.js";
 
-/** Why a stop a runtime could not prove keeps the instance's home and slot. */
-export const UNPROVEN_CLEANUP = "machine runtime cannot prove cleanup; finishes once its container restarts";
+/**
+ * Why a stop a runtime could not prove keeps the instance's home and slot. It states only what
+ * happens to the container; each operation says how it is finished.
+ */
+export const UNPROVEN_CLEANUP = "machine runtime cannot prove cleanup; its container is recycled once nothing on it generates";
 
 /** What instance cleanup is run with. */
 export type InstanceCleanupServices = {
@@ -133,7 +136,7 @@ export class InstanceCleanup {
   /**
    * A runtime too old to prove its stops leaves only the container's end as proof: the machine's
    * container is recycled, now when no agent on it generates, else once the last generation ends.
-   * Returns null once it is gone, else the failure that keeps the seats for a retry or the next boot.
+   * Returns null once it is gone, else the failure that keeps the seats.
    */
   private async recycleUnproven(agent: AgentRow): Promise<OperationFailure | null> {
     await this.machines.machineChanged(agent.machine_id);

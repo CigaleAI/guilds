@@ -126,10 +126,13 @@ machine.
   A stop that fails, or reports no exit code, is 503 and keeps the
   instance's row, slot and home.
 - A runtime that exits 0 without the proof line cannot prove its stop:
-  the machine's container is recycled, now when nothing on it
-  generates, else once the last generation ends. The removal, deletion
-  or move finishes once the container is gone; until then it is 503,
-  and a move moves nothing.
+  only the end of the machine's container does. With nothing on the
+  machine generating, the container is recycled at once and the
+  operation completes in the same call. Else the call is 503 and the
+  container is recycled once the last generation ends. An instance
+  removal or an agent deletion then stays recorded, and a repeat or
+  the next startup finishes it. A move or a guild deletion changes and
+  records nothing, and must be retried once the container is gone.
 - The idle and settings stops run under the agent's exclusive lifecycle
   lock and re-check the instance is still `ready`. An idle stop armed
   again while it waited, or whose instance generates, stops nothing.

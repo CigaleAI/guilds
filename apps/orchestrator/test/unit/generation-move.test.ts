@@ -8,7 +8,7 @@ import { newId } from "../../src/lib/ids.js";
 import { SandboxError } from "../../src/sandbox/sdk.js";
 import { MountedWorkspace } from "../../src/sandbox/workspace.js";
 import { tempDir } from "../helpers/env.js";
-import { FakeDB, FakeSandboxes, makeLoop } from "../helpers/generation.js";
+import { FakeDB, FakeSandboxes, guildDb, guildNotes, makeLoop } from "../helpers/generation.js";
 
 type MoveCall = { agentId: string; machineId: string; options: unknown };
 
@@ -268,9 +268,9 @@ for (const remote of [false, true]) {
   });
 }
 
-/** Claims an instance of another agent on mach_1 and begins its generation, so the machine is busy. */
+/** Claims an instance of another guild's agent on mach_1 and begins its generation, so the machine is busy. */
 function busyMachine(loop: ReturnType<typeof makeLoop>): string {
-  const claim = loop.generations.claim([{ agentId: "a_other", instanceId: "a_other", guildId: "guild_1", machineId: "mach_1" }], "r_other");
+  const claim = loop.generations.claim([{ agentId: "a_other", instanceId: "a_other", guildId: "guild_other", machineId: "mach_1" }], "r_other");
   assert.ok(claim);
   loop.beginClaimed(claim);
   return claim.runId;
@@ -295,7 +295,7 @@ test("a deletion on a runtime that cannot prove its stop, beside a generation, w
   sandboxes.purgeProof = "unverified";
   const loop = makeLoop(db, NOTES, root, sandboxes);
   const runId = busyMachine(loop);
-  await assert.rejects(loop.deleteAgent("a_1"), refusal(503, /cannot prove cleanup; finishes once its container restarts/));
+  await assert.rejects(loop.deleteAgent("a_1"), refusal(503, /cannot prove cleanup.*deletion will retry on a repeat or at the next startup/));
   for (const id of ["a_1", SECOND]) assert.equal(readFileSync(path.join(root, "mach_1", id, "notes.txt"), "utf8"), id);
   assert.deepEqual(db.deletingAgents, ["a_1"], "the agent stays deleting, its slots held");
   assert.deepEqual(sandboxes.destroyed, []);
@@ -322,14 +322,64 @@ test("a move off a runtime that cannot prove its stop, beside a generation, is r
   sandboxes.purgeProof = "unverified";
   const loop = makeLoop(db, {}, root, sandboxes);
   const runId = busyMachine(loop);
-  await assert.rejects(loop.machines.moveAgent("a_1", "mach_2"), refusal(503, /cannot prove cleanup.*it was not moved/));
-  assert.deepEqual(db.moves, []);
-  for (const id of ["a_1", SECOND]) assert.equal(readFileSync(path.join(root, "mach_1", id, "notes.txt"), "utf8"), id);
+  const unmoved = () => {
+    assert.deepEqual(db.moves, []);
+    for (const id of ["a_1", SECOND]) assert.equal(readFileSync(path.join(root, "mach_1", id, "notes.txt"), "utf8"), id);
+  };
+  await assert.rejects(
+    loop.machines.moveAgent("a_1", "mach_2"),
+    refusal(503, /cannot prove cleanup.*it was not moved: retry the move/),
+  );
+  unmoved();
   assert.equal(loop.isAgentBusy("a_1"), false);
+
   loop.endGeneration(runId);
   await containerGone(sandboxes);
+  assert.deepEqual(sandboxes.destroyed, ["mach_1"]);
+  unmoved();
+  await loop.resumeLifecycle();
+  unmoved();
+
   await loop.machines.moveAgent("a_1", "mach_2");
   assert.equal(db.moves.length, 1);
+  for (const id of ["a_1", SECOND]) assert.equal(readFileSync(path.join(root, "mach_2", id, "notes.txt"), "utf8"), id);
+});
+
+test("a guild deletion on a runtime that cannot prove its stop, beside a generation, deletes nothing until it is retried", async () => {
+  const root = tempDir("guilds-move-");
+  const agentIds = ["a_1", "a_2"];
+  for (const id of agentIds) {
+    mkdirSync(path.join(root, "mach_1", id), { recursive: true });
+    writeFileSync(path.join(root, "mach_1", id, "notes.txt"), id);
+  }
+  const db = guildDb(agentIds);
+  const notes = guildNotes();
+  const sandboxes = new FakeSandboxes();
+  sandboxes.running.add("mach_1");
+  sandboxes.purgeProof = "unverified";
+  const loop = makeLoop(db, notes, root, sandboxes);
+  const runId = busyMachine(loop);
+  const kept = () => {
+    for (const id of agentIds) assert.equal(readFileSync(path.join(root, "mach_1", id, "notes.txt"), "utf8"), id);
+    assert.deepEqual(db.purged, [], "the guild's rows stay");
+    assert.deepEqual(notes.deleted, []);
+  };
+  await assert.rejects(loop.deleteGuild("guild_1"), refusal(503, /cannot prove cleanup.*guild was not deleted: retry the deletion/));
+  kept();
+  assert.deepEqual(sandboxes.destroyed, []);
+  assert.equal(loop.isDeletingGuild("guild_1"), false);
+
+  loop.endGeneration(runId);
+  await containerGone(sandboxes);
+  assert.deepEqual(sandboxes.destroyed, ["mach_1"]);
+  kept();
+  await loop.resumeLifecycle();
+  kept();
+
+  await loop.deleteGuild("guild_1");
+  assert.deepEqual(db.purged, ["guild_1"]);
+  assert.deepEqual(notes.deleted, [["acme", "research"]]);
+  for (const id of agentIds) assert.equal(existsSync(path.join(root, "mach_1", id)), false);
 });
 
 test("a deletion whose home cannot be removed is 503, the agent left deleting, and a retry completes", async () => {

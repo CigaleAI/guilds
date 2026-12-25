@@ -115,7 +115,8 @@ machine slots kept. Repeating the request, or the next startup, retries
 the stop, and only a stop that succeeds removes the homes and rows.
 Deleting a guild stops every agent's processes before it removes any
 home, so when one agent fails to stop, every agent of the guild keeps
-its home, row and slots, and a retry deletes the guild.
+its home, row and slots. No guild deletion is recorded: the next startup
+does not retry it, and the request must be repeated to delete the guild.
 
 **Fixed.** [Maintain › Restore](docs/operations/maintain.md#restore)
 loads a dump into a new, empty database next to the current one, with
@@ -228,15 +229,18 @@ Removing an instance, deleting an agent or moving it frees a slot or a
 home only once `agent-stop` proves no process of the instance is left.
 It signals only processes it can tie to the instance: one whose
 environment it cannot read counts as the instance's through its parent,
-process group or session, and is otherwise left alone. A stop that reports no exit code is a failed stop: 503, retried on a
-repeat or at the next startup. A machine whose runtime image cannot
-prove its stops has its container recycled, at once when nothing on it
-generates, else when its last generation ends; until the container is
-gone the removal or deletion is 503 `machine runtime cannot prove
-cleanup; finishes once its container restarts` and a move is refused.
-A machine runs the proving `agent-stop` once `./setup.sh` has rebuilt
-the agent image and its container is recreated. A stop may take up to
-75 seconds.
+process group or session, and is otherwise left alone. A stop that
+reports no exit code is a failed stop: 503. A machine whose runtime image
+cannot prove its stops has its container recycled: at once when nothing
+on it generates, and the operation completes in the same call; else when
+its last generation ends, and the call is 503 `machine runtime cannot
+prove cleanup; its container is recycled once nothing on it generates`.
+After a 503, an instance removal or an agent deletion stays recorded, and
+a repeat or the next startup retries it. A move or a guild deletion
+records nothing and must be retried, once the container is gone when the
+runtime could not prove the stop. A machine runs the proving `agent-stop`
+once `./setup.sh` has rebuilt the agent image and its container is
+recreated. A stop may take up to 75 seconds.
 
 **Fixed.** A home that cannot be removed, such as one a process still
 writes to, makes removing an instance, deleting an agent or deleting a

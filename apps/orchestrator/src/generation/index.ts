@@ -355,7 +355,7 @@ export class GenerationLoop implements GroupRunner {
    * first, so it takes no work from then on and boot finishes it when the process stops midway;
    * then every instance's processes stop and its home goes; then its notes and its row. A stop
    * that is not proven, or a home that is not removed, is 503, the agent left deleting with its
-   * rows and slots, for a repeat or boot to finish.
+   * rows and slots: a repeat or the next boot retries the deletion, and nothing else does.
    */
   async deleteAgent(agentId: string): Promise<void> {
     const agent = await this.db.getAgent(agentId);
@@ -370,7 +370,10 @@ export class GenerationLoop implements GroupRunner {
         const failure = await this.machines.removeAgent(agent);
         if (failure !== null) {
           logOperationFailure(failure);
-          throw new RunRequestError(503, `could not finish deleting the agent (${failure.message}); deletion will retry`);
+          throw new RunRequestError(
+            503,
+            `could not finish deleting the agent (${failure.message}); deletion will retry on a repeat or at the next startup`,
+          );
         }
         await this.notes.deleteAgent(agent.org_slug, agent.guild_name, agent.name);
         await this.db.deleteAgent(agentId);
@@ -404,9 +407,9 @@ export class GenerationLoop implements GroupRunner {
   /**
    * Deletes the guild with its agents once their runs stop and their machines let them go. Every
    * agent's processes stop before any home goes; a stop that is not proven is 503, every home, row
-   * and slot of the guild kept, for a retry. A home that is not removed is 503 too: the homes
-   * removed before it stay removed, and every row, slot and note is kept. An explicit retry
-   * finishes the deletion, since removing a missing home is a no-op.
+   * and slot of the guild kept. A home that is not removed is 503 too: the homes removed before it
+   * stay removed, and every row, slot and note is kept. No pending deletion is recorded, so only an
+   * explicit retry finishes it; removing a missing home is a no-op.
    */
   async deleteGuild(guildId: string): Promise<void> {
     const guild = await this.db.getGuild(guildId);
@@ -442,7 +445,10 @@ export class GenerationLoop implements GroupRunner {
         failure ??= stopped;
       }
       if (failure !== null) {
-        throw new RunRequestError(503, "could not stop an agent's processes; the guild was not deleted");
+        throw new RunRequestError(
+          503,
+          `could not stop an agent's processes (${failure.message}); the guild was not deleted: retry the deletion`,
+        );
       }
       for (const agent of agents) {
         const removed = await this.machines.removeAgentHomes(agent);

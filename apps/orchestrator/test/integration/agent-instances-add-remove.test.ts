@@ -333,7 +333,7 @@ test("a removal on a runtime that cannot prove its stop, beside a generation, ke
   generations.begin(claim);
   sandboxes.purgeProof = "unverified";
   await captureLogLines(() =>
-    assert.rejects(lifecycle.remove(agentId, removed.id), refusal(503, /cannot prove cleanup; finishes once its container restarts/)),
+    assert.rejects(lifecycle.remove(agentId, removed.id), refusal(503, /cannot prove cleanup.*removal will retry on a repeat or at the next startup/)),
   );
   assert.deepEqual(await slotHolders(machineId, removed.machine_slot), [{ id: removed.id, state: "removing" }]);
   assert.ok(existsSync(path.join(home(removed.id), "kept.txt")));

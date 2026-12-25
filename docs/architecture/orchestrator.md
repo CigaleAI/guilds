@@ -464,14 +464,20 @@ tree.
   line of output is `verified purge <id>` once no process started with
   `GUILDS_AGENT_HOME=/home/<id>` is left. Only a proven stop frees a
   slot or a home. A non-zero exit or a missing exit code is a failed
-  stop: 503, the row, slot and home kept for a retry or the next boot.
-  An exit 0 without the line comes from a runtime image older than the
-  orchestrator: the machine's container is recycled, at once when
-  nothing on it generates, else when its last generation ends, and the
-  removal, deletion or move finishes once the container is gone, 503
-  until then. The runtime image is updated with the orchestrator, so
-  removals do not wait on container restarts. A browser stop needs no
-  proof; it frees nothing.
+  stop: 503, the row, slot and home kept. An exit 0 without the line
+  comes from a runtime image older than the orchestrator, and only the
+  end of the machine's container proves the stop. When nothing on the
+  machine generates, the container is recycled at once and the
+  operation completes in the same call. Else the call is 503 and the
+  container is recycled when the last generation on it ends. The
+  runtime image is updated with the orchestrator, so removals do not
+  wait on container restarts. A browser stop needs no proof; it frees
+  nothing.
+- After a 503 for a stop, an instance removal or an agent deletion
+  stays recorded (`removing`, deleting), and a repeat or the next
+  startup retries it. A move or a guild deletion records nothing: the
+  operator must retry it, after an unproven stop once the container is
+  gone. The container's end alone finishes none of them.
 
 Admission is per organisation. Ordinary runs, Studio, and Builder
 share one slot count under the organisation policy's
