@@ -5,7 +5,7 @@ import type { ArtifactActor } from "../artifacts/types.js";
 import type { ArtifactStore } from "../artifacts/store.js";
 import { enabledToolNames, resolvedMcp, resolvedTools } from "../access/index.js";
 import { agentLogins, agentSecrets, resolveMcpTool } from "../access/runtime.js";
-import { codingRepositoriesDatabase, loadAgentRepositories } from "../coding/agent-repositories.js";
+import { agentRepositoriesProblem, codingRepositoriesDatabase, loadAgentRepositories } from "../coding/agent-repositories.js";
 import { stateRepositories, type PickedRepository } from "../coding/repositories.js";
 import { repositoryPromptCaps, runToolNaming, type RepositoryPromptCaps } from "../coding/repository-prompt.js";
 import { modelSourceOf, type RunMcpConnection } from "../db/schema/index.js";
@@ -63,7 +63,8 @@ async function catalogOrNone(listing: Promise<CatalogCollection[]>): Promise<Cat
 
 /**
  * An agent's State as its next run would read it, when it was projected, and the repositories the
- * run would work in; null when they are hidden from the viewer the State is shown to.
+ * run would work in; null when they are hidden from the viewer the State is shown to, or when the
+ * agent's selection would stop the run.
  */
 export type StatePreview = {
   state: ReturnType<typeof collectRunState>;
@@ -76,9 +77,13 @@ function runActor(agent: AgentRow): ArtifactActor {
   return agentActor({ orgId: agent.org_id, guildId: agent.guild_id, agentId: agent.id, agentName: agent.name });
 }
 
-/** The repositories the agent's next run would work in. */
-async function nextRunRepositories(deps: PreviewDeps, agent: AgentRow): Promise<PickedRepository[]> {
-  return agent.config.repositories.length ? (await loadAgentRepositories(deps.db, agent)).repositories : [];
+/** The repositories the agent's next run would work in; null when its selection would stop the run. */
+async function nextRunRepositories(deps: PreviewDeps, agent: AgentRow): Promise<PickedRepository[] | null> {
+  if (!agent.config.repositories.length) {
+    return [];
+  }
+  const picked = await loadAgentRepositories(deps.db, agent);
+  return agentRepositoriesProblem(picked) === null ? picked.repositories : null;
 }
 
 /** An agent's State as its next run would read it, and when it was projected. */
@@ -336,7 +341,7 @@ export async function projectOfferedToolSchemas(
 /**
  * What the repository parts of the agent's effective prompt are resolved from, as its next run
  * would resolve them, with the pull request tool by the name the run calls it; null when `preview`
- * hides the repositories.
+ * has no repositories to show: they are hidden from its viewer, or the selection would stop the run.
  */
 export function previewRepositoryCaps(
   agent: Pick<AgentRow, "config">,

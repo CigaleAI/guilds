@@ -100,7 +100,7 @@ type AgentContext = {
 export const studioGetAgentContext: StudioTool = studioTool({
   name: "studio_get_agent_context",
   description:
-    "Inspect current prompt sources for one source-guild agent. The first 500 words of each standing task are already in the Studio system prompt. Use this tool for the remainder of a truncated task, the full task, memory, state, config, or effective_prompt (the exact opening system message the next run would receive, with task embeds inlined). Pass agent_id or name.",
+    "Inspect current prompt sources for one source-guild agent. The first 500 words of each standing task are already in the Studio system prompt. Use this tool for the remainder of a truncated task, the full task, memory, state, config, or effective_prompt (a projection of the opening system message the next run would receive, with task embeds inlined). Pass agent_id or name.",
   parameters: GetAgentContextArguments,
   async run(deps, call, input: GetAgentContextArguments) {
     const agent = await resolveHandle(deps, call, input.agent_id);

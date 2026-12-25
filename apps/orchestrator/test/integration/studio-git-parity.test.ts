@@ -1,23 +1,32 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { FastifyInstance } from "fastify";
+import { Type, type Static } from "typebox";
 import { writeBinding } from "../../src/access/bindings.js";
 import { addAgent } from "../../src/agents/service.js";
 import { buildApp } from "../../src/app.js";
 import { operatorActor } from "../../src/artifacts/actors.js";
 import { artifactStore } from "../../src/artifacts/store.js";
 import { NO_HIDDEN_GUILDS, type HiddenGuilds } from "../../src/artifacts/types.js";
+import {
+  agentRepositoriesProblem,
+  codingRepositoriesDatabase,
+  loadAgentRepositories,
+  type AgentRepositoriesError,
+} from "../../src/coding/agent-repositories.js";
 import { encryptPayload } from "../../src/credentials/crypto.js";
-import { getAgent } from "../../src/db/agents.js";
+import { getAgent, setAgentRepositories } from "../../src/db/agents.js";
 import type { Database } from "../../src/db/client.js";
-import { insertGuild, insertGuildRepository } from "../../src/db/guilds.js";
+import { deleteGuildRepository, insertGuild, insertGuildRepository, type NewGuildRepository } from "../../src/db/guilds.js";
 import { connectMcp, replaceMcpTools } from "../../src/db/mcp.js";
-import type { MessagePayload } from "../../src/db/schema/index.js";
+import type { AgentConfig, MessagePayload } from "../../src/db/schema/index.js";
 import { getStudioSession } from "../../src/db/studio.js";
 import { generationLoop, type GenerationLoop } from "../../src/generation/index.js";
 import { GITHUB_SERVER_ID } from "../../src/instance/integrations.js";
 import { userActor } from "../../src/lib/change-actor.js";
+import { assertMatches } from "../../src/lib/decode.js";
 import { newId } from "../../src/lib/ids.js";
+import { JsonValueSchema } from "../../src/lib/json.js";
 import type { FunctionTool } from "../../src/lib/tool-schema.js";
 import { installTokenCounter } from "../../src/llm/tokens.js";
 import { mcpPool } from "../../src/mcp/pool.js";
@@ -47,10 +56,25 @@ const PULL_REQUEST_TOOL = "github_create_pull_request";
 const GIT_TAG =
   /<pull_request_tool\/>|<capability name="(repositories|no_repositories|harness_repositories|script_repositories|read_only_repositories|writable_repositories|pull_request_tool|no_pull_request_tool)"/;
 
+/** What the Guidelines tell a subscription agent whose turn starts in its home. */
+const HOME_START = "Your turn\n  starts in it.";
+
+const ContextWithPrompt = Type.Object({ effective_prompt: Type.Object({ content: Type.String() }) });
+
+const InspectedAgent = Type.Object({
+  effective_prompt: Type.Object({ content: Type.String() }),
+  state: Type.Object({ content: Type.Object({ repositories: Type.Optional(JsonValueSchema) }) }),
+});
+type InspectedAgent = Static<typeof InspectedAgent>;
+
+function mismatch(problem: string): Error {
+  return new assert.AssertionError({ message: problem });
+}
+
 type ParityCase = {
   name: string;
   agentId: string;
-  config: Record<string, unknown>;
+  config: Partial<AgentConfig>;
   /** Whether the agent is offered the GitHub login's pull request tool. */
   pullRequestTool: boolean;
   /** What the repository section says of the agent. */
@@ -58,8 +82,8 @@ type ParityCase = {
   omits: string[];
 };
 
-const KEY = { model: TEST_MODEL, browser: false };
-const SUBSCRIPTION = { model: null, harness: "claude-code", browser: false };
+const KEY: Partial<AgentConfig> = { model: TEST_MODEL, browser: false };
+const SUBSCRIPTION: Partial<AgentConfig> = { model: null, harness: "claude-code", browser: false };
 
 const CASES: ParityCase[] = [
   {
@@ -111,6 +135,25 @@ const CASES: ParityCase[] = [
     omits: ["credential helper", "create branches", "pull request"],
   },
 ];
+
+/** What each agent that picks a repository it can no longer use picks. */
+const GONE_PICKS = { a_partial: ["shop", "gone"], a_unusable: ["gone"] };
+
+/** A repository of the guild that is cloned without a credential. */
+function publicRepository(name: string): NewGuildRepository {
+  return {
+    id: newId("repo"),
+    guildId: GUILD_ID,
+    name,
+    url: `https://git.example.com/team/${name}.git`,
+    defaultBranch: "main",
+    provider: null,
+    connectionId: null,
+    secretId: null,
+    username: null,
+    remoteId: null,
+  };
+}
 
 /** A counter that keeps the messages it counts. */
 class PromptRecordingTokenCounter extends RecordingTokenCounter {
@@ -189,25 +232,11 @@ before(async () => {
     [{ remote_name: "create_pull_request", namespaced_name: PULL_REQUEST_TOOL, description: "Open a pull request", input_schema: { type: "object" } }],
     now,
   );
-  await insertGuildRepository(
-    db,
-    {
-      id: newId("repo"),
-      guildId: GUILD_ID,
-      name: "infra",
-      url: "https://git.example.com/team/infra.git",
-      defaultBranch: "main",
-      provider: null,
-      connectionId: null,
-      secretId: null,
-      username: null,
-      remoteId: null,
-    },
-    now,
-  );
+  await insertGuildRepository(db, publicRepository("infra"), now);
   const machineId = await codeDefaultMachine(app, HEADERS);
   await db.query("UPDATE machines SET harnesses = $2 WHERE id = $1", [machineId, ["claude-code"]]);
-  for (const { agentId, config, pullRequestTool } of CASES) {
+  const unpicked = Object.keys(GONE_PICKS).map((agentId) => ({ agentId, config: KEY, pullRequestTool: true }));
+  for (const { agentId, config, pullRequestTool } of [...CASES, ...unpicked]) {
     await addAgent(
       { db, notes, artifacts },
       { agent: { agentId, guildId: GUILD_ID, name: agentId.replace("a_", ""), config: agentConfig(config) }, task: "Keep the project healthy.\n", placement: { machineId } },
@@ -220,6 +249,10 @@ before(async () => {
       now,
       userActor({ id: "user_operator", name: "operator" }),
     );
+  }
+  // An agent cannot be created with a pick it cannot use.
+  for (const [agentId, repositories] of Object.entries(GONE_PICKS)) {
+    await setAgentRepositories(db, agentId, { repositories, read_only_repositories: [] }, now);
   }
   const created = await app.inject({
     method: "POST",
@@ -258,8 +291,8 @@ async function toolCall(hidden: HiddenGuilds): Promise<StudioToolCall> {
 async function contextPrompt(agentId: string, hidden: HiddenGuilds): Promise<string> {
   const { studio } = fixture();
   const context = await studioGetAgentContext.handler(studio.deps, await toolCall(hidden), { agent_id: agentId, sections: ["effective_prompt"] });
-  const { effective_prompt: effective } = context as { effective_prompt: { content: string } };
-  return effective.content;
+  assertMatches(ContextWithPrompt, context, mismatch);
+  return context.effective_prompt.content;
 }
 
 /** The system prompt a draft's preflight counts. */
@@ -277,40 +310,105 @@ async function preflightPrompt(agentId: string): Promise<string> {
   return String(counted?.content ?? "");
 }
 
-for (const { name, agentId, config, says, omits } of CASES) {
-  test(`Studio shows the repository parts and State a run gets: ${name}`, { timeout: 60_000 }, async () => {
-    const { app, loop, sessionId } = fixture();
-    const { system } = await loop.preparation.prepare(agentId, null);
-    const inspected = await app.inject({ method: "GET", url: `/api/studio/sessions/${sessionId}/agents/${agentId}`, headers: HEADERS });
-    assert.equal(inspected.statusCode, 200, inspected.body);
-    const { effective_prompt: effective, state } = inspected.json() as { effective_prompt: { content: string }; state: { content: { repositories?: unknown } } };
-    const section = repositorySection(system);
-    const { repositories } = parsedState(system);
-    const works = "repositories" in config;
-    assert.equal(section !== null, works);
-    assert.deepEqual(state.content.repositories, repositories);
-    says.forEach((text) => assert.ok(section?.includes(text), `the run says: ${text}`));
-    omits.forEach((text) => assert.ok(!section?.includes(text), `the run does not say: ${text}`));
+/** What Studio shows of an agent: its effective prompt on each surface, and the inspector's State. */
+type StudioView = { prompts: Record<"inspector" | "studio_get_agent_context" | "preflight", string>; state: InspectedAgent["state"]["content"] };
 
-    const prompts = {
-      inspector: effective.content,
+async function studioView(agentId: string): Promise<StudioView> {
+  const { app, sessionId } = fixture();
+  const response = await app.inject({ method: "GET", url: `/api/studio/sessions/${sessionId}/agents/${agentId}`, headers: HEADERS });
+  assert.equal(response.statusCode, 200, response.body);
+  const inspected: unknown = response.json();
+  assertMatches(InspectedAgent, inspected, mismatch);
+  return {
+    prompts: {
+      inspector: inspected.effective_prompt.content,
       studio_get_agent_context: await contextPrompt(agentId, NO_HIDDEN_GUILDS),
       preflight: await preflightPrompt(agentId),
-    };
-    for (const [surface, prompt] of Object.entries(prompts)) {
-      assert.equal(repositorySection(prompt), section, surface);
-      assert.doesNotMatch(prompt, GIT_TAG, surface);
-      assert.deepEqual(parsedState(prompt).repositories, repositories, surface);
-      assert.equal(prompt.includes(REPOSITORIES_INTRO), works, surface);
-      assert.equal(prompt.includes("Your turn\n  starts in it."), system.includes("Your turn\n  starts in it."), surface);
-      assert.ok(prompt.includes('<capability name="scripts">'), `${surface}: other capability parts stay as the template has them`);
-      if (!works) {
-        assert.ok(!prompt.includes("credential helper") && !prompt.includes("State `repositories`"), surface);
-      }
+    },
+    state: inspected.state.content,
+  };
+}
+
+/** Asserts that every Studio surface shows the repository parts and State of the agent's run, and returns the run's system prompt. */
+async function assertStudioMatchesRun(agentId: string, works: boolean): Promise<string> {
+  const { system } = await fixture().loop.preparation.prepare(agentId, null);
+  const { prompts, state } = await studioView(agentId);
+  const section = repositorySection(system);
+  const { repositories } = parsedState(system);
+  assert.equal(section !== null, works);
+  assert.equal(system.includes(REPOSITORIES_INTRO), works);
+  assert.deepEqual(state.repositories, repositories);
+  for (const [surface, prompt] of Object.entries(prompts)) {
+    assert.equal(repositorySection(prompt), section, surface);
+    assert.doesNotMatch(prompt, GIT_TAG, surface);
+    assert.deepEqual(parsedState(prompt).repositories, repositories, surface);
+    assert.equal(prompt.includes(REPOSITORIES_INTRO), works, surface);
+    assert.equal(prompt.includes(HOME_START), system.includes(HOME_START), surface);
+    assert.ok(prompt.includes('<capability name="scripts">'), `${surface}: other capability parts stay as the template has them`);
+    if (!works) {
+      assert.ok(!prompt.includes("credential helper") && !prompt.includes("State `repositories`"), surface);
     }
-    assert.equal(system.includes(REPOSITORIES_INTRO), works);
+  }
+  return system;
+}
+
+/** What stops the agent's run on its repositories; null when nothing does. */
+async function runProblem(agentId: string): Promise<AgentRepositoriesError | null> {
+  const db = fixture().database.pool;
+  const agent = await getAgent(db, agentId);
+  assert.ok(agent);
+  return agentRepositoriesProblem(await loadAgentRepositories(codingRepositoriesDatabase(db), agent));
+}
+
+/** Asserts that the agent's run would not start, and that no Studio surface shows anything of its repositories. */
+async function assertStudioShowsNoRepositories(agentId: string): Promise<void> {
+  assert.equal((await runProblem(agentId))?.code, "coding.repositories_gone");
+  const { prompts, state } = await studioView(agentId);
+  assert.ok(!("repositories" in state));
+  for (const [surface, prompt] of Object.entries(prompts)) {
+    assert.equal(repositorySection(prompt), null, surface);
+    assert.doesNotMatch(prompt, GIT_TAG, surface);
+    assert.ok(!("repositories" in parsedState(prompt)), surface);
+    for (const text of [REPOSITORIES_INTRO, "credential helper", "/repos/", "State `repositories`", HOME_START]) {
+      assert.ok(!prompt.includes(text), `${surface}, unexpected: ${text}`);
+    }
+    assert.doesNotMatch(prompt, /\b(shop|gone)\b/, surface);
+    assert.ok(prompt.includes('<capability name="scripts">'), surface);
+    assert.ok(prompt.includes('<capability name="harness">'), surface);
+  }
+}
+
+for (const { name, agentId, config, says, omits } of CASES) {
+  test(`Studio shows the repository parts and State a run gets: ${name}`, { timeout: 60_000 }, async () => {
+    const section = repositorySection(await assertStudioMatchesRun(agentId, (config.repositories?.length ?? 0) > 0));
+    says.forEach((text) => assert.ok(section?.includes(text), `the run says: ${text}`));
+    omits.forEach((text) => assert.ok(!section?.includes(text), `the run does not say: ${text}`));
   });
 }
+
+test("Studio shows no repositories of an agent that picks one it can no longer use beside one it can, until it is unpicked", { timeout: 60_000 }, async () => {
+  const db = fixture().database.pool;
+  await assertStudioShowsNoRepositories("a_partial");
+  await setAgentRepositories(db, "a_partial", { repositories: ["shop"], read_only_repositories: [] }, new Date());
+  try {
+    assert.equal(await runProblem("a_partial"), null);
+    await assertStudioMatchesRun("a_partial", true);
+  } finally {
+    await setAgentRepositories(db, "a_partial", { repositories: GONE_PICKS.a_partial, read_only_repositories: [] }, new Date());
+  }
+});
+
+test("Studio shows no repositories of an agent that can use none of its picks, until the guild has them", { timeout: 60_000 }, async () => {
+  const db = fixture().database.pool;
+  await assertStudioShowsNoRepositories("a_unusable");
+  const repository = await insertGuildRepository(db, publicRepository("gone"), new Date());
+  try {
+    assert.equal(await runProblem("a_unusable"), null);
+    await assertStudioMatchesRun("a_unusable", true);
+  } finally {
+    await deleteGuildRepository(db, GUILD_ID, repository.id);
+  }
+});
 
 for (const agentId of ["a_mixed", "a_none"]) {
   test(`Studio tells a viewer who cannot see the agent or its guild nothing of the repositories of ${agentId}, nor whether it has some`, { timeout: 60_000 }, async () => {

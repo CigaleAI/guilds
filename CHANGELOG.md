@@ -21,7 +21,8 @@ boundaries regress
 
 **Fixed.** Prompt Studio's effective prompt shows the repository
 guidance, pull request tool, and State `repositories` that the agent's
-next run gets
+next run gets, and none of them when the agent picks a repository it
+can no longer use, since that run would not start
 ([SEC-86](docs/architecture/security-register.md#sec-86--studios-effective-prompt-shows-every-repository-variant-instead-of-the-agents)).
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a

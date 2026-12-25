@@ -119,6 +119,8 @@ offered, named as the run calls it. Studio's State lists the same
 `repositories` as the run's. For a viewer who cannot see the agent's
 guild, Studio loads no repositories: State has none, and the
 Guidelines leave out every part that tells whether the agent has some.
+They leave out the same when the agent picks a repository it can no
+longer use, since that run would not start.
 
 **Remaining:**
 
