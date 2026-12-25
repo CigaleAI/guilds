@@ -42,7 +42,8 @@ export function LoginsPopover({ session }: LoginsPopoverProps) {
         <div className="flex flex-col gap-1">
           <span className="text-md font-semibold">What the coach may read</span>
           <span className="text-xs text-muted">
-            A granted login lets the coach call its read-only tools while it investigates.
+            A granted login lets the coach call its read-only tools while it investigates. It never
+            lets the coach write: each write is a separate request you allow once.
           </span>
         </div>
         {connections.isPending ? (

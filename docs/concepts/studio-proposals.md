@@ -6,13 +6,15 @@ can propose a change to an agent's [Memory](memory.md), a
 [note](notes.md), the guild's short description and description, a
 [collection](collections.md), a [routine](routines.md), or what one
 agent is offered ([access](access.md)). It can also ask for read
-access to one login. Task changes are drafts: the operator publishes
+access to one login, and propose one write to Notion. Task changes are drafts: the operator publishes
 them from the agent's **Draft** tab, and a turn waits on them like on
 a proposal.
 
 Each proposal shows in the coach chat as a card, and wherever the
 change lands in the workspace. The coach writes nothing. The operator
 applies or declines each one, and Studio then writes as the operator.
+A [Notion write](#notion-writes) is the one proposal that changes
+something outside the guild.
 
 ## Why it exists
 
@@ -55,6 +57,34 @@ coach may call only that login's read-only tools, and the grant ends
 with the session. A login card counts toward the turn's answers like
 any other card.
 
+### Notion writes
+
+Read access never includes writes. On a Notion login the session
+already reads through, the coach may propose one write at a time:
+
+- **Create a page**: one child page under one page, with a title and
+  Markdown content.
+- **Append**: Markdown at the end of one existing page.
+
+The card shows the login and its account, the operation, the id of the
+page, the whole title and content, and the reason. **Allow once** sends
+exactly that to Notion, one time. It writes immediately, outside
+Guilds, and discarding the session does not undo it. **Decline** sends
+nothing.
+
+A write then reads as one of these, also after a reload:
+
+| State | What it means |
+|---|---|
+| Succeeded | Notion named the page it wrote |
+| Failed | Notion refused; nothing was written |
+| Uncertain | The answer was lost or not understood. The write may have happened: check Notion before asking for it again |
+| Declined | The operator said no |
+| Expired | Access unavailable: the session ended, or its access to the login did, before the write was sent |
+
+The [guild builder](guild-builder.md#connected-workspaces)'s coach
+proposes Notion writes the same way.
+
 ## In the app
 
 ### Where a request shows
@@ -78,10 +108,11 @@ in four places, and deciding it in any of them clears it from all:
 | Access change | Tools | **Tools** |
 | Guild text | Guild | The overview |
 | Login request | Logins | The **Logins** popover |
+| Notion write | Notion | Its card in the chat and in the tray, which both show it whole |
 
-**Apply all** never grants a login and never applies an access change
-that widens what an agent can do: each of those needs its own apply,
-and **Apply all** says how many it left. **Decline all** declines
+**Apply all** never grants a login, never allows a Notion write, and
+never applies an access change that widens what an agent can do: each
+of those needs its own answer, and **Apply all** says how many it left. **Decline all** declines
 every open request. When the last request is decided in the open
 page, the coach's reply goes out by itself. If it fails to send, or
 the turn was settled before the page opened, **Continue** sends it.
@@ -114,6 +145,7 @@ version, and outcome; its diff and **Publish**, **Edit**, and
 | Routine | The routine before and after as text: the agent, the description, the timing in words, whether it is paused, and the instruction | **Create routine**, **Delete routine**, or **Apply edit** |
 | Access | The agent's access before and after as text: one line per native tool, and one per connection with a line per connection tool. A change that widens access says it is decided on its own | **Apply edit** |
 | Login | The server, its account, and the scope of the login | **Grant read access** |
+| Notion write | The login and its account, the operation, the page id, the whole title and content, and the reason | **Allow once** |
 
 Collection, routine, and access cards also list what applying does:
 
@@ -133,7 +165,7 @@ Collection, routine, and access cards also list what applying does:
 
 **Logins** in the workspace header lists every login reachable from
 the guild (platform, organisation, guild, and agent logins) and grants
-or revokes each one for the session.
+or revokes each one for the session. A grant is for reading only.
 
 ## Rules and limits
 
@@ -145,10 +177,12 @@ or revokes each one for the session.
 | A changed target | Apply is refused (409); the card shows as stale |
 | A request | Resolves once, and records who resolved it |
 | A turn | Pauses at the end of the step that made a request; continues once every request of the turn is decided |
-| **Apply all** | Skips login grants and access changes that widen |
+| **Apply all** | Skips login grants, Notion writes, and access changes that widen |
 | Access | Agent-level only; the guild's and the organisation's settings stay as they are |
 | Collections | The source guild's own: create, change, delete. The organisation's: add columns and change the rows of the source guild and its live members. Another guild's own: out of reach |
 | Outside data | Only through a login granted to the session, only its read-only tools; a result is capped at 64 KiB |
+| Notion writes | Create one child page, or append to one page; each allowed once, never sent again. No other edit, deletion, move, property, database row, or permission change |
+| A Notion write's size | Title 200 characters, content 32 KiB, reason 500 characters. Text with control or invisible characters is refused |
 
 ## Reference
 
@@ -362,12 +396,82 @@ capped at 64 KiB, and wrapped as untrusted evidence.
 Grants live on `studio_sessions.granted_connection_ids` and end with
 the session.
 
+### Notion write proposals
+
+`studio_propose_notion_write(connection_id, operation, target_id,
+title?, content, reason)` and `builder_propose_notion_write` take the
+same arguments. `operation` is `create_page` or `append`; `target_id`
+is a Notion page UUID, not a URL; `title` belongs to `create_page`
+only. Without a read grant on the login the tool answers
+`access_required`. A proposal is refused when:
+
+- the login's server is not the platform's own `notion` connector: an
+  organisation's server is not, whatever its name
+- the login does not list the tool the write is sent with
+- a field is empty, too long, or holds characters a review cannot show
+- the content holds a `<page>`, `<database>`, or `<data-source>` tag
+
+The result is a `notion_write_proposal` widget, `version` 1, with
+`await_operator`. It holds the `surface`, `session_id`, `seq`,
+`generation`, and `requested_by_user_id`; the `connection`; the `write`
+(`operation`, `target_id`, `title`, `content`); the `reason`; the
+`state`; `decided_by_user_id` and `decided_at`; and the `outcome`
+(`message`, `page_id`, `page_url`, `evidence`).
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending
+  pending --> declined: Decline
+  pending --> expired: session or access gone
+  pending --> approved_sending: Allow once
+  approved_sending --> expired: a recheck fails, nothing sent
+  approved_sending --> succeeded: Notion names the page
+  approved_sending --> failed: Notion refuses
+  approved_sending --> uncertain: answer lost or not understood
+```
+
+**Allow once** works in this order:
+
+1. Under the session's lock, the pending proposal becomes
+   `approved_sending` with who allowed it and when. A second decision
+   is 409 and sends nothing.
+2. The operator's membership, the session, the read grant, the login,
+   its connector, and the tool are read again. If any no longer holds,
+   the proposal is `expired` and nothing is sent.
+3. The stored write is sent once. A decision carries no content, so
+   what is sent is what was shown.
+4. Notion's answer is redacted against the login's stored credentials,
+   capped at 2 KiB, escaped, and kept as untrusted evidence.
+
+A pending proposal whose session or access is gone becomes `expired`
+when the messages are read. One still `approved_sending` after 10
+minutes becomes `uncertain`.
+
+The orchestrator never repeats a write whose outcome it does not know.
+The MCP pool repeats a call only after a 401 or a lost MCP session,
+where the server ran nothing.
+
+The server builds the remote call itself:
+
+| Operation | Notion MCP tool | Arguments |
+|---|---|---|
+| `create_page` | `notion-create-pages` | `{ parent: { page_id }, pages: [{ properties: { title }, content }] }` |
+| `append` | `notion-update-page` | `{ page_id, command: "insert_content", content, position: { type: "end" } }` |
+
+These shapes are assumptions about Notion's hosted MCP server; the tests
+run against a fake one. The arguments of `append` are the less certain:
+Notion documents `insert_content` with a `position` for its REST API,
+not for this tool. Success is read from `{ pages: [{ id, url? }] }` for
+a create and `{ page_id }` for an append. An answer of any other shape,
+an asynchronous task included, is `uncertain`.
+
 ### HTTP
 
 ```text
 GET    /api/studio/sessions/:id/edits/:seq
 POST   /api/studio/sessions/:id/edits/:seq          { decision: "apply" | "decline" }
 POST   /api/studio/sessions/:id/logins/:seq         { decision: "grant" | "decline" }
+POST   /api/studio/sessions/:id/notion-writes/:seq  { decision: "allow_once" | "decline" }
 GET    /api/studio/sessions/:id/connections
 PUT    /api/studio/sessions/:id/connections/:connection_id   { granted: true | false }
 ```
@@ -379,6 +483,10 @@ PUT    /api/studio/sessions/:id/connections/:connection_id   { granted: true | f
 - `POST …/logins/:seq` answers the login request at that message and
   returns the session. Another `decision` is 422; a message that is
   not a login request is 404; an answered request is 409.
+- `POST …/notion-writes/:seq` decides the Notion write proposed at that
+  message and returns the proposal, once Notion answered when it was
+  allowed. Another `decision` is 422; a message that is not a proposal
+  of this session is 404; a proposal no longer pending is 409.
 - `GET …/connections` lists every login reachable from the source
   guild: platform, organisation, guild, and live-member scope.
 - `PUT …/connections/:connection_id` grants or revokes one: `granted`
@@ -402,6 +510,11 @@ request. A login request is read back the same way: its content is a
 `studio_connection_access` widget whose `connection` carries a string
 `id`, or the row is not a login request (404).
 
+A Notion write lives in the content of its own tool row, its state and
+outcome included. The row counts only when the tool that made it is the
+surface's own and the `surface`, `session_id`, and `seq` it holds are
+those of the row.
+
 ### Code paths
 
 | Path | What it holds |
@@ -415,9 +528,13 @@ request. A login request is read back the same way: its content is a
 | `apps/orchestrator/src/artifacts/guild-tables.ts` | `planGuildTableChange`: the rules a collection request follows and what it writes; `guildTableEditEffects`: what a collection edit does to its records and readers |
 | `apps/orchestrator/src/artifacts/access-lists.ts` | `planGuildAccess`: the access rows a collection request changes |
 | `apps/orchestrator/src/studio/routines.ts` | Routine requests |
-| `apps/orchestrator/src/studio/connections.ts` | Connection grants, the answers to login requests, and the read-only proxy |
-| `apps/orchestrator/src/connectors/servers.ts` | `isReadOnlyRemote` |
+| `apps/orchestrator/src/studio/connections.ts` | Connection grants and the answers to login requests |
+| `apps/orchestrator/src/conversation/connection-reads.ts` | `callConnectionTool`: the read-only proxy both coaches call |
+| `apps/orchestrator/src/notion-writes/` | A Notion write: its shape and limits (`proposal.ts`, `validation.ts`), its place in a session's log (`ledger.ts`), the remote call (`remote.ts`), and what the answer means (`outcome.ts`) |
+| `apps/orchestrator/src/studio/notion-writes.ts` | Allowing and declining a Studio session's Notion writes |
+| `apps/orchestrator/src/connectors/servers.ts` | `isReadOnlyRemote`, `isVerifiedNotion` |
 | `apps/web/src/api/types/studio.ts`, `apps/web/src/api/wire.ts` | Each request as the app reads it from its tool result, and `parseStudioWidget`, which reads it from the result's text |
 | `apps/web/src/features/studio/pendingModel.ts` | The turn's requests: where each lands and what was answered |
 | `apps/web/src/features/studio/approvals.ts` | Deciding requests from anywhere and the reply that continues the coach |
 | `apps/web/src/features/studio/ProposalCards.tsx`, `ApprovalTray.tsx`, `chatModel.ts` | The cards and the header tray, and each request's title and apply button by kind |
+| `apps/web/src/features/coach/NotionWriteReview.tsx`, `notionWriteModel.ts` | The review of a Notion write both coaches show, its words, and what the coach is told |

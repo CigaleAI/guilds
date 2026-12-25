@@ -1,18 +1,32 @@
 import { CircleCheck } from "lucide-react";
 import { Button, Icon, Popover, PopoverContent, PopoverTrigger, toast } from "@guildsrun/ui";
+import type { NotionWriteWidget, StudioWidget } from "../../api/types/studio";
+import { NotionWriteReview } from "../coach/NotionWriteReview";
 import { applyLabel } from "./chatModel";
 import { studioSectionLabel } from "./location";
 import type { Proposal, ProposalPlace } from "./pendingModel";
 import { SettleAll } from "./ProposalCards";
 import { useStudio } from "./StudioContext";
 
-const placeOrder: readonly ProposalPlace[] = ["guild", "agents", "state", "tools", "logins"];
+const placeOrder: readonly ProposalPlace[] = [
+  "guild",
+  "agents",
+  "state",
+  "tools",
+  "logins",
+  "notion",
+];
 
-const placeLabel: Record<ProposalPlace, string> = { ...studioSectionLabel, logins: "Logins" };
+const placeLabel: Record<ProposalPlace, string> = {
+  ...studioSectionLabel,
+  logins: "Logins",
+  notion: "Notion",
+};
+
+type RowRequest = Exclude<StudioWidget, NotionWriteWidget>;
 
 /** The words on a request's accept button. */
-function acceptLabel(proposal: Proposal): string {
-  const widget = proposal.widget;
+function acceptLabel(widget: RowRequest): string {
   if (widget.kind === "draft") return "Publish";
   if (widget.kind === "access") return "Grant";
   return applyLabel(widget.edit);
@@ -31,7 +45,10 @@ export function ApprovalTray() {
           {open.length} to approve
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="flex w-[28rem] max-w-full flex-col gap-3 p-4">
+      <PopoverContent
+        align="end"
+        className="flex max-h-[80vh] w-[28rem] max-w-full flex-col gap-3 overflow-y-auto p-4"
+      >
         <div className="flex flex-col gap-1">
           <span className="text-md font-semibold">Waiting on your decision</span>
           <span className="text-xs text-muted">
@@ -76,13 +93,26 @@ type TrayRowProps = { proposal: Proposal };
 function TrayRow({ proposal }: TrayRowProps) {
   const { approvals, go } = useStudio();
   const disabled = !approvals.live || approvals.busy;
-  const where = proposal.location;
+  const { location: where, widget } = proposal;
   const answer = (accept: boolean) =>
     void approvals
       .decide(proposal, accept)
       .catch((error: Error) =>
         toast({ kind: "error", title: "Couldn't record the decision", description: error.message }),
       );
+  if (widget.kind === "notion_write") {
+    return (
+      <li className="flex flex-col gap-2 rounded-lg bg-surface px-3 py-2">
+        <span className="text-sm font-medium break-words">{proposal.label}</span>
+        <NotionWriteReview
+          proposal={widget.proposal}
+          actionable
+          disabled={disabled}
+          onAnswer={answer}
+        />
+      </li>
+    );
+  }
   return (
     <li className="flex items-center gap-2 rounded-lg bg-surface px-3 py-2">
       <span className="min-w-0 flex-1 truncate text-sm font-medium" title={proposal.label}>
@@ -94,10 +124,10 @@ function TrayRow({ proposal }: TrayRowProps) {
         </Button>
       ) : null}
       <Button size="xs" disabled={disabled} onClick={() => answer(true)}>
-        {acceptLabel(proposal)}
+        {acceptLabel(widget)}
       </Button>
       <Button variant="ghost" size="xs" disabled={disabled} onClick={() => answer(false)}>
-        {proposal.widget.kind === "draft" ? "Discard" : "Decline"}
+        {widget.kind === "draft" ? "Discard" : "Decline"}
       </Button>
     </li>
   );

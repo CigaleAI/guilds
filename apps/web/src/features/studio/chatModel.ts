@@ -9,6 +9,7 @@ import type {
   StudioWidget,
 } from "../../api/types/studio";
 import { parseStudioWidget } from "../../api/wire";
+import { loginDecision, type RequestDecision } from "../coach/decisions";
 
 /**
  * What an edit changes, in words: "wallet · Memory", "wallet · access", "wallet · Daily sweep", a
@@ -34,15 +35,6 @@ const editTargetLabels: Record<EditKind, (target: EditTarget, edit: EditWidget["
     guild: (target, edit) =>
       `${target.guild_name || "guild"} · ${edit.fields?.join(" + ") || "description"}`,
   };
-
-/** The login an access request names, with its account when it has one. */
-export function connectionLabel(connection: AccessWidget["connection"]): string {
-  const name = connection.server?.display_name || connection.server?.slug || "this login";
-  return connection.account_hint ? `${name} · ${connection.account_hint}` : name;
-}
-
-/** The operator's answer to one request, in the words the coach reads. */
-export type RequestDecision = { accepted: boolean; line: string };
 
 /** The apply button's words: what applying a create or delete makes, else "Apply edit". */
 export function applyLabel(edit: EditWidget["edit"]): string {
@@ -71,7 +63,7 @@ export function acceptedDecision(widget: EditWidget | AccessWidget): RequestDeci
   if (widget.kind === "edit") {
     return { accepted: true, line: `Applied the edit to ${editTargetLabel(widget.edit)}.` };
   }
-  return { accepted: true, line: `Granted read access to ${connectionLabel(widget.connection)}.` };
+  return loginDecision(widget.connection, true);
 }
 
 /** One request's answer when it was turned down: an edit or a login declined. */
@@ -79,25 +71,7 @@ export function declinedDecision(widget: EditWidget | AccessWidget): RequestDeci
   if (widget.kind === "edit") {
     return { accepted: false, line: `Declined the edit to ${editTargetLabel(widget.edit)}.` };
   }
-  return {
-    accepted: false,
-    line: `Declined read access to ${connectionLabel(widget.connection)}.`,
-  };
-}
-
-/**
- * The one reply that answers every request a turn made, so the coach continues once with all of
- * them decided; null while any request is still open.
- */
-export function batchReply(decisions: readonly (RequestDecision | null)[]): string | null {
-  const all = decisions.filter((decision) => decision !== null);
-  if (!all.length || all.length < decisions.length) return null;
-  const next = all.some((decision) => !decision.accepted)
-    ? all.length === 1
-      ? "Continue without it."
-      : "Continue without what I declined."
-    : "Continue.";
-  return [...all.map((decision) => decision.line), next].join(" ");
+  return loginDecision(widget.connection, false);
 }
 
 /** A tool result that asks the operator to decide: an edit to apply, a login to grant, a draft. */

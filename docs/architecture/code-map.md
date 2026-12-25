@@ -96,9 +96,10 @@ A repository that extends core holds this one as a submodule
 | `notifications/` | The inbox view and its per-user stream |
 | `usage/` | Usage counter keys, deltas, and tree (`index.ts`), and the organisation, guild, and agent listings (`view.ts`) |
 | `studio/` | Prompt Studio: sessions, the coach's tools, drafts and edits, focus pins, the activity ledger, and the runs and routines the inspector reads (`inspector.ts`) ([Prompt Studio](../concepts/prompt-studio.md)) |
-| `builder/` | The guild builder: sessions, tools, widgets, and workspace search ([Guild builder](../concepts/guild-builder.md)) |
+| `builder/` | The guild builder: sessions, tools, widgets, workspace search, the logins a session reads through (`connections.ts`), and its Notion writes ([Guild builder](../concepts/guild-builder.md)) |
+| `notion-writes/` | One Notion write a coach proposes: its limits, its place in the session's log, the remote call, and its outcome ([Notion write proposals](../concepts/studio-proposals.md#notion-write-proposals)) |
 | `recipes/` | The `guilds.recipe` schema, capture, rewrite, validation, and apply ([Recipes](../concepts/recipes.md)) |
-| `conversation/` | The coach runner Studio and Builder share (`runner.ts`), the parse of the arguments a model writes for a tool call (`tool-args.ts`), tool-result projection, and the prompt sections both coaches read (`*.md`, `templates.ts`) |
+| `conversation/` | The coach runner Studio and Builder share (`runner.ts`), the parse of the arguments a model writes for a tool call (`tool-args.ts`), tool-result projection, the read-only proxy to a granted login (`connection-reads.ts`), and the prompt sections both coaches read (`*.md`, `templates.ts`) |
 | `admission/` | `AdmissionCoordinator` (`coordinator.ts`): the generation slots that agent runs, Studio, and Builder take under the box's cap and each organisation's plan |
 | `capabilities/` | The catalog facts the builder may name |
 | `guilds/`, `agents/`, `organisations/`, `users/` | One directory per entity: its validation, who sees it (`access.ts`), how the API shows it, and the service it is created, changed, and deleted through (`service.ts`; `directory.ts` for users, with `identity.ts` naming the user a request is from) |
@@ -142,7 +143,7 @@ One directory per area. The screens are in the
 | `tables/` | The Tables page and the State › Tables sub-tabs |
 | `studio/` | Prompt Studio: the workspace and its sections, with `activity/`, `state/`, `tabs/`, and `tools/` |
 | `builder/` | The guild builder |
-| `coach/` | What Studio and Builder share: the coach log and the split |
+| `coach/` | What Studio and Builder share: the coach log, the split, the reply that answers a turn's requests (`decisions.ts`, `useCarryOnWhenSettled.ts`), and the review of a Notion write (`NotionWriteReview.tsx`) |
 | `recipes/` | Recipe library, recipe page, apply preview, checklist, and the plan a recipe is reviewed as (`plan/`) |
 | `admin/` | Connector catalog and registry, platform keys, and users |
 | `settings/` | Organisation settings and its members |

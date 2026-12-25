@@ -369,6 +369,11 @@ export function listedTool(server: LoadedConnector, row: McpToolRow): ServerTool
   };
 }
 
+/** Whether this is the Notion connector the platform publishes: an organisation's own server is not, whatever its name or slug. */
+export function isVerifiedNotion(server: LoadedConnector): boolean {
+  return server.slug === "notion" && server.owner_org_id === null && server.enabled;
+}
+
 /**
  * Whether Studio may proxy a remote tool of this server on an operator-granted login. A tool the
  * manifest of the connector this box runs under the server's slug starts Off is never readable;

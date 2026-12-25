@@ -3,6 +3,7 @@ import type { BuilderService } from "../builder/index.js";
 import type { AppDeps, RouteApp } from "./deps.js";
 import { HttpError } from "./errors.js";
 import { currentOrg, currentUser } from "./identity.js";
+import { LoginDecisionSchema, NotionWriteDecisionSchema, SessionSeqParams } from "./params.js";
 import { pipeSse } from "./sse.js";
 import { ApplyChoicesSchema } from "../recipes/apply.js";
 import { parseReviewAction, ReviewSchema } from "../recipes/review.js";
@@ -72,7 +73,7 @@ export async function registerBuilderSessionRoutes(app: RouteApp, deps: AppDeps)
       const org = await currentOrg(db, request, user);
       const builder = builderOf(deps);
       const session = await builder.getOwnedSession(request.params.session_id, user, org);
-      return builder.messages(session);
+      return await builder.readConversation(session, user);
     },
   );
 
@@ -85,6 +86,34 @@ export async function registerBuilderSessionRoutes(app: RouteApp, deps: AppDeps)
       const builder = builderOf(deps);
       const session = await builder.getOwnedSession(request.params.session_id, user, org);
       return await builder.postMessage(session, user, request.body.content ?? "");
+    },
+  );
+
+  app.post(
+    "/api/builder/sessions/:session_id/logins/:seq",
+    { schema: { params: SessionSeqParams, body: LoginDecisionSchema } },
+    async (request) => {
+      const user = await currentUser(db, request, deps);
+      const org = await currentOrg(db, request, user);
+      const builder = builderOf(deps);
+      const session = await builder.getOwnedSession(request.params.session_id, user, org);
+      const status = request.body.decision === "grant" ? "granted" : "declined";
+      return await builder.answerAccess(session, Number(request.params.seq), { status, user });
+    },
+  );
+
+  app.post(
+    "/api/builder/sessions/:session_id/notion-writes/:seq",
+    { schema: { params: SessionSeqParams, body: NotionWriteDecisionSchema } },
+    async (request) => {
+      const user = await currentUser(db, request, deps);
+      const org = await currentOrg(db, request, user);
+      const builder = builderOf(deps);
+      const session = await builder.getOwnedSession(request.params.session_id, user, org);
+      const seq = Number(request.params.seq);
+      return request.body.decision === "allow_once"
+        ? await builder.allowNotionWrite(session, user, seq)
+        : await builder.declineNotionWrite(session, user, seq);
     },
   );
 

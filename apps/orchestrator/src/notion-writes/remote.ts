@@ -1,0 +1,71 @@
+// The one place a Notion write leaves the box: the fixed mapping to Notion's MCP tools, whether a
+// login takes the write, and the single call that sends it.
+
+import { isVerifiedNotion } from "../connectors/servers.js";
+import type { Queryable } from "../db/pg.js";
+import type { JsonObject } from "../lib/json.js";
+import { OPERATOR_CALLER, type ConnectorLogin, type McpPool } from "../mcp/pool.js";
+import { callTool, connectionTools } from "../mcp/service.js";
+import { storedTokenRedactions } from "../oauth/index.js";
+import { NotionWriteError } from "./errors.js";
+import { settlementOfAnswer, settlementOfFailure } from "./outcome.js";
+import type { NotionWrite, NotionWriteSettlement } from "./proposal.js";
+
+/** A call of one of Notion's MCP tools, by its remote name. */
+export type NotionWriteCall = { tool: string; arguments: JsonObject };
+
+/** The Notion MCP call `write` is sent as. */
+export function notionWriteCall(write: NotionWrite): NotionWriteCall {
+  if (write.operation === "create_page") {
+    return {
+      tool: "notion-create-pages",
+      arguments: {
+        parent: { page_id: write.target_id },
+        pages: [{ properties: { title: write.title }, content: write.content }],
+      },
+    };
+  }
+  return {
+    tool: "notion-update-page",
+    arguments: {
+      page_id: write.target_id,
+      command: "insert_content",
+      content: write.content,
+      position: { type: "end" },
+    },
+  };
+}
+
+/** Why `login` cannot take `write` now, or null when it can. */
+export async function notionWriteRefusal(
+  db: Queryable,
+  login: ConnectorLogin,
+  write: NotionWrite,
+): Promise<string | null> {
+  if (!isVerifiedNotion(login.server)) {
+    return "connection is not a login of the platform's Notion connector";
+  }
+  if (login.connection.status !== "connected") {
+    return `connection is ${login.connection.status}`;
+  }
+  const { tool } = notionWriteCall(write);
+  const listed = await connectionTools(db, login.connection, login.server);
+  return listed.some((row) => row.remote_name === tool) ? null : `tool ${tool} is not listed on this connection`;
+}
+
+/** Sends `write` once through `login` and says how it ended. It is never sent again, whatever the answer. */
+export async function sendNotionWrite(
+  mcp: Pick<McpPool, "call" | "database">,
+  login: ConnectorLogin,
+  write: NotionWrite,
+): Promise<NotionWriteSettlement> {
+  const redactions = storedTokenRedactions(login.connection);
+  const call = notionWriteCall(write);
+  let answer: string;
+  try {
+    answer = await callTool(mcp, { ...call, connectionId: login.connection.id, caller: OPERATOR_CALLER });
+  } catch (error) {
+    return settlementOfFailure(error instanceof Error ? error : new NotionWriteError(502, "the call failed"), redactions);
+  }
+  return settlementOfAnswer(write, answer, redactions);
+}

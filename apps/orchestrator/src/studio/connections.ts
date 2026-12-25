@@ -1,20 +1,14 @@
 import type pg from "pg";
-import { Type, type Static } from "typebox";
-import { Value } from "typebox/value";
-import { getMcpServer, type LoadedConnector } from "../connectors/servers.js";
-import { McpError } from "../mcp/errors.js";
-import { OPERATOR_CALLER, type McpPool } from "../mcp/pool.js";
-import { callTool, connectionTools } from "../mcp/service.js";
-import { storedTokenRedactions } from "../oauth/index.js";
-import { redact } from "../secrets/index.js";
-import { capBytes } from "../lib/bytes.js";
-import type { JsonObject } from "../lib/json.js";
-import { STUDIO_TOOL_RESULT_MAX_BYTES } from "./constants.js";
+import { Type } from "typebox";
+import { getMcpServer } from "../connectors/servers.js";
+import type { ConnectionSummary } from "../conversation/connection-reads.js";
+import { matchingJson } from "../lib/decode.js";
+import type { ConnectorLogin, McpPool } from "../mcp/pool.js";
 import { StudioConflictError, StudioNotFoundError, StudioUnprocessableError } from "./errors.js";
 import { projectGuildConnections, type PreviewDeps, type ProjectedConnection } from "./preview.js";
 import { withLockedSession } from "./session-lock.js";
 import { assertLive, grantedConnectionIds, viewSession, type LiveStudioSession, type StudioSession } from "./session.js";
-import { getMcpConnection, type McpConnectionRow } from "../db/mcp.js";
+import { getMcpConnection } from "../db/mcp.js";
 import { getAgent } from "../db/agents.js";
 import type { Queryable } from "../db/pg.js";
 import {
@@ -22,7 +16,7 @@ import {
   updateConversationMessage,
   type ConversationMessageRow,
 } from "../db/conversations.js";
-import type { ConversationMessageMetadata, MessagePayload, ToolMessage } from "../db/schema/index.js";
+import type { ConversationMessageMetadata, ToolMessage } from "../db/schema/index.js";
 import { updateStudioSession, type StudioSessionRow } from "../db/studio.js";
 import type { UserRow } from "../db/users.js";
 
@@ -44,24 +38,10 @@ const LoginRequestWidgetSchema = Type.Object({
   connection: Type.Object({ id: Type.String() }),
 });
 
-type LoginRequestWidget = Static<typeof LoginRequestWidgetSchema>;
-
-/** The login request a message holds, or null when it holds none. */
-function parseLoginWidget(payload: MessagePayload): LoginRequestWidget | null {
-  if (payload.role !== "tool") return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(payload.content);
-  } catch {
-    return null;
-  }
-  return Value.Check(LoginRequestWidgetSchema, parsed) ? parsed : null;
-}
-
 /** The login request at a tool message seq; anything else there is not found. */
 export function findLoginRecord(message: ConversationMessageRow | null, seq: number): LoginRecord {
   const payload = message?.payload;
-  const widget = payload ? parseLoginWidget(payload) : null;
+  const widget = payload?.role === "tool" ? matchingJson(LoginRequestWidgetSchema, payload.content) : null;
   if (!message || payload?.role !== "tool" || !widget) {
     throw new StudioNotFoundError("login request not found");
   }
@@ -75,11 +55,6 @@ export function loginStatus(record: LoginRecord): StudioLoginStatus {
 /** The pool Studio calls a granted connection's tools through. */
 export type StudioMcpClient = Pick<McpPool, "call" | "database">;
 
-export type ReachableConnection = {
-  connection: McpConnectionRow;
-  server: LoadedConnector;
-};
-
 // A connection is in Studio's reach when an agent of the source guild could
 // inherit it: platform, this organisation, this guild, or a live member.
 export async function reachableConnection(
@@ -87,7 +62,7 @@ export async function reachableConnection(
   orgId: string,
   guildId: string,
   connectionId: string,
-): Promise<ReachableConnection | null> {
+): Promise<ConnectorLogin | null> {
   const connection = await getMcpConnection(db, connectionId);
   if (!connection) {
     return null;
@@ -115,15 +90,12 @@ export async function reachableConnection(
   return { connection, server };
 }
 
-/** A login as a Studio tool result names it: its server, whose it is, the account, and whether it is connected. */
-export type StudioConnectionSummary = Pick<ProjectedConnection, "id" | "server" | "owner_scope" | "account_hint" | "status">;
-
 /** The request the coach makes to read through a login: the widget the turn pauses on until the operator grants or declines it. */
 export type StudioAccessWidget = {
   widget: typeof STUDIO_CONNECTION_ACCESS_WIDGET;
   await_operator: true;
   granted: false;
-  connection: StudioConnectionSummary;
+  connection: ConnectionSummary;
   reason: string;
   title: string;
 };
@@ -134,66 +106,6 @@ export type StudioConnection = Omit<ProjectedConnection, "tools"> & {
   readable_tools: string[];
   tool_count: number;
 };
-
-/** What a read-only tool on a granted login answered: the tool's names, its redacted text, and whether that was cut. */
-export type ConnectionToolResult = { remote_name: string; name: string; content: string; truncated: boolean };
-
-export function connectionSummary(reach: ReachableConnection): StudioConnectionSummary {
-  return {
-    id: reach.connection.id,
-    server: {
-      id: reach.server.id,
-      slug: reach.server.slug,
-      display_name: reach.server.display_name || reach.server.slug,
-    },
-    owner_scope: reach.connection.owner_scope,
-    account_hint: reach.connection.account_hint,
-    status: reach.connection.status,
-  };
-}
-
-// Proxies one read-only tool on an operator-granted connection. The result is
-// redacted against that connection's stored credentials and byte-capped.
-export async function callConnectionTool(args: {
-  db: Queryable;
-  mcp: StudioMcpClient;
-  reach: ReachableConnection;
-  tool: string;
-  arguments: JsonObject;
-}): Promise<ConnectionToolResult> {
-  const { connection, server } = args.reach;
-  if (connection.status !== "connected") {
-    throw new StudioUnprocessableError(`connection is ${connection.status}`);
-  }
-  const slug = server.slug;
-  const wanted = args.tool.trim();
-  const listed = (await connectionTools(args.db, connection, server)).find(
-    (tool) => tool.namespaced_name === wanted || tool.remote_name === wanted,
-  );
-  if (!listed) {
-    throw new StudioUnprocessableError(`tool ${wanted} is not listed on this connection`);
-  }
-  if (!listed.read_only) {
-    throw new StudioUnprocessableError(`tool ${listed.namespaced_name} is not read-only; Studio proxies read-only tools`);
-  }
-  const redactions = storedTokenRedactions(connection);
-  let raw: string;
-  try {
-    raw = await callTool(args.mcp, {
-      connectionId: connection.id,
-      tool: listed.remote_name,
-      arguments: args.arguments,
-      caller: OPERATOR_CALLER,
-    });
-  } catch (error) {
-    if (error instanceof McpError) {
-      throw new StudioUnprocessableError(`${slug} call failed: ${error.message}`);
-    }
-    throw error;
-  }
-  const [content, truncated] = capBytes(redact(raw, redactions), STUDIO_TOOL_RESULT_MAX_BYTES);
-  return { remote_name: listed.remote_name, name: listed.namespaced_name, content, truncated };
-}
 
 /** The source guild's logins, each with whether the session's coach holds a grant on it. */
 export async function listSessionConnections(

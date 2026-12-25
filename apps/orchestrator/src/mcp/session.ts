@@ -5,7 +5,7 @@ import { keepMatching } from "../lib/decode.js";
 import { isJsonObject, isObjectNode, type JsonObject, type JsonValue } from "../lib/json.js";
 import { assertPublicHost, EndpointError, type HostLookup } from "../net/endpoints.js";
 import { proxyFetch, type FetchFn } from "../net/http.js";
-import { McpError, McpSessionGoneError } from "./errors.js";
+import { McpError, McpRpcError, McpSessionGoneError } from "./errors.js";
 
 export const PROTOCOL_VERSION = "2025-03-26";
 export const LIST_TOOLS_TIMEOUT_MS = 15_000;
@@ -293,7 +293,7 @@ export class McpSession {
       throw new McpError(`${method} returned a non-object`);
     }
     if (payload.error) {
-      throw new McpError(String(payload.error));
+      throw new McpRpcError(String(payload.error));
     }
     return payload.result;
   }

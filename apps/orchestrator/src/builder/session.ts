@@ -1,0 +1,48 @@
+// A Builder session as the Builder's modules read it: whose it is, its lock, and whether its coach
+// may still use logins.
+
+import type pg from "pg";
+import { ConversationError } from "../conversation/errors.js";
+import { getBuilderSession, lockBuilderSession, type BuilderSessionRow } from "../db/builder.js";
+import { type Queryable, withTransaction } from "../db/pg.js";
+import { recipeHasApply } from "../db/recipe-applies.js";
+
+/** The session `sessionId` names when it is `userId`'s own in `orgId`; a 404 ConversationError otherwise. */
+export async function readOwnedBuilderSession(
+  db: Queryable,
+  sessionId: string,
+  userId: string,
+  orgId: string,
+): Promise<BuilderSessionRow> {
+  const session = await getBuilderSession(db, sessionId);
+  if (!session || session.org_id !== orgId) {
+    throw new ConversationError(404, "builder session not found");
+  }
+  if (session.created_by_user_id && session.created_by_user_id !== userId) {
+    throw new ConversationError(404, "builder session not found");
+  }
+  return session;
+}
+
+/** Runs `fn` in a transaction that holds the session's lock, with the session as it was locked. */
+export function withLockedBuilderSession<T>(
+  db: Queryable,
+  sessionId: string,
+  fn: (client: pg.PoolClient, session: BuilderSessionRow) => Promise<T>,
+): Promise<T> {
+  return withTransaction(db, async (client) => {
+    const session = await lockBuilderSession(client, sessionId);
+    if (!session) {
+      throw new ConversationError(404, "builder session not found");
+    }
+    return fn(client, session);
+  });
+}
+
+/**
+ * Whether the session's coach may use the logins it was granted: while the session is active and
+ * its recipe was never applied. An apply ends the design for good, even one aborted since.
+ */
+export async function usesLogins(db: Queryable, session: BuilderSessionRow): Promise<boolean> {
+  return session.status === "active" && !(await recipeHasApply(db, session.recipe_id));
+}

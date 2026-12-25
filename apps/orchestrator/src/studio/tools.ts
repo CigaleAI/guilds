@@ -9,7 +9,7 @@ import type { StudioOperator } from "./actor.js";
 import type { Schedules } from "../schedules/service.js";
 import { studioEditAccess, studioGetAgentAccess, studioGetScript } from "./access-tools.js";
 import { studioEditCollection, studioGetCollection, studioListCollections } from "./collection-tools.js";
-import { studioCallConnectionTool, studioRequestConnectionAccess } from "./connection-tools.js";
+import { studioCallConnectionTool, studioProposeNotionWrite, studioRequestConnectionAccess } from "./connection-tools.js";
 import type { StudioMcpClient } from "./connections.js";
 import type { StudioDraftService } from "./drafts.js";
 import { studioEditNote, studioFindArtifacts, studioGetArtifact, studioListFileChanges } from "./file-tools.js";
@@ -70,6 +70,7 @@ export const STUDIO_TOOLS: StudioTool[] = [
   studioGetAgentAccess,
   studioRequestConnectionAccess,
   studioCallConnectionTool,
+  studioProposeNotionWrite,
   studioCreateTaskDraft,
   studioGetGuild,
   studioListGuilds,

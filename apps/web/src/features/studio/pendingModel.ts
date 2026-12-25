@@ -1,3 +1,4 @@
+import type { NotionWriteProposal } from "../../api/types/notionWrites";
 import type {
   AccessWidget,
   ConversationMessageMetadata,
@@ -9,36 +10,35 @@ import type {
   StudioWidget,
 } from "../../api/types/studio";
 import {
-  batchReply,
-  connectionLabel,
   acceptedDecision,
   declinedDecision,
   draftDecision,
   editTargetLabel,
   widgetOf,
-  type RequestDecision,
 } from "./chatModel";
+import { batchReply, connectionLabel, type RequestDecision } from "../coach/decisions";
+import { notionWriteDecision, notionWriteLabel } from "../coach/notionWriteModel";
 import type { StudioSearch, StudioSection } from "./location";
 
-/** Where a proposal is decided in the workspace: a section, or the Logins popover. */
-export type ProposalPlace = StudioSection | "logins";
+/** Where a proposal is decided in the workspace: a section, the Logins popover, or its own card for a Notion write. */
+export type ProposalPlace = StudioSection | "logins" | "notion";
 
 /**
  * One request of the coach's latest turn. `open` waits on the operator; `decided` carries the
- * answer the coach reads; `replaced` is a draft the coach superseded in the same turn, which
- * needs no answer of its own.
+ * answer the coach reads; `sending` was allowed and waits on Notion; `replaced` is a draft the
+ * coach superseded in the same turn, which needs no answer of its own.
  */
 export type Proposal = {
   seq: number;
   widget: StudioWidget;
-  state: "open" | "decided" | "replaced";
+  state: "open" | "sending" | "decided" | "replaced";
   decision: RequestDecision | null;
   place: ProposalPlace;
   agentId: string | null;
-  /** Where Show opens it; null for a login, decided in the Logins popover. */
+  /** Where Show opens it; null for a login or a Notion write, which change nothing in the workspace. */
   location: StudioSearch | null;
   label: string;
-  /** A login grant, or an access change that widens: never applied with the others. */
+  /** A login grant, a Notion write, or an access change that widens: never applied with the others. */
   alone: boolean;
   /** The draft version the operator decides, for a draft. */
   draft: StudioDraft | null;
@@ -113,6 +113,12 @@ function draftState(widget: DraftWidget, drafts: readonly StudioDraft[]): Settle
   return { state: "decided", decision: draftDecision(widget, outcome), draft: head };
 }
 
+function notionWriteState(proposal: NotionWriteProposal): Settled {
+  if (proposal.state === "pending") return open;
+  if (proposal.state === "approved_sending") return { state: "sending", decision: null };
+  return { state: "decided", decision: notionWriteDecision(proposal) };
+}
+
 type Placed = Pick<Proposal, "place" | "agentId" | "location">;
 
 const agentPlace = (agent: string | undefined, search: Omit<StudioSearch, "section" | "agent">) =>
@@ -180,6 +186,15 @@ function placeOf(widget: StudioWidget): Placed & Pick<Proposal, "label" | "alone
       alone: true,
     };
   }
+  if (widget.kind === "notion_write") {
+    return {
+      place: "notion",
+      agentId: null,
+      location: null,
+      label: notionWriteLabel(widget.proposal),
+      alone: true,
+    };
+  }
   const placed = editPlaces[widget.edit.kind ?? "guild"](widget.edit);
   return { ...placed, label: editTargetLabel(widget.edit), alone: widget.edit.widens === true };
 }
@@ -192,6 +207,7 @@ function settle(
 ): Settled {
   if (widget.kind === "draft") return draftState(widget, drafts);
   if (widget.kind === "access") return loginState(widget, metadata, granted);
+  if (widget.kind === "notion_write") return notionWriteState(widget.proposal);
   return editState(widget, metadata);
 }
 

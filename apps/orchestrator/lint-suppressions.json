@@ -484,11 +484,6 @@
       "count": 1
     }
   },
-  "src/studio/connections.ts": {
-    "limits/inline-parameter-type": {
-      "count": 1
-    }
-  },
   "src/studio/errors.ts": {
     "limits/erased-return-type": {
       "count": 1

@@ -6,6 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { coachPollMs } from "./coachPoll";
 import { api } from "../client";
 import { downloadPath } from "../files";
 import { generatingPollMs } from "./runs";
@@ -35,6 +36,7 @@ import type {
   StudioConnectionGrant,
   StudioToolCallsPage,
 } from "../types/studio";
+import type { NotionWriteDecision, NotionWriteProposal } from "../types/notionWrites";
 
 /** Query keys of Studio. Identity is fixed for the page's life, so keys carry no user or org. */
 export const studioKeys = {
@@ -137,7 +139,7 @@ export function useStudioMessages(id: string, generating: boolean) {
   return useQuery({
     queryKey: studioKeys.studioMessages(id),
     queryFn: () => api<StudioMessage[]>(`${studioPath(id)}/messages`),
-    refetchInterval: generating ? generatingPollMs : false,
+    refetchInterval: (query) => coachPollMs(query.state.data, generating),
   });
 }
 
@@ -290,6 +292,19 @@ export function useResolveStudioLogin(id: string) {
     mutationFn: ({ seq, decision }: StudioLoginDecision) =>
       api<StudioSession>(`${studioPath(id)}/logins/${seq}`, { method: "POST", body: { decision } }),
     onSuccess: refresh,
+  });
+}
+
+/** Allows a Notion write the coach proposed once, or declines it; how it ended is kept on its request. */
+export function useDecideStudioNotionWrite(id: string) {
+  const refresh = useStudioRefresh(id);
+  return useMutation({
+    mutationFn: ({ seq, decision }: NotionWriteDecision) =>
+      api<NotionWriteProposal>(`${studioPath(id)}/notion-writes/${seq}`, {
+        method: "POST",
+        body: { decision },
+      }),
+    onSettled: refresh,
   });
 }
 

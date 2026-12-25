@@ -186,6 +186,7 @@ const CALL_SUMMARIES: Readonly<Record<string, CallSummary>> = Object.freeze({
   studio_call_connection_tool: summaryOf(isStudioToolArguments, (args) =>
     args.tool ? `Read via ${args.tool}` : "Read via connection",
   ),
+  studio_propose_notion_write: () => "Propose a Notion write",
   builder_list_capabilities: () => "List capabilities",
   builder_search_capabilities: summaryOf(isBuilderToolArguments, (args) =>
     args.query ? `Search capabilities ${args.query}` : "Search capabilities",
@@ -193,6 +194,11 @@ const CALL_SUMMARIES: Readonly<Record<string, CallSummary>> = Object.freeze({
   builder_describe_server: summaryOf(isBuilderToolArguments, (args) =>
     args.server_ref ? `Describe ${args.server_ref}` : "Describe connector",
   ),
+  builder_request_connection_access: () => "Request connection access",
+  builder_call_connection_tool: summaryOf(isBuilderToolArguments, (args) =>
+    args.tool ? `Read via ${args.tool}` : "Read via connection",
+  ),
+  builder_propose_notion_write: () => "Propose a Notion write",
   builder_write_recipe: () => "Write recipe",
   builder_validate_recipe: () => "Validate recipe",
   artifact_find: summaryOf(isNoteToolArguments, (args) =>

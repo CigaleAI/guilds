@@ -8,6 +8,15 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** The Studio and Builder coaches can propose one write to
+Notion at a time: a new child page, or text at the end of a page. A
+card shows the whole write. **Allow once** sends it one time, and read
+access to a login never includes writes.
+
+**Added.** The Builder coach can ask to read through a Notion login of
+the organisation or the platform while it designs. The grant lasts for
+that Builder session until its recipe is applied.
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.

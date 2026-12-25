@@ -4,6 +4,7 @@ import type { ErrorReply, ValidationProblem } from "./client";
 import type { ConnectorAuthField, LookupItem } from "./types/access";
 import type { NovncUi, RfbConnection } from "./types/agents";
 import type {
+  BuilderAccessWidget,
   BuilderWidget,
   ConnectScope,
   ConnectServer,
@@ -30,6 +31,13 @@ import type {
   WakeAfterArguments,
   WakeUp,
 } from "./types/runs";
+import type {
+  ConnectionSummary,
+  NotionWrite,
+  NotionWriteOutcome,
+  NotionWriteProposal,
+  NotionWriteState,
+} from "./types/notionWrites";
 import type { SecretRequest, SecretRequestAsked } from "./types/secrets";
 import type {
   AccessChange,
@@ -323,9 +331,9 @@ export function isStudioToolArguments(value: unknown): value is StudioToolArgume
   ]);
 }
 
-/** Whether a tool call's arguments are a Builder tool's: its query and connector, as text. */
+/** Whether a tool call's arguments are a Builder tool's: its query, connector and connection tool, as text. */
 export function isBuilderToolArguments(value: unknown): value is BuilderToolArguments {
-  return hasTextParameters(value, ["query", "server_ref"]);
+  return hasTextParameters(value, ["query", "server_ref", "tool"]);
 }
 
 /** Whether a tool call's arguments are a bundled search connector's: its query, account and post, as text. */
@@ -555,9 +563,68 @@ function parseDraftWidget(body: JsonObject): DraftWidget | null {
   };
 }
 
+/** Whether a value is a login as a coach's tool result names it. */
+function isConnectionSummary(value: unknown): value is ConnectionSummary {
+  return (
+    isJsonObject(value) &&
+    hasFields(value, ["id", "owner_scope", "status"], isString) &&
+    isStringOrNull(value.account_hint) &&
+    isJsonObject(value.server) &&
+    hasFields(value.server, ["id", "slug", "display_name"], isString)
+  );
+}
+
+/** Whether a value is one Notion write, every part the operator reviews included. */
+function isNotionWrite(value: unknown): value is NotionWrite {
+  if (!isJsonObject(value) || !hasFields(value, ["target_id", "content"], isString)) return false;
+  return value.operation === "append" || (value.operation === "create_page" && isString(value.title));
+}
+
+function isNotionWriteOutcome(value: unknown): value is NotionWriteOutcome {
+  return (
+    isJsonObject(value) &&
+    isString(value.message) &&
+    hasFields(value, ["page_id", "page_url", "evidence"], isStringOrNull)
+  );
+}
+
+const notionWriteStates: readonly NotionWriteState[] = [
+  "pending",
+  "approved_sending",
+  "succeeded",
+  "failed",
+  "uncertain",
+  "declined",
+  "expired",
+];
+
+/** Whether a widget's body says which request it is and where it stands, as a Notion write does. */
+function isNotionWriteRecord(body: JsonObject): boolean {
+  return (
+    (body.surface === "studio" || body.surface === "builder") &&
+    hasFields(body, ["session_id", "reason"], isString) &&
+    isNumber(body.seq) &&
+    isStringOrNull(body.decided_at) &&
+    isOneOf(notionWriteStates, body.state)
+  );
+}
+
+/** Whether a widget's body is a Notion write proposal whole enough to review; a partial one is no proposal. */
+export function isNotionWriteProposal(body: JsonObject): body is NotionWriteProposal {
+  return (
+    body.widget === "notion_write_proposal" &&
+    body.version === 1 &&
+    body.await_operator === true &&
+    isNotionWriteRecord(body) &&
+    isConnectionSummary(body.connection) &&
+    isNotionWrite(body.write) &&
+    (body.outcome === null || isNotionWriteOutcome(body.outcome))
+  );
+}
+
 /**
  * The request a coach's tool result text carries for the operator: an edit to apply, a login to
- * grant, or a Task draft; null when the text is not JSON or names no such widget.
+ * grant, a Task draft, or a Notion write; null when the text is not JSON or names no such widget.
  */
 export function parseStudioWidget(content: string): StudioWidget | null {
   const body = parseJson(content);
@@ -577,6 +644,7 @@ export function parseStudioWidget(content: string): StudioWidget | null {
     };
   }
   if (body.widget === "studio_task_draft") return parseDraftWidget(body);
+  if (isNotionWriteProposal(body)) return { kind: "notion_write", proposal: body };
   return null;
 }
 
@@ -661,9 +729,20 @@ function isQuestionWidget(body: JsonObject): body is QuestionWidget {
   );
 }
 
-/** Whether a value is a widget a Builder tool result carries: a connect widget or a question card. */
+/** Whether a widget's body is the Builder coach's request to read through a login. */
+function isBuilderAccessWidget(body: JsonObject): body is BuilderAccessWidget {
+  return (
+    body.await_operator === true &&
+    hasFields(body, ["title", "reason"], isString) &&
+    isConnectionSummary(body.connection)
+  );
+}
+
+/** Whether a value is a widget a Builder tool result carries. */
 export function isBuilderWidget(value: unknown): value is BuilderWidget {
   if (!isJsonObject(value)) return false;
   if (value.widget === "connect") return isConnectWidget(value);
-  return value.widget === "question" && isQuestionWidget(value);
+  if (value.widget === "builder_connection_access") return isBuilderAccessWidget(value);
+  if (value.widget === "question") return isQuestionWidget(value);
+  return isNotionWriteProposal(value);
 }

@@ -10,6 +10,12 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-93](#sec-93--the-builder-could-disclose-or-borrow-a-login-reachable-only-through-a-guild-or-an-agent) | The Builder could disclose or borrow a login reachable only through a guild or an agent | Fixed 2026-12-25 |
+| [SEC-92](#sec-92--a-grant-or-a-decision-could-be-replayed-on-another-surface-or-session) | A grant or a decision could be replayed on another surface or session | Fixed 2026-12-25 |
+| [SEC-91](#sec-91--a-notion-write-proposal-could-disclose-sensitive-content) | A Notion write proposal could disclose sensitive content | Fixed 2026-12-25 |
+| [SEC-90](#sec-90--one-approval-could-write-to-notion-twice) | One approval could write to Notion twice | Fixed 2026-12-25 |
+| [SEC-89](#sec-89--a-write-could-go-through-the-wrong-login-or-after-access-was-revoked) | A write could go through the wrong login, or after access was revoked | Fixed 2026-12-25 |
+| [SEC-88](#sec-88--content-a-coach-reads-could-steer-it-to-propose-notion-writes) | Content a coach reads could steer it to propose Notion writes | Fixed 2026-12-25 |
 | [SEC-79](#sec-79--sandbox-http-forwarded-platform-credentials) | Sandbox HTTP forwarded platform credentials | Fixed 2026-12-17 |
 | [SEC-78](#sec-78--machine-deletion-lost-the-worker-identity) | Machine deletion lost the worker identity | Fixed 2026-12-17 |
 | [SEC-77](#sec-77--a-cursor-turn-loads-the-plugins-of-the-account-it-runs-on) | A Cursor turn loads the plugins of the account it runs on | Open |
@@ -89,6 +95,150 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-93 — The Builder could disclose or borrow a login reachable only through a guild or an agent
+
+**Status:** fixed 2026-12-25.
+
+**Found:** 2026-12-25, in the design of the coaches' Notion writes.
+
+**Exposure:** a Builder session has no source guild. Checking a login by
+its id alone, or through Studio's guild rule with a stand-in guild,
+would let its coach confirm that a guild's or an agent's login exists,
+or read and write through it.
+
+**Fix:** `requireEligibleLogin` in
+`apps/orchestrator/src/builder/connections.ts` takes only a connected
+login of the platform's Notion connector owned by the session's
+organisation or the platform. Every other login gets one same refusal,
+and no call is sent. Each read and write checks again.
+
+**Residual risk:** any member of an organisation can grant the
+organisation's Notion login to a Builder session of their own.
+
+**Regression test:** "a Builder session learns nothing of a login it may
+not use" in `apps/orchestrator/test/integration/notion-writes.test.ts`.
+
+## SEC-92 — A grant or a decision could be replayed on another surface or session
+
+**Status:** fixed 2026-12-25.
+
+**Found:** 2026-12-25, in the design of the coaches' Notion writes.
+
+**Exposure:** a proposal's seq is a small number that repeats across
+sessions. A decision or a grant accepted by seq or login alone could
+count for another session, or for the other coach.
+
+**Fix:** a stored proposal counts only when the tool that made it is the
+surface's own and its surface, session, and seq are those of its row
+(`apps/orchestrator/src/notion-writes/ledger.ts`). The routes load the
+session as its own user first. A Builder grant is read from that
+session's own messages and ends when its recipe is applied.
+
+**Residual risk:** none known.
+
+**Regression test:** "a decision counts only for the surface, session
+and message its proposal was made in" and "a Builder grant ends when its
+recipe is applied, and nothing of it reaches the guild, Studio or
+another session" in
+`apps/orchestrator/test/integration/notion-writes.test.ts`.
+
+## SEC-91 — A Notion write proposal could disclose sensitive content
+
+**Status:** fixed 2026-12-25.
+
+**Found:** 2026-12-25, in the design of the coaches' Notion writes.
+
+**Exposure:** a proposal keeps the full text of a write, and Notion's
+answer can echo a credential or carry text aimed at the coach. A payload
+with hidden characters could also carry what the operator never saw.
+
+**Fix:** a proposal is served only to the user who owns its session.
+Notion's answer is redacted against the login's stored credentials,
+capped at 2 KiB, escaped, and wrapped as evidence. A payload too large,
+or with control or invisible characters, is refused before the operator
+is asked.
+
+**Residual risk:** text the coach puts in a proposal stays in the
+session's messages, as the rest of the conversation does. Redaction
+finds only the login's stored credentials.
+
+**Regression test:** "a granted login is read, then each allowed write
+is sent once" in
+`apps/orchestrator/test/integration/notion-writes.test.ts`, and "a write
+the operator could not review whole is refused" in
+`apps/orchestrator/test/unit/notion-writes.test.ts`.
+
+## SEC-90 — One approval could write to Notion twice
+
+**Status:** fixed 2026-12-25.
+
+**Found:** 2026-12-25, in the design of the coaches' Notion writes.
+
+**Exposure:** a double click, a replayed request, or a retry after a
+lost answer could create the same page or append the same text again.
+
+**Fix:** an approval claims the pending proposal under the session's
+lock before anything is sent, so a second one is 409. A lost or unclear
+answer ends as `uncertain` and is never sent again. The operator and the
+coach are told to check Notion first.
+
+**Residual risk:** the MCP pool repeats a call after a 401 or a lost MCP
+session, where the server ran nothing. A server that ran the call and
+still answered so would write twice. After an `uncertain` outcome, a new
+proposal the operator allows can duplicate a write that did happen.
+
+**Regression test:** "one approval sends once, replayed or raced" and "a
+lost answer is uncertain, a refusal failed, and neither is sent again"
+in `apps/orchestrator/test/integration/notion-writes.test.ts`.
+
+## SEC-89 — A write could go through the wrong login, or after access was revoked
+
+**Status:** fixed 2026-12-25.
+
+**Found:** 2026-12-25, in the design of the coaches' Notion writes.
+
+**Exposure:** time passes between a proposal and its approval. The login
+can be disconnected, the grant revoked, the session ended, or the
+operator removed. A server an organisation names "Notion" could also
+receive content meant for Notion.
+
+**Fix:** after the claim and before the call, the membership, the
+session, the grant, the login, its connector, and the listed tool are
+read again. If one no longer holds, the proposal expires and nothing is
+sent. Only the platform-published `notion` connector counts
+(`isVerifiedNotion` in `apps/orchestrator/src/connectors/servers.ts`).
+
+**Residual risk:** access revoked in the moment between that check and
+the call does not stop the call.
+
+**Regression test:** "a write whose login was disconnected is never
+sent", "a Studio write expires with its session and with its read
+grant", and "an organisation's server named Notion takes no write" in
+`apps/orchestrator/test/integration/notion-writes.test.ts`.
+
+## SEC-88 — Content a coach reads could steer it to propose Notion writes
+
+**Status:** fixed 2026-12-25.
+
+**Found:** 2026-12-25, in the design of the coaches' Notion writes.
+
+**Exposure:** the coaches read Notion pages, notes, and transcripts,
+which can carry text written to steer a model. Steered text could lead a
+coach to write to Notion as the operator's login.
+
+**Fix:** a read grant never permits a write. Each write is a proposal
+the operator reviews whole and allows once. The coach picks one of two
+operations and typed fields; the server builds the call. Remote text is
+wrapped as evidence, and both prompts say that evidence is never a
+reason to write.
+
+**Residual risk:** an operator can allow a harmful write that the card
+shows.
+
+**Regression test:** "a decision carries no payload, and only the two
+operations can be proposed" in
+`apps/orchestrator/test/integration/notion-writes.test.ts`.
 
 ## SEC-79 — Sandbox HTTP forwarded platform credentials
 

@@ -1,4 +1,4 @@
-import { getBuilderSession, insertBuilderSession, listBuilderSessions, listGeneratingBuilderSessions, lockBuilderSession, markBuilderSessionCancelling, updateBuilderSession, type BuilderSessionRow } from "../db/builder.js";
+import { insertBuilderSession, listBuilderSessions, listGeneratingBuilderSessions, lockBuilderSession, markBuilderSessionCancelling, updateBuilderSession, type BuilderSessionRow } from "../db/builder.js";
 import type { RecipeDocument } from "../db/schema/index.js";
 import {
   type ConversationMessageRow,
@@ -51,6 +51,10 @@ import { builderConversationTools, builderToolSchemas, type BuilderToolContext }
 import type { BuilderMcpClient } from "./connected.js";
 import { composeBuilderGenerationContext, composeBuilderSystemMessage, type CoachSettings } from "./system.js";
 import { connectedDatabase } from "./connected.js";
+import { answerBuilderAccess, type BuilderAccessAnswer } from "./connections.js";
+import { allowBuilderNotionWrite, declineBuilderNotionWrite, readBuilderConversation } from "./notion-writes.js";
+import type { NotionWriteProposal } from "../notion-writes/proposal.js";
+import { readOwnedBuilderSession } from "./session.js";
 import { type Queryable, withTransaction } from "../db/pg.js";
 import type { UserRow } from "../db/users.js";
 import type { OrgMembershipRow } from "../db/orgs.js";
@@ -155,14 +159,7 @@ export class BuilderService {
     user: UserRow,
     org: OrgMembershipRow,
   ): Promise<BuilderSessionRow> {
-    const session = await getBuilderSession(this.deps.db, sessionId);
-    if (!session || session.org_id !== org.id) {
-      throw new ConversationError(404, "builder session not found");
-    }
-    if (session.created_by_user_id && session.created_by_user_id !== user.id) {
-      throw new ConversationError(404, "builder session not found");
-    }
-    return session;
+    return readOwnedBuilderSession(this.deps.db, sessionId, user.id, org.id);
   }
 
   async listSessions(orgId: string, userId: string): Promise<BuilderSessionSummary[]> {
@@ -401,7 +398,10 @@ export class BuilderService {
       generationContext: composeBuilderGenerationContext(turn.recipe, turn.expectedBodyVersion),
       systemContent: turn.systemContent,
       tools: builderConversationTools(),
-      toolContext: () => toolContext,
+      toolContext: (messageSeq) => ({
+        ...toolContext,
+        call: { session: turn.session, user, generation: turn.generation, messageSeq },
+      }),
       maxTokens: limits.max_tokens,
       maxSteps: BUILDER_MAX_STEPS,
       maxToolCalls: limits.max_tool_calls,
@@ -422,6 +422,27 @@ export class BuilderService {
   /** The session's conversation, in order. */
   messages(session: BuilderSessionRow): Promise<ConversationMessageRow[]> {
     return listConversationMessages(this.deps.db, "builder", session.id);
+  }
+
+  /** The conversation as `user` reads it, the Notion writes that can no longer be decided closed first. */
+  readConversation(session: BuilderSessionRow, user: UserRow): Promise<ConversationMessageRow[]> {
+    return readBuilderConversation(this.deps.db, session, user);
+  }
+
+  /** Answers the coach's request to read through a login, at `seq` of the session's log. */
+  async answerAccess(session: BuilderSessionRow, seq: number, answer: BuilderAccessAnswer): Promise<BuilderSessionView> {
+    await answerBuilderAccess(this.deps.db, session, seq, answer);
+    return this.loadSessionView(session);
+  }
+
+  /** Allows the Notion write proposed at `seq` once, and says how it ended. */
+  allowNotionWrite(session: BuilderSessionRow, user: UserRow, seq: number): Promise<NotionWriteProposal> {
+    return allowBuilderNotionWrite({ db: this.deps.db, mcp: this.deps.mcp ?? null }, session, user, seq);
+  }
+
+  /** Declines the Notion write proposed at `seq`; nothing is sent. */
+  declineNotionWrite(session: BuilderSessionRow, user: UserRow, seq: number): Promise<NotionWriteProposal> {
+    return declineBuilderNotionWrite(this.deps.db, session, user, seq);
   }
 
   /** What Builder sessions spent, per organisation. */
