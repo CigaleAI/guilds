@@ -113,9 +113,10 @@ if taken + 1 > 32:
 PY
 }
 
-# Builds the pulled runtime image, pinned by its digest, with this checkout's agent scripts in place
-# of its own, installed as runtime/Dockerfile installs them, so the preview's machines run the
-# scripts under review. The image is tagged by its content and never pushed. Prints its tag; its
+# Builds the pulled runtime image, pinned by its digest, with this checkout's agent scripts and the
+# launcher the browser start script runs in place of its own, installed as runtime/Dockerfile
+# installs them, so the preview's machines run the scripts under review; the build checks the image
+# can run the launcher. The image is tagged by its content and never pushed. Prints its tag; its
 # identity, for the deployment's log, goes to stderr.
 runtime_with_checkout_scripts() {
   local name="${runtime_image%@*}" base context tag id
@@ -124,11 +125,12 @@ runtime_with_checkout_scripts() {
     awk -v prefix="$name@" 'index($0, prefix) == 1 { print; exit }')"
   [[ -n "$base" ]] || fail "$runtime_image has no digest from $name"
   context="$(mktemp -d "$state/runtime.XXXXXX")"
-  install -m 755 runtime/agent-browser-start runtime/agent-cli-start runtime/agent-stop "$context/"
+  install -m 755 runtime/agent-browser-start runtime/agent-cli-start runtime/agent-stop runtime/guilds-websockify "$context/"
   install -m 644 runtime/agent-lib.sh "$context/"
   printf '%s\n' "FROM $base" \
-    "COPY agent-browser-start agent-cli-start agent-stop /usr/local/bin/" \
-    "COPY agent-lib.sh /usr/local/lib/guilds/agent-lib.sh" >"$context/Dockerfile"
+    "COPY agent-browser-start agent-cli-start agent-stop guilds-websockify /usr/local/bin/" \
+    "COPY agent-lib.sh /usr/local/lib/guilds/agent-lib.sh" \
+    "RUN /usr/local/bin/guilds-websockify --help >/dev/null" >"$context/Dockerfile"
   tag="guilds-preview-runtime:$(cat "$context"/* | sha256sum | cut -c 1-12)"
   id="$(docker build --quiet --tag "$tag" "$context")" || fail "the runtime image with this checkout's agent scripts did not build"
   rm -rf "$context"
