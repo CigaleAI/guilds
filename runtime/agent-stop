@@ -12,7 +12,10 @@
 # A process is the agent's when the environment it was started with holds exactly
 # GUILDS_AGENT_HOME=/home/<agent id>, and its browser's when it also holds exactly
 # GUILDS_BROWSER_SUPERVISE=1: that finds the ones no pid file names, as a supervisor whose pid file
-# a race removed. `browser` and `all` end every browser process of the agent, `purge` every process.
+# a race removed. A process whose environment cannot be read (non-dumpable without SYS_PTRACE) is
+# the agent's when it descends from, or shares a process group or session with, one of the agent's;
+# another agent's, or no one's, is never signalled, and one related to both fails the stop.
+# `browser` and `all` end every browser process of the agent, `purge` every process.
 #
 # Prints `verified <mode> <agent id>` as its last line, and nothing else on stdout, once none of
 # those processes is alive; the orchestrator takes that line as the proof. Exits 1 without it when

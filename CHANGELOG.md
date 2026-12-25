@@ -226,7 +226,9 @@ next instance placed in its slot
 ([SEC-84](docs/architecture/security-register.md#sec-84--a-removed-instances-browser-could-survive-into-the-next-instances-slot)).
 Removing an instance, deleting an agent or moving it frees a slot or a
 home only once `agent-stop` proves no process of the instance is left.
-A stop that reports no exit code is a failed stop: 503, retried on a
+It signals only processes it can tie to the instance: one whose
+environment it cannot read counts as the instance's through its parent,
+process group or session, and is otherwise left alone. A stop that reports no exit code is a failed stop: 503, retried on a
 repeat or at the next startup. A machine whose runtime image cannot
 prove its stops has its container recycled, at once when nothing on it
 generates, else when its last generation ends; until the container is

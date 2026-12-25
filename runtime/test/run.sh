@@ -2,7 +2,7 @@
 # Tests of agent-browser-start and agent-stop, run as any user without Docker: the scripts run from
 # a scratch directory laid out as on the runtime image, with /run/guilds and /home moved into it
 # (GUILDS_RUN_ROOT, GUILDS_HOME_ROOT) and the display, noVNC, relay and Chrome replaced by the
-# servers in stubs/. Prints PASS or FAIL for each case; exits 1 when any fails.
+# servers in stubs/. Prints PASS, FAIL or SKIP for each case; exits 1 when any fails.
 #
 #   runtime/test/run.sh                         tests runtime/
 #   RUNTIME_DIR=<dir> runtime/test/run.sh       tests the scripts in <dir>
@@ -191,7 +191,7 @@ case_fail_closed() {
   run_dir="$(run_dir_of "$id")"
   mkdir -p "$run_dir"
   touch "$run_dir/browser.log"
-  bash -c 'while :; do env "GUILDS_AGENT_HOME=$1" sleep 300; done' _ "$(home_of "$id")" &
+  setsid bash -c 'while :; do env "GUILDS_AGENT_HOME=$1" sleep 300; done' _ "$(home_of "$id")" &
   respawner=$!
   sleep 0.2
   out="$(agent_stop "$id" purge 2>"$work/fail-closed.err")"
@@ -279,6 +279,60 @@ case_lock_survives_purge() {
   expect "every live supervisor is the one its pid file names" supervisors_named "$id"
 }
 
+# Runs until killed, with TERM ignored and then PR_SET_DUMPABLE 0, which makes its environment
+# unreadable. The cleanup cannot find it by its environment, so each case kills its own.
+nondumpable='import ctypes, signal, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)
+time.sleep(300)'
+
+# h. An unreadable process related to no agent: the purge ends the agent's own process, leaves that
+# one alive, and is verified.
+case_unreadable_bystander() {
+  local id=bystander out status own bystander
+  if [ "$(id -u)" = 0 ]; then
+    case_skipped="run as root, which may read every environment"
+    return
+  fi
+  env "GUILDS_AGENT_HOME=$(home_of "$id")" setsid sleep 300 &
+  own=$!
+  setsid python3 -c "$nondumpable" &
+  bystander=$!
+  expect "the bystander's environment is unreadable" wait_for environ_unreadable "$bystander"
+  out="$(agent_stop "$id" purge)"
+  status=$?
+  expect "the purge is verified" verified "$out" "verified purge $id" "$status"
+  expect "the agent's process is gone" eval "! alive $own"
+  expect "the bystander is alive" alive "$bystander"
+  kill -KILL "$bystander" 2>/dev/null
+}
+
+# i. An unreadable child of the agent's process, which outlives its parent by ignoring TERM: the
+# purge ends both and is verified.
+case_unreadable_child() {
+  local id=child out status parent child
+  if [ "$(id -u)" = 0 ]; then
+    case_skipped="run as root, which may read every environment"
+    return
+  fi
+  env "GUILDS_AGENT_HOME=$(home_of "$id")" setsid bash -c 'python3 -c "$1" & echo $! > "$2"; wait' \
+    _ "$nondumpable" "$work/child.pid" &
+  parent=$!
+  wait_for test -s "$work/child.pid"
+  child="$(cat "$work/child.pid")"
+  expect "the child's environment is unreadable" wait_for environ_unreadable "$child"
+  out="$(agent_stop "$id" purge)"
+  status=$?
+  expect "the purge is verified" verified "$out" "verified purge $id" "$status"
+  expect "the parent is gone" eval "! alive $parent"
+  expect "the child is gone" eval "! alive $child"
+  kill -KILL "$child" 2>/dev/null
+}
+
+environ_unreadable() {
+  ! cat "/proc/$1/environ" >/dev/null 2>&1
+}
+
 wait_for() {
   local _
   for _ in $(seq 50); do
@@ -290,12 +344,15 @@ wait_for() {
 
 failures=0
 for name in stop_overlaps_restart orphan_purge siblings_untouched fail_closed successor_pid_kept \
-  dead_display lock_survives_purge; do
+  dead_display lock_survives_purge unreadable_bystander unreadable_child; do
   case_failed=0
+  case_skipped=""
   started=$SECONDS
   # The scripts' diagnostics and the shell's notices of killed jobs, shown when the case fails.
   { "case_$name"; kill_test_processes; } 2>"$work/case.err"
-  if [ "$case_failed" = 0 ]; then
+  if [ -n "$case_skipped" ]; then
+    echo "SKIP $name ($case_skipped)"
+  elif [ "$case_failed" = 0 ]; then
     echo "PASS $name ($((SECONDS - started))s)"
   else
     echo "FAIL $name ($((SECONDS - started))s)"

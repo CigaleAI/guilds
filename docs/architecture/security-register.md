@@ -134,10 +134,21 @@ machine.
   lock and re-check the instance is still `ready`. An idle stop armed
   again while it waited, or whose instance generates, stops nothing.
 - Input on a view renews the activity of the instance it shows.
+- A process whose environment the stop cannot read (non-dumpable,
+  without `SYS_PTRACE`, as Chrome's sandboxed processes) is never
+  signalled for being unreadable. It counts as the instance's only when
+  it descends from, or shares a process group or session with, one of
+  the instance's processes; one related to another agent's, or to no
+  agent's, is left alone, and one related to both fails the stop. An
+  earlier revision of this fix, caught in CI before release, signalled
+  every unreadable process it could and so could end another agent's
+  Chrome processes or unrelated processes of the same user.
 
 **Residual risk:** the runtime finds an instance's processes by the
 `GUILDS_AGENT_HOME` it starts them with. A process that clears its
-environment is stopped only by the container's end. On a machine whose
+environment, or that makes itself non-dumpable, leaves its process
+group and session and is re-parented to init, is stopped only by the
+container's end. On a machine whose
 runtime image predates the proof line, every removal waits for a
 container restart.
 
