@@ -1,0 +1,3 @@
+#!/bin/bash
+# Stub window manager.
+exec sleep infinity

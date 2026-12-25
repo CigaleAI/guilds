@@ -9,6 +9,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import WebSocket, { WebSocketServer } from "ws";
 import { registerErrorHandler } from "../../src/http/error-handler.js";
 import {
+  clientCloseCode,
   joinUpstream,
   proxyHttp,
   requestedSubprotocol,
@@ -354,25 +355,50 @@ test("only a stopped machine closes a sandbox view normally, which ttyd does not
   assert.equal(sandboxRefusalCloseCode(new HttpError(404, "agent not found")), 1008);
 });
 
-test("a sandbox daemon that cannot be reached closes the client", async () => {
+/** The close code and reason `socket` ends with. */
+async function closeOf(socket: WebSocket): Promise<[number, string]> {
+  const [code, reason] = (await once(socket, "close")) as [number, Buffer];
+  return [code, reason.toString()];
+}
+
+test("a sandbox daemon that cannot be reached closes the client with 1011", async () => {
   const port = await closedPort();
   const bridge = await startBridge(async () => `http://127.0.0.1:${port}`, 1013);
   try {
-    assert.equal(await closeCodeOf(new WebSocket(bridge.url)), 1005);
+    assert.deepEqual(await closeOf(new WebSocket(bridge.url)), [1011, "upstream closed"]);
   } finally {
     await bridge.app.close();
   }
 });
 
-test("a sandbox daemon that closes its socket closes the client", async () => {
-  const daemon = await startDaemon();
-  daemon.server.on("connection", (socket) => socket.close(1000));
-  const bridge = await startBridge(async () => daemon.base, 1013);
-  try {
-    assert.equal(await closeCodeOf(new WebSocket(bridge.url)), 1005);
-  } finally {
-    await bridge.app.close();
-    daemon.server.close();
+test("a sandbox daemon's close code reaches the client when a server may send it, never its reason", async () => {
+  const closes: Array<(socket: WebSocket) => void> = [
+    (socket) => socket.close(1000, "done"),
+    (socket) => socket.close(1011, "chrome crashed at /home/a_1/.browser"),
+    (socket) => socket.close(4321, "token abc"),
+    (socket) => socket.close(),
+    (socket) => socket.terminate(),
+  ];
+  const expected = [1000, 1011, 4321, 1011, 1011];
+  for (const [index, close] of closes.entries()) {
+    const daemon = await startDaemon();
+    daemon.server.on("connection", close);
+    const bridge = await startBridge(async () => daemon.base, 1013);
+    try {
+      assert.deepEqual(await closeOf(new WebSocket(bridge.url)), [expected[index], "upstream closed"], `close ${index}`);
+    } finally {
+      await bridge.app.close();
+      daemon.server.close();
+    }
+  }
+});
+
+test("only a code a server may send is forwarded; any other is 1011", () => {
+  for (const code of [1000, 1001, 1003, 1007, 1011, 1014, 3000, 4404, 4999]) {
+    assert.equal(clientCloseCode(code), code, String(code));
+  }
+  for (const code of [999, 1002, 1004, 1005, 1006, 1015, 1016, 2999, 5000, 1000.5, Number.NaN]) {
+    assert.equal(clientCloseCode(code), 1011, String(code));
   }
 });
 

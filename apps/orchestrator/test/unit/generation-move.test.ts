@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import path from "node:path";
 import { test } from "node:test";
 import { RunRequestError } from "../../src/generation/errors.js";
+import { sleep } from "../../src/lib/event.js";
 import { newId } from "../../src/lib/ids.js";
 import { SandboxError } from "../../src/sandbox/sdk.js";
 import { MountedWorkspace } from "../../src/sandbox/workspace.js";
@@ -241,7 +242,7 @@ for (const remote of [false, true]) {
       if (!stops) {
         throw new SandboxError("agent-stop failed");
       }
-      await stop(sandbox, seat);
+      return stop(sandbox, seat);
     };
     const kept = () => {
       for (const id of ["a_1", SECOND]) {
@@ -266,3 +267,91 @@ for (const remote of [false, true]) {
     assert.ok(existsSync(path.join(root, "mach_1", "a_other")), "another agent's home stays");
   });
 }
+
+/** Claims an instance of another agent on mach_1 and begins its generation, so the machine is busy. */
+function busyMachine(loop: ReturnType<typeof makeLoop>): string {
+  const claim = loop.generations.claim([{ agentId: "a_other", instanceId: "a_other", guildId: "guild_1", machineId: "mach_1" }], "r_other");
+  assert.ok(claim);
+  loop.beginClaimed(claim);
+  return claim.runId;
+}
+
+/** Waits until the machine's container is gone, which a stale machine's release does without being awaited. */
+async function containerGone(sandboxes: FakeSandboxes): Promise<void> {
+  for (let wait = 0; wait < 50 && sandboxes.running.has("mach_1"); wait += 1) await sleep(10);
+}
+
+test("a deletion on a runtime that cannot prove its stop recycles the idle machine's container and completes", async () => {
+  const { root, db, sandboxes } = twoInstances(false);
+  sandboxes.purgeProof = "unverified";
+  await makeLoop(db, NOTES, root, sandboxes).deleteAgent("a_1");
+  assert.deepEqual(sandboxes.destroyed, ["mach_1"]);
+  for (const id of ["a_1", SECOND]) assert.equal(existsSync(path.join(root, "mach_1", id)), false);
+  assert.deepEqual(db.deletingAgents, []);
+});
+
+test("a deletion on a runtime that cannot prove its stop, beside a generation, waits for the container to go", async () => {
+  const { root, db, sandboxes } = twoInstances(false);
+  sandboxes.purgeProof = "unverified";
+  const loop = makeLoop(db, NOTES, root, sandboxes);
+  const runId = busyMachine(loop);
+  await assert.rejects(loop.deleteAgent("a_1"), refusal(503, /cannot prove cleanup; finishes once its container restarts/));
+  for (const id of ["a_1", SECOND]) assert.equal(readFileSync(path.join(root, "mach_1", id, "notes.txt"), "utf8"), id);
+  assert.deepEqual(db.deletingAgents, ["a_1"], "the agent stays deleting, its slots held");
+  assert.deepEqual(sandboxes.destroyed, []);
+  assert.ok(loop.machines.stale.has("mach_1"));
+  loop.endGeneration(runId);
+  await containerGone(sandboxes);
+  assert.deepEqual(sandboxes.destroyed, ["mach_1"]);
+  await loop.resumeLifecycle();
+  assert.deepEqual(db.deletingAgents, []);
+  for (const id of ["a_1", SECOND]) assert.equal(existsSync(path.join(root, "mach_1", id)), false);
+});
+
+test("a move off a runtime that cannot prove its stop recycles the idle machine's container and moves", async () => {
+  const { root, db, sandboxes } = twoInstances(false);
+  sandboxes.purgeProof = "unverified";
+  await makeLoop(db, {}, root, sandboxes).machines.moveAgent("a_1", "mach_2");
+  assert.deepEqual(sandboxes.destroyed, ["mach_1"]);
+  assert.equal(db.moves.length, 1);
+  for (const id of ["a_1", SECOND]) assert.equal(readFileSync(path.join(root, "mach_2", id, "notes.txt"), "utf8"), id);
+});
+
+test("a move off a runtime that cannot prove its stop, beside a generation, is refused and moves nothing", async () => {
+  const { root, db, sandboxes } = twoInstances(false);
+  sandboxes.purgeProof = "unverified";
+  const loop = makeLoop(db, {}, root, sandboxes);
+  const runId = busyMachine(loop);
+  await assert.rejects(loop.machines.moveAgent("a_1", "mach_2"), refusal(503, /cannot prove cleanup.*it was not moved/));
+  assert.deepEqual(db.moves, []);
+  for (const id of ["a_1", SECOND]) assert.equal(readFileSync(path.join(root, "mach_1", id, "notes.txt"), "utf8"), id);
+  assert.equal(loop.isAgentBusy("a_1"), false);
+  loop.endGeneration(runId);
+  await containerGone(sandboxes);
+  await loop.machines.moveAgent("a_1", "mach_2");
+  assert.equal(db.moves.length, 1);
+});
+
+test("a deletion whose home cannot be removed is 503, the agent left deleting, and a retry completes", async () => {
+  const root = tempDir("guilds-move-");
+  const db = movableDb();
+  db.extraInstances = [{ id: SECOND, ordinal: 2, machine_slot: 1 }];
+  const failing = { on: true };
+  class Busy extends MountedWorkspace {
+    override async remove(id: string): Promise<void> {
+      if (failing.on && id === SECOND) throw Object.assign(new Error("ENOTEMPTY: directory not empty"), { code: "ENOTEMPTY" });
+      await super.remove(id);
+    }
+  }
+  for (const id of ["a_1", SECOND]) mkdirSync(path.join(root, "mach_1", id), { recursive: true });
+  const sandboxes = Object.assign(new FakeSandboxes(), { workspace: async (id: string) => new Busy(root, id) });
+  sandboxes.running.add("mach_1");
+  const loop = makeLoop(db, NOTES, root, sandboxes);
+  await assert.rejects(loop.deleteAgent("a_1"), refusal(503, /home removal failed\); deletion will retry/));
+  assert.deepEqual(db.deletingAgents, ["a_1"]);
+  assert.ok(existsSync(path.join(root, "mach_1", SECOND)));
+  failing.on = false;
+  await loop.deleteAgent("a_1");
+  assert.deepEqual(db.deletingAgents, []);
+  assert.equal(existsSync(path.join(root, "mach_1", SECOND)), false);
+});

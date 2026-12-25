@@ -10,7 +10,8 @@ import type { AgentSeat } from "../sandbox/index.js";
 import { sameWorker, type MachineWorkspace, type WorkerIdentity } from "../sandbox/workspace.js";
 import type { ActiveGenerations } from "./active-generations.js";
 import { logOperationFailure, RunRequestError, type OperationFailure } from "./errors.js";
-import type { AgentMachines, AgentMachinesDatabase, GenerationSandboxes } from "./machines.js";
+import type { InstanceCleanup } from "./instance-cleanup.js";
+import type { AgentMachines, AgentMachinesDatabase } from "./machines.js";
 
 /** The worker a move's homes are on, as its `agent_moves` row records it. */
 export function moveWorker(identity: WorkerIdentity): AgentMoveWorker {
@@ -20,31 +21,32 @@ export function moveWorker(identity: WorkerIdentity): AgentMoveWorker {
 /** What agent moves are run with. */
 export type AgentMovesServices = {
   db: AgentMachinesDatabase;
-  sandboxes: GenerationSandboxes;
   machines: Pick<AgentMachines, "workspace" | "agentSeats" | "forgetTouched" | "cancelAgentBrowserIdles" | "cancelBrowserIdle">;
+  cleanup: Pick<InstanceCleanup, "purgeSeats">;
   generations: ActiveGenerations;
 };
 
 /** The moves of the agents of one loop between the machines they run on. */
 export class AgentMoves {
   private readonly db: AgentMachinesDatabase;
-  private readonly sandboxes: GenerationSandboxes;
   private readonly machines: AgentMovesServices["machines"];
+  private readonly cleanup: AgentMovesServices["cleanup"];
   private readonly generations: ActiveGenerations;
 
   constructor(services: AgentMovesServices) {
     this.db = services.db;
-    this.sandboxes = services.sandboxes;
     this.machines = services.machines;
+    this.cleanup = services.cleanup;
     this.generations = services.generations;
   }
 
   /**
    * Moves an agent, every instance with it, to another machine of its organisation. Both machines
    * must keep their directories under one workspace root. Every instance's processes stop on the
-   * machine it leaves; the database moves first, so the target's slots are held by the instances'
-   * own rows and the move is recorded; then each home moves; then the move ends. A move cut off
-   * after the database moved is resumed: by the next move of the agent, or at boot.
+   * machine it leaves; a stop that is not proven refuses the move with 503, nothing moved. The
+   * database moves next, so the target's slots are held by the instances' own rows and the move is
+   * recorded; then each home moves; then the move ends. A move cut off after the database moved is
+   * resumed: by the next move of the agent, or at boot.
    */
   async moveAgent(
     agentId: string,
@@ -75,12 +77,13 @@ export class AgentMoves {
     this.machines.forgetTouched(agentId);
     try {
       this.machines.cancelAgentBrowserIdles(agentId);
-      const sandbox = await this.sandboxes.connectRunning(from);
-      if (sandbox !== null) {
-        for (const seat of seats) {
-          this.machines.cancelBrowserIdle(seat.instanceId);
-          await this.sandboxes.purgeAgent(sandbox, seat);
-        }
+      for (const seat of seats) {
+        this.machines.cancelBrowserIdle(seat.instanceId);
+      }
+      const failure = await this.cleanup.purgeSeats(agent, seats);
+      if (failure !== null) {
+        logOperationFailure(failure);
+        throw new RunRequestError(503, `could not stop the agent's processes (${failure.message}); it was not moved`);
       }
       const moved = await this.db.moveAgent(agentId, machineId, { ...limits, worker: moveWorker(source.identity) });
       if (moved === null) {

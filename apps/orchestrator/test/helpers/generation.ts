@@ -27,7 +27,7 @@ import type { Completion } from "../../src/llm/completion.js";
 import { McpPool } from "../../src/mcp/pool.js";
 import { NotesStore } from "../../src/notes/store.js";
 import { MemoryMcpDatabase } from "./mcp-database.js";
-import type { AgentSeat, MachineSpec } from "../../src/sandbox/index.js";
+import type { AgentSeat, MachineSpec, StopProof } from "../../src/sandbox/index.js";
 import { SandboxError } from "../../src/sandbox/sdk.js";
 import { HEX_MASTER_KEY, tempDir } from "./env.js";
 import { templatesRoot } from "./fixtures.js";
@@ -325,9 +325,13 @@ export class FakeSandboxes {
     this.browser_instance_stops.push(seat.instanceId);
   }
 
-  async purgeAgent(_sandbox: unknown, seat: AgentSeat): Promise<void> {
+  /** What each purge proves: `verified`, as a current runtime does, until a test sets `unverified`. */
+  purgeProof: StopProof = "verified";
+
+  async purgeAgent(_sandbox: unknown, seat: AgentSeat): Promise<StopProof> {
     this.stopped.push({ agentId: seat.agentId, what: "purge" });
     this.purgedInstances.push(seat.instanceId);
+    return this.purgeProof;
   }
 
   async novncTarget(_sandbox: unknown, seat: AgentSeat): Promise<[string, Record<string, string>]> {

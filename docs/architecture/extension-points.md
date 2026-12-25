@@ -174,7 +174,10 @@ and `trusted-header`. Paths below are under
   `connectRunning`, `destroy`, `listRunningMachineIds`, and an
   optional `harnessesOf(machineId)` (the harness CLIs the machine's
   container carries). On an agent's seat (agent id, machine id, slot,
-  browser language): `startBrowser`, `stopBrowser`, `purgeAgent`,
+  browser language): `startBrowser`, `stopBrowser`, `purgeAgent`
+  (`"verified"` once no process of the instance is left, `"unverified"`
+  when the runtime cannot tell, which recycles the machine's container
+  before the slot is freed; it rejects on a failed stop),
   `novncTarget`, `cdpTarget` (the upstream base and headers of the
   agent's DevTools relay), `startCli`, and `cliTarget`. An optional
   `machineHost(machineId)` gives the host id, workspace root, and

@@ -1,0 +1,38 @@
+"""Stands in for a browser component: answers every connection to 127.0.0.1:<port> with an empty
+JSON object over HTTP, which is all agent-browser-start asks of the display, noVNC, the relay and
+Chrome. Usage: serve.py <port> [the component's own arguments, kept for its command line].
+With STUB_TERM_SECONDS set, it takes that long to exit on TERM, as Chrome does."""
+
+import os
+import signal
+import socket
+import sys
+import threading
+import time
+
+if os.environ.get("STUB_TERM_SECONDS"):
+    def exit_slowly(_signal, _frame):
+        time.sleep(float(os.environ["STUB_TERM_SECONDS"]))
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, exit_slowly)
+
+
+def answer(connection):
+    try:
+        connection.settimeout(2)
+        connection.recv(4096)
+        connection.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}")
+    except OSError:
+        pass
+    finally:
+        connection.close()
+
+
+server = socket.socket()
+server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+server.bind(("127.0.0.1", int(sys.argv[1])))
+server.listen(64)
+while True:
+    connection, _ = server.accept()
+    threading.Thread(target=answer, args=(connection,), daemon=True).start()

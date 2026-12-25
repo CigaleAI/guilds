@@ -65,6 +65,7 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
     params: ViewParams,
   ): void {
     const agentId = params.agent_id;
+    const instanceId = params.instance_id ?? agentId;
     let admitted = false;
     let pendingInput = false;
     let touchedAt = 0;
@@ -76,7 +77,7 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
       const now = Date.now();
       if (now - touchedAt < SANDBOX_TOUCH_INTERVAL_MS) return;
       touchedAt = now;
-      loop().machines.touchSandbox(agentId);
+      loop().machines.touchSandbox(agentId, instanceId);
     }
     startSandboxWsProxy(
       socket,

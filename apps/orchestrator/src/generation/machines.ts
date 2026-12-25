@@ -16,6 +16,7 @@ import {
   machineSpec,
   type AgentSeat,
   type MachineSpec,
+  type StopProof,
 } from "../sandbox/index.js";
 import { SandboxError, type SandboxHandle } from "../sandbox/sdk.js";
 import type { ActiveGenerations } from "./active-generations.js";
@@ -28,6 +29,7 @@ import {
   type OperationFailure,
 } from "./errors.js";
 import { IdleTimers } from "./idle.js";
+import { InstanceCleanup } from "./instance-cleanup.js";
 
 /**
  * The machines agents run on: one container per machine, every agent's commands in its own home
@@ -50,8 +52,11 @@ export type GenerationSandboxes = {
    */
   startBrowser(sandbox: SandboxHandle, seat: AgentSeat): Promise<void>;
   stopBrowser(sandbox: SandboxHandle, seat: AgentSeat): Promise<void>;
-  /** Stops the agent's browser and terminal and removes its runtime files. */
-  purgeAgent(sandbox: SandboxHandle, seat: AgentSeat): Promise<void>;
+  /**
+   * Stops the agent's browser and terminal and removes its runtime files; throws when the stop
+   * did not go through, and returns whether the runtime proved that no process of it survives.
+   */
+  purgeAgent(sandbox: SandboxHandle, seat: AgentSeat): Promise<StopProof>;
   novncTarget(sandbox: SandboxHandle, seat: AgentSeat): Promise<[string, Record<string, string>]>;
   /** The upstream base and headers of the agent's DevTools relay, which forwards to its Chrome. */
   cdpTarget(sandbox: SandboxHandle, seat: AgentSeat): Promise<[string, Record<string, string>]>;
@@ -146,6 +151,7 @@ export class AgentMachines {
   /** The harness list each machine's row was last given. */
   private readonly harnessReports = new Map<string, string>();
   private readonly moves: AgentMoves;
+  private readonly cleanup: InstanceCleanup;
 
   constructor(services: AgentMachinesServices, idleTimeoutMs: number) {
     this.db = services.db;
@@ -154,7 +160,8 @@ export class AgentMachines {
     this.generations = services.generations;
     this.idle = new IdleTimers(idleTimeoutMs);
     this.browserIdle = new IdleTimers(idleTimeoutMs);
-    this.moves = new AgentMoves({ db: this.db, sandboxes: this.sandboxes, machines: this, generations: this.generations });
+    this.cleanup = new InstanceCleanup({ sandboxes: this.sandboxes, machines: this });
+    this.moves = new AgentMoves({ db: this.db, machines: this, cleanup: this.cleanup, generations: this.generations });
   }
 
   /** Cancels every idle stop, as the loop closes. */
@@ -262,22 +269,41 @@ export class AgentMachines {
 
   /**
    * Arms an instance's Chrome idle stop: it stops after the idle timeout without a browser call
-   * or input. Each instance has its own timer and its own Chrome.
+   * or input. Each instance has its own timer and its own Chrome. The stop takes the agent's
+   * exclusive lifecycle lock, so it never runs across a start, an add, a removal or a move.
    */
   armBrowserIdle(instanceId: string, agentId: string = instanceId): void {
     this.browserAgents.set(instanceId, agentId);
-    this.browserIdle.arm(instanceId, () => this.stopAgentBrowser(agentId, instanceId));
+    this.browserIdle.arm(instanceId, (armed) =>
+      this.generations.withLifecycle(agentId, "exclusive", () => this.stopIdleBrowserLocked(agentId, instanceId, armed)),
+    );
   }
 
   /**
-   * Stops the Chrome of one instance of the agent, its primary by default, when its machine
-   * runs. Its profile and logins stay in its home. Returns the failure of a stop that did not
-   * go through.
+   * The idle stop of one instance's Chrome, under the agent's lifecycle lock. An arming that went
+   * stale while the stop waited for the lock, by input or a browser call, stops nothing. An
+   * instance that generates keeps its Chrome, its idle stop armed again.
    */
-  async stopAgentBrowser(agentId: string, instanceId: string = agentId): Promise<OperationFailure | null> {
+  private async stopIdleBrowserLocked(agentId: string, instanceId: string, armed: AbortSignal): Promise<OperationFailure | null> {
+    if (armed.aborted) {
+      return null;
+    }
+    if (this.generations.isInstanceBusy({ agentId, instanceId })) {
+      this.armBrowserIdle(instanceId, agentId);
+      return null;
+    }
+    return this.stopBrowserLocked(agentId, instanceId);
+  }
+
+  /**
+   * Stops the Chrome of one `ready` instance of the agent when its machine runs; the caller holds
+   * the agent's lifecycle lock. Its profile and logins stay in its home. Returns the failure of a
+   * stop that did not go through.
+   */
+  private async stopBrowserLocked(agentId: string, instanceId: string): Promise<OperationFailure | null> {
     this.cancelBrowserIdle(instanceId);
     const agent = isInstanceId(instanceId) ? await this.db.getAgent(agentId, instanceId) : null;
-    if (agent === null) {
+    if (agent === null || agent.instance_state !== "ready") {
       return null;
     }
     try {
@@ -336,12 +362,15 @@ export class AgentMachines {
 
   /**
    * The agent's browser settings changed: its Chrome stops, and the next browser call or Browser
-   * tab starts it again with them. Other agents on the machine keep theirs.
+   * tab starts it again with them. Other agents on the machine keep theirs. The stops take the
+   * agent's exclusive lifecycle lock, as an idle stop does.
    */
   async agentBrowserChanged(agentId: string): Promise<void> {
-    for (const instanceId of this.agentBrowserInstances(agentId)) {
-      logOperationFailure(await this.stopAgentBrowser(agentId, instanceId));
-    }
+    await this.generations.withLifecycle(agentId, "exclusive", async () => {
+      for (const instanceId of this.agentBrowserInstances(agentId)) {
+        logOperationFailure(await this.stopBrowserLocked(agentId, instanceId));
+      }
+    });
   }
 
   /**
@@ -505,8 +534,8 @@ export class AgentMachines {
   }
 
   /**
-   * Operator input on a proxied Browser or CLI view counts as activity: the armed idle timers of
-   * the agent's machine and of its Chrome restart.
+   * Operator input on a proxied Browser or CLI view of one instance counts as activity: the armed
+   * idle timers of the agent's machine, which its instances share, and of that instance's Chrome restart.
    */
   touchSandbox(agentId: string, instanceId: string = agentId): void {
     if (this.browserIdle.has(instanceId)) {
@@ -550,38 +579,19 @@ export class AgentMachines {
     return instances.map((instance) => ({ ...seat, instanceId: instance.id, slot: instance.machine_slot }));
   }
 
-  /**
-   * Stops the processes of every instance of the agent on its machine when it runs, and removes
-   * their runtime files and their homes. The machine's container stays up for the other agents on
-   * it. Returns the failure of a stop that did not go through, with every home kept.
-   */
+  /** Stops every instance of the agent and removes their homes, as `InstanceCleanup.removeAgent` does. */
   async removeAgent(agent: AgentRow): Promise<OperationFailure | null> {
-    const failure = await this.stopAgent(agent);
-    if (failure !== null) {
-      return failure;
-    }
-    await this.removeAgentHomes(agent);
-    return null;
+    return this.cleanup.removeAgent(agent);
   }
 
-  /**
-   * Stops the processes of every instance of the agent on its machine when it runs and removes
-   * their runtime files; every home stays. Returns the failure of a stop that did not go through.
-   */
+  /** Stops every instance of the agent, every home kept, as `InstanceCleanup.stopAgent` does. */
   async stopAgent(agent: AgentRow): Promise<OperationFailure | null> {
-    this.cancelAgentBrowserIdles(agent.id);
-    this.touched.delete(agent.id);
-    return this.purgeAgentProcesses(agent, await this.agentSeats(agent));
+    return this.cleanup.stopAgent(agent);
   }
 
-  /** Removes the home of every instance of an agent whose processes stopped, closing its connections. */
-  async removeAgentHomes(agent: AgentRow): Promise<void> {
-    const workspace = await this.workspace(agent.machine_id);
-    for (const seat of await this.agentSeats(agent)) {
-      this.cancelBrowserIdle(seat.instanceId);
-      this.closeConnections(seat.instanceId);
-      await workspace.remove(seat.instanceId);
-    }
+  /** Removes the homes of an agent whose processes stopped, as `InstanceCleanup.removeAgentHomes` does. */
+  async removeAgentHomes(agent: AgentRow): Promise<OperationFailure | null> {
+    return this.cleanup.removeAgentHomes(agent);
   }
 
   /**
@@ -602,7 +612,7 @@ export class AgentMachines {
   }
 
   /** Closes every open terminal and browser connection to one instance. */
-  private closeConnections(instanceId: string): void {
+  closeConnections(instanceId: string): void {
     const open = this.connections.get(instanceId);
     this.connections.delete(instanceId);
     for (const close of open ?? []) close();
@@ -633,51 +643,9 @@ export class AgentMachines {
     await workspace.copyBetween(source.instanceId, destination.instanceId, [BROWSER_PROFILE]);
   }
 
-  /**
-   * Stops one instance's Chrome, CLI, and harness processes on the agent's machine when it runs,
-   * then removes its runtime files and its home. Returns the failure of a stop that did not go
-   * through, with the home kept.
-   */
+  /** Stops one instance at `slot` and removes its home, as `InstanceCleanup.removeInstanceHome` does. */
   async removeInstanceHome(agent: AgentRow, instanceId: InstanceId, slot: number): Promise<OperationFailure | null> {
-    this.cancelBrowserIdle(instanceId);
-    this.closeConnections(instanceId);
-    const failure = await this.purgeAgentProcesses(agent, [{ ...agentSeat(agent), instanceId, slot }]);
-    if (failure !== null) {
-      return failure;
-    }
-    await (await this.workspace(agent.machine_id)).remove(instanceId);
-    return null;
-  }
-
-  /**
-   * Stops the processes of each seat and removes its runtime files on the agent's machine when it
-   * runs; returns the first failure of a stop that did not go through. Every seat is tried.
-   */
-  private async purgeAgentProcesses(agent: AgentRow, seats: readonly AgentSeat[]): Promise<OperationFailure | null> {
-    const sandbox = await this.sandboxes.connectRunning(agent.machine_id);
-    if (sandbox === null) {
-      return null;
-    }
-    let failure: OperationFailure | null = null;
-    for (const seat of seats) {
-      const stopped = await this.purgeSeat(sandbox, agent, seat);
-      failure ??= stopped;
-    }
-    return failure;
-  }
-
-  /** Stops one seat's processes; returns the failure of a stop that did not go through. */
-  private async purgeSeat(sandbox: SandboxHandle, agent: AgentRow, seat: AgentSeat): Promise<OperationFailure | null> {
-    try {
-      await this.sandboxes.purgeAgent(sandbox, seat);
-      return null;
-    } catch (error) {
-      return {
-        message: "agent stop failed",
-        fields: { agent_id: agent.id, instance_id: seat.instanceId, machine_id: agent.machine_id, operation: "agent.stop" },
-        error,
-      };
-    }
+    return this.cleanup.removeInstanceHome(agent, { ...agentSeat(agent), instanceId, slot });
   }
 
   /** Moves an agent, every instance with it, to another machine of its organisation, as `AgentMoves` does. */

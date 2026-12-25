@@ -396,7 +396,8 @@ test("runtime installs regular Chrome not Chrome for Testing", () => {
 test("runtime launches desktop Chrome with PC-like flags", () => {
   const text = readFileSync(path.join(repoRoot(import.meta.url), "runtime/agent-browser-start"), "utf8");
   assert.match(text, /google-chrome/);
-  assert.match(text, /guilds-locale --write-profile/);
+  assert.match(text, /LOCALE_SCRIPT="\$\{GUILDS_LOCALE_SCRIPT:-\/usr\/local\/bin\/guilds-locale\}"/);
+  assert.match(text, /python3 "\$LOCALE_SCRIPT" --write-profile/);
   assert.match(text, /--no-sandbox/);
   assert.match(text, /--use-angle=swiftshader/);
   assert.match(text, /--enable-unsafe-swiftshader/);
@@ -708,14 +709,14 @@ test("runtime clears stale chromium locks", () => {
   assert.match(text, /SingletonLock/);
   assert.match(text, /SingletonCookie/);
   assert.match(text, /SingletonSocket/);
-  assert.match(text, /chromium exited \$\?/);
+  assert.match(text, /chromium exited \$status/);
 });
 
 test("runtime opens Chrome on about:blank instead of restoring the last URL", () => {
   const text = readFileSync(path.join(repoRoot(import.meta.url), "runtime/agent-browser-start"), "utf8");
   assert.match(text, /clear_restored_tabs/);
   assert.match(text, /--homepage=about:blank/);
-  assert.match(text, /^\s+about:blank$/m);
+  assert.match(text, /^\s+about:blank &$/m);
 });
 
 test("applyRunScripts materialises snapshotted scripts in the agent's home via write then move", async () => {

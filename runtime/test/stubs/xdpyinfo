@@ -1,0 +1,3 @@
+#!/bin/bash
+# Stub: the display always answers.
+exit 0

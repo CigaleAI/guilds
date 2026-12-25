@@ -1,0 +1,306 @@
+#!/usr/bin/env bash
+# Tests of agent-browser-start and agent-stop, run as any user without Docker: the scripts run from
+# a scratch directory laid out as on the runtime image, with /run/guilds and /home moved into it
+# (GUILDS_RUN_ROOT, GUILDS_HOME_ROOT) and the display, noVNC, relay and Chrome replaced by the
+# servers in stubs/. Prints PASS or FAIL for each case; exits 1 when any fails.
+#
+#   runtime/test/run.sh                         tests runtime/
+#   RUNTIME_DIR=<dir> runtime/test/run.sh       tests the scripts in <dir>
+set -uo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd -P)"
+runtime="${RUNTIME_DIR:-$here/..}"
+work="$(mktemp -d "${TMPDIR:-/tmp}/guilds-runtime-test.XXXXXX")"
+bin="$work/bin"
+mkdir -p "$bin" "$work/lib/guilds" "$work/run" "$work/home" "$work/x11" "$work/stubs"
+cp "$runtime/agent-browser-start" "$runtime/agent-cli-start" "$runtime/agent-stop" "$bin/"
+cp "$runtime/agent-lib.sh" "$work/lib/guilds/"
+
+# Every process the tests start carries GUILDS_TEST_RUN, by which the cleanup finds it, and none
+# the markers of the agent whose terminal may run the tests.
+unset GUILDS_AGENT_HOME GUILDS_BROWSER_SUPERVISE
+export GUILDS_TEST_RUN="$work"
+export GUILDS_RUN_ROOT="$work/run" GUILDS_HOME_ROOT="$work/home" GUILDS_X11_UNIX="$work/x11"
+export GUILDS_LOCALE_SCRIPT="$here/stubs/guilds-locale" STUB_STATE="$work/stubs"
+export PATH="$here/stubs:$PATH"
+# Ports of one case: base + 10 * case + 0..3; a random base keeps runs side by side apart
+# while staying below Linux's default ephemeral range (32768-60999) so client probes do not collide.
+base=$((20000 + RANDOM % 1200 * 10))
+
+# Whether the process exists and is not a zombie.
+alive() {
+  local line
+  { read -r line < "/proc/$1/stat"; } 2>/dev/null || return 1
+  line="${line##*) }"
+  [ "${line:0:1}" != Z ]
+}
+
+# The live processes whose environment holds exactly the entry.
+pids_with() {
+  local file pid
+  while read -r file; do
+    pid="${file:6:-8}"
+    if alive "$pid"; then echo "$pid"; fi
+  done < <(grep -lzxF -- "$1" /proc/[0-9]*/environ 2>/dev/null)
+}
+
+kill_test_processes() {
+  local -a pids
+  mapfile -t pids < <(pids_with "GUILDS_TEST_RUN=$work")
+  [ "${#pids[@]}" = 0 ] || kill -KILL "${pids[@]}" 2>/dev/null
+  wait 2>/dev/null
+}
+
+cleanup() {
+  kill_test_processes
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+home_of() { echo "$work/home/$1"; }
+run_dir_of() { echo "$work/run/$1"; }
+
+# Starts the agent's browser on the ports of case number $2.
+start_browser() {
+  local port=$((base + 10 * $2))
+  timeout 90 "$bin/agent-browser-start" "$1" $((900 + $2)) "$port" $((port + 1)) $((port + 2)) $((port + 3)) en-US
+}
+
+agent_stop() {
+  timeout 90 "$bin/agent-stop" "$@"
+}
+
+# The browser supervisors of the agent: group leaders running agent-browser-start with the
+# browser's marker.
+supervisors() {
+  local pid
+  local -a argv
+  for pid in $(pids_with GUILDS_BROWSER_SUPERVISE=1); do
+    { mapfile -d '' -t argv < "/proc/$pid/cmdline"; } 2>/dev/null || continue
+    [[ "${argv[1]:-}" == */agent-browser-start && "${argv[2]:-}" == "$1" ]] || continue
+    [ "$(leader_of "$pid")" != "$pid" ] || echo "$pid"
+  done
+}
+
+leader_of() {
+  local line
+  local -a fields
+  { read -r line < "/proc/$1/stat"; } 2>/dev/null || return 0
+  read -ra fields <<< "${line##*) }"
+  echo "${fields[2]}"
+}
+
+# Whether every live supervisor of the agent is the one its pid file names.
+supervisors_named() {
+  local pid named
+  named="$(cat "$(run_dir_of "$1")/browser.pid" 2>/dev/null)"
+  for pid in $(supervisors "$1"); do
+    [ "$pid" = "$named" ] || return 1
+  done
+}
+
+nothing_of() {
+  [ -z "$(pids_with "GUILDS_AGENT_HOME=$(home_of "$1")")" ] && [ -z "$(supervisors "$1")" ]
+}
+
+port_answers() {
+  timeout 1 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$1"' _ "$1" 2>/dev/null
+}
+
+case_failed=0
+expect() {
+  local what="$1"
+  shift
+  if ! "$@"; then
+    echo "  not true: $what"
+    case_failed=1
+  fi
+}
+
+# Whether the stop's output ($1) is exactly the proof line ($2) and its status ($3) 0.
+verified() {
+  [ "$1" = "$2" ] && [ "$3" = 0 ]
+}
+
+# a. A stop of a live browser and a start, a few hundredths of a second apart, twenty times: no
+# supervisor outlives its pid file, and a purge then leaves nothing of the agent.
+case_stop_overlaps_restart() {
+  local id=race i mode stop start out status
+  for i in $(seq 20); do
+    mode=browser
+    (( i % 2 )) || mode=purge
+    start_browser "$id" 1 >/dev/null 2>&1
+    agent_stop "$id" "$mode" >/dev/null 2>&1 &
+    stop=$!
+    sleep "0.0$((i % 10))"
+    start_browser "$id" 1 >/dev/null 2>&1 &
+    start=$!
+    wait "$stop" "$start"
+  done
+  expect "every live supervisor is the one its pid file names" supervisors_named "$id"
+  out="$(agent_stop "$id" purge)"
+  status=$?
+  expect "the purge is verified" verified "$out" "verified purge $id" "$status"
+  expect "nothing of $id survives the purge" nothing_of "$id"
+}
+
+# b. Processes no pid file names, as an earlier runtime's orphaned supervisor left them, end with a
+# purge: one started with both markers, and a supervisor holding only GUILDS_BROWSER_SUPERVISE=1
+# that exported the home to its children.
+case_orphan_purge() {
+  local id=orphan home out status orphan legacy
+  home="$(home_of "$id")"
+  env "GUILDS_AGENT_HOME=$home" GUILDS_BROWSER_SUPERVISE=1 setsid sleep 300 &
+  orphan=$!
+  GUILDS_BROWSER_SUPERVISE=1 setsid bash -c 'export GUILDS_AGENT_HOME="$1"; while :; do sleep 300; done' _ "$home" &
+  legacy=$!
+  sleep 0.3
+  out="$(agent_stop "$id" purge)"
+  status=$?
+  expect "the purge is verified" verified "$out" "verified purge $id" "$status"
+  expect "the orphan is gone" eval "! alive $orphan"
+  expect "the earlier runtime's supervisor is gone" eval "! alive $legacy"
+  expect "nothing of $id survives the purge" nothing_of "$id"
+}
+
+# c. A purge of `a` leaves `ab` and `a-b`, whose homes `/home/a` is a prefix of or close to, even
+# when a's pid file names one of their process groups.
+case_siblings_untouched() {
+  local out status own ab a_b
+  env "GUILDS_AGENT_HOME=$(home_of a)" GUILDS_BROWSER_SUPERVISE=1 setsid sleep 300 &
+  own=$!
+  env "GUILDS_AGENT_HOME=$(home_of ab)" GUILDS_BROWSER_SUPERVISE=1 setsid sleep 300 &
+  ab=$!
+  env "GUILDS_AGENT_HOME=$(home_of a-b)" GUILDS_BROWSER_SUPERVISE=1 setsid sleep 300 &
+  a_b=$!
+  mkdir -p "$(run_dir_of a)"
+  echo "$ab" > "$(run_dir_of a)/browser.pid"
+  sleep 0.2
+  out="$(agent_stop a purge)"
+  status=$?
+  expect "the purge is verified" verified "$out" "verified purge a" "$status"
+  expect "a's process is gone" eval "! alive $own"
+  expect "ab's process is alive" alive "$ab"
+  expect "a-b's process is alive" alive "$a_b"
+}
+
+# d. A process of the agent that comes back after every kill: the purge fails, proves nothing, and
+# keeps the run directory.
+case_fail_closed() {
+  local id=stubborn out status respawner run_dir
+  run_dir="$(run_dir_of "$id")"
+  mkdir -p "$run_dir"
+  touch "$run_dir/browser.log"
+  bash -c 'while :; do env "GUILDS_AGENT_HOME=$1" sleep 300; done' _ "$(home_of "$id")" &
+  respawner=$!
+  sleep 0.2
+  out="$(agent_stop "$id" purge 2>"$work/fail-closed.err")"
+  status=$?
+  kill -KILL "$respawner"
+  expect "the purge fails" test "$status" = 1
+  expect "the purge prints no proof" test -z "$out"
+  expect "the purge names what is left" grep -q "still running" "$work/fail-closed.err"
+  expect "the run directory stays" test -e "$run_dir/browser.log"
+}
+
+# e. A start that writes its supervisor's pid while the stop waits for the old group: the stop
+# leaves the new pid file.
+case_successor_pid_kept() {
+  local id=successor out status successor old pid_file
+  pid_file="$(run_dir_of "$id")/browser.pid"
+  mkdir -p "${pid_file%/*}"
+  setsid sleep 300 &
+  successor=$!
+  setsid bash -c 'trap "echo $1 > $2; exit 0" TERM; while :; do sleep 0.1; done' _ "$successor" "$pid_file" &
+  old=$!
+  echo "$old" > "$pid_file"
+  sleep 0.2
+  out="$(agent_stop "$id" browser)"
+  status=$?
+  expect "the stop is verified" verified "$out" "verified browser $id" "$status"
+  expect "the old group is gone" eval "! alive $old"
+  expect "the pid file names the successor" test "$(cat "$pid_file" 2>/dev/null)" = "$successor"
+}
+
+# f. noVNC, DevTools and the relay answer but the display does not: the browser is not ready and a
+# start replaces the group. The display then dies: the supervisor exits, and a start brings the
+# browser back.
+case_dead_display() {
+  local id=display n=6 port home pid_file fake supervisor out status
+  port=$((base + 10 * n))
+  home="$(home_of "$id")"
+  pid_file="$(run_dir_of "$id")/browser.pid"
+  mkdir -p "${pid_file%/*}"
+  env "GUILDS_AGENT_HOME=$home" GUILDS_BROWSER_SUPERVISE=1 setsid bash -c '
+    for port in "$@"; do python3 "'"$here"'/stubs/serve.py" "$port" & done
+    wait' _ $((port + 1)) $((port + 2)) $((port + 3)) &
+  fake=$!
+  echo "$fake" > "$pid_file"
+  wait_for port_answers $((port + 1)) && wait_for port_answers $((port + 2)) && wait_for port_answers $((port + 3))
+  out="$(start_browser "$id" "$n" 2>&1)"
+  status=$?
+  expect "the start succeeds" test "$status" = 0
+  expect "the start replaces the group" eval "! alive $fake"
+  supervisor="$(cat "$pid_file" 2>/dev/null)"
+  expect "the pid file names a new supervisor" test -n "$supervisor" -a "$supervisor" != "$fake"
+  expect "the display answers" port_answers "$port"
+  kill -KILL "$(cat "$work/stubs/Xtigervnc.$port" 2>/dev/null)" 2>/dev/null
+  expect "the supervisor exits when the display dies" wait_for eval "! alive $supervisor"
+  expect "noVNC goes with it" wait_for eval "! port_answers $((port + 3))"
+  out="$(start_browser "$id" "$n" 2>&1)"
+  status=$?
+  expect "a start brings the browser back" test "$status" = 0
+  expect "the display answers again" port_answers "$port"
+}
+
+# g. A start during a purge waits for it and starts afterwards, on the lock the purge keeps.
+case_lock_survives_purge() {
+  local id=locked n=7 run_dir pid_file slow purge_status start_status
+  run_dir="$(run_dir_of "$id")"
+  pid_file="$run_dir/browser.pid"
+  mkdir -p "$run_dir"
+  # A browser group that takes a second and a half to end.
+  env "GUILDS_AGENT_HOME=$(home_of "$id")" GUILDS_BROWSER_SUPERVISE=1 \
+    setsid bash -c 'trap "sleep 1.5; exit 0" TERM; while :; do sleep 0.1; done' &
+  slow=$!
+  echo "$slow" > "$pid_file"
+  sleep 0.2
+  { agent_stop "$id" purge > "$work/purge.out"; echo $? > "$work/purge.status"; } &
+  sleep 0.3
+  { start_browser "$id" "$n" >/dev/null 2>&1; echo $? > "$work/start.status"; } &
+  wait
+  purge_status="$(cat "$work/purge.status")"
+  start_status="$(cat "$work/start.status")"
+  expect "the purge is verified" verified "$(cat "$work/purge.out")" "verified purge $id" "$purge_status"
+  expect "the browser lock is kept" test -e "$work/run/.locks/$id.browser"
+  expect "the terminal lock is kept" test -e "$work/run/.locks/$id.cli"
+  expect "the start succeeds" test "$start_status" = 0
+  expect "the start's supervisor is alive" test -n "$(supervisors "$id")"
+  expect "every live supervisor is the one its pid file names" supervisors_named "$id"
+}
+
+wait_for() {
+  local _
+  for _ in $(seq 50); do
+    if "$@"; then return 0; fi
+    sleep 0.1
+  done
+  return 1
+}
+
+failures=0
+for name in stop_overlaps_restart orphan_purge siblings_untouched fail_closed successor_pid_kept \
+  dead_display lock_survives_purge; do
+  case_failed=0
+  started=$SECONDS
+  # The scripts' diagnostics and the shell's notices of killed jobs, shown when the case fails.
+  { "case_$name"; kill_test_processes; } 2>"$work/case.err"
+  if [ "$case_failed" = 0 ]; then
+    echo "PASS $name ($((SECONDS - started))s)"
+  else
+    echo "FAIL $name ($((SECONDS - started))s)"
+    sed 's/^/  │ /' "$work/case.err"
+    failures=$((failures + 1))
+  fi
+done
+[ "$failures" = 0 ]

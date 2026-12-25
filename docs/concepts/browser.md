@@ -50,14 +50,23 @@ stay in the orchestrator: the machine sees only DevTools traffic.
 
 Chrome starts on a browser call while it is down, or when the
 operator opens its Browser tab. Opening the tab wakes the machine
-first if it is down. Chrome stops 5 minutes after the agent's last
-browser call or the operator's last input in the tab. Each step of a
-running `browse` call counts as a browser call. Its profile and
-logins stay in the agent's home.
+first if it is down. Each instance of the agent has its own Chrome,
+which stops 5 minutes after that instance's last browser call or the
+operator's last input in its view, and not while the instance
+generates. Each step of a running `browse` call counts as a browser
+call. Its profile and logins stay in the instance's home.
 
 Turning the browser off, or changing its language, stops that agent's
 Chrome only. Other agents on the machine keep theirs. The next start
-uses the new settings.
+uses the new settings. A stop waits for any start, removal or move of
+the agent in progress.
+
+Removing an instance frees its slot only once `agent-stop` proves none
+of its processes, Chrome included, is left, so the next instance in
+that slot never shows the removed one's profile. A machine whose
+runtime image is older than the orchestrator cannot prove it: its
+container is recycled first, and the removal returns 503 until the
+container is gone ([Orchestrator](../architecture/orchestrator.md#concurrency-rules)).
 
 ### Language and timezone
 
@@ -250,8 +259,11 @@ Its cost counts as browser usage ([Usage](usage.md#browse-calls)).
 The orchestrator proxies the agent's noVNC view into its Browser tab.
 The tab embeds noVNC, scales the framebuffer to the pane, and keeps
 the remote desktop size. Operator input on the proxied view restarts
-the machine's idle timer and the Chrome's 5-minute timer, at most once
-every 30 seconds ([Machines](machines.md#the-container)).
+the machine's idle timer and the 5-minute timer of the Chrome of the
+instance the view shows, at most once every 30 seconds
+([Machines](machines.md#the-container)). When the machine closes the
+view's connection, the tab's socket closes with the machine's code when
+a server may send it, else 1011, and the reason `upstream closed`.
 
 ### Browser login strip
 

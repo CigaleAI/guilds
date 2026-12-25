@@ -354,7 +354,8 @@ export class GenerationLoop implements GroupRunner {
    * Deletes the agent once its runs stop and its machine lets it go: its deletion is recorded
    * first, so it takes no work from then on and boot finishes it when the process stops midway;
    * then every instance's processes stop and its home goes; then its notes and its row. A stop
-   * that fails is 503, the agent left deleting with its homes and slots, for boot to finish.
+   * that is not proven, or a home that is not removed, is 503, the agent left deleting with its
+   * rows and slots, for a repeat or boot to finish.
    */
   async deleteAgent(agentId: string): Promise<void> {
     const agent = await this.db.getAgent(agentId);
@@ -369,7 +370,7 @@ export class GenerationLoop implements GroupRunner {
         const failure = await this.machines.removeAgent(agent);
         if (failure !== null) {
           logOperationFailure(failure);
-          throw new RunRequestError(503, "could not stop the agent's processes; deletion will retry");
+          throw new RunRequestError(503, `could not finish deleting the agent (${failure.message}); deletion will retry`);
         }
         await this.notes.deleteAgent(agent.org_slug, agent.guild_name, agent.name);
         await this.db.deleteAgent(agentId);
@@ -402,8 +403,8 @@ export class GenerationLoop implements GroupRunner {
 
   /**
    * Deletes the guild with its agents once their runs stop and their machines let them go. Every
-   * agent's processes stop before any home goes; a stop that fails is 503, every home, row and
-   * slot of the guild kept, for a retry.
+   * agent's processes stop before any home goes; a stop that is not proven is 503, every home, row
+   * and slot of the guild kept, for a retry. A home that is not removed is 503 too, every row kept.
    */
   async deleteGuild(guildId: string): Promise<void> {
     const guild = await this.db.getGuild(guildId);
@@ -442,7 +443,11 @@ export class GenerationLoop implements GroupRunner {
         throw new RunRequestError(503, "could not stop an agent's processes; the guild was not deleted");
       }
       for (const agent of agents) {
-        await this.machines.removeAgentHomes(agent);
+        const removed = await this.machines.removeAgentHomes(agent);
+        if (removed !== null) {
+          logOperationFailure(removed);
+          throw new RunRequestError(503, "could not remove an agent's home; the guild was not deleted");
+        }
       }
       await this.notes.deleteGuild(guild.org_slug, guild.name);
       await this.db.deleteGuild(guildId);

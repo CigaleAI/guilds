@@ -18,6 +18,7 @@ import { InstanceLifecycle, instanceLifecycleDatabase } from "../../src/generati
 import { AgentMachines, agentMachinesDatabase, type GenerationSandboxes } from "../../src/generation/machines.js";
 import type { InstanceId } from "../../src/lib/instance-ids.js";
 import { OPEN_POLICY } from "../../src/policy/index.js";
+import { RunSandboxes } from "../../src/sandbox/index.js";
 import { SandboxError } from "../../src/sandbox/sdk.js";
 import { MountedWorkspace } from "../../src/sandbox/workspace.js";
 import { connect } from "../../src/seed/connect.js";
@@ -209,7 +210,7 @@ for (const remote of [false, true]) {
       if (!stops) {
         throw new SandboxError("agent-stop failed");
       }
-      await stop(sandbox, seat);
+      return stop(sandbox, seat);
     };
     const slotHolders = async () => (await database.pool.query<{ id: string; state: string }>(
       `SELECT id, state FROM agent_instances WHERE machine_id = $1 AND machine_slot = $2`,
@@ -223,7 +224,7 @@ for (const remote of [false, true]) {
     };
 
     const lines = await captureLogLines(() =>
-      assert.rejects(lifecycle.remove(agentId, removed.id), refusal(503, /could not stop the instance's processes/)),
+      assert.rejects(lifecycle.remove(agentId, removed.id), refusal(503, /agent stop failed\); removal will retry/)),
     );
     assert.deepEqual(
       lines.filter((line) => line.operation === "agent.stop").map((line) => line.instance_id),
@@ -263,12 +264,12 @@ for (const remote of [false, true]) {
     const stop = sandboxes.purgeAgent.bind(sandboxes);
     sandboxes.purgeAgent = async (sandbox, seat) => {
       if (!stops) throw new SandboxError("agent-stop failed");
-      await stop(sandbox, seat);
+      return stop(sandbox, seat);
     };
     const seats = async () => (await listInstances(database.pool, agentId))
       .map((instance) => [instance.id, instance.machine_id, instance.machine_slot, instance.state]);
     await captureLogLines(() =>
-      assert.rejects(lifecycle.remove(agentId, removed.id), refusal(503, /could not stop the instance's processes/)),
+      assert.rejects(lifecycle.remove(agentId, removed.id), refusal(503, /agent stop failed\); removal will retry/)),
     );
     const before = await seats();
     assert.deepEqual(before.find(([id]) => id === removed.id)?.[3], "removing");
@@ -299,6 +300,87 @@ for (const remote of [false, true]) {
       [agentId, target, "ready"], [sibling.id, target, "ready"],
     ]);
     for (const id of [agentId, sibling.id]) assert.ok(existsSync(path.join(root, target, id, "kept.txt")));
+  });
+}
+
+/** The rows holding `slot` on `machineId`, as id and state. */
+async function slotHolders(machineId: string, slot: number) {
+  return (await database.pool.query<{ id: string; state: string }>(
+    `SELECT id, state FROM agent_instances WHERE machine_id = $1 AND machine_slot = $2`,
+    [machineId, slot],
+  )).rows;
+}
+
+test("a removal on a runtime that cannot prove its stop recycles the idle machine's container and completes", async () => {
+  const { agentId, machineId, machines, lifecycle, home, sandboxes } = await setup(false);
+  const removed = await lifecycle.add(agentId, 2, CAPS);
+  sandboxes.purgeProof = "unverified";
+  await lifecycle.remove(agentId, removed.id);
+  assert.deepEqual(sandboxes.destroyed, [machineId], "only the container's end proves the stop");
+  assert.equal(await getInstance(database.pool, agentId, removed.id), null);
+  assert.deepEqual(await slotHolders(machineId, removed.machine_slot), []);
+  assert.equal(existsSync(home(removed.id)), false);
+  assert.ok(!machines.stale.has(machineId));
+});
+
+test("a removal on a runtime that cannot prove its stop, beside a generation, keeps its slot until the container goes", async () => {
+  const { agentId, machineId, machines, generations, lifecycle, home, sandboxes } = await setup(false);
+  const sibling = await lifecycle.add(agentId, 2, CAPS);
+  const removed = await lifecycle.add(agentId, 3, CAPS);
+  writeFileSync(path.join(home(removed.id), "kept.txt"), "x");
+  const claim = generations.claim([{ agentId, instanceId: sibling.id, guildId: "guild_ar", machineId }], `r_${agentId}_busy`);
+  assert.ok(claim);
+  generations.begin(claim);
+  sandboxes.purgeProof = "unverified";
+  await captureLogLines(() =>
+    assert.rejects(lifecycle.remove(agentId, removed.id), refusal(503, /cannot prove cleanup; finishes once its container restarts/)),
+  );
+  assert.deepEqual(await slotHolders(machineId, removed.machine_slot), [{ id: removed.id, state: "removing" }]);
+  assert.ok(existsSync(path.join(home(removed.id), "kept.txt")));
+  assert.deepEqual(sandboxes.destroyed, [], "a busy machine's container stays");
+  assert.ok(machines.stale.has(machineId), "it goes once the last generation ends");
+
+  assert.equal(generations.end(claim.runId), machineId);
+  machines.releaseMachine(machineId);
+  for (let wait = 0; wait < 50 && sandboxes.running.has(machineId); wait += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(sandboxes.destroyed, [machineId]);
+  await lifecycle.resumeAll();
+  assert.deepEqual(await slotHolders(machineId, removed.machine_slot), []);
+  assert.equal(existsSync(home(removed.id)), false);
+  assert.equal((await getInstance(database.pool, agentId, sibling.id))?.state, "ready");
+});
+
+test("a removal whose stop reports no exit code is 503, its row and slot kept", async () => {
+  const { agentId, machineId, lifecycle, home, sandboxes } = await setup(false);
+  const removed = await lifecycle.add(agentId, 2, CAPS);
+  const runtime = new RunSandboxes({ url: "http://opensandbox:8080", apiKey: "test", image: "agent-runtime", workspaceRoot: tempDir("guilds-rt-") });
+  const silent = { id: "sbx_silent", commands: { run: async () => ({ logs: { stdout: [{ text: `verified purge ${removed.id}` }] } }) } };
+  sandboxes.purgeAgent = async (_sandbox, seat) => runtime.purgeAgent(silent, seat);
+  const lines = await captureLogLines(() => assert.rejects(lifecycle.remove(agentId, removed.id), refusal(503, /agent stop failed\); removal will retry/)));
+  assert.match(String(lines.find((line) => line.operation === "agent.stop")?.message), /agent stop failed/);
+  assert.deepEqual(await slotHolders(machineId, removed.machine_slot), [{ id: removed.id, state: "removing" }]);
+  assert.ok(existsSync(home(removed.id)));
+});
+
+for (const remote of [false, true]) {
+  test(`a home that cannot be removed is 503, the instance removing with its slot, and a retry completes, on ${remote ? "a remote" : "a mounted"} workspace`, async () => {
+    const { agentId, machineId, root, lifecycle, home, sandboxes } = await setup(remote);
+    const removed = await lifecycle.add(agentId, 2, CAPS);
+    const failing = { on: true };
+    class Busy extends MountedWorkspace {
+      override async remove(id: string): Promise<void> {
+        if (failing.on) throw Object.assign(new Error("ENOTEMPTY: directory not empty"), { code: "ENOTEMPTY" });
+        await super.remove(id);
+      }
+    }
+    Object.assign(sandboxes, { workspace: async (id: string) => new Busy(root, id) });
+    const lines = await captureLogLines(() => assert.rejects(lifecycle.remove(agentId, removed.id), refusal(503, /home removal failed/)));
+    assert.deepEqual(lines.filter((line) => line.operation === "home.remove").map((line) => line.instance_id), [removed.id]);
+    assert.deepEqual(await slotHolders(machineId, removed.machine_slot), [{ id: removed.id, state: "removing" }]);
+    failing.on = false;
+    await lifecycle.remove(agentId, removed.id);
+    assert.equal(await getInstance(database.pool, agentId, removed.id), null);
+    assert.equal(existsSync(home(removed.id)), false);
   });
 }
 

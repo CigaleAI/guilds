@@ -447,12 +447,27 @@ tree.
   while any of its agents generates. Its idle timer starts when the
   last generation on it ends, and a machine whose tier or size
   changed while busy is destroyed then instead.
-- Each browser agent's Chrome has its own idle timer, restarted by
-  the agent's browser calls and Browser pane input.
-- Agent deletion, guild deletion, and a move between machines stop
-  the agent's processes on its machine through `agent-stop`; a
-  deletion removes its home, a move renames it on the host. They are
-  refused while the agent generates.
+- Each browser instance's Chrome has its own idle timer, restarted by
+  the instance's browser calls and input on its Browser or CLI view.
+  Its idle stop, and the stop after a change of browser settings, run
+  under the agent's exclusive lifecycle lock; an idle stop armed again
+  while it waited, or whose instance generates, stops nothing.
+- Agent deletion, guild deletion, instance removal, and a move between
+  machines stop the processes on the machine through `agent-stop`; a
+  deletion removes the homes, a move renames them on the host. They
+  are refused while the agent generates.
+- `agent-stop <id> purge` proves its stop: it exits 0 and its last
+  line of output is `verified purge <id>` once no process started with
+  `GUILDS_AGENT_HOME=/home/<id>` is left. Only a proven stop frees a
+  slot or a home. A non-zero exit or a missing exit code is a failed
+  stop: 503, the row, slot and home kept for a retry or the next boot.
+  An exit 0 without the line comes from a runtime image older than the
+  orchestrator: the machine's container is recycled, at once when
+  nothing on it generates, else when its last generation ends, and the
+  removal, deletion or move finishes once the container is gone, 503
+  until then. The runtime image is updated with the orchestrator, so
+  removals do not wait on container restarts. A browser stop needs no
+  proof; it frees nothing.
 
 Admission is per organisation. Ordinary runs, Studio, and Builder
 share one slot count under the organisation policy's

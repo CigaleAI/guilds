@@ -221,6 +221,42 @@ active count, instead of staying running until the page is reloaded.
 It re-reads only the agent and the guild's agents, joining a slow read
 rather than restarting it.
 
+**Fixed.** A removed instance's Chrome can no longer survive into the
+next instance placed in its slot
+([SEC-84](docs/architecture/security-register.md#sec-84--a-removed-instances-browser-could-survive-into-the-next-instances-slot)).
+Removing an instance, deleting an agent or moving it frees a slot or a
+home only once `agent-stop` proves no process of the instance is left.
+A stop that reports no exit code is a failed stop: 503, retried on a
+repeat or at the next startup. A machine whose runtime image cannot
+prove its stops has its container recycled, at once when nothing on it
+generates, else when its last generation ends; until the container is
+gone the removal or deletion is 503 `machine runtime cannot prove
+cleanup; finishes once its container restarts` and a move is refused.
+A machine runs the proving `agent-stop` once `./setup.sh` has rebuilt
+the agent image and its container is recreated. A stop may take up to
+75 seconds.
+
+**Fixed.** A home that cannot be removed, such as one a process still
+writes to, makes removing an instance, deleting an agent or deleting a
+guild return 503 with its row and slot kept, and a retry finishes it.
+
+**Fixed.** Input on an instance's **Browser** or **CLI** view keeps that
+instance's Chrome up; it renewed the primary's, so a second instance's
+Chrome stopped after 5 minutes while in use. A Chrome's idle stop and
+the stop after a change of browser settings wait for any start, removal
+or move of the agent in progress, and an idle stop does nothing when
+the instance was used in the meantime or is generating.
+
+**Fixed.** A **Browser** or **CLI** view whose machine closes its
+connection is closed with the machine's code when a server may send it,
+else 1011, and the reason `upstream closed`; it closed with no code.
+
+**Breaking for extensions.** A sandbox provider's `purgeAgent` resolves
+to `"verified"` when the runtime proved the stop and `"unverified"`
+when it did not, and rejects when the stop failed. An extension's
+provider returns `"verified"` only when no process of the seat's
+instance is left.
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.

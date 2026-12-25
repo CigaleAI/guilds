@@ -10,6 +10,7 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-84](#sec-84--a-removed-instances-browser-could-survive-into-the-next-instances-slot) | A removed instance's browser could survive into the next instance's slot | Fixed 2026-12-24 |
 | [SEC-83](#sec-83--deleting-an-agent-or-a-guild-removed-homes-when-the-agents-processes-failed-to-stop) | Deleting an agent or a guild removed homes when the agent's processes failed to stop | Fixed 2026-12-24 |
 | [SEC-82](#sec-82--an-instances-home-or-browser-profile-could-be-lost-by-a-cut-off-copy-a-stale-sweep-or-a-failed-stop) | An instance's home or browser profile could be lost by a cut-off copy, a stale sweep or a failed stop | Fixed 2026-12-24 |
 | [SEC-81](#sec-81--a-grant-a-tab-or-a-run-could-keep-acting-on-an-instance-after-it-was-removed-moved-or-replaced) | A grant, a tab or a run could keep acting on an instance after it was removed, moved or replaced | Fixed 2026-12-24 |
@@ -93,6 +94,52 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-84 — A removed instance's browser could survive into the next instance's slot
+
+**Status:** fixed 2026-12-24, before agent instances shipped.
+
+**Found:** 2026-12-24, in pre-release testing of agent instances (#67).
+
+**Where:** the runtime's `agent-stop` and `agent-browser-start`
+(`runtime/`), the Chrome idle and settings stops
+(`apps/orchestrator/src/generation/machines.ts`), the activity of a
+sandbox view (`apps/orchestrator/src/http/sandbox-routes.ts`), and the
+stops that free a slot or a home
+(`apps/orchestrator/src/generation/instance-cleanup.ts`).
+
+**Exposure:** no release carried it. Input on an extra instance's view
+renewed the primary's activity, so the extra instance's Chrome
+idle-stopped while in use. The idle and settings stops took no
+lifecycle lock and raced a browser start or a removal. A Chrome with
+the removed instance's profile could outlive the removal, and the next
+instance placed in that slot showed it on its display, logins
+included. Both instances belong to the same agent, on the same
+machine.
+
+**Fix:**
+
+- The runtime's `agent-stop` holds the instance's own locks, stops
+  every process whose environment names the instance's home, and ends
+  its output with `verified <mode> <id>` once none survives.
+- The orchestrator frees a slot or a home only after a verified stop.
+  A stop that fails, or reports no exit code, is 503 and keeps the
+  instance's row, slot and home.
+- A runtime that exits 0 without the proof line cannot prove its stop:
+  the machine's container is recycled, now when nothing on it
+  generates, else once the last generation ends. The removal, deletion
+  or move finishes once the container is gone; until then it is 503,
+  and a move moves nothing.
+- The idle and settings stops run under the agent's exclusive lifecycle
+  lock and re-check the instance is still `ready`. An idle stop armed
+  again while it waited, or whose instance generates, stops nothing.
+- Input on a view renews the activity of the instance it shows.
+
+**Residual risk:** the runtime finds an instance's processes by the
+`GUILDS_AGENT_HOME` it starts them with. A process that clears its
+environment is stopped only by the container's end. On a machine whose
+runtime image predates the proof line, every removal waits for a
+container restart.
 
 ## SEC-83 — Deleting an agent or a guild removed homes when the agent's processes failed to stop
 

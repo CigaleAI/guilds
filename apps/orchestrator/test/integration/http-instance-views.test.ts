@@ -133,11 +133,18 @@ test(
       const address = app.server.address();
       const port = typeof address === "object" && address ? address.port : 0;
       const base = `ws://127.0.0.1:${port}/api/agents/${agentId}`;
+      const touches: Array<[string, string | undefined]> = [];
+      const touchSandbox = generation.machines.touchSandbox.bind(generation.machines);
+      generation.machines.touchSandbox = (touchedAgent: string, touchedInstance?: string) => {
+        touches.push([touchedAgent, touchedInstance]);
+        touchSandbox(touchedAgent, touchedInstance);
+      };
       const secondSocket = await openWs(`${base}/instances/${second}/cli/tty/ws`, AUTH, "tty");
       const primarySocket = await openWs(`${base}/cli/tty/ws`, AUTH, "tty");
       try {
         secondSocket.send("hello");
         assert.equal((await wsRecv(secondSocket)).text, "echo-text:hello");
+        assert.deepEqual(touches, [[agentId, second]], "input on the second instance's view is that instance's activity");
         assert.ok(seats.filter((seat) => seat === second).length >= 2, "the second instance's socket was admitted on it");
 
         const closed = once(secondSocket, "close");
@@ -149,6 +156,7 @@ test(
 
         primarySocket.send("still here");
         assert.equal((await wsRecv(primarySocket)).text, "echo-text:still here", "the primary's terminal stays open");
+        assert.deepEqual(touches.at(-1), [agentId, agentId], "input on the primary's view is the primary's activity");
       } finally {
         secondSocket.close();
         primarySocket.close();

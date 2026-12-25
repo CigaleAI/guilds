@@ -16,7 +16,8 @@
 #   PREVIEW_PASSWORD       required; the password of the user `preview`. Only its bcrypt hash is written
 #   PREVIEW_MODEL_KEY      required; the model provider's key, sent to the box and written to no file
 #   PREVIEW_MODEL          required; a {provider}/{model} id, the provider being the part before the first slash
-#   PREVIEW_RUNTIME_IMAGE  the agent runtime image, pulled; ghcr.io/cigaleai/guilds-agent-runtime:latest by default
+#   PREVIEW_RUNTIME_IMAGE  the agent runtime image, pulled; ghcr.io/cigaleai/guilds-agent-runtime:latest by default.
+#                          The preview runs it with this checkout's agent scripts, in an image built locally
 #   PREVIEW_PORT           the orchestrator's loopback port; 18090 by default. `down` reads it too
 #
 # The preview's agents may have two instances each (MAX_INSTANCES_PER_AGENT=2, written to the copy's
@@ -112,6 +113,29 @@ if taken + 1 > 32:
 PY
 }
 
+# Builds the pulled runtime image, pinned by its digest, with this checkout's agent scripts in place
+# of its own, installed as runtime/Dockerfile installs them, so the preview's machines run the
+# scripts under review. The image is tagged by its content and never pushed. Prints its tag; its
+# identity, for the deployment's log, goes to stderr.
+runtime_with_checkout_scripts() {
+  local name="${runtime_image%@*}" base context tag id
+  [[ "${name##*/}" != *:* ]] || name="${name%:*}"
+  base="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$runtime_image" |
+    awk -v prefix="$name@" 'index($0, prefix) == 1 { print; exit }')"
+  [[ -n "$base" ]] || fail "$runtime_image has no digest from $name"
+  context="$(mktemp -d "$state/runtime.XXXXXX")"
+  install -m 755 runtime/agent-browser-start runtime/agent-cli-start runtime/agent-stop "$context/"
+  install -m 644 runtime/agent-lib.sh "$context/"
+  printf '%s\n' "FROM $base" \
+    "COPY agent-browser-start agent-cli-start agent-stop /usr/local/bin/" \
+    "COPY agent-lib.sh /usr/local/lib/guilds/agent-lib.sh" >"$context/Dockerfile"
+  tag="guilds-preview-runtime:$(cat "$context"/* | sha256sum | cut -c 1-12)"
+  id="$(docker build --quiet --tag "$tag" "$context")" || fail "the runtime image with this checkout's agent scripts did not build"
+  rm -rf "$context"
+  echo "preview: runtime $tag $id is $base with the agent scripts of $(git -C "$repo" rev-parse HEAD)" >&2
+  echo "$tag"
+}
+
 up() {
   for name in PREVIEW_PASSWORD PREVIEW_MODEL_KEY PREVIEW_MODEL; do
     [[ -n "${!name:-}" ]] || fail "$name is required"
@@ -131,10 +155,14 @@ up() {
   scripts/images.sh opensandbox >&2
   # Pulled, not built: building Chromium into the runtime takes longer than a preview lasts. Only
   # a machine starting needs it, so the preview comes up without it.
-  if ! docker pull --quiet "$runtime_image" >/dev/null 2>"$state/pull.log"; then
+  if docker pull --quiet "$runtime_image" >/dev/null 2>"$state/pull.log"; then
+    local sandbox_image
+    sandbox_image="$(runtime_with_checkout_scripts)"
+    set_env SANDBOX_IMAGE "$sandbox_image"
+  else
     echo "preview: $runtime_image could not be pulled, so no agent machine can start: $(tail -n 1 "$state/pull.log")" >&2
+    set_env SANDBOX_IMAGE "$runtime_image"
   fi
-  set_env SANDBOX_IMAGE "$runtime_image"
   set_env MAX_INSTANCES_PER_AGENT 2
 
   local caddy_image

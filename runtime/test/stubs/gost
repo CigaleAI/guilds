@@ -1,0 +1,4 @@
+#!/bin/bash
+# Stub relay: serves the port of the service address in gost -C <config>.
+[[ "$2" =~ \"addr\":\":([0-9]+)\" ]] || exit 2
+exec python3 "${BASH_SOURCE[0]%/*}/serve.py" "${BASH_REMATCH[1]}" "$@"

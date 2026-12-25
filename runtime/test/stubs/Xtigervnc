@@ -1,0 +1,8 @@
+#!/bin/bash
+# Stub display: serves the -rfbport and records its pid in $STUB_STATE/Xtigervnc.<port>.
+port=""
+for (( i = 1; i <= $#; i++ )); do
+  if [ "${!i}" = -rfbport ]; then j=$((i + 1)); port="${!j}"; fi
+done
+echo $$ > "${STUB_STATE}/Xtigervnc.${port}"
+exec python3 "${BASH_SOURCE[0]%/*}/serve.py" "$port" "$@"

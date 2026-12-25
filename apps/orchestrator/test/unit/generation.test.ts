@@ -815,7 +815,7 @@ describe("generation", { concurrency: 1 }, () => {
       if (seat.agentId === "a_2" && !stops) {
         throw new SandboxError("agent-stop failed");
       }
-      await stop(sandbox, seat);
+      return stop(sandbox, seat);
     };
     const loop = makeLoop(db, notes, tmp, sandboxes);
     await assert.rejects(() => loop.deleteGuild("guild_1"), (error: unknown) => {
@@ -1874,13 +1874,29 @@ describe("generation", { concurrency: 1 }, () => {
     const sandboxes = new FakeSandboxes();
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 30 });
     sandboxes.running.add("mach_1");
+    await loop.machines.ensureBrowser("a_1");
+    loop.machines.cancelIdle("mach_1");
+    await sleep(90);
+    assert.deepEqual(sandboxes.stopped, [{ agentId: "a_1", what: "browser" }]);
+    assert.deepEqual(sandboxes.destroyed, []);
+  });
+
+  test("an_instances_chrome_stays_up_while_it_generates_its_idle_stop_armed_again", async () => {
+    const db = new FakeDB({});
+    db.agent.config = { ...AGENT_CONFIG, browser: true };
+    const sandboxes = new FakeSandboxes();
+    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 30 });
+    sandboxes.running.add("mach_1");
     await loop.beginGeneration("r_1", "a_1");
     await loop.machines.ensureBrowser("a_1");
     await sleep(90);
-    assert.deepEqual(sandboxes.stopped, [{ agentId: "a_1", what: "browser" }]);
-    assert.deepEqual(sandboxes.destroyed, [], "the machine stays while the agent generates");
+    assert.deepEqual(sandboxes.stopped, [], "a generation may be using its Chrome");
+    assert.ok(loop.machines.browserIdle.has("a_1"), "the idle stop is armed again");
     loop.endGeneration("r_1");
     loop.machines.cancelIdle("mach_1");
+    await sleep(90);
+    assert.deepEqual(sandboxes.stopped, [{ agentId: "a_1", what: "browser" }]);
+    loop.machines.cancelTimers();
   });
 
   test("each_instance_has_its_own_chrome_idle_stop", async () => {

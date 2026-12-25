@@ -46,6 +46,8 @@ import {
 export const BROWSER_PROFILE = ".browser";
 export const BROWSER_START = "/usr/local/bin/agent-browser-start";
 export const AGENT_STOP = "/usr/local/bin/agent-stop";
+/** How long a stop may take: `agent-stop` waits up to 60 seconds for the instance's locks, then kills for a few more. */
+export const AGENT_STOP_SECONDS = 75;
 export const BROWSER_READY_SECONDS = 60;
 export const CLI_ENTRYPOINT = "/usr/local/bin/agent-cli-start";
 export const CLI_START_SECONDS = 20;
@@ -53,6 +55,21 @@ export const CLI_START_SECONDS = 20;
 export const MACHINE_MOUNT = "/home";
 /** The in-container directory of an agent's runtime files: git tokens, process ids, logs. */
 export const AGENT_RUN_ROOT = "/run/guilds";
+
+/** What `agent-stop` stops: an instance's browser, or every process it has with its runtime files. */
+export type StopMode = "browser" | "purge";
+
+/**
+ * What a stop that went through proved: `verified` when the runtime printed that no process
+ * carrying the instance's home survives, `unverified` when a runtime too old to check said nothing.
+ */
+export type StopProof = "verified" | "unverified";
+
+/** Whether the stop's last line of output is the runtime's proof, `verified <mode> <instance id>`. */
+export function stopProof(result: CommandResult, mode: StopMode, instanceId: InstanceId): StopProof {
+  const lastLine = stdoutOf(result).split("\n").at(-1)?.trim();
+  return lastLine === `verified ${mode} ${instanceId}` ? "verified" : "unverified";
+}
 const CLI_TOKEN_RE = /^[0-9a-f]{48}$/;
 const HOST_HOME_RE = /guilds\.run|chrome-error:\/\//i;
 
@@ -494,26 +511,44 @@ export class RunSandboxes {
     await this.waitForBrowser(sandbox, seat);
   }
 
-  /** Stops the agent's Chrome, display, and noVNC. Its profile and logins stay in its home. */
+  /**
+   * Stops the agent's Chrome, display, and noVNC. Its profile and logins stay in its home. A
+   * stop frees no slot, so a runtime that prints no proof is only noted.
+   */
   async stopBrowser(sandbox: SandboxHandle, seat: AgentSeat): Promise<void> {
-    await this.runStop(sandbox, seat, "browser");
+    const result = await this.runStop(sandbox, seat, "browser");
+    if (stopProof(result, "browser", seat.instanceId) === "unverified") {
+      writeLog("debug", "the runtime did not prove the browser stop", {
+        operation: "browser.stop",
+        agent_id: seat.agentId,
+        instance_id: seat.instanceId,
+        machine_id: seat.machineId,
+      });
+    }
   }
 
   /**
    * Stops every process the agent has on its machine, its browser, its terminal, and its
    * background commands, and removes its runtime files under /run/guilds. Throws when a process
-   * outlives the stop, since it would still hold the slot's ports.
+   * outlives the stop, since it would still hold the slot's ports, and when the exit code is
+   * missing, since nothing then says the stop went through. Returns whether the runtime proved
+   * that no process of the instance survives.
    */
-  async purgeAgent(sandbox: SandboxHandle, seat: AgentSeat): Promise<void> {
-    await this.runStop(sandbox, seat, "purge");
+  async purgeAgent(sandbox: SandboxHandle, seat: AgentSeat): Promise<StopProof> {
+    const result = await this.runStop(sandbox, seat, "purge");
+    if (exitCodeOf(result) === undefined) {
+      throw new SandboxError(`instance ${seat.instanceId} stop reported no exit code (purge)`);
+    }
+    return stopProof(result, "purge", seat.instanceId);
   }
 
-  private async runStop(sandbox: SandboxHandle, seat: AgentSeat, mode: "browser" | "purge"): Promise<void> {
-    const result = await sandbox.commands.run(`${AGENT_STOP} ${seat.instanceId} ${mode}`, { timeoutSeconds: 30 });
+  private async runStop(sandbox: SandboxHandle, seat: AgentSeat, mode: StopMode): Promise<CommandResult> {
+    const result = await sandbox.commands.run(`${AGENT_STOP} ${seat.instanceId} ${mode}`, { timeoutSeconds: AGENT_STOP_SECONDS });
     const code = exitCodeOf(result);
     if (code !== undefined && code !== 0) {
       throw new SandboxError(`instance ${seat.instanceId} processes did not stop (${mode}, exit ${code})`);
     }
+    return result;
   }
 
   async novncTarget(sandbox: SandboxHandle, seat: AgentSeat): Promise<[string, Record<string, string>]> {
