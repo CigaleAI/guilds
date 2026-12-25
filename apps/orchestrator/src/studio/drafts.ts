@@ -15,7 +15,7 @@ import {
   STUDIO_LARGE_DELETION_RATIO,
 } from "./constants.js";
 import { StudioConflictError, StudioNotFoundError, StudioUnprocessableError } from "./errors.js";
-import { previewCurrentState, projectOfferedToolSchemas, type PreviewDeps } from "./preview.js";
+import { previewCurrentState, previewRepositoryCaps, projectOfferedToolSchemas, type PreviewDeps } from "./preview.js";
 import { withLockedSession } from "./session-lock.js";
 import type { StudioToolCall } from "./tools.js";
 import { resolveSourceGuildAgent, sourceGuildAgents } from "./source-guild.js";
@@ -400,8 +400,11 @@ export class StudioDrafts implements StudioDraftService {
       expanded,
       preview.state,
       live.memoryText,
-      memoryEnabled,
-      memoryEnabled && schemasOffer(tools.schemas, "memory_write"),
+      {
+        memory: memoryEnabled,
+        memoryWrite: memoryEnabled && schemasOffer(tools.schemas, "memory_write"),
+        repositories: previewRepositoryCaps(agent, preview, tools),
+      },
     );
     // Every model is counted with one encoding, so a subscription agent's prompt is counted as a key agent's.
     const tokens = await countInputTokens(config.model ?? "", [{ role: "system", content: composed }], tools.schemas);

@@ -21,7 +21,7 @@ import { studioActor } from "./actor.js";
 import { StudioNotFoundError } from "./errors.js";
 import { assertLive } from "./session.js";
 import { requireGuildAgent } from "./source-guild.js";
-import { nextRunTaskHash, previewStateShownTo, projectOfferedToolSchemas, type PreviewDeps, type StatePreview } from "./preview.js";
+import { nextRunTaskHash, previewStateShownTo, previewRepositoryCaps, projectOfferedToolSchemas, type PreviewDeps, type StatePreview } from "./preview.js";
 
 /** What the Studio inspector reads a guild's runs and routines through, built once from the app's services. */
 export type InspectorServices = {
@@ -228,8 +228,11 @@ export async function inspectAgent(deps: AgentInspectorDeps, viewer: ArtifactAct
     effectiveTask,
     preview.state,
     task.memoryText,
-    memoryEnabled,
-    memoryEnabled && schemasOffer(tools.schemas, "memory_write"),
+    {
+      memory: memoryEnabled,
+      memoryWrite: memoryEnabled && schemasOffer(tools.schemas, "memory_write"),
+      repositories: previewRepositoryCaps(agent, preview, tools),
+    },
   );
   const latestRun = (await listRunHeaders(deps.db, agent.id, { limit: 1 }))[0] ?? null;
   const guidelinesHash = promptHash(standing);
