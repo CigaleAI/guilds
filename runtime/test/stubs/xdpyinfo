@@ -1,3 +1,8 @@
 #!/bin/bash
-# Stub: the display always answers.
-exit 0
+# Stub: display :<N> of -display :<N> answers while the process that $STUB_STATE/display.<N> names
+# is alive and not a zombie.
+[[ "${1:-}" = -display && "${2:-}" =~ ^:([0-9]+)$ ]] || exit 1
+{ read -r pid < "${STUB_STATE}/display.${BASH_REMATCH[1]}"; } 2>/dev/null || exit 1
+{ read -r line < "/proc/${pid}/stat"; } 2>/dev/null || exit 1
+line="${line##*) }"
+[ "${line:0:1}" != Z ]

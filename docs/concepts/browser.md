@@ -210,7 +210,7 @@ on the machine. The helper starts, when they are not already
 answering:
 
 - an Xtigervnc display `:10+slot` at a locked 1280×720, its VNC
-  server on loopback port `5910+slot`
+  server on loopback port `5910+slot`, without TigerVNC's blacklist
 - Google Chrome, or Chromium in an image built with
   `BROWSER=chromium`, with `--no-sandbox`,
   `--user-data-dir=/home/<agent id>/.browser`, and CDP on
@@ -224,8 +224,12 @@ answering:
   Host from its own upstream address and Chrome serves only an IP
   address or `localhost`
 
-It prints the noVNC and DevTools ports once noVNC, DevTools, and the
-relay answer. Playwright in the image attaches to the agent's Chrome
+It prints the noVNC and DevTools ports once the display, noVNC,
+DevTools, and the relay answer. Readiness checks the display with
+`xdpyinfo` rather than its VNC port, because TigerVNC counts a bare
+connection as a failed authentication and its blacklist would then
+refuse every viewer, since all of them arrive through websockify from
+`127.0.0.1`. Playwright in the image attaches to the agent's Chrome
 over its loopback CDP port.
 
 `browser_screenshot` writes `screenshots/latest.jpg` in the agent's

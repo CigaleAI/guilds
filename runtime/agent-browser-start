@@ -40,13 +40,14 @@ LOG="${RUN_DIR}/browser.log"
 PID_FILE="${RUN_DIR}/browser.pid"
 READY_TENTHS=600
 
-# websockify answers for vnc.html with the display gone, so the display's own port is asked too.
-vnc_answers() {
-  timeout 1 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$1"' _ "$VNC_PORT" 2>/dev/null
+# websockify answers for vnc.html with the display gone, so the display itself is asked too, over
+# X11: TigerVNC counts a bare connection to the RFB port as a failed authentication.
+display_answers() {
+  timeout 2 xdpyinfo -display ":${DISPLAY_NUM}" >/dev/null 2>&1
 }
 
 ready() {
-  vnc_answers \
+  display_answers \
     && curl -sf -o /dev/null "http://127.0.0.1:${NOVNC_PORT}/vnc.html" \
     && curl -sf -o /dev/null "http://127.0.0.1:${CDP_PORT}/json/version" \
     && curl -sf -o /dev/null "http://127.0.0.1:${RELAY_PORT}/json/version"
@@ -113,11 +114,15 @@ supervise() {
   trap 'jobs -p | xargs -r kill 2>/dev/null || true' EXIT
 
   clear_stale_display_lock
+  # No blacklist: the port is localhost-only with SecurityTypes None and every viewer arrives
+  # through websockify from 127.0.0.1, so it protects nothing and would lock out every viewer
+  # after a few dropped connections.
   Xtigervnc ":${DISPLAY_NUM}" \
     -geometry "$GEOMETRY" \
     -depth 24 \
     -rfbport "$VNC_PORT" \
     -SecurityTypes None \
+    -UseBlacklist=0 \
     -localhost \
     -nolisten tcp \
     -AlwaysShared \

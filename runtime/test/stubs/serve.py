@@ -1,7 +1,8 @@
 """Stands in for a browser component: answers every connection to 127.0.0.1:<port> with an empty
-JSON object over HTTP, which is all agent-browser-start asks of the display, noVNC, the relay and
-Chrome. Usage: serve.py <port> [the component's own arguments, kept for its command line].
-With STUB_TERM_SECONDS set, it takes that long to exit on TERM, as Chrome does."""
+JSON object over HTTP, which is all agent-browser-start asks of noVNC, the relay and Chrome.
+Usage: serve.py <port> [the component's own arguments, kept for its command line].
+With STUB_TERM_SECONDS set, it takes that long to exit on TERM, as Chrome does.
+With STUB_CONNECTIONS_FILE set, it appends one line to that file per accepted connection."""
 
 import os
 import signal
@@ -35,4 +36,7 @@ server.bind(("127.0.0.1", int(sys.argv[1])))
 server.listen(64)
 while True:
     connection, _ = server.accept()
+    if os.environ.get("STUB_CONNECTIONS_FILE"):
+        with open(os.environ["STUB_CONNECTIONS_FILE"], "a") as connections:
+            connections.write("connection\n")
     threading.Thread(target=answer, args=(connection,), daemon=True).start()

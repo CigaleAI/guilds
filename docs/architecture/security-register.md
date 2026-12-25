@@ -159,6 +159,13 @@ machine.
   before release, signalled a stale pid file's group without proving
   whose it was, and logged the arguments of the processes left running,
   which could hold the terminal's URL token.
+- An earlier revision of this fix, caught in preview testing before
+  release, checked the display was up by connecting to its VNC port.
+  TigerVNC counted each check as a failed authentication from 127.0.0.1
+  and, after five, refused every viewer. The start now checks the
+  display with `xdpyinfo`, and the display runs without TigerVNC's
+  blacklist, which on a localhost-only port without authentication
+  protects nothing.
 
 **Residual risk:** the runtime finds an instance's processes by the
 `GUILDS_AGENT_HOME` it starts them with. A process that clears its

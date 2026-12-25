@@ -527,6 +527,28 @@ case_terminal_tokens_masked() {
   expect "no token of the earlier start is printed" eval "! grep -qF 0123abcdef '$err'"
 }
 
+# s. Repeated starts of a live browser: each prints the same ports, none connects to the display's
+# RFB port, and the display runs without TigerVNC's blacklist.
+case_display_not_probed() {
+  local id=unprobed n=9 port first out status i
+  local -a argv=()
+  port=$((base + 10 * n))
+  first="$(start_browser "$id" "$n")"
+  status=$?
+  expect "the start succeeds" test "$status" = 0
+  expect "the start prints the ports" test "$first" = "novnc=$((port + 3)) cdp=$((port + 1))"
+  for i in $(seq 6); do
+    out="$(start_browser "$id" "$n")"
+    status=$?
+    expect "repeated start $i succeeds" test "$status" = 0
+    expect "repeated start $i prints the same ports" test "$out" = "$first"
+  done
+  mapfile -d '' -t argv < "/proc/$(cat "$work/stubs/Xtigervnc.$port")/cmdline"
+  expect "the display runs without the blacklist" \
+    grep -qxF -- -UseBlacklist=0 <(printf '%s\n' "${argv[@]}")
+  expect "nothing connected to the display's RFB port" test ! -s "$work/stubs/connections.$port"
+}
+
 environ_unreadable() {
   ! cat "/proc/$1/environ" >/dev/null 2>&1
 }
@@ -544,7 +566,8 @@ failures=0
 for name in stop_overlaps_restart orphan_purge siblings_untouched fail_closed successor_pid_kept \
   dead_display lock_survives_purge unreadable_bystander unreadable_child \
   unrelated_group unreadable_group ambiguous_group earlier_terminal earlier_supervisor \
-  arguments_not_logged cleared_environment_member other_agent_joins_group terminal_tokens_masked; do
+  arguments_not_logged cleared_environment_member other_agent_joins_group terminal_tokens_masked \
+  display_not_probed; do
   case_failed=0
   case_skipped=""
   started=$SECONDS
