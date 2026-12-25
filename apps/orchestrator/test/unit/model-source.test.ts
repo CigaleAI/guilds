@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { modelSourceOf } from "../../src/db/schema/index.js";
-import { runToolNaming } from "../../src/generation/prepare.js";
+import { runToolNaming } from "../../src/coding/repository-prompt.js";
 
 test("an agent with a model runs on that model on a key", () => {
   assert.deepEqual(modelSourceOf({ model: "deepinfra/zai-org/GLM-5.3-Flash" }), {

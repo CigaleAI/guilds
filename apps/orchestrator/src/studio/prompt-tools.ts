@@ -9,7 +9,7 @@ import { composeAgentSystemPrompt, hydrateStanding, promptHash, schemasOffer } f
 import { studioChoice, studioTool } from "./arguments.js";
 import { STUDIO_DEFAULT_CONTEXT_SECTIONS, STUDIO_TOTAL_RETURNED_BYTES } from "./constants.js";
 import { sliceStudioBytes, truncatePayload } from "./paging.js";
-import { nextRunTaskHash, previewStateShownTo, projectOfferedToolSchemas } from "./preview.js";
+import { nextRunTaskHash, previewStateShownTo, previewRepositoryCaps, projectOfferedToolSchemas } from "./preview.js";
 import { studioActor } from "./actor.js";
 import { resolveHandle } from "./source-guild.js";
 import { wrapEvidence } from "./system.js";
@@ -172,8 +172,11 @@ export const studioGetAgentContext: StudioTool = studioTool({
         effectiveTask,
         preview.state,
         task.memoryText,
-        memoryEnabled,
-        memoryEnabled && schemasOffer(tools.schemas, "memory_write"),
+        {
+          memory: memoryEnabled,
+          memoryWrite: memoryEnabled && schemasOffer(tools.schemas, "memory_write"),
+          repositories: previewRepositoryCaps(agent, preview, tools),
+        },
       );
       const sliced = sliceStudioBytes(composed, want.size === 1 ? cursor : undefined);
       result.effective_prompt = {

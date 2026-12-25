@@ -15,14 +15,19 @@ import {
   hydratePrompts,
   promptHash,
   standingForCapabilities,
+  standingForMemory,
+  standingForRepositories,
   stateIntroForCapabilities,
   taskIntroForCapabilities,
   type StandingCaps,
 } from "../../src/prompts/index.js";
+import { repositoryPromptCaps, type RepositoryPromptCaps } from "../../src/coding/repository-prompt.js";
+import { GITHUB_SERVER_ID } from "../../src/instance/integrations.js";
 import { LOW_TOOL_CALL_BUDGET } from "../../src/toolbox/index.js";
 import { loadJsonFixture, loadTextFixture, templatesRoot } from "../helpers/fixtures.js";
 import { tempDir } from "../helpers/env.js";
 import { emptyRunState } from "../helpers/state.js";
+import { pickedRepository } from "../helpers/repositories.js";
 
 const hashes = loadJsonFixture<{
   abc: string;
@@ -625,6 +630,78 @@ for (const { name, caps, access, namedPullRequestTool } of REPOSITORY_PROMPT_CAS
     }
   });
 }
+
+const REPOSITORY_TAGS = new Set([
+  "repositories",
+  "no_repositories",
+  "harness_repositories",
+  "script_repositories",
+  "read_only_repositories",
+  "writable_repositories",
+  "pull_request_tool",
+  "no_pull_request_tool",
+]);
+
+/** The name of each capability tag `text` opens, in order. */
+function capabilityTags(text: string): string[] {
+  return [...text.matchAll(/<capability name="([a-z_]+)">/g)].map((match) => match[1] ?? "");
+}
+
+/** `caps` with each repository capability it leaves out off. */
+function repositoryCapsOf(caps: StandingCaps): RepositoryPromptCaps {
+  return {
+    harness: caps.harness === true,
+    scripts: caps.scripts,
+    repositories: caps.repositories === true,
+    readOnlyRepositories: caps.readOnlyRepositories === true,
+    writableRepositories: caps.writableRepositories === true,
+    pullRequestTool: caps.pullRequestTool ?? null,
+  };
+}
+
+for (const { name, caps } of REPOSITORY_PROMPT_CASES) {
+  test(`resolving the repository parts alone gives them the run's text and leaves every other part: ${name}`, () => {
+    const text = readFileSync(path.join(templatesRoot(), "system.md"), "utf8");
+    const standing = standingForRepositories(text, repositoryCapsOf(caps));
+    assert.ok(!standing.includes("<pull_request_tool/>"));
+    assert.deepEqual(capabilityTags(standing), capabilityTags(text).filter((tag) => !REPOSITORY_TAGS.has(tag)));
+    assert.equal(standingForCapabilities(standing, caps), standingForCapabilities(text, caps));
+  });
+}
+
+test("a repository selection that cannot be shown leaves out every part that tells whether there is one", () => {
+  const text = readFileSync(path.join(templatesRoot(), "system.md"), "utf8");
+  const standing = standingForRepositories(text, null);
+  assert.deepEqual(capabilityTags(standing), capabilityTags(text).filter((tag) => !REPOSITORY_TAGS.has(tag)));
+  for (const phrase of ["State `repositories`", "credential helper", "Your turn\n  starts in it.", "<pull_request_tool/>"]) {
+    assert.ok(!standing.includes(phrase), phrase);
+  }
+});
+
+test("the repository parts and the Memory parts resolve apart", () => {
+  const text = readFileSync(path.join(templatesRoot(), "system.md"), "utf8");
+  const caps = repositoryCapsOf(HARNESS_CAPS);
+  assert.equal(
+    standingForMemory(standingForRepositories(text, caps), false),
+    standingForRepositories(standingForMemory(text, false), caps),
+  );
+});
+
+test("the repository capabilities name the offered pull request tool of a writable repository, and none otherwise", () => {
+  const writable = pickedRepository({ name: "shop", connection_id: "conn_a" });
+  const readOnly = pickedRepository({ name: "docs", connection_id: "conn_a", read_only: true });
+  const login = (serverId: string, remoteName: string) => ({ server_id: serverId, tools: [{ name: PULL_REQUEST_TOOL, remote_name: remoteName }] });
+  const bound = [login(GITHUB_SERVER_ID, "create_pull_request")];
+  const agent = { harness: false, scripts: true };
+  const works = { ...agent, repositories: true, readOnlyRepositories: false, writableRepositories: true, pullRequestTool: null };
+  assert.deepEqual(repositoryPromptCaps({ ...agent, repositories: [writable], mcp: bound }), { ...works, pullRequestTool: PULL_REQUEST_TOOL });
+  assert.deepEqual(repositoryPromptCaps({ ...agent, repositories: [writable], mcp: [] }), works);
+  assert.deepEqual(repositoryPromptCaps({ ...agent, repositories: [writable], mcp: [login("mcp_other", "create_pull_request")] }), works);
+  assert.deepEqual(repositoryPromptCaps({ ...agent, repositories: [writable], mcp: [login(GITHUB_SERVER_ID, "merge_pull_request")] }), works);
+  assert.deepEqual(repositoryPromptCaps({ ...agent, repositories: [readOnly], mcp: bound }), { ...works, readOnlyRepositories: true, writableRepositories: false });
+  assert.deepEqual(repositoryPromptCaps({ ...agent, repositories: [readOnly, writable], mcp: bound }), { ...works, readOnlyRepositories: true, pullRequestTool: PULL_REQUEST_TOOL });
+  assert.deepEqual(repositoryPromptCaps({ ...agent, repositories: [], mcp: bound }), { ...works, repositories: false, writableRepositories: false });
+});
 
 test("a Task's own Git workflow reaches the prompt verbatim, and the Guidelines neither contradict nor repeat it", () => {
   const text = readFileSync(path.join(templatesRoot(), "system.md"), "utf8");

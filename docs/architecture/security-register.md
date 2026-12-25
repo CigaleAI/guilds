@@ -10,7 +10,7 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
-| [SEC-86](#sec-86--studios-effective-prompt-shows-every-repository-variant-instead-of-the-agents) | Studio's effective prompt shows every repository variant instead of the agent's | Open |
+| [SEC-86](#sec-86--studios-effective-prompt-shows-every-repository-variant-instead-of-the-agents) | Studio's effective prompt shows every repository variant instead of the agent's | Fixed 2026-12-25 |
 | [SEC-85](#sec-85--guilds-that-relied-on-the-platforms-branch-and-pull-request-convention-lose-it) | Guilds that relied on the platform's branch and pull request convention lose it | Open, accepted |
 | [SEC-79](#sec-79--sandbox-http-forwarded-platform-credentials) | Sandbox HTTP forwarded platform credentials | Fixed 2026-12-17 |
 | [SEC-78](#sec-78--machine-deletion-lost-the-worker-identity) | Machine deletion lost the worker identity | Fixed 2026-12-17 |
@@ -94,7 +94,7 @@ its date (the code that held the issue is removed).
 
 ## SEC-86 — Studio's effective prompt shows every repository variant instead of the agent's
 
-**Status:** open.
+**Status:** fixed 2026-12-25 for the repository parts.
 
 **Found:** 2026-12-25, reviewing the repository part of the Guidelines.
 
@@ -103,20 +103,39 @@ its date (the code that held the issue is removed).
 (`studio/inspector.ts`), drafts (`studio/drafts.ts`), and
 `studio_get_agent_context` (`studio/prompt-tools.ts`).
 
-**Exposure:** Studio composes the Guidelines with the Memory parts
-alone resolved. For every agent, the effective prompt it shows holds
+**Exposure:** Studio composed the Guidelines with the Memory parts
+alone resolved. For every agent, the effective prompt it showed held
 the repository part, both pull request variants, and the
-`<pull_request_tool/>` placeholder, unresolved, and differs from what a
-run receives. An operator can review guidance that the run does not
-get.
+`<pull_request_tool/>` placeholder, unresolved, and differed from what
+a run receives. An operator could review guidance that the run does
+not get. That text was the shared template's, and held no repository
+name, grant, or token.
 
-**Control in place:** that part is the shared template's text. It
-holds no repository name, grant, or token, so a restricted viewer
-learns no hidden repository detail from it. A run's **System** tab
-shows the prompt the run received.
+**Fix:** Studio and `apps/orchestrator/src/generation/prepare.ts`
+resolve the repository parts through one rule, `repositoryPromptCaps`
+in `apps/orchestrator/src/coding/repository-prompt.ts`, from the
+repositories the agent can use and the pull request tool it is
+offered, named as the run calls it. Studio's State lists the same
+`repositories` as the run's. For a viewer who cannot see the agent's
+guild, Studio loads no repositories: State has none, and the
+Guidelines leave out every part that tells whether the agent has some.
 
-**Fix to make:** resolve the run's capabilities in Studio from the same
-inputs as `apps/orchestrator/src/generation/prepare.ts`.
+**Remaining:**
+
+- The other capability parts of the Guidelines are shown with their
+  tags, as the template has them.
+- Studio names every tool but the pull request tool by its own name,
+  without the prefix a subscription agent's harness gives it.
+- Studio reads the pull request tool from the stored catalog. A run
+  lists the login's tools live, so the two differ when the listing
+  changed since it was stored.
+- A viewer who cannot see the agent's guild is not told that the
+  repository parts are left out.
+- The inspector's agent config and `studio_get_agent_context`'s config
+  section still list the names of the repositories the agent picks, to
+  a viewer who cannot see its guild too, as before this fix.
+
+A run's **System** tab shows the prompt the run received.
 
 ## SEC-85 — Guilds that relied on the platform's branch and pull request convention lose it
 
