@@ -6,6 +6,8 @@
 #
 #   runtime/test/run.sh                         tests runtime/
 #   RUNTIME_DIR=<dir> runtime/test/run.sh       tests the scripts in <dir>
+#   WEBSOCKIFY_UNDER_TEST=<path> runtime/test/run.sh
+#                                               tests <path> as guilds-websockify in novnc_files_close
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd -P)"
@@ -549,6 +551,85 @@ case_display_not_probed() {
   expect "nothing connected to the display's RFB port" test ! -s "$work/stubs/connections.$port"
 }
 
+# Listens on 127.0.0.1:<port> and sends the RFB banner to every connection, which it keeps open.
+rfb_target='import socket, sys
+server = socket.create_server(("127.0.0.1", int(sys.argv[1])))
+connections = []
+while True:
+    connections.append(server.accept()[0])
+    connections[-1].sendall(b"RFB 003.008\n")'
+
+# Loads /vnc.html from 127.0.0.1:<port> on 600 connections it keeps open, then opens a WebSocket.
+# Prints how many responses said `Connection: close`, how many connections the server closed, and
+# the first WebSocket frame.
+novnc_client='import socket, sys, time
+
+def request(path, *headers):
+    connection = socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=5)
+    lines = [f"GET {path} HTTP/1.1", "Host: localhost", *headers, "", ""]
+    connection.sendall("\r\n".join(lines).encode())
+    return connection
+
+def read_until(connection, complete):
+    data = b""
+    try:
+        while not complete(data):
+            chunk = connection.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+    except OSError:
+        pass
+    return data
+
+connections, closing = [], 0
+for _ in range(600):
+    connections.append(request("/vnc.html"))
+    response = read_until(connections[-1], lambda data: data.endswith(b"\r\n\r\nnoVNC"))
+    closing += response.startswith(b"HTTP/1.1 200 ") and b"\r\nConnection: close\r\n" in response
+
+closed, deadline = 0, time.monotonic() + 3
+for connection in connections:
+    connection.settimeout(max(0.001, deadline - time.monotonic()))
+    try:
+        closed += connection.recv(1) == b""
+    except OSError:
+        pass
+
+viewer = request("/websockify", "Upgrade: websocket", "Connection: Upgrade",
+    "Sec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==", "Sec-WebSocket-Version: 13",
+    "Sec-WebSocket-Protocol: binary")
+# A 12-byte binary frame is its two-byte header and the payload.
+head, _, frame = read_until(viewer, lambda data: len(data.partition(b"\r\n\r\n")[2]) >= 14).partition(b"\r\n\r\n")
+upgraded = head.startswith(b"HTTP/1.1 101 ") and b"\r\nConnection: close" not in head
+print(f"closing={closing}")
+print(f"closed={closed}")
+print(f"upgraded={upgraded}")
+print(f"frame={frame}")'
+
+# t. Six hundred loads of a noVNC file on connections the client never closes: each response says
+# `Connection: close` and the server closes the connection, and a viewer then gets the display's
+# RFB banner over its WebSocket.
+case_novnc_files_close() {
+  local port=$((base + 100)) web="$work/novnc" out="$work/novnc.out"
+  if ! /usr/bin/python3 -c 'import websockify' 2>/dev/null; then
+    case_skipped="no websockify module for /usr/bin/python3"
+    return
+  fi
+  mkdir -p "$web"
+  printf noVNC > "$web/vnc.html"
+  python3 -c "$rfb_target" $((port + 1)) &
+  "${WEBSOCKIFY_UNDER_TEST:-$runtime/guilds-websockify}" --web "$web" "$port" "127.0.0.1:$((port + 1))" >&2 &
+  expect "the display answers" wait_for port_answers $((port + 1))
+  expect "noVNC answers" wait_for port_answers "$port"
+  timeout 60 python3 -c "$novnc_client" "$port" > "$out"
+  cat "$out" >&2
+  expect "every response says Connection: close" grep -qxF closing=600 "$out"
+  expect "the server closes every connection" grep -qxF closed=600 "$out"
+  expect "the WebSocket upgrade is accepted" grep -qxF upgraded=True "$out"
+  expect "the viewer receives the RFB banner" grep -qxF 'frame=b'\''\x82\x0cRFB 003.008\n'\' "$out"
+}
+
 environ_unreadable() {
   ! cat "/proc/$1/environ" >/dev/null 2>&1
 }
@@ -567,7 +648,7 @@ for name in stop_overlaps_restart orphan_purge siblings_untouched fail_closed su
   dead_display lock_survives_purge unreadable_bystander unreadable_child \
   unrelated_group unreadable_group ambiguous_group earlier_terminal earlier_supervisor \
   arguments_not_logged cleared_environment_member other_agent_joins_group terminal_tokens_masked \
-  display_not_probed; do
+  display_not_probed novnc_files_close; do
   case_failed=0
   case_skipped=""
   started=$SECONDS

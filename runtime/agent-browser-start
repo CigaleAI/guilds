@@ -132,8 +132,9 @@ supervise() {
   xdpyinfo -display ":${DISPLAY_NUM}" >/dev/null
 
   matchbox-window-manager -use_titlebar no >/dev/null 2>&1 &
-  websockify --web "$NOVNC_ROOT" "$NOVNC_PORT" "127.0.0.1:${VNC_PORT}" &
-  components[$!]=websockify
+  # guilds-websockify closes each file's connection, so noVNC's files leave no process behind.
+  guilds-websockify --web "$NOVNC_ROOT" "$NOVNC_PORT" "127.0.0.1:${VNC_PORT}" &
+  components[$!]=guilds-websockify
   # The sandbox host's proxy rebuilds the Host header from its own upstream address, and Chrome
   # refuses a DevTools request whose Host is not an IP address or localhost, so gost sniffs each
   # HTTP request, the WebSocket upgrade included, and sets its Host to Chrome's.

@@ -1,0 +1,31 @@
+#!/usr/bin/python3
+# Usage: guilds-websockify <websockify arguments>
+#
+# websockify, with every plain HTTP response sent with `Connection: close`.
+#
+# websockify forks one process per TCP connection and its parent holds two descriptors for each
+# live one. It serves HTTP/1.1, so a process that answered a file request waits for the next one on
+# its connection, and the sandbox host's proxy keeps such connections open without reusing them.
+# noVNC loads about a hundred files, so a few loads take the parent's descriptors past 1023, which
+# select() refuses, and every later viewer is closed before its first frame. Closing after each
+# response ends the process that sent it. The WebSocket upgrade's 101 response is left as it is,
+# and error responses (400+) already send Connection: close via Python's send_error.
+#
+# Runs on Debian's Python, the one the websockify package installs its module for.
+from websockify import websocketproxy
+
+send_response = websocketproxy.ProxyRequestHandler.send_response
+
+
+def send_response_closing_http(self, code, message=None):
+    send_response(self, code, message)
+    if code < 400 and code != 101:
+        # send_header also makes the handler stop after this response.
+        self.send_header("Connection", "close")
+
+
+# Set on the class itself: websockify's servers hold it as a default argument.
+websocketproxy.ProxyRequestHandler.send_response = send_response_closing_http
+
+if __name__ == "__main__":
+    websocketproxy.websockify_init()

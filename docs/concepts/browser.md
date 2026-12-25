@@ -232,6 +232,13 @@ refuse every viewer, since all of them arrive through websockify from
 `127.0.0.1`. Playwright in the image attaches to the agent's Chrome
 over its loopback CDP port.
 
+noVNC's files are served with `Connection: close`. websockify runs one
+process per connection, and the sandbox host's proxy keeps idle
+connections open without reusing them, so without it each file would
+leave a process behind until websockify could accept no more viewers.
+The viewer's WebSocket is not affected. `runtime/guilds-websockify`
+adds the header.
+
 `browser_screenshot` writes `screenshots/latest.jpg` in the agent's
 home.
 
