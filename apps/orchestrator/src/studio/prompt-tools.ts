@@ -9,7 +9,7 @@ import { composeAgentSystemPrompt, hydrateStanding, promptHash, schemasOffer } f
 import { studioChoice, studioTool } from "./arguments.js";
 import { STUDIO_DEFAULT_CONTEXT_SECTIONS, STUDIO_TOTAL_RETURNED_BYTES } from "./constants.js";
 import { sliceStudioBytes, truncatePayload } from "./paging.js";
-import { nextRunTaskHash, previewStateShownTo, projectOfferedToolSchemas } from "./preview.js";
+import { nextRunTaskHash, previewStateShownTo, previewRepositoryCaps, projectOfferedToolSchemas } from "./preview.js";
 import { studioActor } from "./actor.js";
 import { resolveHandle } from "./source-guild.js";
 import { wrapEvidence } from "./system.js";
@@ -100,7 +100,7 @@ type AgentContext = {
 export const studioGetAgentContext: StudioTool = studioTool({
   name: "studio_get_agent_context",
   description:
-    "Inspect current prompt sources for one source-guild agent. The first 500 words of each standing task are already in the Studio system prompt. Use this tool for the remainder of a truncated task, the full task, memory, state, config, or effective_prompt (the exact opening system message the next run would receive, with task embeds inlined). Pass agent_id or name.",
+    "Inspect current prompt sources for one source-guild agent. The first 500 words of each standing task are already in the Studio system prompt. Use this tool for the remainder of a truncated task, the full task, memory, state, config, or effective_prompt (a projection of the opening system message the next run would receive, with task embeds inlined). Pass agent_id or name.",
   parameters: GetAgentContextArguments,
   async run(deps, call, input: GetAgentContextArguments) {
     const agent = await resolveHandle(deps, call, input.agent_id);
@@ -172,8 +172,11 @@ export const studioGetAgentContext: StudioTool = studioTool({
         effectiveTask,
         preview.state,
         task.memoryText,
-        memoryEnabled,
-        memoryEnabled && schemasOffer(tools.schemas, "memory_write"),
+        {
+          memory: memoryEnabled,
+          memoryWrite: memoryEnabled && schemasOffer(tools.schemas, "memory_write"),
+          repositories: previewRepositoryCaps(agent, preview, tools),
+        },
       );
       const sliced = sliceStudioBytes(composed, want.size === 1 ? cursor : undefined);
       result.effective_prompt = {

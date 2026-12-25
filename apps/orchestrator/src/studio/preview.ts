@@ -5,6 +5,10 @@ import type { ArtifactActor } from "../artifacts/types.js";
 import type { ArtifactStore } from "../artifacts/store.js";
 import { enabledToolNames, resolvedMcp, resolvedTools } from "../access/index.js";
 import { agentLogins, agentSecrets, resolveMcpTool } from "../access/runtime.js";
+import { agentRepositoriesProblem, codingRepositoriesDatabase, loadAgentRepositories } from "../coding/agent-repositories.js";
+import { stateRepositories, type PickedRepository } from "../coding/repositories.js";
+import { repositoryPromptCaps, runToolNaming, type RepositoryPromptCaps } from "../coding/repository-prompt.js";
+import { modelSourceOf, type RunMcpConnection } from "../db/schema/index.js";
 import { listAgents, type AgentPlaceRow, type AgentRow } from "../db/agents.js";
 import { listBindingsCovering } from "../db/bindings.js";
 import { listGroupMessages } from "../db/group-chat.js";
@@ -12,13 +16,14 @@ import { bindQuery, type Queryable } from "../db/pg.js";
 import { previewConnectorState } from "../mcp/pool.js";
 import { collectRunState } from "../state/index.js";
 import { schemasFor } from "../toolbox/index.js";
+import { SCRIPT_TOOLS } from "../toolbox/script.js";
 import { CONTEXT_HISTORY_LIMIT } from "../groupchat/history.js";
 import type { Scripts } from "../scripts/catalog.js";
 import { listServers, type LoadedConnector } from "../connectors/servers.js";
 import { listMcpConnections, type McpConnectionRow } from "../db/mcp.js";
 import { connectionTools } from "../mcp/service.js";
 import { collectionCatalog, collectionCatalogShownTo, type CatalogCollection } from "../artifacts/collections.js";
-import { promptHash } from "../prompts/index.js";
+import { promptHash, schemasOffer, toolName } from "../prompts/index.js";
 
 import type { FunctionTool } from "../lib/tool-schema.js";
 import type { ScriptCatalogItem } from "../scripts/catalog.js";
@@ -34,6 +39,7 @@ export function previewDatabase(db: Queryable) {
     connectionTools: bindQuery(db, connectionTools),
     listAgents: bindQuery(db, listAgents),
     listGroupMessages: bindQuery(db, listGroupMessages),
+    ...codingRepositoriesDatabase(db),
   };
 }
 
@@ -55,26 +61,46 @@ async function catalogOrNone(listing: Promise<CatalogCollection[]>): Promise<Cat
   }
 }
 
-/** An agent's State as its next run would read it, and when it was projected. */
-export type StatePreview = { state: ReturnType<typeof collectRunState>; projected_at: string };
+/**
+ * An agent's State as its next run would read it, when it was projected, and the repositories the
+ * run would work in; null when they are hidden from the viewer the State is shown to, or when the
+ * agent's selection would stop the run.
+ */
+export type StatePreview = {
+  state: ReturnType<typeof collectRunState>;
+  projected_at: string;
+  repositories: PickedRepository[] | null;
+};
 
 /** The actor an agent's run reads its State as. */
 function runActor(agent: AgentRow): ArtifactActor {
   return agentActor({ orgId: agent.org_id, guildId: agent.guild_id, agentId: agent.id, agentName: agent.name });
 }
 
+/** The repositories the agent's next run would work in; null when its selection would stop the run. */
+async function nextRunRepositories(deps: PreviewDeps, agent: AgentRow): Promise<PickedRepository[] | null> {
+  if (!agent.config.repositories.length) {
+    return [];
+  }
+  const picked = await loadAgentRepositories(deps.db, agent);
+  return agentRepositoriesProblem(picked) === null ? picked.repositories : null;
+}
+
 /** An agent's State as its next run would read it, and when it was projected. */
 export async function previewCurrentState(deps: PreviewDeps, agent: AgentRow): Promise<StatePreview> {
-  return projectState(deps, agent, await catalogOrNone(collectionCatalog(deps.artifacts, runActor(agent))));
+  const collections = await catalogOrNone(collectionCatalog(deps.artifacts, runActor(agent)));
+  return projectState(deps, agent, collections, await nextRunRepositories(deps, agent));
 }
 
 /**
  * An agent's State as the operator `viewer` is shown it: as its next run would read it, less each
- * table in its catalog that is the own table of a guild hidden from the viewer.
+ * table in its catalog that is the own table of a guild hidden from the viewer, and less its
+ * repositories when the agent or its guild is hidden from the viewer.
  */
 export async function previewStateShownTo(deps: PreviewDeps, viewer: ArtifactActor, agent: AgentRow): Promise<StatePreview> {
   const catalog = collectionCatalogShownTo(deps.artifacts, viewer, runActor(agent));
-  return projectState(deps, agent, await catalogOrNone(catalog));
+  const hidden = viewer.hidden.guildIds.includes(agent.guild_id) || viewer.hidden.agentIds.includes(agent.id);
+  return projectState(deps, agent, await catalogOrNone(catalog), hidden ? null : await nextRunRepositories(deps, agent));
 }
 
 /**
@@ -86,8 +112,16 @@ export async function nextRunTaskHash(store: ArtifactStore, agent: AgentRow): Pr
   return promptHash(task.expanded.ok ? task.expanded.text : task.text);
 }
 
-/** An agent's State as its next run would read it, with `collections` as its catalog, and when it was projected. */
-async function projectState(deps: PreviewDeps, agent: AgentRow, collections: CatalogCollection[]): Promise<StatePreview> {
+/**
+ * An agent's State as its next run would read it, with `collections` as its catalog and
+ * `repositories` as those it works in, null to leave them out, and when it was projected.
+ */
+async function projectState(
+  deps: PreviewDeps,
+  agent: AgentRow,
+  collections: CatalogCollection[],
+  repositories: PickedRepository[] | null,
+): Promise<StatePreview> {
   const projectedAt = new Date().toISOString();
   const guildId = agent.guild_id;
   const agentId = agent.id;
@@ -106,8 +140,9 @@ async function projectState(deps: PreviewDeps, agent: AgentRow, collections: Cat
     scripts: await deps.scripts.catalog(agentId),
     maxToolCalls: Number(config.max_tool_calls ?? 50),
     connectors: previewConnectorState(await deps.db.agentLogins(agent)),
+    repositories: repositories?.length ? stateRepositories(repositories, agentId) : null,
   });
-  return { state, projected_at: projectedAt };
+  return { state, projected_at: projectedAt, repositories };
 }
 
 /** A connection's tool as Studio lists it: its namespaced and remote names, what it does, and whether it only reads. */
@@ -140,10 +175,12 @@ export type SecretSummary = { name: string; description: string };
 
 /**
  * The function schemas one agent is offered at run start, natives and connection tools; the
- * newest connection change; and the agent's configuration as text, which a publish compares.
+ * connected logins with the tools offered on each; the newest connection change; and the agent's
+ * configuration as text, which a publish compares.
  */
 export type OfferedToolSchemas = {
   schemas: FunctionTool[];
+  mcp: Array<Pick<RunMcpConnection, "server_id" | "tools">>;
   catalog_revision: string | null;
   config_hash: string;
 };
@@ -262,6 +299,7 @@ export async function projectOfferedToolSchemas(
     (name) => agent.config.memory || name !== "memory_write",
   );
   const schemas = [...schemasFor(nativeNames)];
+  const mcp: OfferedToolSchemas["mcp"] = [];
   const servers = await deps.db.listServers({ owner: { visibleTo: orgId } });
   const connections = new Map<string, McpConnectionRow>();
   let latest: string | null = null;
@@ -280,18 +318,49 @@ export async function projectOfferedToolSchemas(
       continue;
     }
     const listed = await deps.db.connectionTools(connection, server);
-    for (const tool of listed) {
-      const resolved = resolveMcpTool(rows, tool.namespaced_name, { orgId, guildId, agentId }, true);
-      if (!resolved.enabled) {
-        continue;
-      }
-      schemas.push(tool.schema);
+    const offered = listed.filter(
+      (tool) => resolveMcpTool(rows, tool.namespaced_name, { orgId, guildId, agentId }, true).enabled,
+    );
+    schemas.push(...offered.map((tool) => tool.schema));
+    if (connection.status === "connected") {
+      mcp.push({
+        server_id: server.id,
+        tools: offered.map((tool) => ({ name: tool.namespaced_name, remote_name: tool.remote_name })),
+      });
     }
   }
   const config = JSON.stringify(agent.config);
   return {
     schemas,
+    mcp,
     catalog_revision: latest,
     config_hash: config,
+  };
+}
+
+/**
+ * What the repository parts of the agent's effective prompt are resolved from, as its next run
+ * would resolve them, with the pull request tool by the name the run calls it; null when `preview`
+ * has no repositories to show: they are hidden from its viewer, or the selection would stop the run.
+ */
+export function previewRepositoryCaps(
+  agent: Pick<AgentRow, "config">,
+  preview: StatePreview,
+  tools: OfferedToolSchemas,
+): RepositoryPromptCaps | null {
+  if (preview.repositories === null) {
+    return null;
+  }
+  const { config } = agent;
+  const caps = repositoryPromptCaps({
+    harness: modelSourceOf(config).kind === "subscription",
+    scripts: config.scripting && SCRIPT_TOOLS.some((name) => schemasOffer(tools.schemas, name)),
+    repositories: preview.repositories,
+    mcp: tools.mcp,
+  });
+  const { pullRequestTool } = caps;
+  return {
+    ...caps,
+    pullRequestTool: pullRequestTool === null ? null : toolName(runToolNaming(config), pullRequestTool),
   };
 }

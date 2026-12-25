@@ -8,6 +8,23 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Changed.** The platform Guidelines describe what an agent can do in
+its writable repositories, and leave branch naming, pushes, pull
+requests, review, and delivery to its Task. **Breaking for a guild that
+relied on the earlier convention** of an `agent/<name>/<topic>` branch
+and a pull request: before upgrading, put any required branch, pull
+request, and review rules into its agents' Tasks and enable branch
+protection on the git host. After upgrading, compare the prompt of a
+fresh run, and revert to the prior build if guidance or access
+boundaries regress
+([SEC-85](docs/architecture/security-register.md#sec-85--guilds-that-relied-on-the-platforms-branch-and-pull-request-convention-lose-it)).
+
+**Fixed.** Prompt Studio's effective prompt shows the repository
+guidance, pull request tool, and State `repositories` that the agent's
+next run gets, and none of them when the agent picks a repository it
+can no longer use, since that run would not start
+([SEC-86](docs/architecture/security-register.md#sec-86--studios-effective-prompt-shows-every-repository-variant-instead-of-the-agents)).
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.
