@@ -210,7 +210,8 @@ run is completed and released, it marks the cached run not generating
 and re-reads it. Studio
 and Builder streams do the same for the coach. While a run or a coach
 generates, its data is also re-read every 2.5 s, in case the stream
-falls silent.
+falls silent. Once a run reads idle after generating, its messages are
+read again, so they hold everything the generation committed.
 
 A group message the operator sends while the agents it targets are
 generating waits in a queue in the tab (`features/guild/messageQueue.ts`)

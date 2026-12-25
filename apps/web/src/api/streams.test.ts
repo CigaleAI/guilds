@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Window } from "happy-dom";
 import type { Root } from "react-dom/client";
 import type { RunStreamState } from "./streams";
-import type { Run } from "./types/runs";
+import type { Run, RunMessage } from "./types/runs";
 
 const run: Run = {
   id: "r_1",
@@ -155,25 +155,86 @@ async function withStream<State>(
   }
 }
 
-/** Mounts `useRunStream` for run `r_1` of agent `a_1` with `run` cached, runs `check`, and unmounts it. */
-function withRunStream(
-  check: (mounted: MountedStream<RunStreamState>) => Promise<void>,
+/** A run's row at `seq`: the operator's message at 1, the agent's reply after it. */
+function runRow(seq: number, content: string): RunMessage {
+  return {
+    id: seq,
+    seq,
+    payload: { role: seq === 1 ? "user" : "assistant", content },
+    metadata: {},
+    created_at: "2026-01-01T00:00:00.000Z",
+    cost_usd: null,
+  };
+}
+
+/** What the server holds of the runs a test follows, and the paths read from it. */
+type RunServer = { runs: Map<string, Run>; messages: Map<string, RunMessage[]>; reads: string[] };
+
+/** The server's run `id` commits `reply` as its last row and stops generating. */
+function finishOnServer(server: RunServer, id: string, reply: string): void {
+  server.runs.set(id, { ...run, id, generating: false });
+  server.messages.set(id, [...(server.messages.get(id) ?? []), runRow(2, reply)]);
+}
+
+/** Re-reads the cached run alone, as the poll of a generating run does. */
+function pollRun(client: QueryClient, id: string): Promise<void> {
+  return client.refetchQueries({ queryKey: ["run", id], exact: true });
+}
+
+/**
+ * Mounts `useRunStream` and the messages of run `r_1` of agent `a_1`, and of run `otherRunId` when
+ * given, each generating with the operator's message both cached and on the server, runs `check`,
+ * and unmounts them.
+ */
+async function withRunStream(
+  check: (mounted: MountedStream<RunStreamState>, server: RunServer) => Promise<void>,
+  otherRunId?: string,
 ): Promise<void> {
-  return withStream(
-    "/api/runs/r_1/stream",
-    async (client) => {
-      const { runKeys } = await import("./queries/runs");
-      const { useRunStream } = await import("./streams");
-      client.setQueryData(runKeys.run(run.id), run);
-      client.setQueryData(runKeys.agentRuns(run.agent_id), [run]);
-      return () => useRunStream(run.agent_id, run.id);
-    },
-    check,
-  );
+  const ids = otherRunId ? [run.id, otherRunId] : [run.id];
+  const server: RunServer = {
+    runs: new Map(ids.map((id) => [id, { ...run, id }])),
+    messages: new Map(ids.map((id) => [id, [runRow(1, `question of ${id}`)]])),
+    reads: [],
+  };
+  const nodeFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const path = String(input);
+    server.reads.push(path);
+    const [, id = "", messages] = /^\/api\/runs\/([^/]+)(\/messages)?$/.exec(path) ?? [];
+    return Response.json(messages ? server.messages.get(id) : server.runs.get(id));
+  };
+  try {
+    await withStream(
+      "/api/runs/r_1/stream",
+      async (client) => {
+        const { runKeys, useRun, useRunMessages } = await import("./queries/runs");
+        const { useRunStream } = await import("./streams");
+        client.setDefaultOptions({ queries: { staleTime: Infinity } });
+        for (const id of ids) {
+          client.setQueryData(runKeys.run(id), server.runs.get(id));
+          client.setQueryData(runKeys.runMessages(id), server.messages.get(id));
+        }
+        client.setQueryData(runKeys.agentRuns(run.agent_id), [run]);
+        const useFollowedRun = (id: string | undefined) => {
+          useRun(id);
+          useRunMessages(id);
+          return useRunStream(run.agent_id, id);
+        };
+        return () => {
+          useFollowedRun(otherRunId);
+          return useFollowedRun(run.id);
+        };
+      },
+      (mounted) => check(mounted, server),
+    );
+  } finally {
+    globalThis.fetch = nodeFetch;
+  }
 }
 
 test("finished_clears_generating_on_the_cached_run", async () => {
-  await withRunStream(async ({ client, source, settle }) => {
+  await withRunStream(async ({ client, source, settle }, server) => {
+    finishOnServer(server, "r_1", "the reply");
     await settle(() =>
       source.send("generation.finished", '{"generation": 1, "standing": "completed"}'),
     );
@@ -215,6 +276,70 @@ test("a_reconnect_drops_the_streamed_turn_and_progress", async () => {
     await settle(() => source.onopen?.());
     assert.equal(state().live, null);
     assert.equal(state().progress.size, 0);
+  });
+});
+
+test("a_run_that_reads_idle_rereads_its_messages_while_the_stream_is_silent", async () => {
+  await withRunStream(async ({ client, source, settle }, server) => {
+    await settle(() => source.onopen?.());
+    server.reads.length = 0;
+    await settle(() => pollRun(client, "r_1"));
+    assert.deepEqual(server.reads, ["/api/runs/r_1"], "a generating run's messages are not polled");
+
+    finishOnServer(server, "r_1", "the reply");
+    await settle(() => pollRun(client, "r_1"));
+    await settle(() => undefined);
+    assert.deepEqual(client.getQueryData(["run", "r_1", "messages"]), [
+      runRow(1, "question of r_1"),
+      runRow(2, "the reply"),
+    ]);
+    assert.deepEqual(server.reads.slice(1), ["/api/runs/r_1", "/api/runs/r_1/messages"]);
+  });
+});
+
+test("two_runs_of_an_agent_that_read_idle_each_show_their_own_reply", async () => {
+  await withRunStream(async ({ client, settle }, server) => {
+    for (const id of ["r_1", "r_2"]) {
+      finishOnServer(server, id, `reply of ${id}`);
+      await settle(() => pollRun(client, id));
+      await settle(() => undefined);
+    }
+    for (const id of ["r_1", "r_2"]) {
+      assert.deepEqual(client.getQueryData(["run", id, "messages"]), [
+        runRow(1, `question of ${id}`),
+        runRow(2, `reply of ${id}`),
+      ]);
+    }
+  }, "r_2");
+});
+
+test("a_committed_message_replaces_the_cached_row_of_its_seq", async () => {
+  await withRunStream(async ({ client, source, settle }) => {
+    const messagesKey = ["run", "r_1", "messages"];
+    const last = runRow(2, "the reply");
+    await settle(() => client.setQueryData(messagesKey, [runRow(1, "before"), last]));
+    const committed = runRow(1, "after");
+    await settle(() => source.send("message.committed", JSON.stringify(committed)));
+    assert.deepEqual(client.getQueryData(messagesKey), [committed, last]);
+  });
+});
+
+test("events_delayed_past_the_idle_read_duplicate_no_row", async () => {
+  await withRunStream(async ({ client, source, settle }, server) => {
+    const rows = [runRow(1, "question of r_1"), runRow(2, "the reply")];
+    const messagesKey = ["run", "r_1", "messages"];
+    finishOnServer(server, "r_1", "the reply");
+    await settle(() => pollRun(client, "r_1"));
+    await settle(() => undefined);
+    assert.deepEqual(client.getQueryData(messagesKey), rows);
+
+    await settle(() => source.send("message.committed", JSON.stringify(rows[1])));
+    assert.deepEqual(client.getQueryData(messagesKey), rows);
+    await settle(() =>
+      source.send("generation.finished", '{"generation": 1, "standing": "completed"}'),
+    );
+    await settle(() => undefined);
+    assert.deepEqual(client.getQueryData(messagesKey), rows);
   });
 });
 

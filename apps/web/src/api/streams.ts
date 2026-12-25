@@ -22,7 +22,7 @@ import { guildKeys } from "./queries/guilds";
 import { issueKeys } from "./queries/issues";
 import { noteKeys } from "./queries/notes";
 import { recipeKeys } from "./queries/recipes";
-import { runKeys } from "./queries/runs";
+import { runKeys, useRun } from "./queries/runs";
 import { scheduleKeys } from "./queries/schedules";
 import { scriptKeys } from "./queries/scripts";
 import { studioKeys } from "./queries/studio";
@@ -190,11 +190,26 @@ const runEvents = Object.keys(runEventGuards);
 /** What a run's stream shows before it is committed: the turn being written, and running calls' progress. */
 export type RunStreamState = { live: LiveTurn | null; progress: ToolProgress };
 
+/** Re-reads a run's messages when its cached view stops generating, whether a poll or the stream said so. */
+function useMessagesRereadOnIdle(runId: string | undefined): void {
+  const client = useQueryClient();
+  const generating = useRun(runId).data?.generating ?? false;
+  const generatingRunId = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (runId && !generating && generatingRunId.current === runId) {
+      void client.invalidateQueries({ queryKey: runKeys.runMessages(runId) });
+    }
+    generatingRunId.current = generating ? runId : undefined;
+  }, [client, runId, generating]);
+}
+
 /**
  * Follows one open run: streamed reasoning and text arrive as `live`, the lines a running tool
  * call reports arrive as `progress` until its result is committed, committed rows go straight
- * into the cached transcript, and the end of a generation marks the cached run idle and
- * refreshes it. Each (re)connect drops what was streamed and re-reads the run.
+ * into the cached transcript, each replacing the row of its seq, and the end of a generation
+ * marks the cached run idle and refreshes it. Once the cached run stops generating, even when the
+ * stream is silent, its messages are re-read. Each (re)connect drops what was streamed and
+ * re-reads the run.
  */
 export function useRunStream(agentId: string, runId: string | undefined): RunStreamState {
   const client = useQueryClient();
@@ -206,6 +221,7 @@ export function useRunStream(agentId: string, runId: string | undefined): RunStr
     setLive(null);
     setProgress(new Map());
   }
+  useMessagesRereadOnIdle(runId);
   const refreshRun = () => {
     if (!runId) return;
     void client.invalidateQueries({ queryKey: runKeys.run(runId) });
@@ -242,8 +258,10 @@ export function useRunStream(agentId: string, runId: string | undefined): RunStr
           setLive((turn) => applyLiveDelta(turn, "assistant.delta", delta)),
         "message.committed": (message) => {
           client.setQueryData<RunMessage[]>(runKeys.runMessages(runId), (messages) =>
-            messages && !messages.some((known) => known.seq === message.seq)
-              ? [...messages, message].sort((a, b) => a.seq - b.seq)
+            messages
+              ? [...messages.filter((known) => known.seq !== message.seq), message].sort(
+                  (a, b) => a.seq - b.seq,
+                )
               : messages,
           );
           const { payload } = message;
