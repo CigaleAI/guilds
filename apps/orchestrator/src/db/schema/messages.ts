@@ -106,6 +106,8 @@ export type BrowserUsageMetadata = {
   llm_output_tokens: number;
   llm_cost_usd: number;
   cost_usd: number;
+  /** Set when a part of the call had no known price, which the costs count as zero. */
+  has_unpriced_part?: true;
 };
 
 /**

@@ -276,6 +276,8 @@ export type RunMetadata = {
   wake_reopened_generation?: number;
   /** When the run first generated with the agent-optimized browser on and the System One key not set. */
   browse_integration_off_at?: string;
+  /** Set once the run's failure is counted in its guild's daily usage, so no later completion counts it again. */
+  usage_failure_counted?: true;
 };
 
 export const agents = pgTable(

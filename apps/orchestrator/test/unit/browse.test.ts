@@ -149,6 +149,7 @@ test("browser usage sums the jev and llm lines with the dollars fastbrowse meter
   assert.equal(usage.llm_output_tokens, 80);
   assert.equal(usage.llm_cost_usd, 0.03);
   assert.equal(usage.cost_usd.toFixed(6), "0.042000");
+  assert.equal("has_unpriced_part" in usage, false);
 });
 
 test("an llm line without dollars is priced from the model catalog", () => {
@@ -158,6 +159,15 @@ test("an llm line without dollars is priced from the model catalog", () => {
   const usage = browserUsageOf(model, [costLine({ component: "llm", dollars: null, input_tokens: 2000, output_tokens: 300 })]);
   assert.equal(usage.llm_cost_usd, expected);
   assert.equal(usage.cost_usd, expected);
+});
+
+test("an llm line of a model without a catalog price counts 0 and is marked, beside the priced lines", () => {
+  const usage = browserUsageOf("unknown/model", [
+    costLine({ component: "jev", dollars: 0.01, input_tokens: 10, output_tokens: 1 }),
+    costLine({ component: "llm", dollars: null, input_tokens: 2000, output_tokens: 300 }),
+  ]);
+  assert.equal(usage.cost_usd, 0.01);
+  assert.equal(usage.has_unpriced_part, true);
 });
 
 test("a jev line without dollars counts 0 and logs a warning", () => {
@@ -170,6 +180,7 @@ test("a jev line without dollars counts 0 and logs a warning", () => {
   assert.equal(usage.jev_input_tokens, 40);
   assert.equal(usage.jev_cost_usd, 0);
   assert.equal(usage.cost_usd, 0);
+  assert.equal(usage.has_unpriced_part, true);
   assert.deepEqual(
     logs.filter((line) => line.operation === "browse.cost").map((line) => line.level),
     ["warn"],

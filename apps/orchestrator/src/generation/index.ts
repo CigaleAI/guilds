@@ -564,7 +564,7 @@ export class GenerationLoop implements GroupRunner {
       }
       const entry = {
         at: now.toISOString(),
-        generation: 1,
+        generation: Math.max(1, (await this.db.nextGeneration(run.id)) - 1),
         operation: "generation.interrupted",
         error_type: "Interrupted",
         message: "orchestrator restarted",
