@@ -32,6 +32,7 @@ import { handlePattern } from "../../app/names";
 import { MachinesTab } from "../machines/MachinesTab";
 import { MembersTab } from "./MembersTab";
 import { canManageMembers } from "./members";
+import { UsageTrendCharts } from "./UsageTrendCharts";
 
 const coreTabs = [
   { value: "general", label: "General" },
@@ -467,6 +468,9 @@ function Usage() {
     <Scroll>
       <Group title={`All of ${organisation.name}`}>
         <StatBand stats={usageStats(organisation)} />
+      </Group>
+      <Group title="Agent activity in visible guilds">
+        <UsageTrendCharts />
       </Group>
       <Group title="By guild and agent">
         <div className="flex flex-col overflow-hidden rounded-xl bg-surface">
