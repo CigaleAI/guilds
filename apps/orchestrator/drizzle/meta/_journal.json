@@ -274,6 +274,13 @@
       "when": 1797606000000,
       "tag": "0039_org_max_file_mib",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797613200000,
+      "tag": "0041_guild_daily_usage",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { PLATFORM_SEED_TOOLS } from "../../src/access/runtime.js";
 import { existsSync, mkdirSync, readFileSync as _readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import type { RunError } from "../../src/db/schema/index.js";
 import { after, describe, test } from "node:test";
 import { DeliveryBusyError } from "../../src/groupchat/delivery.js";
 import { CONTEXT_HISTORY_LIMIT } from "../../src/groupchat/history.js";
@@ -510,6 +511,23 @@ describe("generation", { concurrency: 1 }, () => {
     await loop.reconcile();
     assert.equal(db.run.status, "active");
     assert.deepEqual(db.run.errors, []);
+  });
+
+  test("reconcile_records_the_interruption_on_the_run's_latest_generation", async () => {
+    const db = new FakeDB({});
+    db.run.kind = "schedule";
+    db.messages.push({
+      id: 9,
+      seq: 9,
+      payload: { role: "user", content: "wake" },
+      metadata: { generation: 2, source: "wake" },
+      created_at: new Date(),
+    });
+    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), new FakeSandboxes());
+    await loop.reconcile();
+    assert.equal(db.run.status, "completed");
+    const [interruption] = db.run.errors as RunError[];
+    assert.deepEqual([interruption?.operation, interruption?.generation], ["generation.interrupted", 2]);
   });
 
   test("mcp_tool_call_dispatches_to_pool", async () => {

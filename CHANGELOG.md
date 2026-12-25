@@ -8,6 +8,12 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** **Settings › Usage** charts the last 30 UTC days of the
+guilds you can see: tokens in and out, known spend, and failed runs,
+each with its daily values as a table. `GET /api/usage/daily` returns
+the same figures. Counting starts when the box takes this version;
+earlier days read as unavailable.
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.

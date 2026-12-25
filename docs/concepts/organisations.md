@@ -219,7 +219,8 @@ another type is 422 naming it.
   user is the only admin of a guild in the organisation. 404 for an
   unknown member.
 - usage: `GET /api/usage` returns the current organisation's guilds
-  the caller may see, by guild and agent ([Usage](usage.md))
+  the caller may see, by guild and agent, and `GET /api/usage/daily`
+  their last 30 days summed ([Usage](usage.md))
 - machines: `GET /api/orgs/:id/machines` for members; `POST`,
   `PATCH`, and `DELETE` for owners and admins
   ([Machines](machines.md))

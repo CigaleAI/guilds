@@ -3,7 +3,7 @@ import { RowMissing } from "./errors.js";
 import { formatJsonb } from "./codecs.js";
 import { type Queryable, stamp, withTransaction } from "./pg.js";
 import { messages, runs, type MessageMetadata, type MessagePayload, type RunError, type RunMetadata, type RunScriptSnapshot, type SecretRef } from "./schema/index.js";
-import { incrementUsage, messageCostUsd } from "./usage.js";
+import { countTerminalFailure, incrementUsage, messageCostUsd } from "./usage.js";
 
 /** What a run listing filters on; every field left out matches every run. */
 export type RunHeaderFilter = {
@@ -449,11 +449,15 @@ export async function mergeRunMetadata(
   );
 }
 
+/** Completes the run, and counts it in its guild's daily usage when it ended in failure. */
 export async function completeRun(pool: Queryable, runId: string, now: Date): Promise<void> {
-  await pool.query(`UPDATE runs SET status = 'completed', updated_at = $2 WHERE id = $1`, [
-    runId,
-    stamp(now),
-  ]);
+  await withTransaction(pool, async (client) => {
+    await client.query(`UPDATE runs SET status = 'completed', updated_at = $2 WHERE id = $1`, [
+      runId,
+      stamp(now),
+    ]);
+    await countTerminalFailure(client, runId, now);
+  });
 }
 
 export async function reopenRun(pool: Queryable, runId: string, now: Date): Promise<void> {
@@ -487,6 +491,10 @@ export async function reopenForWake(
   return Boolean(result.rowCount);
 }
 
+/**
+ * Completes a group run and moves its agent's delivered mark, and counts the run in its guild's
+ * daily usage when it ended in failure.
+ */
 export async function completeGroupDelivery(
   pool: Queryable,
   delivery: GroupDelivery,
@@ -497,6 +505,7 @@ export async function completeGroupDelivery(
       delivery.id,
       stamp(now),
     ]);
+    await countTerminalFailure(client, delivery.id, now);
     await client.query(
       `UPDATE agents
        SET group_chat_delivered_through = GREATEST(group_chat_delivered_through, $2)

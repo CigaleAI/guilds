@@ -10,6 +10,7 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-87](#sec-87--daily-usage-sums-could-show-a-member-a-hidden-guilds-activity) | Daily usage sums could show a member a hidden guild's activity | Fixed 2026-12-25 |
 | [SEC-79](#sec-79--sandbox-http-forwarded-platform-credentials) | Sandbox HTTP forwarded platform credentials | Fixed 2026-12-17 |
 | [SEC-78](#sec-78--machine-deletion-lost-the-worker-identity) | Machine deletion lost the worker identity | Fixed 2026-12-17 |
 | [SEC-77](#sec-77--a-cursor-turn-loads-the-plugins-of-the-account-it-runs-on) | A Cursor turn loads the plugins of the account it runs on | Open |
@@ -89,6 +90,39 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-87 — Daily usage sums could show a member a hidden guild's activity
+
+**Status:** fixed 2026-12-25.
+
+**Found:** 2026-12-25, in the design of the daily usage trend.
+
+**Where:** `GET /api/usage/daily`
+(`apps/orchestrator/src/usage/view.ts`), and the trend the operator
+app keeps for **Settings › Usage**
+(`apps/web/src/api/queries/org.ts`).
+
+**Exposure:** a private guild shows only to its operators. A daily sum
+over every guild of the organisation would tell any member when a
+guild they cannot see was active, what it spent, and how many of its
+runs failed. The counts of partial, missing, unpriced, and
+subscription reports would tell it as well, even with the figures
+themselves left out. A trend cached under one key could show one
+operator's or organisation's sums to the next.
+
+**Fix:** the route lists the guilds of the current organisation the
+caller can see, by the rule `GET /api/usage` uses, and the query sums
+the rows of those guilds alone, their report counts included. A caller
+who can see no guild gets zeros, never the organisation's total. The
+app keys the trend by organisation and user. The regression test is
+"a member's trend holds nothing of a guild they cannot see, and
+follows its visibility" in
+[`daily-usage.test.ts`](../../apps/orchestrator/test/integration/daily-usage.test.ts).
+
+**Residual risk:** the lifetime totals of `GET /api/usage` count the
+whole organisation, and their `archived` entry holds the guilds the
+caller cannot see ([Usage](../concepts/usage.md#counters)). A member
+who reads them over time still learns that such guilds are active.
 
 ## SEC-79 — Sandbox HTTP forwarded platform credentials
 

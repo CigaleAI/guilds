@@ -585,6 +585,8 @@ Core's tables:
 - mcp_tools
 - bindings
 - usage_counters
+- guild_daily_usage
+- daily_usage_collection
 - artifacts
 - artifact_collections
 - artifact_access

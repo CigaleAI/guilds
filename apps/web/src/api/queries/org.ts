@@ -9,6 +9,7 @@ import type {
   Org,
   User,
   OrgUsage,
+  UsageTrend,
   NewMember,
   MemberRoleChange,
   OrgInput,
@@ -17,12 +18,14 @@ import type {
 
 /**
  * Query keys of the organisation, its members and the operator's profile. Identity is fixed for the
- * page's life, so keys carry no user or org.
+ * page's life, so `identity` and `orgUsage` carry no user or org; the usage trend names both, since
+ * it sums the guilds that operator can see there.
  */
 export const orgKeys = {
   orgMembers: (orgId: string) => ["org", orgId, "members"] as const,
   identity: ["identity"] as const,
   orgUsage: ["usage", "org"] as const,
+  usageTrend: (orgId: string, userId: string) => ["usage", "trend", orgId, userId] as const,
 };
 
 export function useOrgMembers(orgId: string) {
@@ -106,5 +109,13 @@ export function useOrgUsage() {
     queryKey: orgKeys.orgUsage,
     queryFn: () => api<{ organisation: OrgUsage }>("/api/usage"),
     select: (data) => data.organisation,
+  });
+}
+
+/** The last 30 UTC days' usage of the guilds the operator `userId` can see in the current organisation, `orgId`. */
+export function useOrgUsageTrend(orgId: string, userId: string) {
+  return useQuery({
+    queryKey: orgKeys.usageTrend(orgId, userId),
+    queryFn: () => api<UsageTrend>("/api/usage/daily"),
   });
 }

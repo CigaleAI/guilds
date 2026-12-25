@@ -66,9 +66,37 @@ its own total; its guild, organisation, and instance totals keep what
 it spent. Deleting a guild drops the guild's total and its agents';
 the organisation and instance totals keep them.
 
+### Daily rows
+
+Each guild also has one row per UTC date, for the trend in
+**Settings › Usage**. The insert that adds a message to the totals
+adds it to the row of its guild and of the date it is made on:
+
+- **Tokens in and out**: model, harness, image, video, and browse
+  calls together. Cache reads are part of the input and count once.
+- **Known cost**: what the totals count as cost. A call with no known
+  price adds 0 and counts as **unpriced**. A harness turn has no
+  price: it adds 0 and counts as a **subscription** turn.
+- **Partial** turns: harness turns whose tokens are a floor.
+- **Missing** turns: harness turns that reported no tokens. Each also
+  counts as a **subscription** turn. They count here and in no total.
+- **Failed runs**: a run counts once, in the guild its agent is in,
+  on the date it first completes with a failure. It failed when its
+  last error is of its latest generation and is not the run's cancel.
+  The cancel of its pending wake-up is no error of the run: a run that
+  ended on a cap counts as failed with or without one. A run
+  whose later generation succeeded recovered and does not count, nor
+  does a run that is still active, such as a direct run open for the
+  operator's next message.
+
+Daily rows start when the box takes the version that has them. Nothing
+is filled in for earlier dates. A row names no agent, so what an agent
+used stays with its guild when the agent is deleted. Deleting a guild
+deletes its rows.
+
 Model calls of the [Prompt Studio](prompt-studio.md) coach and of the
 [Guild builder](guild-builder.md) belong to no agent. They count in the
-organisation, monthly, and instance totals only. The Studio coach
+organisation, monthly, and instance totals only, and in no daily row. The Studio coach
 and the Builder each show as a row of their own.
 
 ### Image calls
@@ -131,6 +159,16 @@ logged and never fails the run
   **Builder** each have a row, and so does **Deleted guilds and
   agents**: what the organisation's total holds beyond the rows
   listed.
+  **Agent activity in visible guilds** charts the last 30 UTC days,
+  today included and in progress: tokens in and out, known spend, and
+  failed runs. It sums the guilds the operator can see, without the
+  Studio coach, the Builder, and deleted guilds, so it can differ from
+  the totals above it. Days before daily counting began read
+  **Unavailable**, and the day it began is partial. Partial tokens
+  read **at least**; missing ones **incomplete data**, or **tokens not
+  reported** when the day has no others. Usage without a price reads
+  **price unavailable** or **no subscription price**, never $0. Each
+  chart holds its **Daily values** as a table.
 - The **run flow** in a run's transcript shows the tokens and cost of
   each step and of the whole generation, and a reply its own. A harness
   turn's partial tokens read **at least**, and a turn with none
@@ -150,6 +188,9 @@ logged and never fails the run
 | Deleting an agent | drops its own total; parent totals keep its spend |
 | Deleting a guild | drops the guild's and its agents' totals; organisation and instance keep them |
 | Monthly totals | per organisation, by UTC month |
+| Daily rows | per guild, by UTC date, from the date the box began to count them; deleted with the guild |
+| Trend | the last 30 UTC dates, summed over the guilds the caller can see |
+| Failed runs | one per run, on the date it first completes with a failure; cancelled and recovered runs do not count, and a cancelled wake-up does not hide a failure |
 | Usage callback failure | logged; the run goes on |
 
 ## Reference
@@ -177,7 +218,9 @@ Each tool row of a browse call stores `metadata.browser_usage`:
 `model`, the browsing service's `jev_input_tokens`,
 `jev_output_tokens`, and `jev_cost_usd`, the driving model's
 `llm_input_tokens`, `llm_output_tokens`, and `llm_cost_usd`, and
-their sum `cost_usd`, which is also its `messages.cost_usd`.
+their sum `cost_usd`, which is also its `messages.cost_usd`, and
+`has_unpriced_part` when a part of the call had no known price and
+counts as 0.
 Each tool row of an image call that made an image stores
 `metadata.image_usage`: `model`, `input_tokens`, `output_tokens`,
 `cost_usd`, which is also its `messages.cost_usd`, and `cost_source`
@@ -225,6 +268,23 @@ listed guilds, `studio`, and `builder`, each figure floored at zero,
 and null when nothing is left. It therefore holds deleted guilds and
 agents, and guilds the caller cannot see.
 
+### Daily usage
+
+`guild_daily_usage` holds one row per `(guild_id, day)`, the day being
+the UTC date: `input_tokens`, `output_tokens`, `cost_usd`,
+`failed_runs`, `subscription_reports`, `unpriced_reports`,
+`partial_reports`, `missing_token_reports`, and `updated_at`. The
+token columns include browse tokens. `daily_usage_collection` holds
+one row, whose `started_at` is when the migration that made the tables
+ran.
+
+A run whose failure was counted has `usage_failure_counted` in its
+`metadata`, set in the transaction that completes it, so completing it
+again counts nothing. A run whose last error is `generation.cancelled`
+was cancelled and did not fail. `wake.cancelled`, recorded after the
+cap error when a capped run's pending wake-up is cancelled, is passed
+over: the error before it decides.
+
 ### HTTP
 
 | Route | Returns |
@@ -232,12 +292,20 @@ agents, and guilds the caller cannot see.
 | `GET /api/agents/:id/usage` | the agent's totals, `workspace_mib`, `max_workspace_mib`, and its `machine` with its own disk figures |
 | `GET /api/guilds/:id/usage` | the guild's totals and `agents`, each with its totals |
 | `GET /api/usage` | `{ organisation }`: the current organisation's totals, `studio`, `builder`, `archived`, and `guilds` with their `agents`, limited to the guilds the caller can see |
+| `GET /api/usage/daily` | `{ collection_started_at, days }`: 30 UTC dates, oldest first, summed over the guilds of the current organisation the caller can see |
 
 Each set of totals carries `input_tokens`, `output_tokens`,
 `cache_read_tokens`, `total_tokens`, `cost_usd`, `calls`,
 `browser_input_tokens`, `browser_output_tokens`, `browser_cost_usd`,
 `browser_calls`, and `updated_at` (null before the first call).
 `total_tokens` is model input plus output.
+
+Each entry of `days` carries `date` (`YYYY-MM-DD`), `in_progress` (true
+on today alone), `coverage`, and the eight counts of a daily row.
+`coverage` is `unavailable` before the date of
+`collection_started_at`, where every count is null; `partial` on that
+date; and `complete` after it, where an idle day's counts are 0. The
+route takes no parameters. A caller who can see no guild gets zeros.
 
 ### Usage callback
 
@@ -249,8 +317,12 @@ gate.
 ### Code
 
 - `apps/orchestrator/src/usage/index.ts`: counters, totals, the usage tree
+- `apps/orchestrator/src/db/usage.ts`: the counters, the daily rows,
+  what a message adds to them, and when a run counts as failed
+- `apps/orchestrator/src/usage/daily.ts`: the 30-day series
 - `apps/orchestrator/src/llm/cost.ts`: catalog pricing
 - `apps/orchestrator/src/browse/cost.ts`: a browse call's
   `browser_usage`
 - `apps/orchestrator/src/llm/credentials.ts`: `onUsage`
-- `apps/orchestrator/src/usage/view.ts`: the organisation, guild, and agent listings
+- `apps/orchestrator/src/usage/view.ts`: the organisation, guild, and agent listings, and the organisation's trend
+- `apps/web/src/features/settings/usageTrend.ts`: what the charts show
