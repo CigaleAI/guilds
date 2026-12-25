@@ -253,6 +253,10 @@ without the model and the agent. `scripts/preview-stack.sh down`
 (`make preview-down`) removes the containers, the built image, and
 the state directory.
 
+With `PREVIEW_FAKE_NOTION=1`, or the label `preview-fake-notion` beside
+`preview`, the preview also carries a fake Notion and a scripted coach
+model ([Preview with a fake Notion](preview-fake-notion.md)).
+
 ## Tests
 
 The orchestrator's tests run on Node's test runner through `tsx`

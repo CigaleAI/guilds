@@ -18,6 +18,11 @@
 #   PREVIEW_MODEL          required; a {provider}/{model} id, the provider being the part before the first slash
 #   PREVIEW_RUNTIME_IMAGE  the agent runtime image, pulled; ghcr.io/cigaleai/guilds-agent-runtime:latest by default
 #   PREVIEW_PORT           the orchestrator's loopback port; 18090 by default. `down` reads it too
+#   PREVIEW_FAKE_NOTION    1 adds a fake Notion and a scripted coach model to the preview
+#                          (docs/contributing/preview-fake-notion.md); any other value leaves them out
+#
+# Unset in the preview workflow (.github/workflows/preview.yml), it is 1 when the pull request whose
+# event started the job also carries the `preview-fake-notion` label, read from GITHUB_EVENT_PATH.
 set -euo pipefail
 
 # The stack takes its values from the copy's .env, never from the caller's shell or a Makefile's exports.
@@ -38,6 +43,7 @@ export ORCHESTRATOR_PORT="$port"
 export HARNESS_MCP_PORT="$((port + 1))"
 base="http://127.0.0.1:$port"
 compose=(docker compose --project-name "$project" -f docker-compose.yml -f docker-compose.preview.yml)
+logged=(orchestrator caddy cloudflared)
 
 fail() {
   echo "preview: $*" >&2
@@ -60,7 +66,7 @@ remove_failed_preview() {
   local status=$?
   if [[ $status -ne 0 ]]; then
     if [[ -f "$tree/.env" ]]; then
-      (cd "$tree" && "${compose[@]}" logs --tail 40 orchestrator caddy cloudflared >&2 2>/dev/null) || true
+      (cd "$tree" && "${compose[@]}" logs --tail 40 "${logged[@]}" >&2 2>/dev/null) || true
     fi
     remove_preview
   fi
@@ -87,7 +93,45 @@ id_of() {
   python3 -c 'import json, sys; d = json.load(sys.stdin); print((d[0] if isinstance(d, list) else d)["id"])'
 }
 
+# Adds the fake Notion's container to the preview and sends the orchestrator's connector traffic
+# through its proxy. The token its login holds is this preview's own and is written to no file.
+add_fake_notion() {
+  FAKE_NOTION_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+  export FAKE_NOTION_TOKEN
+  compose+=(-f docker-compose.preview-fake-notion.yml)
+  logged+=(fake-notion)
+  set_env ADAPTER_PROXY_URL http://fake-notion:3128
+}
+
+# Connects the organisation $1 to the fake Notion and the scripted coach. The seed runs in the
+# orchestrator's container, on a copy that is no part of its image, with the token on stdin.
+seed_fake_notion() {
+  local folder=scripts/preview/fake-notion
+  if ! {
+    "${compose[@]}" exec -T orchestrator mkdir -p "/app/$folder" </dev/null &&
+      "${compose[@]}" cp "$folder/fixture.mjs" "orchestrator:/app/$folder/fixture.mjs" &&
+      "${compose[@]}" cp "$folder/seed.ts" "orchestrator:/app/$folder/seed.ts" &&
+      printf '%s' "$FAKE_NOTION_TOKEN" |
+      "${compose[@]}" exec -T orchestrator node --import tsx "/app/$folder/seed.ts" "$1" http://fake-notion:8082/v1
+  } >&2; then
+    fail "the fake Notion could not be seeded"
+  fi
+}
+
+# Whether this preview carries the fake Notion: PREVIEW_FAKE_NOTION when set, else the label on the
+# pull request of the workflow event that started the job.
+wants_fake_notion() {
+  if [[ -n "${PREVIEW_FAKE_NOTION+set}" ]]; then
+    [[ "$PREVIEW_FAKE_NOTION" == 1 ]]
+    return
+  fi
+  [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] || return 1
+  python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-fake-notion" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
+}
+
 up() {
+  local fake_notion=""
+  if wants_fake_notion; then fake_notion=1; fi
   for name in PREVIEW_PASSWORD PREVIEW_MODEL_KEY PREVIEW_MODEL; do
     [[ -n "${!name:-}" ]] || fail "$name is required"
   done
@@ -110,6 +154,7 @@ up() {
     echo "preview: $runtime_image could not be pulled, so no agent machine can start: $(tail -n 1 "$state/pull.log")" >&2
   fi
   set_env SANDBOX_IMAGE "$runtime_image"
+  if [[ -n "$fake_notion" ]]; then add_fake_notion; fi
 
   local caddy_image
   caddy_image="$("${compose[@]}" config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["caddy"]["image"])')"
@@ -155,6 +200,8 @@ up() {
       curl -fsS -o /dev/null -H "Content-Type: application/json" --data-binary @- "$base/api/guilds/$guild/agents" ||
       fail "the preview agent could not be created"
   fi
+
+  if [[ -n "$fake_notion" ]]; then seed_fake_notion "$org"; fi
 
   # From outside: the tunnel's hostname can take a while to resolve.
   local code=""

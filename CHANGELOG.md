@@ -21,6 +21,10 @@ that Builder session until its recipe is applied.
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.
 
+**Added.** For developers: a pull request's preview can carry a fake
+Notion and a scripted coach model, with the label
+`preview-fake-notion`.
+
 **Changed.** **Prompt map** is a guild tab after **State**, at
 `/guilds/<id>/prompts`. Links to the old `…/state/prompts` address
 open it.
