@@ -9,6 +9,10 @@
 # It holds the agent's browser lock, then its terminal lock, for the whole stop, so no start runs
 # in between; the locks are in /run/guilds/.locks, which a purge keeps. The pid files name the
 # process groups the starts made, and one is removed only while it still names the group stopped.
+# A named group is signalled only when proven the agent's (a member started with its home, or an
+# earlier runtime's terminal or browser supervisor of the agent), checked again before KILL;
+# another agent's or no one's is left alone, and one that may be the agent's fails the stop.
+# A failure names processes by pid, marks, and command name only.
 # A process is the agent's when the environment it was started with holds exactly
 # GUILDS_AGENT_HOME=/home/<agent id>, and its browser's when it also holds exactly
 # GUILDS_BROWSER_SUPERVISE=1: that finds the ones no pid file names, as a supervisor whose pid file
