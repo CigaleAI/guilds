@@ -17,7 +17,7 @@ import {
   nextConversationSeq,
   type ConversationKind,
 } from "../../src/db/conversations.js";
-import { connectMcp, replaceMcpTools } from "../../src/db/mcp.js";
+import { connectMcp, deleteMcpConnection, replaceMcpTools } from "../../src/db/mcp.js";
 import { insertMember } from "../../src/db/orgs.js";
 import type { Queryable } from "../../src/db/pg.js";
 import { insertUser } from "../../src/db/users.js";
@@ -28,6 +28,8 @@ import { McpPool, type McpToolCall, type RemoteCall } from "../../src/mcp/pool.j
 import { CALL_TOOL_TIMEOUT_MS } from "../../src/mcp/session.js";
 import { proxyFetch } from "../../src/net/http.js";
 import { NotesStore } from "../../src/notes/store.js";
+import { logWriter } from "../../src/observability/log.js";
+import { sentryCapture } from "../../src/observability/sentry.js";
 import type { NotionWriteProposal } from "../../src/notion-writes/proposal.js";
 import { recipeApply } from "../../src/recipes/apply.js";
 import { agentSchedules } from "../../src/schedules/service.js";
@@ -162,10 +164,13 @@ async function openBox(pooled: PoolOver | null = null) {
   const builderSession = async (): Promise<string> =>
     String((await ok("POST", "/api/builder/sessions", { model: TEST_MODEL })).id);
 
+  /** Every request the coach's model was sent, as JSON. */
+  const prompts: string[] = [];
   /** Has the coach call `tool` in a turn of its own, and returns the result its log keeps. */
   const coach = async (surface: Surface, id: string, tool: string, args: Json): Promise<Logged> => {
     let asked = false;
-    generationLive.streamCompletion = async function* stream() {
+    generationLive.streamCompletion = async function* stream(request) {
+      prompts.push(JSON.stringify(request));
       yield ["done", asked ? completionReply() : completionCalling([toolCall(newId("call"), tool, args)])];
       asked = true;
     };
@@ -224,7 +229,7 @@ async function openBox(pooled: PoolOver | null = null) {
     await database.close();
   };
   return {
-    db, calls, provider, send, ok, login, notionId: notion.id, orgLogin, guildId, coach, decide, grant, propose,
+    db, calls, prompts, provider, send, ok, login, notionId: notion.id, orgLogin, guildId, coach, decide, grant, propose,
     newSession, studioSession, builderSession, waiting, shown, deploy, close,
   };
 }
@@ -777,14 +782,19 @@ test("a created page is linked by its id alone, and nothing secret in the addres
     }
   }));
 
-/** Stores an access token that has expired on the organisation's login, so its next call refreshes it first. */
-async function expireLogin(box: Box): Promise<void> {
-  const [ciphertext, nonce] = encryptPayload(
-    { access_token: TOKEN, refresh_token: "notion-refresh-token", expires_at: "2026-01-01T00:00:00.000Z" },
-    Buffer.from(HEX_MASTER_KEY, "hex"),
-  );
-  await box.db.query("UPDATE mcp_connections SET ciphertext = $2, nonce = $3 WHERE id = $1", [box.orgLogin, ciphertext, nonce]);
+/** Stores `payload` as what the login `connectionId` holds. */
+async function storePayload(box: Box, connectionId: string, payload: Record<string, string>): Promise<void> {
+  const [ciphertext, nonce] = encryptPayload(payload, Buffer.from(HEX_MASTER_KEY, "hex"));
+  await box.db.query("UPDATE mcp_connections SET ciphertext = $2, nonce = $3 WHERE id = $1", [connectionId, ciphertext, nonce]);
 }
+
+/** Stores an access token that has expired on a login, the organisation's unless named, so its next call refreshes it first. */
+const expireLogin = (box: Box, connectionId = box.orgLogin): Promise<void> =>
+  storePayload(box, connectionId, {
+    access_token: TOKEN,
+    refresh_token: "notion-refresh-token",
+    expires_at: "2026-01-01T00:00:00.000Z",
+  });
 
 /** Every token the login has held: the one it was called with, and those its refresh issued. */
 const heldTokens = (notion: NotionMcp): string[] => [TOKEN, notion.accessToken, notion.refreshToken];
@@ -876,3 +886,160 @@ test("a write keeps its outcome when its login cannot be read again after the ca
     assert.ok(!outcome.evidence.includes(TOKEN));
     assert.equal(notion.calls(), 1);
   }));
+
+/** Everything `run` writes to the log and sends to error reporting, stacks included. */
+async function reportedBy(run: () => Promise<void>): Promise<string> {
+  const { write } = logWriter;
+  const { exception, log } = sentryCapture;
+  const reported: string[] = [];
+  logWriter.write = (chunk) => {
+    reported.push(chunk);
+  };
+  sentryCapture.exception = (_level, message, fields, error) => {
+    reported.push(JSON.stringify([message, fields, error?.message, error?.stack, String(error?.cause)]));
+  };
+  sentryCapture.log = (_level, message, attributes) => {
+    reported.push(JSON.stringify([message, attributes]));
+  };
+  try {
+    await run();
+  } finally {
+    logWriter.write = write;
+    sentryCapture.exception = exception;
+    sentryCapture.log = log;
+  }
+  return reported.join("\n");
+}
+
+const SUPERSEDING_TOKEN = "superseding-access-token";
+const SUPERSEDING_REFRESH_TOKEN = "superseding-refresh-token";
+
+/** What happens to a login between the end of its call and the read of its tokens that follows. */
+const AFTER_CALL: Array<{ name: string; arrange: (box: Box, pool: McpPool, connectionId: string) => Promise<unknown> }> = [
+  { name: "deleted", arrange: (box, _pool, connectionId) => deleteMcpConnection(box.db, connectionId) },
+  {
+    name: "unreadable",
+    arrange: async (_box, pool) => {
+      pool.database.getMcpConnection = () => Promise.reject(new Error("the database is gone"));
+    },
+  },
+  {
+    name: "superseded",
+    arrange: (box, _pool, connectionId) =>
+      storePayload(box, connectionId, { access_token: SUPERSEDING_TOKEN, refresh_token: SUPERSEDING_REFRESH_TOKEN }),
+  },
+];
+
+/** Runs `arrange` as each of the pool's calls ends, before its caller has the answer or the failure. */
+function afterEachCall(pool: McpPool, arrange: (connectionId: string) => Promise<unknown>): void {
+  const call = pool.call.bind(pool);
+  const callOnce = pool.callOnce.bind(pool);
+  pool.call = (connection, ...rest) => call(connection, ...rest).finally(() => arrange(connection.id));
+  pool.callOnce = (sent, ...rest) => callOnce(sent, ...rest).finally(() => arrange(sent.connectionId));
+}
+
+for (const surface of SURFACES) {
+  for (const { name: fate, arrange } of AFTER_CALL) {
+    test(`${surface}: tokens a call ran with are hidden everywhere when its login is ${fate} after it`, { timeout: 120_000 }, (t) =>
+      overWire(async (box, notion, pool) => {
+        const { getMcpConnection } = pool.database;
+        const heldOrSuperseding = () => [...heldTokens(notion), SUPERSEDING_TOKEN, SUPERSEDING_REFRESH_TOKEN];
+        const echo = () => (fate === "superseded" ? heldOrSuperseding() : heldTokens(notion)).join(" ");
+        const assertHidden = (texts: Record<string, string>) => {
+          for (const [place, text] of Object.entries(texts)) {
+            for (const token of heldOrSuperseding()) {
+              assert.ok(token);
+              assert.ok(!text.includes(token), `the ${place} holds a token`);
+            }
+          }
+        };
+        /** A session that reads through a login whose token has expired. */
+        const expiredLogin = async () => {
+          const connectionId = await box.login(box.notionId, "org", "org_home");
+          const id = await box.newSession(surface);
+          await box.grant(surface, id, connectionId);
+          return { id, connectionId };
+        };
+        /** Every message the session stores, and what its coach's model is sent on its next turn. */
+        const keptBy = async (id: string) => {
+          box.prompts.length = 0;
+          await box.coach(surface, id, READ_TOOL[surface], { connection_id: "conn_missing", tool: "notion-fetch" });
+          assert.ok(box.prompts.length > 0);
+          return {
+            "stored messages": JSON.stringify(await listConversationMessages(box.db, surface, id)),
+            "next turn": box.prompts.join("\n"),
+          };
+        };
+        const ending = async (run: () => Promise<void>): Promise<string> => {
+          notion.requests.length = 0;
+          notion.refreshes = 0;
+          try {
+            return await reportedBy(run);
+          } finally {
+            pool.database.getMcpConnection = getMcpConnection;
+            assert.equal(notion.refreshes, 1);
+            assert.equal(notion.calls(), 1);
+          }
+        };
+        afterEachCall(pool, (connectionId) => arrange(box, pool, connectionId));
+
+        for (const { name, answer, state } of ECHOED_WRITES) {
+          await t.test(`a write answered with ${name}`, async () => {
+            const { id, connectionId } = await expiredLogin();
+            const { seq } = await box.propose(surface, id, { connection_id: connectionId });
+            await expireLogin(box, connectionId);
+            notion.answer = (call) => answer(call, echo());
+            let decided = "";
+            const log = await ending(async () => {
+              decided = (await box.decide(surface, id, seq)).body;
+            });
+            const settled = JSON.parse(decided) as NotionWriteProposal;
+            assert.equal(settled.state, state);
+            assert.match(String(settled.outcome?.evidence), /\[REDACTED:/);
+            assertHidden({ log, "decision's answer": decided, ...(await keptBy(id)) });
+          });
+        }
+        for (const { name, answer, field } of ECHOED_READS) {
+          await t.test(`a read answered with ${name}`, async () => {
+            const { id, connectionId } = await expiredLogin();
+            await expireLogin(box, connectionId);
+            notion.answer = (call) => answer(call, echo());
+            const read = { connection_id: connectionId, tool: "notion-fetch", arguments: { id: PAGE } };
+            let result = "";
+            const log = await ending(async () => {
+              result = String((await box.coach(surface, id, READ_TOOL[surface], read)).body[field]);
+            });
+            assert.match(result, /\[REDACTED:/);
+            assertHidden({ log, "tool result": result, ...(await keptBy(id)) });
+          });
+        }
+      }));
+  }
+
+  test(`${surface}: the token a read's 401 renews is hidden when its login is deleted after it`, { timeout: 90_000 }, () =>
+    overWire(async (box, notion, pool) => {
+      const id = await box.newSession(surface);
+      await box.grant(surface, id);
+      afterEachCall(pool, (connectionId) => deleteMcpConnection(box.db, connectionId));
+      notion.answer = (call) => {
+        notion.revokeToken();
+        notion.answer = (next) => textReply(next, heldTokens(notion).join(" "));
+        return pageReply(call);
+      };
+      const read = { connection_id: box.orgLogin, tool: "notion-fetch", arguments: { id: PAGE } };
+      const { seq, body } = await box.coach(surface, id, READ_TOOL[surface], read);
+      assert.equal(notion.refreshes, 1);
+      assert.equal(notion.calls(), 2);
+      assertRedacted(String(body.content), notion);
+      assertRedacted(await storedMessage(box, surface, id, seq), notion);
+    }));
+
+  test(`${surface}: a read that fails outside the server's answer is redacted too`, { timeout: 90_000 }, () =>
+    overWire(async (box, notion, pool) => {
+      const id = await box.newSession(surface);
+      await box.grant(surface, id);
+      pool.endpointFetch = (_url, init) => Promise.reject(new TypeError(`cannot send ${JSON.stringify(init?.headers)}`));
+      const read = { connection_id: box.orgLogin, tool: "notion-fetch", arguments: { id: PAGE } };
+      assertRedacted(String((await box.coach(surface, id, READ_TOOL[surface], read)).body.error), { ...notion, refreshToken: TOKEN });
+    }));
+}

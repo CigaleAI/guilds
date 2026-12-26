@@ -1,5 +1,6 @@
 import { mcpSchema } from "./tools.js";
 import { markDisconnected, mcpDatabase, storedLogin, type McpDatabase } from "./database.js";
+import type { UsedCredentials } from "./login-auth.js";
 import type { McpPool, McpToolCall } from "./pool.js";
 import { isReadOnlyRemote, type LoadedConnector } from "../connectors/servers.js";
 import type { McpConnectionRow, McpToolRow } from "../db/mcp.js";
@@ -7,7 +8,7 @@ import type { Queryable } from "../db/pg.js";
 import type { ToolInputSchema } from "../db/schema/index.js";
 import type { FunctionTool } from "../lib/tool-schema.js";
 import { storedTokenRedactions } from "../oauth/index.js";
-import { writeLog } from "../observability/log.js";
+import { errorName, writeLog } from "../observability/log.js";
 import type { Redactions } from "../secrets/index.js";
 
 /**
@@ -86,37 +87,44 @@ export async function currentTools(
 
 /**
  * Calls a tool on a connection through the pool, and answers its result as text. A connection
- * that is gone throws `McpDisconnectedError`; a connector that is gone throws `McpError`.
+ * that is gone throws `McpDisconnectedError`; a connector that is gone throws `McpError`. Every
+ * secret the call runs with is added to `used`.
  */
-export async function callTool(pool: Pick<McpPool, "call" | "database">, call: McpToolCall): Promise<string> {
+export async function callTool(
+  pool: Pick<McpPool, "call" | "database">,
+  call: McpToolCall,
+  used?: UsedCredentials,
+): Promise<string> {
   const { connection, server } = await storedLogin(pool.database, call.connectionId);
-  return pool.call(connection, server, { tool: call.tool, arguments: call.arguments, caller: call.caller });
+  return pool.call(connection, server, { tool: call.tool, arguments: call.arguments, caller: call.caller }, used);
 }
 
 /**
- * What the answer or the failure of a call on a login is redacted with: the tokens of `connection`,
- * the login as read before the call, and those it stores now, as the call may have renewed them. A
- * login that cannot be read again is logged and adds none, so the call's own outcome stands.
+ * What the answer or the failure of a call on a login is redacted with: every secret the call ran
+ * with (`used`), the tokens of `connection`, the login as read before the call, and those it stores
+ * now, which another call may have renewed. A login that is gone or cannot be read again adds none,
+ * so the call's own outcome stands.
  */
 export async function redactionsAfterCall(
   database: Pick<McpDatabase, "getMcpConnection">,
   connection: McpConnectionRow,
+  used: UsedCredentials,
 ): Promise<Redactions> {
   const before = Object.entries(storedTokenRedactions(connection));
   const [reread] = await Promise.allSettled([database.getMcpConnection(connection.id)]);
   if (reread.status === "rejected") {
-    const cause: unknown = reread.reason;
-    writeLog(
-      "error",
-      "a login could not be read again after its call",
-      { source: "backend", operation: "mcp.redact", error_type: cause instanceof Error ? cause.name : "Error" },
-      cause,
-    );
+    writeLog("error", "a login could not be read again after its call", {
+      source: "backend",
+      operation: "mcp.redact",
+      error_type: errorName(reread.reason),
+      connection_id: connection.id,
+    });
   }
   const stored = reread.status === "fulfilled" ? reread.value : null;
   return {
     ...(stored === null ? {} : storedTokenRedactions(stored)),
     ...Object.fromEntries(before.map(([name, value]) => [`${name}_before_call`, value])),
+    ...Object.fromEntries([...used].map((value, index) => [`mcp_${connection.id}_used_${index + 1}`, value])),
   };
 }
 

@@ -105,7 +105,7 @@ function loginHolding(accessToken: string) {
 test("redacts_the_tokens_a_login_held_before_a_call_and_those_it_holds_after", async () => {
   const database = new MemoryMcpDatabase();
   database.connections = [loginHolding("renewed-token")];
-  const redactions = await redactionsAfterCall(database, loginHolding("first-token"));
+  const redactions = await redactionsAfterCall(database, loginHolding("first-token"), new Set());
   assert.equal(
     redact("first-token renewed-token", redactions),
     "[REDACTED:mcp_conn_1_access_token_before_call] [REDACTED:mcp_conn_1_access_token]",
@@ -115,7 +115,20 @@ test("redacts_the_tokens_a_login_held_before_a_call_and_those_it_holds_after", a
 test("redacts_the_tokens_held_before_a_call_when_the_login_is_gone_or_cannot_be_read", async () => {
   const unreadable = { getMcpConnection: () => Promise.reject(new Error("the database is gone")) };
   for (const database of [new MemoryMcpDatabase(), unreadable]) {
-    const redactions = await redactionsAfterCall(database, loginHolding("first-token"));
+    const redactions = await redactionsAfterCall(database, loginHolding("first-token"), new Set());
     assert.equal(redact("first-token", redactions), "[REDACTED:mcp_conn_1_access_token_before_call]");
+  }
+});
+
+test("redacts_every_secret_a_call_ran_with_whatever_the_login_stores_after_it", async () => {
+  const unreadable = { getMcpConnection: () => Promise.reject(new Error("the database is gone")) };
+  const superseded = new MemoryMcpDatabase();
+  superseded.connections = [loginHolding("later-token")];
+  for (const database of [new MemoryMcpDatabase(), unreadable, superseded]) {
+    const redactions = await redactionsAfterCall(database, loginHolding("first-token"), new Set(["first-token", "used-token"]));
+    assert.equal(
+      redact("first-token used-token", redactions),
+      "[REDACTED:mcp_conn_1_access_token_before_call] [REDACTED:mcp_conn_1_used_2]",
+    );
   }
 });

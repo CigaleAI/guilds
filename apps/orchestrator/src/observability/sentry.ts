@@ -83,6 +83,8 @@ export const sentryCapture = {
       setTag(scope, "session_id", fields.session_id);
       setTag(scope, "path", fields.path);
       setTag(scope, "method", fields.method);
+      setTag(scope, "connection_id", fields.connection_id);
+      setTag(scope, "rpc_code", fields.rpc_code);
       if (fields.status != null) {
         scope.setTag("status", String(fields.status));
       }

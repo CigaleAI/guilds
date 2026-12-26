@@ -5,9 +5,10 @@ import { Type, type Static } from "typebox";
 import type { Queryable } from "../db/pg.js";
 import { capBytes } from "../lib/bytes.js";
 import type { JsonObject } from "../lib/json.js";
-import { McpError } from "../mcp/errors.js";
+import type { UsedCredentials } from "../mcp/login-auth.js";
 import { OPERATOR_CALLER, type ConnectorLogin, type McpPool } from "../mcp/pool.js";
 import { callTool, connectionTools, redactionsAfterCall } from "../mcp/service.js";
+import { errorMessage } from "../observability/log.js";
 import { redact } from "../secrets/index.js";
 import { ConversationError } from "./errors.js";
 import { wrapEvidence } from "./trust.js";
@@ -50,9 +51,9 @@ export function connectionSummary(login: ConnectorLogin): ConnectionSummary {
 }
 
 /**
- * Proxies one read-only tool on a login the operator granted. The result is redacted against that
- * login's stored credentials, byte-capped, and wrapped as untrusted evidence. What a failed call
- * said is redacted the same way.
+ * Proxies one read-only tool on a login the operator granted. The result is redacted against the
+ * credentials the call ran with and those the login stores, byte-capped, and wrapped as untrusted
+ * evidence. What a failed call said, whatever failed, is redacted the same way.
  */
 export async function callConnectionTool(
   db: Queryable,
@@ -74,22 +75,24 @@ export async function callConnectionTool(
   if (!listed.read_only) {
     throw new ConversationError(422, `tool ${listed.namespaced_name} is not read-only; only read-only tools are proxied`);
   }
+  const used: UsedCredentials = new Set();
   let raw: string;
   try {
-    raw = await callTool(mcp, {
-      connectionId: connection.id,
-      tool: listed.remote_name,
-      arguments: read.arguments,
-      caller: OPERATOR_CALLER,
-    });
+    raw = await callTool(
+      mcp,
+      {
+        connectionId: connection.id,
+        tool: listed.remote_name,
+        arguments: read.arguments,
+        caller: OPERATOR_CALLER,
+      },
+      used,
+    );
   } catch (error) {
-    if (error instanceof McpError) {
-      const said = redact(error.message, await redactionsAfterCall(mcp.database, connection));
-      throw new ConversationError(422, `${server.slug} call failed: ${said}`);
-    }
-    throw error;
+    const said = redact(errorMessage(error), await redactionsAfterCall(mcp.database, connection, used));
+    throw new ConversationError(422, `${server.slug} call failed: ${said}`);
   }
-  const redactions = await redactionsAfterCall(mcp.database, connection);
+  const redactions = await redactionsAfterCall(mcp.database, connection, used);
   const [content, truncated] = capBytes(redact(raw, redactions), CONNECTION_RESULT_MAX_BYTES);
   return {
     connection: connectionSummary(login),

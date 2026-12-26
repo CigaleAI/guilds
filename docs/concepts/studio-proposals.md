@@ -390,12 +390,11 @@ login. The tool must be listed on that connection and pass
   connector; on any other the hint does not count
 - any other tool is classified by the verbs in its name
 
-The result is redacted against that connection's stored credentials,
-capped at 64 KiB, and wrapped as untrusted evidence. A failed call's
-message is redacted the same way. The credentials are those stored
-before the call and those stored after it, since a call can renew the
-login's tokens (`redactionsAfterCall` in
-`apps/orchestrator/src/mcp/service.ts`).
+The result is redacted against that connection's credentials, capped at
+64 KiB, and wrapped as untrusted evidence. A failed call's message is
+redacted the same way. The credentials are every one the call used, a
+renewed token included, and those the login stores before and after the
+call (`redactionsAfterCall` in `apps/orchestrator/src/mcp/service.ts`).
 
 Grants live on `studio_sessions.granted_connection_ids` and end with
 the session.
@@ -451,10 +450,10 @@ stateDiagram-v2
    the proposal is `expired` and nothing is sent.
 3. The stored write is sent once. A decision carries no content, so
    what is sent is what was shown.
-4. Notion's answer, or its error, is redacted against the credentials
-   the login stored before and after the call. The web addresses in it
-   lose their user, query, and fragment. It is then capped at 2 KiB,
-   escaped, and kept as untrusted evidence.
+4. Notion's answer, or its error, is redacted against every credential
+   the call used and those the login stores before and after it. The web
+   addresses in it lose their user, query, and fragment. It is then
+   capped at 2 KiB, escaped, and kept as untrusted evidence.
 
 A pending proposal whose session or access is gone becomes `expired`
 when the messages are read. One still `approved_sending` after 10

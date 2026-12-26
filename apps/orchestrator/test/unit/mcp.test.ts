@@ -510,6 +510,22 @@ test("rpc payload that is not JSON is an McpError with its status and what it sa
   );
 });
 
+test("a long body that is not JSON is cut at a space, so no part of a token is kept", () => {
+  const said = (body: string): string => {
+    try {
+      rpcPayload({ status: 502, body });
+    } catch (error) {
+      assert.ok(error instanceof McpError);
+      return error.message;
+    }
+    throw new Error("the body was read as JSON");
+  };
+  const start = "down ".repeat(38).trim();
+  assert.equal(said(`${start} synthetic-token-cut-here`), `mcp 502: ${start}`);
+  assert.equal(said("x".repeat(201)), "mcp 502: a body that is not JSON");
+  assert.equal(said("x".repeat(200)), `mcp 502: ${"x".repeat(200)}`);
+});
+
 test("rpc payload keeps jsonrpc result on 403", () => {
   const payload = rpcPayload({
     status: 403,
@@ -813,6 +829,40 @@ test("a GitHub App login whose token the endpoint refuses gets a new one and sta
   } finally {
     setInstanceKeys({});
   }
+});
+
+test("a call adds each installation token its sessions sent to the credentials it used", async () => {
+  const { pool } = githubPool({ expiry: () => Date.now() + 3_600_000, refuse: (token) => token === "ghs_1" });
+  const call = { tool: "list_issues", arguments: {}, caller: OPERATOR_CALLER };
+  try {
+    const renewed = new Set<string>();
+    await pool.call(githubLogin(PICKED), GITHUB_SERVER, call, renewed);
+    assert.deepEqual([...renewed], ["ghs_1", "ghs_2"]);
+    const pooled = new Set<string>();
+    await pool.call(githubLogin(PICKED), GITHUB_SERVER, call, pooled);
+    assert.deepEqual([...pooled], ["ghs_2"]);
+  } finally {
+    setInstanceKeys({});
+  }
+});
+
+test("a call on a pooled session adds the token that session sends, older than the one its login holds", async () => {
+  process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
+  const pool = new McpPool(new MemoryMcpDatabase());
+  pool.endpointFetch = sessionEndpoint(() => OK_CALL).fetchFn;
+  const server = serverRow("notion", { auth: "token" });
+  const call = { tool: "ping", arguments: {}, caller: OPERATOR_CALLER };
+  await pool.call(connectionOf("older-token"), server, call);
+  const used = new Set<string>();
+  await pool.call(connectionOf("stored-token"), server, call, used);
+  assert.deepEqual(used, new Set(["stored-token", "older-token"]));
+});
+
+test("a call made once adds the token its session sends to the credentials it used", async () => {
+  const { pool } = platformLoginPool();
+  const used = new Set<string>();
+  await pool.callOnce({ ...PLATFORM_CALL, caller: OPERATOR_CALLER }, used);
+  assert.deepEqual([...used], ["mcp-test"]);
 });
 
 test("GitHub refusing a GitHub App login's installation disconnects the login", async () => {

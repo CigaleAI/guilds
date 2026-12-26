@@ -4,6 +4,7 @@
 import { isVerifiedNotion } from "../connectors/servers.js";
 import type { Queryable } from "../db/pg.js";
 import type { JsonObject } from "../lib/json.js";
+import type { UsedCredentials } from "../mcp/login-auth.js";
 import { OPERATOR_CALLER, type ConnectorLogin, type McpPool } from "../mcp/pool.js";
 import { connectionTools, redactionsAfterCall } from "../mcp/service.js";
 import type { ToolAnswer } from "../mcp/session.js";
@@ -59,16 +60,20 @@ export async function sendNotionWrite(
   login: ConnectorLogin,
   write: NotionWrite,
 ): Promise<NotionWriteSettlement> {
+  const used: UsedCredentials = new Set();
   let answer: ToolAnswer;
   try {
-    answer = await mcp.callOnce({
-      ...notionWriteCall(write),
-      connectionId: login.connection.id,
-      caller: OPERATOR_CALLER,
-    });
+    answer = await mcp.callOnce(
+      {
+        ...notionWriteCall(write),
+        connectionId: login.connection.id,
+        caller: OPERATOR_CALLER,
+      },
+      used,
+    );
   } catch (error) {
     const failure = error instanceof Error ? error : new NotionWriteError(502, "the call failed");
-    return settlementOfFailure(failure, await redactionsAfterCall(mcp.database, login.connection));
+    return settlementOfFailure(failure, await redactionsAfterCall(mcp.database, login.connection, used));
   }
-  return settlementOfAnswer(write, answer, await redactionsAfterCall(mcp.database, login.connection));
+  return settlementOfAnswer(write, answer, await redactionsAfterCall(mcp.database, login.connection, used));
 }

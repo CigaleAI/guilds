@@ -105,44 +105,74 @@ its date (the code that held the issue is removed).
 
 **Found:** 2026-12-26, in the review of the coaches' Notion writes.
 
-**Exposure:** two paths went around the redaction of what a login's
+**Exposure:** three paths went around the redaction of what a login's
 server answers.
 
 - The link stored with a created page was the address Notion returned,
   whole. A user, a query, or a fragment in it was kept and shown.
 - A call can renew the login's tokens before it is sent or after a 401.
-  The answer was redacted only against the tokens read before the call,
-  so an answer or an error that echoed a new one showed it. The error of
-  a failed read was not redacted at all.
+  A pooled session can send an older token than the login holds, and a
+  GitHub App login sends an installation token that is never stored. An
+  answer or an error that echoed a token the login did not hold when it
+  was read showed it. The error of a failed read was not redacted at all.
+- The log line of a failed call held the error's message and stack, with
+  the server's words in them, before any redaction.
 
 **Fix:** the link is built from the checked page id alone, and the web
 addresses in a write's evidence lose their user, query, and fragment
-(`apps/orchestrator/src/notion-writes/outcome.ts`). Once a call settles,
-the login is read again, and what the call said is redacted against the
-tokens stored before and after it (`redactionsAfterCall` in
+(`apps/orchestrator/src/notion-writes/outcome.ts`).
+
+The pool records every secret a call runs with as the call takes it: the
+secrets of each login row it runs on, a refreshed one included, and the
+token of each session it sends on, a pooled one or the one after a 401
+included (`UsedCredentials` in `apps/orchestrator/src/mcp/login-auth.ts`).
+What the call said is redacted against those, the tokens read before the
+call, and the tokens the login stores after it (`redactionsAfterCall` in
 `apps/orchestrator/src/mcp/service.ts`). This covers write answers and
-failures, read results, and read errors. A login that cannot be read
-again changes neither the outcome of a write nor how often it is sent.
+failures, read results, and read errors of any kind. A login that is
+gone, replaced, or cannot be read again uncovers no token the call used,
+and changes neither the outcome of a write nor how often it is sent.
+
+An endpoint error keeps at most the first 200 characters of its body and
+ends at a space when it is cut, so no part of a token is kept
+(`apps/orchestrator/src/mcp/session.ts`). The log line of a failed call,
+or of a login that cannot be read again, holds a fixed message, the
+error's class, the connection's id, the HTTP status, and the JSON-RPC
+code (`logCallFailure` in `apps/orchestrator/src/mcp/pool.ts`).
 
 **Residual risk:**
 
-- A token that is neither the one stored before the call nor the one
-  stored after it is missed: one issued and replaced during the call, or
-  replaced by a concurrent call before the login is read again.
-- When the login cannot be read again, only the tokens stored before the
-  call are redacted.
-- An endpoint error keeps the first 200 characters of its body. A token
-  cut at that point is not recognised.
+- A token the call did not use is missed when the login does not store it
+  before or after the call: one a concurrent call was issued, when the
+  login is then deleted, replaced again, or cannot be read.
+- A token is recognised only as it was sent. One the server encodes or
+  splits is missed.
 - A connection's test call in the operator app
   (`apps/orchestrator/src/mcp/operator-call.ts`) and an agent's run
   redact against the tokens read before their calls.
+- `builder_search_connected`
+  (`apps/orchestrator/src/builder/connected.ts`) does not redact what the
+  search answers or how it fails.
+- The log line of a connector's failed State hook (`McpPool.state`) holds
+  the error's message.
 
 **Regression test:** "a created page is linked by its id alone, and
 nothing secret in the address Notion gave is stored", "tokens renewed for
 a call are redacted from what it answers", "tokens renewed by a read's
-401 are redacted from its second answer", and "a write keeps its outcome
-when its login cannot be read again after the call" in
-`apps/orchestrator/test/integration/notion-writes.test.ts`.
+401 are redacted from its second answer", "a write keeps its outcome
+when its login cannot be read again after the call", "tokens a call ran
+with are hidden everywhere when its login is deleted after it" (and
+"unreadable", "superseded"), "the token a read's 401 renews is hidden
+when its login is deleted after it", and "a read that fails outside the
+server's answer is redacted too" in
+`apps/orchestrator/test/integration/notion-writes.test.ts`; "a call adds
+each installation token its sessions sent to the credentials it used", "a
+call on a pooled session adds the token that session sends, older than
+the one its login holds", and "a long body that is not JSON is cut at a
+space, so no part of a token is kept" in
+`apps/orchestrator/test/unit/mcp.test.ts`; "a failed call logs its class
+and codes and none of the server's words" (and "callOnce") in
+`apps/orchestrator/test/unit/observability.test.ts`.
 
 ## SEC-93 — The Builder could disclose or borrow a login reachable only through a guild or an agent
 
