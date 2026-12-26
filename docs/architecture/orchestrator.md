@@ -1027,6 +1027,33 @@ Tool output: custom filter, exact-value secret redaction, byte cap,
 then `remaining_tool_calls: N`. Official tool HTTP clients go
 through `ADAPTER_PROXY_URL` when it is set and direct otherwise.
 
+### Connector calls
+
+Every connector tool call, whether an agent, an operator, or a coach
+makes it, goes through `McpPool.call` (`src/mcp/pool.ts`), which answers
+text and errors already redacted:
+
+1. A login whose payload cannot be decrypted is refused with an
+   `McpError` 502, and nothing is sent.
+2. The call keeps a set of the secrets it runs with
+   (`UsedCredentials`, `src/mcp/login-auth.ts`). It gains the login's
+   secrets at entry and after each refresh, and the credential the
+   pooled session sends, a GitHub App installation token included. The
+   set belongs to that call and is never stored or logged.
+3. When the call ends, the login is read again and what it stores now
+   joins the set. A login that is gone adds nothing. One that cannot be
+   read withholds the outcome behind an `McpError` 502; the call is not
+   repeated.
+4. The result is redacted as `[REDACTED:mcp_<connection id>_used_<n>]`.
+   A failure is a new error of the same class and status with its
+   message redacted, without the thrown error's stack or causes.
+
+Callers filter and cut the text after that. Runs, operator calls, and
+the coaches' calls redact it once more with the secrets they hold.
+
+A State hook runs with the same set, and its value is redacted the same
+way ([State hooks](../tools-and-connectors/connectors.md#state-hooks)).
+
 ## HTTP and WebSocket
 
 The React app (`apps/web`) is the black-box client. Route paths,
@@ -1104,7 +1131,9 @@ Structured JSON logs on stdout:
 - redacted stack
 
 Prompts, model payloads, raw tool output, and secret values are not
-logged.
+logged. A failed connector call or State hook logs a fixed message, the
+error's class, and the login's `connection_id`, with the HTTP status of
+a call, and nothing of the exception.
 
 A request id comes from the `X-Request-Id` header when the caller
 sends one and is echoed on the response. The web app sends its

@@ -92,3 +92,78 @@ export async function startMcpPingFixture(): Promise<McpPingFixture> {
   state.url = `http://127.0.0.1:${port}/mcp`;
   return state;
 }
+
+/** What a `RenewingMcpFixture` answers a tool call: a result's text, or with a status of 400 or above a body that is not JSON. */
+export type FixtureAnswer = { status: number; text: string };
+
+/**
+ * An OAuth MCP server on loopback with its own authorization server: `issues` holds the access tokens
+ * a refresh gets, in order, `refused` those a tool call gets a 401 for, and `called` the token each
+ * `tools/call` carried.
+ */
+export type RenewingMcpFixture = {
+  url: string;
+  issues: string[];
+  refused: Set<string>;
+  called: string[];
+  answer: () => FixtureAnswer;
+  close(): Promise<void>;
+};
+
+export async function startRenewingMcpFixture(): Promise<RenewingMcpFixture> {
+  let origin = "";
+  const server = createServer((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", () => {
+      const reply = (status: number, body: object | string) => {
+        response.statusCode = status;
+        response.setHeader("content-type", "application/json");
+        response.end(typeof body === "string" ? body : JSON.stringify(body));
+      };
+      const path = request.url ?? "";
+      if (path.includes("oauth-protected-resource")) {
+        reply(200, { resource: state.url, authorization_servers: [origin] });
+        return;
+      }
+      if (path.includes("oauth-authorization-server")) {
+        reply(200, { authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token` });
+        return;
+      }
+      if (path === "/token") {
+        const issued = state.issues.shift();
+        reply(issued ? 200 : 400, issued ? { access_token: issued, expires_in: 3600 } : { error: "invalid_grant" });
+        return;
+      }
+      const message = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { id?: number; method: string };
+      if (message.method !== "tools/call") {
+        reply(200, { jsonrpc: "2.0", id: message.id, result: {} });
+        return;
+      }
+      const token = String(request.headers.authorization).replace("Bearer ", "");
+      state.called.push(token);
+      if (state.refused.has(token)) {
+        reply(401, "");
+        return;
+      }
+      const { status, text } = state.answer();
+      reply(status, status < 400 ? { jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text }] } } : text);
+    });
+  });
+  const state: RenewingMcpFixture = {
+    url: "",
+    issues: [],
+    refused: new Set(),
+    called: [],
+    answer: () => ({ status: 200, text: "pong" }),
+    async close() {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  const address = server.address();
+  origin = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+  state.url = `${origin}/mcp`;
+  return state;
+}

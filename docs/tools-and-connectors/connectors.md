@@ -314,7 +314,11 @@ from the listed schema, and calls
 prefixed or its remote name, and must be listed on that login (422).
 A login that is not connected is a 409. The answer is
 `{ remote_name, name, content, truncated }`: the result redacted
-against that login's credentials and capped at 64 KiB.
+against that login's credentials, those the call renewed included, and
+capped at 64 KiB. A failure's message is redacted the same way. A
+result whose credentials cannot be verified is withheld with a 502, and
+the call is not repeated
+([Connector calls](../architecture/orchestrator.md#connector-calls)).
 
 ## The pool and adapters
 
@@ -324,7 +328,8 @@ server inside a sandbox. The pool is keyed by login id.
 A server that no longer knows a session answers its next request
 with a 404, or a 400 with no JSON-RPC body. The session then starts
 over and sends that request once more. A reply that is not JSON is an
-error with its status and the start of what the server said.
+error with its status and the start of what the server said, up to 200
+characters and never cut within a word.
 
 The pool knows no connector by name. It asks the connector lookup
 (`src/connectors/registry.ts`) for the server's entry and dispatches
@@ -397,7 +402,9 @@ A `state` hook runs at every run start for each connector the agent
 has on with a connected login. The hooks run in parallel under one
 5-second budget. A value over 32,000 serialised bytes, a failure, or a
 timeout puts `{ unavailable: <reason> }` under the key and logs. The
-value is redacted against the login's secrets before it enters
+reason is the pool's own text, such as `state hook failed`, and never
+the hook's or the provider's. The value is redacted against the login's
+secrets, those renewed while the hook runs included, before it enters
 State: its token fields, each credential field the manifest does not
 mark `secret: false`, and the instance key serving a platform login.
 A key core uses is dropped. The prompt renders the

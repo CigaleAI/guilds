@@ -476,7 +476,7 @@ test("state leaves out a login with no value and marks a failing hook unavailabl
     },
   }));
   assert.deepEqual(await pool.state(stateLogins({ ciphertext, nonce })), {
-    quotes: { unavailable: "quota exhausted" },
+    quotes: { unavailable: "state hook failed" },
   });
   assert.deepEqual(await pool.state([]), {}, "a connector none of the agent's logins signs into adds nothing");
   runConnectors(WITH_QUOTES.withAdapter("quotes", { state: async () => "x".repeat(40_000) }));

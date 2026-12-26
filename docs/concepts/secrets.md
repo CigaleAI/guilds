@@ -460,6 +460,10 @@ Redaction uses:
   tokens and access tokens, each as `GIT_TOKEN_<n>`
 - a value `secret_store` saved during the generation
 
+A connector call's result and errors are first redacted of every
+credential the call itself ran with, one it renewed included
+([Connector calls](../architecture/orchestrator.md#connector-calls)).
+
 Every tool result, log line, and repository diff has those strings
 replaced with `[REDACTED:<name>]`, the longest values first.
 

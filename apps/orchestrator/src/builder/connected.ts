@@ -7,6 +7,8 @@ import { listMcpConnections, listMcpTools, type McpConnectionRow, type McpToolRo
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { keepMatching } from "../lib/decode.js";
 import { isJsonValue, isObjectNode, type JsonValue } from "../lib/json.js";
+import { storedTokenRedactions } from "../oauth/index.js";
+import { redact } from "../secrets/index.js";
 import { isText } from "../toolbox/schema.js";
 
 const SEARCH_REMOTES = ["search", "notion-search", "Search"];
@@ -374,7 +376,7 @@ export async function searchConnectedWorkspace(
       arguments: query ? { query } : {},
       caller: OPERATOR_CALLER,
     });
-    const parsed = parseWorkspaceHits(raw);
+    const parsed = parseWorkspaceHits(redact(raw, storedTokenRedactions(connection)));
     const databases = parsed.hits.filter((hit) => hit.kind === "database");
     return {
       server: slug,
@@ -387,8 +389,7 @@ export async function searchConnectedWorkspace(
       storage_hint: hint,
       ...(parsed.raw_excerpt ? { raw_excerpt: parsed.raw_excerpt } : {}),
     };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "search failed";
+  } catch {
     return {
       server: slug,
       display_name: displayName,
@@ -398,7 +399,7 @@ export async function searchConnectedWorkspace(
       hits: [],
       databases: [],
       storage_hint: hint,
-      error: message,
+      error: "search failed",
     };
   }
 }
