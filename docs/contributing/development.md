@@ -253,6 +253,11 @@ without the model and the agent. `scripts/preview-stack.sh down`
 (`make preview-down`) removes the containers, the built image, and
 the state directory.
 
+With the label `preview-fake-coach`, a preview runs on a scripted
+model alone and carries test users and guilds, to walk Studio across
+guilds
+([Preview with a scripted Studio coach](preview-fake-coach.md)).
+
 ## Tests
 
 The orchestrator's tests run on Node's test runner through `tsx`
