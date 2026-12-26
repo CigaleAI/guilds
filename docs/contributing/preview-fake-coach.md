@@ -53,7 +53,8 @@ session starts.
 
 An agent's name is unique in the whole deployment, so the agents of A
 and B have similar names and not the same one. Scenario 5 is walked
-with these names, pending the lead's confirmation.
+with these similar names and checks, by the agent's stable id, that
+only B's agent changes.
 
 ## Switch identity
 
