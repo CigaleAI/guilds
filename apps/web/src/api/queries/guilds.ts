@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-query";
 import { api } from "../client";
 import { refreshAgentRepositories, refreshMachines } from "./agents";
+import { guildKeys } from "./guildKeys";
 import { noteKeys } from "./notes";
 import type {
   GuildInput,
@@ -16,15 +17,6 @@ import type {
   GuildOperatorRole,
   NewGuild,
 } from "../types/guilds";
-
-/** Query keys of guilds. Identity is fixed for the page's life, so keys carry no user or org. */
-export const guildKeys = {
-  guilds: ["guilds"] as const,
-  guild: (guildId: string) => ["guild", guildId] as const,
-  guildSchedules: (guildId: string) => ["guild", guildId, "schedules"] as const,
-  guildUsage: (guildId: string) => ["guild", guildId, "usage"] as const,
-  guildRepositories: (guildId: string) => ["guild", guildId, "repositories"] as const,
-};
 
 export const guildPath = (guildId: string) => `/api/guilds/${encodeURIComponent(guildId)}`;
 

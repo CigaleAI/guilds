@@ -6,7 +6,8 @@ import {
 } from "@tanstack/react-query";
 import { api } from "../client";
 import type { JsonValue } from "../wire";
-import { guildKeys, guildPath } from "./guilds";
+import { guildKeys } from "./guildKeys";
+import { guildPath } from "./guilds";
 import { refreshMachines } from "./agents";
 import type {
   RecipeRow,

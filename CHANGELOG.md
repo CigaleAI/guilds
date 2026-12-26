@@ -109,6 +109,7 @@ and `paused_instance_id`. A pinned routine waits for its instance while it
 is busy, and **Trigger now** is then 409. A routine paused by its
 instance's removal resumes only with an `instance_id` in the same request;
 the routine form has an **Instance** select.
+Removing an instance shows the routines it paused without a reload.
 
 **Fixed.** A machine's reserved disk counts an agent's disk cap once per
 instance, each instance having its own home: `allocated_workspace_mib`

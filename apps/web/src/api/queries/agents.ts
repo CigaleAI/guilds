@@ -7,6 +7,8 @@ import {
 } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api } from "../client";
+import { guildKeys } from "./guildKeys";
+import { scheduleKeys } from "./scheduleKeys";
 import type {
   Agent,
   AgentDetail,
@@ -181,17 +183,33 @@ export function useAddInstance(agentId: string) {
   });
 }
 
-/** Removes one instance, never the first: its runs stay, its home and slot go. */
-export function useRemoveInstance(agentId: string) {
-  const client = useQueryClient();
-  return useMutation({
+/** Refreshes what an instance's removal changes: the agent's instances, its and its guild's routines, and machines. */
+export function refreshAfterInstanceRemoved(
+  client: QueryClient,
+  { guildId, agentId }: AgentActivityIds,
+) {
+  void client.invalidateQueries({ queryKey: agentKeys.agentInstances(agentId) });
+  void client.invalidateQueries({ queryKey: scheduleKeys.agentSchedules(agentId) });
+  void client.invalidateQueries({ queryKey: guildKeys.guildSchedules(guildId) });
+  refreshMachines(client);
+}
+
+/** The removal of one of the agent's instances by id, and the refresh that follows it, even a failed one. */
+export function removeInstanceMutation(client: QueryClient, ids: AgentActivityIds) {
+  return {
     mutationFn: (instanceId: string) =>
-      api<void>(`${instancesPath(agentId)}/${encodeURIComponent(instanceId)}`, { method: "DELETE" }),
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: agentKeys.agentInstances(agentId) });
-      refreshMachines(client);
-    },
-  });
+      api<void>(`${instancesPath(ids.agentId)}/${encodeURIComponent(instanceId)}`, { method: "DELETE" }),
+    onSettled: () => refreshAfterInstanceRemoved(client, ids),
+  };
+}
+
+/**
+ * Removes one instance, never the first: its runs stay, its home and slot go. Routines pinned to it
+ * are paused, and the agent's and guild's routines are read again to show it.
+ */
+export function useRemoveInstance(agentId: string, guildId: string) {
+  const client = useQueryClient();
+  return useMutation(removeInstanceMutation(client, { guildId, agentId }));
 }
 
 export function useAgentUsage(agentId: string) {

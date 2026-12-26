@@ -94,6 +94,7 @@ export function InstancesGroup({ guildId, agentId, harness }: InstancesGroupProp
         </div>
       ) : null}
       <RemoveInstanceDialog
+        guildId={guildId}
         agentId={agentId}
         instance={removing}
         onClose={() => setRemoving(null)}
@@ -160,14 +161,15 @@ function InstanceRow({
 }
 
 type RemoveInstanceDialogProps = {
+  guildId: string;
   agentId: string;
   instance: AgentInstance | null;
   onClose: () => void;
 };
 
 /** Confirms removing an instance: its sessions stay readable, its home and slot go. */
-function RemoveInstanceDialog({ agentId, instance, onClose }: RemoveInstanceDialogProps) {
-  const remove = useRemoveInstance(agentId);
+function RemoveInstanceDialog({ guildId, agentId, instance, onClose }: RemoveInstanceDialogProps) {
+  const remove = useRemoveInstance(agentId, guildId);
   const label = instance ? instanceLabel(instance.ordinal) : "";
   return (
     <ConfirmDialog
