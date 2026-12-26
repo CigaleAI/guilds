@@ -101,23 +101,21 @@ export function activityOutdated(
   );
 }
 
-/** The picker's value for "let dispatch choose". */
+/** A routine's Instance value for "let dispatch choose". */
 export const ANY_INSTANCE = "any";
 
 /** An option of an instance picker. */
 export type InstanceOption = { value: string; label: string; description?: string };
 
 /**
- * A picker's options for a new session, the CLI or the Browser: Any (with `withAny`), then each
- * ready instance. Empty while fewer than two are ready, so no picker shows.
+ * The options of the CLI's and the Browser's picker: each ready instance. Empty while fewer than
+ * two are ready, so no picker shows.
  */
 export function instanceOptions(
   instances: readonly Pick<AgentInstance, "id" | "ordinal" | "state" | "generating">[],
-  withAny: boolean,
 ): InstanceOption[] {
   const each = readyInstanceOptions(instances);
-  if (each.length < 2) return [];
-  return withAny ? [{ value: ANY_INSTANCE, label: "Any instance" }, ...each] : each;
+  return each.length < 2 ? [] : each;
 }
 
 /** An option for each ready instance, however many there are. */
@@ -131,15 +129,6 @@ export function readyInstanceOptions(
       label: `Instance ${instanceLabel(instance.ordinal)}`,
       description: instanceStatus(instance),
     }));
-}
-
-/** The instance a pick names; undefined for Any or a pick that is no longer offered. */
-export function pickedInstance(
-  pick: string,
-  options: readonly InstanceOption[],
-): string | undefined {
-  if (pick === ANY_INSTANCE) return undefined;
-  return options.some((option) => option.value === pick) ? pick : undefined;
 }
 
 /** What a session's label adds for its instance: ` · #2`, nothing on the first. */

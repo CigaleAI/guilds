@@ -8,7 +8,6 @@ import {
   instanceSignIns,
   instanceSuffix,
   instanceViewPath,
-  pickedInstance,
   readyInstanceOptions,
   instanceStatus,
   loginMissing,
@@ -107,28 +106,18 @@ test("an agent read as generating is outdated once its loaded instances show non
   assert.equal(activityOutdated(true, [stopped]), true, "single instance stopped");
 });
 
-test("a picker offers Any and each ready instance, and nothing while fewer than two are ready", () => {
+test("a picker offers each ready instance, and nothing while fewer than two are ready", () => {
   const one = { id: "a_1", ordinal: 1, state: "ready" as const, generating: false };
   const two = { id: "inst_2", ordinal: 2, state: "ready" as const, generating: true };
   const moving = { id: "inst_3", ordinal: 3, state: "moving" as const, generating: false };
-  assert.deepEqual(instanceOptions([one, moving], true), []);
+  assert.deepEqual(instanceOptions([one, moving]), []);
   assert.deepEqual(
-    instanceOptions([one, two, moving], true).map((option) => [option.value, option.label]),
+    instanceOptions([one, two, moving]).map((option) => [option.value, option.label]),
     [
-      ["any", "Any instance"],
       ["a_1", "Instance #1"],
       ["inst_2", "Instance #2"],
     ],
   );
-  assert.equal(
-    instanceOptions([one, two], false)[0]?.value,
-    "a_1",
-    "the CLI and Browser have no Any",
-  );
-  const options = instanceOptions([one, two], true);
-  assert.equal(pickedInstance("any", options), undefined);
-  assert.equal(pickedInstance("inst_2", options), "inst_2");
-  assert.equal(pickedInstance("inst_gone", options), undefined, "a removed pick falls back to Any");
 });
 
 test("a removed view's instance is picked from every ready instance, even the only one", () => {

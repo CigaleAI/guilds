@@ -126,7 +126,7 @@ export function viewInstanceOptions(
   removedIds: ReadonlySet<string>,
 ): ViewInstanceOptions {
   const offered = listed.filter((instance) => !removedIds.has(instance.id));
-  return { options: instanceOptions(offered, false), ready: readyInstanceOptions(offered) };
+  return { options: instanceOptions(offered), ready: readyInstanceOptions(offered) };
 }
 
 /** The event a failed start request is: its status when the server answered, and why. */

@@ -100,9 +100,10 @@ goes to the ready instance with the fewest active runs.
 state, logins, disk and whether it is generating, with `max_instances`.
 A run's view carries `instance_id` and `instance_ordinal`. **Settings ›
 Machine** lists the instances with **Add instance** (copying the first
-instance's browser logins by default) and **Remove**. **New session**,
-**CLI** and **Browser** offer an instance picker, a session's title names
-its instance after the first, and the inspector header reads `2 of 3
+instance's browser logins by default) and **Remove**. **CLI** and
+**Browser** offer an instance picker, a new **Chat** session goes to the
+first eligible free instance when its message is sent, a session's title
+names its instance after the first, and the inspector header reads `2 of 3
 running`. A recipe role may set `instances` (1 to 8): capture writes it,
 validation refuses more than the plan allows, and apply creates the
 instances. Log lines about one instance carry `instance_id`.
@@ -200,9 +201,9 @@ interrupted add, then move.
 instances take the next free instance instead of returning 409 `agent is
 already generating`. A run with a message, a group delivery and a routine's
 run now claim their instance before the run is prepared, and a routine is
-reserved from that claim. A run pinned to an instance, by the operator's
-pick or the routine's, still waits for that instance alone. A preparation
-that fails frees the instance and the routine at once.
+reserved from that claim. A run pinned to an instance, by the API's
+`instance_id` or its routine, still waits for that instance alone. A
+preparation that fails frees the instance and the routine at once.
 
 **Fixed.** An instance removed between the moment a run picks it and the
 moment the run claims it no longer reports 404 `agent not found`. The lost

@@ -202,8 +202,8 @@ with 409 while that instance generates.
 
 | Work | Goes to | When none can take it |
 | --- | --- | --- |
-| New session with a message | the instance picked, else the first eligible | 409 `agent is already generating` |
-| New session without one | the instance picked, else the least loaded ready one | 409 `no instance is ready` |
+| New session with a message | the `instance_id` given through the API, else the first eligible free instance | 409 `agent is already generating` |
+| New session without one | the `instance_id` given through the API, else the least loaded ready instance | 409 `no instance is ready` |
 | Message to a run | the run's instance | 409 while that instance generates |
 | Group-chat delivery | the first eligible | waits |
 | Routine | its pinned instance, else the first eligible | stays due for the next tick |
@@ -351,7 +351,8 @@ number, with **Copy logins from instance #1** on by default (the
 browser profile only; each harness signs in on its own). **Remove**,
 on each instance but the first while it is idle, deletes its home and
 frees its slot; its sessions stay readable. With several instances,
-**New session**, **CLI** and **Browser** offer an instance picker, a
+**CLI** and **Browser** offer an instance picker, a new **Chat** session
+goes to the first eligible free instance when its message is sent, a
 session's title names its instance after the first (` · #2`), and the
 header reads `2 of 3 running`.
 

@@ -1,6 +1,6 @@
 import { MessageSquarePlus } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
-import { useAgent, useAgentInstances } from "../../../api/queries/agents";
+import { useLayoutEffect, useRef } from "react";
+import { useAgent } from "../../../api/queries/agents";
 import {
   useCancelRun,
   useCancelWake,
@@ -29,7 +29,6 @@ import {
   SkeletonRows,
   toast,
   Row,
-  Select,
   type SendOutcome,
 } from "@guildsrun/ui";
 import { ChangesPanel } from "./ChangesPanel";
@@ -41,12 +40,6 @@ import { Transcript } from "./Transcript";
 import { useIdentity } from "../../../app/identity";
 import { useDisablingIssue } from "../../../app/issues";
 import { runIsCapped, runTitle } from "../runState";
-import {
-  ANY_INSTANCE,
-  instanceOptions,
-  pickedInstance,
-  type InstanceOption,
-} from "../instances/instances";
 
 const bottomSlack = 64;
 
@@ -111,15 +104,10 @@ type NewSessionProps = {
   recent: readonly Run[];
   schedules: readonly Schedule[] | undefined;
   onSelect: (id: string) => void;
-  /** The instance picker, offered while two or more instances are ready. */
-  instance: { options: readonly InstanceOption[]; pick: string; onPick: (pick: string) => void };
 };
 
-/**
- * A new session's empty state, with an instance picker on an agent with several, and the agent's
- * latest sessions to go back to.
- */
-function NewSession({ agentName, recent, schedules, onSelect, instance }: NewSessionProps) {
+/** A new session's empty state, and the agent's latest sessions to go back to. */
+function NewSession({ agentName, recent, schedules, onSelect }: NewSessionProps) {
   return (
     <div className="flex flex-col items-center gap-6 py-6">
       <EmptyState
@@ -127,16 +115,6 @@ function NewSession({ agentName, recent, schedules, onSelect, instance }: NewSes
         title={`New session with ${agentName}`}
         description="Each session starts from the agent's current prompt, tools and memory."
       />
-      {instance.options.length ? (
-        <Select
-          tone="paper"
-          aria-label="Instance"
-          className="w-56"
-          value={instance.pick}
-          onValueChange={instance.onPick}
-          options={instance.options}
-        />
-      ) : null}
       {recent.length ? (
         <div className="flex w-full max-w-120 flex-col gap-1">
           <span className="px-2 type-label text-muted">Recent sessions</span>
@@ -300,9 +278,6 @@ export function AgentChat() {
   const agent = useAgent(agentId);
   const messages = useRunMessages(runId);
   const start = useStartRun(agentId);
-  const instances = useAgentInstances(agentId);
-  const [instancePick, setInstancePick] = useState(ANY_INSTANCE);
-  const options = instanceOptions(instances.data?.instances ?? [], true);
   const send = useSendRunMessage(agentId);
   const cancel = useCancelRun(agentId);
   const resume = useResumeRun(agentId);
@@ -339,12 +314,10 @@ export function AgentChat() {
   const onSend = (content: string, files?: File[]): Promise<SendOutcome> => {
     atBottom.current = true;
     if (!run.data) {
-      const instance_id = pickedInstance(instancePick, options);
       return start
         .mutateAsync({
           message: content,
           ...(files?.length ? { files } : {}),
-          ...(instance_id ? { instance_id } : {}),
         })
         .then((created): SendOutcome => {
           selectRun(created.id);
@@ -380,7 +353,6 @@ export function AgentChat() {
                 recent={recent}
                 schedules={schedules.data}
                 onSelect={selectRun}
-                instance={{ options, pick: instancePick, onPick: setInstancePick }}
               />
             ) : (
               <SessionView
