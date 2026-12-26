@@ -8,6 +8,29 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** The Studio coach can look at another guild of the
+organisation. It lists every guild the operator can see and focuses one
+at a time, to read its agents' names, focuses, and Tasks, and the notes
+and files the operator can open. The chat names the focused guild. A
+focus grants no right
+([Prompt Studio](docs/concepts/prompt-studio.md#guild-focus)).
+
+**Added.** The Studio coach can propose sharing a note or a file with
+another guild, revoking a guild's access to one, and changing the name,
+focus, or Task of an agent of the focused guild. The operator must
+administer the guilds concerned. The card shows who gains and loses
+access, and changing the focus, or losing sight of the focused guild,
+ends the proposal. Before rolling back to an earlier version, archive
+the Studio sessions that used these tools
+([Rollback](docs/concepts/studio-proposals.md#rollback))
+([Studio proposals](docs/concepts/studio-proposals.md#sharing-requests),
+[SEC-95](docs/architecture/security-register.md#sec-95--the-studio-coachs-guild-lookup-could-reveal-guilds-the-operator-cannot-see),
+[SEC-96](docs/architecture/security-register.md#sec-96--a-coach-proposal-could-write-to-a-guild-the-operator-does-not-administer),
+[SEC-97](docs/architecture/security-register.md#sec-97--a-stale-studio-approval-could-overwrite-a-change-or-lock-a-file)).
+Changes to one item's access list are made one after the other, so
+applying a proposal never overwrites a grant made in the meantime
+([SEC-102](docs/architecture/security-register.md#sec-102--a-grant-made-between-a-studio-review-and-its-apply-could-be-overwritten)).
+
 **Changed.** The platform Guidelines describe what an agent can do in
 its writable repositories, and leave branch naming, pushes, pull
 requests, review, and delivery to its Task. **Breaking for a guild that

@@ -1,4 +1,6 @@
+import type { ItemAccessChange } from "../artifacts/access-lists.js";
 import type { ArtifactStore } from "../artifacts/store.js";
+import type { NotesStore } from "../notes/store.js";
 import { canSeeGuild } from "../guilds/operators.js";
 import {
   assertModelConnected,
@@ -43,6 +45,7 @@ import { resolveStudioFocus, STUDIO_FOCUS_SOURCE, type StudioFocusRequest } from
 import type { ResolvedFocus } from "./focus-evidence.js";
 import type { RoutineChange } from "../schedules/operator.js";
 import { getGuild, hiddenGuildsFor } from "../db/guilds.js";
+import { clearLostFocus } from "./guild-focus.js";
 import { findGuildAgent } from "./source-guild.js";
 import type { Queryable } from "../db/pg.js";
 import {
@@ -78,7 +81,11 @@ export type StudioServiceDeps = {
   credentials?: ModelCredentialsProvider;
   publishFilesChanged?: (guildId: string) => Promise<void>;
   publishRoutinesChanged?: (guildId: string, change: RoutineChange) => Promise<void>;
+  publishItemAccessChanged?: (guildId: string, change: ItemAccessChange) => Promise<void>;
   isAgentBusy?: (agentId: string) => boolean;
+  isDeletingGuild?: (guildId: string) => boolean;
+  /** Moves a renamed agent's notes folder; absent where agents have none. */
+  notes?: Pick<NotesStore, "renameAgent">;
 };
 
 /**
@@ -97,7 +104,10 @@ export type StudioDeps = {
   preview: PreviewDeps;
   publishFilesChanged?: StudioServiceDeps["publishFilesChanged"];
   publishRoutinesChanged?: StudioServiceDeps["publishRoutinesChanged"];
+  publishItemAccessChanged?: StudioServiceDeps["publishItemAccessChanged"];
   isAgentBusy?: StudioServiceDeps["isAgentBusy"];
+  isDeletingGuild?: StudioServiceDeps["isDeletingGuild"];
+  notes?: StudioServiceDeps["notes"];
 };
 
 /** The mode Studio opens a session in; a session's other mode, `create`, is not available. */
@@ -152,7 +162,10 @@ export class StudioService {
       preview: { db: previewDatabase(services.db), artifacts: services.artifacts, scripts: services.scripts },
       publishFilesChanged: services.publishFilesChanged,
       publishRoutinesChanged: services.publishRoutinesChanged,
+      publishItemAccessChanged: services.publishItemAccessChanged,
       isAgentBusy: services.isAgentBusy,
+      isDeletingGuild: services.isDeletingGuild,
+      notes: services.notes,
     };
     this.admission = services.admission ?? new AdmissionCoordinator();
     this.policy = services.policy ?? OPEN_POLICY;
@@ -293,10 +306,13 @@ export class StudioService {
 
   /**
    * The session `user` opens in `org`: their own, on a guild they can still see. An active session
-   * whose source guild is gone is recorded blocked as it is opened.
+   * whose source guild is gone is recorded blocked as it is opened, and a guild focus the user no
+   * longer sees is cleared.
    */
   async openSession(sessionId: string, user: UserRow, org: OrgMembershipRow): Promise<StudioSessionRow> {
-    return blockOrphanedSession(this.deps.db, await readOwnedSession(this.deps.db, sessionId, user, org));
+    const session = await blockOrphanedSession(this.deps.db, await readOwnedSession(this.deps.db, sessionId, user, org));
+    await clearLostFocus(this.deps.db, { orgId: org.id, user }, session.id);
+    return session;
   }
 
   async archive(session: StudioSessionRow): Promise<StudioSession> {

@@ -317,7 +317,10 @@ function generationStats(stats: FlowStats, failedCalls: number): GenerationStat[
 
 /** What a call's card says beside its name: that its harness is generating, what it did, and how it came out. */
 export function callHint(call: FlowCall): string {
-  return [friendlyToolCall(call.call, call.info.harness), toolOutcome(call.result?.metadata)]
+  return [
+    friendlyToolCall(call.call, call.info.harness, call.result),
+    toolOutcome(call.result?.metadata),
+  ]
     .filter(Boolean)
     .join(" · ");
 }
@@ -579,7 +582,9 @@ export function FlowView({
       >
         <FlowStepBlock
           label={step.index === null ? "Tool result" : `Step ${step.index}`}
-          title={summarizeCalls(step.calls.map((call) => callSummary(call.call, call.info.harness)))}
+          title={summarizeCalls(
+            step.calls.map((call) => callSummary(call.call, call.info.harness, call.result)),
+          )}
           {...(note ? { note } : {})}
           {...stepCues([step], generating)}
           {...(stop ? { stop } : {})}

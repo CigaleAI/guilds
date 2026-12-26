@@ -1,4 +1,4 @@
-import { deleteAccessList, readAgentMode } from "../db/artifact-access.js";
+import { deleteAccessList, lockItemAccess, readAgentMode } from "../db/artifact-access.js";
 import { formatOperationalTimestamp } from "../db/codecs.js";
 import {
   clearRecordIdentities,
@@ -350,6 +350,7 @@ export async function deleteCollection(store: ArtifactStore, actor: ArtifactActo
     throw new ArtifactError("unknown collection", 404);
   }
   await withTransaction(store.db, async (client) => {
+    await lockItemAccess(client, { kind: "collection", id: collection.id });
     await softDeleteCollection(client, collection.id, actor, new Date());
     await deleteAccessList(client, { kind: "collection", id: collection.id });
     await recordConfigChange(client, actor, collectionDeleted(collectionRef(collection)));

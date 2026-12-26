@@ -7,7 +7,14 @@ import {
 } from "../../api/queries/studio";
 import type { StudioDraft, StudioMessage, StudioSession } from "../../api/types/studio";
 import { toast } from "@guildsrun/ui";
-import { turnProposals, turnReply, type Proposal } from "./pendingModel";
+import {
+  appliesTogether,
+  latestGuildFocus,
+  turnProposals,
+  turnReply,
+  type GuildFocus,
+  type Proposal,
+} from "./pendingModel";
 
 /** The coach's open turn, and how the operator answers it from anywhere in the workspace. */
 export type Approvals = {
@@ -17,6 +24,8 @@ export type Approvals = {
   open: Proposal[];
   drafts: readonly StudioDraft[];
   granted: readonly string[];
+  /** The guild the session is focused on, and the message that focused it. */
+  guildFocus: GuildFocus;
   /** Whether answers can be given now: the session is live and the coach is not writing. */
   live: boolean;
   busy: boolean;
@@ -56,6 +65,7 @@ export function useApprovals(
     () => turnProposals(messages ?? [], allDrafts, granted),
     [messages, allDrafts, granted],
   );
+  const guildFocus = useMemo(() => latestGuildFocus(messages ?? []), [messages]);
   const open = proposals.filter((proposal) => proposal.state === "open");
   const reply = turnReply(proposals);
   const live = session?.status === "active" && session.generation_state === "idle";
@@ -94,13 +104,14 @@ export function useApprovals(
     open,
     drafts: allDrafts,
     granted,
+    guildFocus,
     live,
     busy: settling || decideEdit.isPending || resolveLogin.isPending || draftAction.isPending,
     decide,
     applyAll: async () => {
-      const [alone, together] = partition(open, (proposal) => proposal.alone);
+      const [together, left] = partition(open, appliesTogether);
       await settleEach(together, true);
-      return alone.length;
+      return left.length;
     },
     declineAll: () => settleEach(open, false),
     reply,

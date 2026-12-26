@@ -18,6 +18,12 @@
 #   PREVIEW_MODEL          required; a {provider}/{model} id, the provider being the part before the first slash
 #   PREVIEW_RUNTIME_IMAGE  the agent runtime image, pulled; ghcr.io/cigaleai/guilds-agent-runtime:latest by default
 #   PREVIEW_PORT           the orchestrator's loopback port; 18090 by default. `down` reads it too
+#   PREVIEW_FAKE_COACH     1 gives the preview a scripted model in place of PREVIEW_MODEL, and the users
+#                          and guilds of a Studio walk (docs/contributing/preview-fake-coach.md); any
+#                          other value leaves them out
+#
+# Unset in the preview workflow (.github/workflows/preview.yml), it is 1 when the pull request whose
+# event started the job also carries the `preview-fake-coach` label, read from GITHUB_EVENT_PATH.
 set -euo pipefail
 
 # The stack takes its values from the copy's .env, never from the caller's shell or a Makefile's exports.
@@ -38,6 +44,7 @@ export ORCHESTRATOR_PORT="$port"
 export HARNESS_MCP_PORT="$((port + 1))"
 base="http://127.0.0.1:$port"
 compose=(docker compose --project-name "$project" -f docker-compose.yml -f docker-compose.preview.yml)
+logged=(orchestrator caddy cloudflared)
 
 fail() {
   echo "preview: $*" >&2
@@ -48,6 +55,8 @@ remove_preview() {
   if [[ -f "$tree/.env" ]]; then
     (cd "$tree" && "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1) || true
   fi
+  # `down` reads no optional Compose file, so it leaves the network one of them adds.
+  if [[ -f "$state/fake-coach" ]]; then docker network rm "${project}_fake-coach" >/dev/null 2>&1 || true; fi
   docker image rm "$ORCHESTRATOR_IMAGE" >/dev/null 2>&1 || true
   rm -f "$tree/$hash_file"
   # PostgreSQL's files can belong to another user on Linux.
@@ -60,7 +69,7 @@ remove_failed_preview() {
   local status=$?
   if [[ $status -ne 0 ]]; then
     if [[ -f "$tree/.env" ]]; then
-      (cd "$tree" && "${compose[@]}" logs --tail 40 orchestrator caddy cloudflared >&2 2>/dev/null) || true
+      (cd "$tree" && "${compose[@]}" logs --tail 40 "${logged[@]}" >&2 2>/dev/null) || true
     fi
     remove_preview
   fi
@@ -87,7 +96,59 @@ id_of() {
   python3 -c 'import json, sys; d = json.load(sys.stdin); print((d[0] if isinstance(d, list) else d)["id"])'
 }
 
+# Makes the scripted coach the preview's model. The caller's model and key are dropped here, before
+# anything reads them, so the box is never given a real one.
+use_fake_coach_model() {
+  PREVIEW_MODEL=local/fake-coach
+  PREVIEW_MODEL_KEY=fake-coach
+}
+
+# Adds the scripted coach's container to the preview.
+add_fake_coach() {
+  compose+=(-f docker-compose.preview-fake-coach.yml)
+  logged+=(fake-coach)
+  touch "$state/fake-coach"
+}
+
+# Gives the organisation $1 the scripted coach's address, which its `local` provider keeps when it is
+# connected with a key and a model.
+connect_fake_coach() {
+  curl -fsS -o /dev/null -X PUT -H "Content-Type: application/json" -d '{"base_url":"http://fake-coach:8082/v1"}' \
+    "$base/api/orgs/$1/model-providers/local" || fail "the scripted coach could not be connected"
+}
+
+# Adds the Studio walk's users, guilds and files to the organisation $1. The seed runs in the
+# orchestrator's container, on a copy that is no part of its image. Loopback requests that name no
+# user are refused once it has run.
+seed_fake_coach() {
+  local folder=scripts/preview/fake-coach
+  if ! {
+    "${compose[@]}" exec -T orchestrator mkdir -p "/app/$folder" </dev/null &&
+      "${compose[@]}" cp "$folder/fixture.mjs" "orchestrator:/app/$folder/fixture.mjs" &&
+      "${compose[@]}" cp "$folder/seed.mjs" "orchestrator:/app/$folder/seed.mjs" &&
+      "${compose[@]}" exec -T orchestrator node "/app/$folder/seed.mjs" "$1" </dev/null
+  } >&2; then
+    fail "the Studio walk could not be seeded"
+  fi
+}
+
+# Whether this preview carries the scripted coach: PREVIEW_FAKE_COACH when set, else the label on the
+# pull request of the workflow event that started the job.
+wants_fake_coach() {
+  if [[ -n "${PREVIEW_FAKE_COACH+set}" ]]; then
+    [[ "$PREVIEW_FAKE_COACH" == 1 ]]
+    return
+  fi
+  [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] || return 1
+  python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-fake-coach" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
+}
+
 up() {
+  local fake_coach=""
+  if wants_fake_coach; then
+    fake_coach=1
+    use_fake_coach_model
+  fi
   for name in PREVIEW_PASSWORD PREVIEW_MODEL_KEY PREVIEW_MODEL; do
     [[ -n "${!name:-}" ]] || fail "$name is required"
   done
@@ -110,6 +171,7 @@ up() {
     echo "preview: $runtime_image could not be pulled, so no agent machine can start: $(tail -n 1 "$state/pull.log")" >&2
   fi
   set_env SANDBOX_IMAGE "$runtime_image"
+  if [[ -n "$fake_coach" ]]; then add_fake_coach; fi
 
   local caddy_image
   caddy_image="$("${compose[@]}" config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["caddy"]["image"])')"
@@ -139,6 +201,7 @@ up() {
   # Seeded over loopback, where compat-cookie mode makes the caller the operator.
   local org guild status
   org="$(curl -fsS "$base/api/orgs" | id_of)" || fail "the operator's organisation could not be read"
+  if [[ -n "$fake_coach" ]]; then connect_fake_coach "$org"; fi
   status="$(python3 -c 'import json, os; print(json.dumps({"api_key": os.environ["PREVIEW_MODEL_KEY"], "models": [os.environ["PREVIEW_MODEL"]]}))' |
     curl -sS -o "$state/connect.json" -w '%{http_code}' -X PUT -H "Content-Type: application/json" --data-binary @- \
       "$base/api/orgs/$org/model-providers/$provider")"
@@ -155,6 +218,8 @@ up() {
       curl -fsS -o /dev/null -H "Content-Type: application/json" --data-binary @- "$base/api/guilds/$guild/agents" ||
       fail "the preview agent could not be created"
   fi
+
+  if [[ -n "$fake_coach" ]]; then seed_fake_coach "$org"; fi
 
   # From outside: the tunnel's hostname can take a while to resolve.
   local code=""

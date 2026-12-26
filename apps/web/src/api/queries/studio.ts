@@ -258,13 +258,14 @@ export function useStudioEdits(id: string, seqs: readonly number[]) {
   });
 }
 
-/** Applies or declines one coach edit; an applied table edit refreshes the databases too. */
+/** Applies or declines one coach edit; a refusal re-reads the session, and an applied table edit the databases too. */
 export function useDecideEdit(id: string) {
   const client = useQueryClient();
   const refresh = useStudioRefresh(id);
   return useMutation({
     mutationFn: ({ seq, decision }: StudioEditDecision) =>
       api(`${studioPath(id)}/edits/${seq}`, { method: "POST", body: { decision } }),
+    onError: refresh,
     onSuccess: () => {
       refresh();
       void client.invalidateQueries({ queryKey: tableKeys.databases });

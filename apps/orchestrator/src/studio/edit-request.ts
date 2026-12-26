@@ -8,8 +8,8 @@ import { WRITE_MAX_BYTES } from "../artifacts/types.js";
 import type { JsonValue } from "../lib/json.js";
 import { CATALOG_KINDS } from "../access/index.js";
 import { studioChoice } from "./arguments.js";
-import { ACCESS_SETTINGS } from "./edit-arguments.js";
-import { StudioUnprocessableError } from "./errors.js";
+import { ACCESS_SETTINGS, FILE_KINDS, type EditArgumentsOf } from "./edit-arguments.js";
+import { StudioConflictError, StudioUnprocessableError } from "./errors.js";
 
 // An edit tool never writes. It returns this widget; the turn pauses until
 // the operator applies or declines the proposal from the Studio log.
@@ -113,6 +113,45 @@ const AccessEdit = Type.Object({
   widens: Type.Boolean(),
 });
 
+/** The note or file whose access list an edit changes. */
+const FileAccessTarget = Type.Object({
+  file_id: Type.String(),
+  file_kind: studioChoice(FILE_KINDS),
+  display_path: Type.String(),
+  title: Type.Union([Type.String(), Type.Null()]),
+});
+
+/** The agent of another guild whose name, focus, or Task an edit changes. */
+const AgentProfileTarget = Type.Object({
+  guild_id: Type.String(),
+  guild_name: Type.String(),
+  agent_id: Type.String(),
+  agent_name: Type.String(),
+});
+
+const AgentProfileField = Type.Union([Type.Literal("name"), Type.Literal("focus"), Type.Literal("task")]);
+
+/** The seq of the result that moved the session's guild focus to where it stood when the edit was proposed; null before any did. */
+const FocusSeq = Type.Union([Type.Number(), Type.Null()]);
+
+const FileAccessEdit = Type.Object({
+  kind: Type.Literal("file_access"),
+  target: FileAccessTarget,
+  focus_seq: FocusSeq,
+  ...Bound,
+  effects: Type.Array(Type.String()),
+  widens: Type.Boolean(),
+});
+
+const AgentProfileEdit = Type.Object({
+  kind: Type.Literal("agent_profile"),
+  target: AgentProfileTarget,
+  fields: Type.Array(AgentProfileField),
+  focus_seq: FocusSeq,
+  ...Bound,
+  effects: Type.Array(Type.String()),
+});
+
 const StudioEditSchema = Type.Union([
   MemoryEdit,
   NoteBodyEdit,
@@ -121,6 +160,8 @@ const StudioEditSchema = Type.Union([
   CollectionEdit,
   RoutineEdit,
   AccessEdit,
+  FileAccessEdit,
+  AgentProfileEdit,
 ]);
 
 /** The widget an edit tool returns: what the edit changes, keyed on its `kind`, and why. */
@@ -141,13 +182,27 @@ export type NoteLifecycleTarget = Static<typeof NoteLifecycleTarget>;
 export type CollectionTarget = Static<typeof CollectionTarget>;
 export type RoutineTarget = Static<typeof RoutineTarget>;
 
-/** What one edit request changes: a Memory, a note, the guild's text, a table, a routine, or an agent's access. */
+export type FileAccessTarget = Static<typeof FileAccessTarget>;
+export type AgentProfileTarget = Static<typeof AgentProfileTarget>;
+export type AgentProfileField = Static<typeof AgentProfileField>;
+export type FileAccessEdit = Static<typeof FileAccessEdit>;
+export type AgentProfileEdit = Static<typeof AgentProfileEdit>;
+
+/**
+ * What one edit request changes: a Memory, a note, the guild's text, a table, a routine, an agent's
+ * access, a file's access list, or the profile of another guild's agent.
+ */
 export type StudioEdit = Static<typeof StudioEditSchema>;
 
 /** A note create or delete; a note edit replaces the body and carries no action. */
 export type NoteLifecycleEdit = Static<typeof NoteLifecycleEdit>;
 
 export type StudioEditWidget = Static<typeof StudioEditWidgetSchema>;
+
+/** An edit as its widget recorded it, beside the call that proposed it, both keyed on the edit's kind. */
+export type RecordedEdit = {
+  [K in StudioEdit["kind"]]: { kind: K; edit: Extract<StudioEdit, { kind: K }>; args: EditArgumentsOf[K] };
+}[StudioEdit["kind"]];
 
 /** The edit request a tool message's content holds, or null when it holds none. */
 export function parseEditWidget(content: string): StudioEditWidget | null {
@@ -206,4 +261,17 @@ export function awaitOperator(title: string, reason: string, edit: StudioEdit): 
     edit,
     hint: "Nothing is written yet. The operator applies or declines this edit; their reply says which.",
   };
+}
+
+/** A review's hashes: of the live target it read, and of the proposal. */
+type ReviewHashes = { baseHash: string; proposedHash: string };
+
+/** Refuses a review whose live target moved on since `edit` was proposed, or whose proposal is no longer the one it asked for. */
+export function assertBound(review: ReviewHashes, edit: StudioEdit, what: string): void {
+  if (review.baseHash !== edit.base_hash) {
+    throw new StudioConflictError(`the live ${what} changed since this edit was proposed`);
+  }
+  if (review.proposedHash !== edit.proposed_hash) {
+    throw new StudioConflictError("the proposal no longer matches its request");
+  }
 }

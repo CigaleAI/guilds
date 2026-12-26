@@ -75,6 +75,30 @@ test("an_applied_access_edit_is_not_announced", async () => {
   assert.deepEqual(sent, { queries: [], files: [], routines: [] });
 });
 
+test("an_applied_sharing_edit_is_announced_to_each_guild_it_concerns", async () => {
+  const { deps, sent } = answerDeps();
+  const announced: string[] = [];
+  const change = { kind: "note" as const, displayPath: "org/org_1/notes/rules.md" };
+  const withItemAccess: EditAnswerDeps = {
+    ...deps,
+    publishItemAccessChanged: async (guildId, { displayPath }) => {
+      announced.push(`${guildId} ${displayPath}`);
+    },
+  };
+  await propagateAppliedEdit(withItemAccess, session, record("studio_edit_file_access"), {
+    version: null,
+    itemAccess: { guildIds: ["guild_1", "guild_2"], change },
+  });
+  assert.deepEqual(announced, ["guild_1 org/org_1/notes/rules.md", "guild_2 org/org_1/notes/rules.md"]);
+  assert.deepEqual(sent, { queries: [], files: [], routines: [] });
+});
+
+test("an_applied_agent_profile_edit_is_announced_in_the_agents_guild", async () => {
+  const { deps, sent } = answerDeps();
+  await propagateAppliedEdit(deps, session, record("studio_edit_agent_profile"), { version: null, agentGuildId: "guild_2" });
+  assert.deepEqual(sent.files, ["guild_2"]);
+});
+
 test("an_applied_file_edit_on_a_box_without_a_files_channel_is_not_announced", async () => {
   const { deps, sent } = answerDeps();
   const { publishFilesChanged: _, ...withoutFiles } = deps;

@@ -248,4 +248,6 @@ export type ConversationMessageMetadata = { generation?: number } & Partial<Conv
     tool_error?: boolean;
     interrupted?: boolean;
     detail?: string;
+    /** Set on the last message of a Studio session when its guild focus was cleared because the operator no longer sees the guild. */
+    guild_focus_cleared?: boolean;
   } & Partial<ConversationResolutionMetadata>;

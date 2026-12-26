@@ -4,6 +4,7 @@ import {
   deleteAccessRow,
   getAccessSubject,
   listAccessEntries,
+  lockItemAccess,
   upsertAccessRow,
 } from "../db/artifact-access.js";
 import type { CollectionQueryRow } from "../db/collections.js";
@@ -116,9 +117,9 @@ export async function loadEntries(
 export type AccessRowChange = { type: AccessSubject; id: string; mode: AgentAccessMode | null };
 
 /**
- * Sets one subject's row on `item`'s access list on `client`, or removes it when the row's `mode`
- * is null, and logs the change. A row already at `mode` is left as it is. Only a subject whose row
- * is written must exist.
+ * Sets one subject's row on `item`'s access list in the transaction `client` runs, or removes it
+ * when the row's `mode` is null, and logs the change. A row already at `mode` is left as it is.
+ * Only a subject whose row is written must exist.
  */
 export async function setAccessRow(
   client: Queryable,
@@ -129,6 +130,7 @@ export async function setAccessRow(
   const { target } = item;
   const mode = row.mode;
   const grant = parseGrant({ type: row.type, id: row.id, mode: mode ?? "read" });
+  await lockItemAccess(client, target);
   const before = (await loadEntries(client, actor, target)).find(
     (entry) => grantKey(entry) === grantKey(grant),
   );

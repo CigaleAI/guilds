@@ -11,7 +11,7 @@ import type {
 } from "../../api/types/studio";
 import { Button, DiffView, diffLines, Icon, Tag, cn, toast } from "@guildsrun/ui";
 import { applyLabel, connectionLabel, editTargetLabel } from "./chatModel";
-import type { Proposal } from "./pendingModel";
+import { appliesTogether, canAccept, isUnrecognisedEdit, type Proposal } from "./pendingModel";
 import { useStudio } from "./StudioContext";
 
 type CardProps = {
@@ -47,19 +47,20 @@ export function ProposalPanel({ proposals }: ProposalPanelProps) {
 type SettleAllProps = { open: readonly Proposal[]; disabled: boolean };
 
 /**
- * Apply all and Decline all over the open requests. Apply all leaves a login grant or an access
- * change that widens to be decided on its own, and says how many it left.
+ * Apply all and Decline all over the open requests. Apply all leaves a login grant, a change that
+ * widens access, or an edit that can only be declined, and says how many it left.
  */
 export function SettleAll({ open, disabled }: SettleAllProps) {
   const { approvals } = useStudio();
-  const together = open.filter((proposal) => !proposal.alone).length;
+  const together = open.filter(appliesTogether).length;
   const applyAll = async () => {
     const left = await approvals.applyAll();
     if (left) {
       toast({
         kind: "info",
         title: `Left ${left} to decide on ${left === 1 ? "its" : "their"} own`,
-        description: "A login grant or a change that widens access needs its own Apply.",
+        description:
+          "A login grant or a change that widens access needs its own Apply; an edit proposed under another guild focus, or one this app does not recognise, can only be declined.",
       });
     }
   };
@@ -154,9 +155,7 @@ type EditCardProps = CardProps & { widget: EditWidget };
 function EditCard({ proposal, actionable, showable, widget }: EditCardProps) {
   const { session } = useStudio();
   const view = useStudioEdits(session.id, [proposal.seq])[0]?.data;
-  const { disabled, answer } = useAnswer(proposal);
   const target = editTargetLabel(widget.edit);
-  const pending = proposal.state === "open";
 
   return (
     <RequestCard
@@ -166,44 +165,71 @@ function EditCard({ proposal, actionable, showable, widget }: EditCardProps) {
     >
       <EditSummary edit={widget.edit} target={target} />
       <EditStatus proposal={proposal} view={view} />
-      {widget.edit.widens && pending ? (
-        <p className="text-sm text-fg-2">
-          This widens what the agent can do, so it is decided on its own.
-        </p>
-      ) : null}
-      {pending && view ? <EditPreview view={view} /> : null}
-      {pending && actionable ? (
-        <EditAnswers
-          edit={widget.edit}
-          disabled={disabled}
-          stale={Boolean(view?.stale)}
-          onAnswer={answer}
-        />
+      {proposal.state === "open" ? (
+        <PendingEdit proposal={proposal} actionable={actionable} edit={widget.edit} view={view} />
       ) : null}
     </RequestCard>
   );
 }
 
+type PendingEditProps = {
+  proposal: Proposal;
+  actionable: boolean;
+  edit: EditWidget["edit"];
+  view: StudioEdit | undefined;
+};
+
+/** A waiting edit: what it widens, what it does beside the live text, and its answers. */
+function PendingEdit({ proposal, actionable, edit, view }: PendingEditProps) {
+  const { disabled, answer } = useAnswer(proposal);
+  return (
+    <>
+      {edit.widens ? <p className="text-sm text-fg-2">{widensNote(edit)}</p> : null}
+      {view && !proposal.lapsed ? <EditPreview view={view} /> : null}
+      {actionable ? (
+        <EditAnswers
+          edit={edit}
+          disabled={disabled}
+          applicable={canAccept(proposal) && !view?.error}
+          stale={Boolean(view?.stale)}
+          onAnswer={answer}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** Why an edit that widens access is decided on its own. */
+function widensNote(edit: EditWidget["edit"]): string {
+  return edit.kind === "file_access"
+    ? "This gives a guild access it does not have, so it is decided on its own."
+    : "This widens what the agent can do, so it is decided on its own.";
+}
+
 type EditAnswersProps = {
   edit: EditWidget["edit"];
   disabled: boolean;
+  /** Whether the edit can still be applied; one that cannot offers Decline alone. */
+  applicable: boolean;
   /** Whether the live content changed under the edit, which can then only be declined. */
   stale: boolean;
   onAnswer: (accept: boolean) => void;
 };
 
 /** Apply, or create or delete for an edit that does, and Decline. */
-function EditAnswers({ edit, disabled, stale, onAnswer }: EditAnswersProps) {
+function EditAnswers({ edit, disabled, applicable, stale, onAnswer }: EditAnswersProps) {
   return (
     <div className="flex gap-2">
-      <Button
-        size="sm"
-        variant={edit.action === "delete" ? "destructive" : "primary"}
-        disabled={disabled || stale}
-        onClick={() => onAnswer(true)}
-      >
-        {applyLabel(edit)}
-      </Button>
+      {applicable ? (
+        <Button
+          size="sm"
+          variant={edit.action === "delete" ? "destructive" : "primary"}
+          disabled={disabled || stale}
+          onClick={() => onAnswer(true)}
+        >
+          {applyLabel(edit)}
+        </Button>
+      ) : null}
       <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onAnswer(false)}>
         Decline
       </Button>
@@ -226,7 +252,7 @@ function EditSummary({ edit, target }: EditSummaryProps) {
 
 type EditStatusProps = { proposal: Proposal; view: StudioEdit | undefined };
 
-/** How an edit was answered, or, while it waits, that the live content changed under it. */
+/** How an edit was answered, or, while it waits, why it cannot be applied: its kind, the guild focus, or the live content. */
 function EditStatus({ proposal, view }: EditStatusProps) {
   if (proposal.decision) {
     return (
@@ -237,7 +263,23 @@ function EditStatus({ proposal, view }: EditStatusProps) {
       </Outcome>
     );
   }
-  if (!view?.stale) return null;
+  if (isUnrecognisedEdit(proposal.widget)) {
+    return (
+      <p className="text-sm text-plum-t">
+        This app does not recognise this kind of change, so it cannot be applied; ask the coach
+        again.
+      </p>
+    );
+  }
+  if (proposal.lapsed) {
+    return (
+      <p className="text-sm text-plum-t">
+        The guild focus changed since this proposal, so it no longer applies; decline it and ask the
+        coach again.
+      </p>
+    );
+  }
+  if (!view?.stale || view.error) return null;
   return (
     <p className="text-sm text-plum-t">
       The live content changed since this proposal; ask the coach to rebuild it, or decline.

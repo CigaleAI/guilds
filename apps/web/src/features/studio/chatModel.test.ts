@@ -219,3 +219,18 @@ test("a Task draft is read from its tool result and answered in the coach's word
     { kind: "draft", agent: { id: "a_1", name: "a_1" }, draft_id: "d" },
   );
 });
+
+test("a cross-guild edit names the shared file, or the agent with its guild and fields", () => {
+  assert.equal(
+    editTargetLabel({ kind: "file_access", target: { display_path: "org/o/notes/rules.md" } }),
+    "rules.md · sharing",
+  );
+  assert.equal(
+    editTargetLabel({
+      kind: "agent_profile",
+      target: { agent_name: "scout", guild_name: "growth" },
+      fields: ["name", "task"],
+    }),
+    "scout of growth · name + task",
+  );
+});

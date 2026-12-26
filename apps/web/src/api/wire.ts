@@ -41,6 +41,7 @@ import type {
   EditKind,
   EditTarget,
   EditWidget,
+  FocusedGuild,
   LineCounts,
   StudioFocus,
   StudioFocusKind,
@@ -319,6 +320,7 @@ export function isStudioToolArguments(value: unknown): value is StudioToolArgume
     "key",
     "name",
     "collection",
+    "guild_id",
     "tool",
   ]);
 }
@@ -444,6 +446,8 @@ const EDIT_KINDS: readonly EditKind[] = [
   "collection",
   "access",
   "routine",
+  "file_access",
+  "agent_profile",
 ];
 
 const EDIT_ACTIONS: readonly EditAction[] = ["create", "edit", "delete"];
@@ -529,7 +533,21 @@ export function parseStudioEdit(value: unknown): EditWidget["edit"] {
       ? { changes: changes.map(parseAccessChange).filter((change) => change !== null) }
       : {}),
     ...(isBoolean(value.widens) ? { widens: value.widens } : {}),
+    ...(isNumberOrNull(value.focus_seq) ? { focus_seq: value.focus_seq } : {}),
   };
+}
+
+/** A guild's name inside the evidence block a coach tool wraps it in. */
+const NAME_EVIDENCE_RE = /^<evidence [^>]*>\n(.+)\n<\/evidence>$/;
+
+/** The guild a `studio_focus_guild` result focuses, null when it clears the focus; undefined for a result that records none. */
+export function parseFocusedGuild(content: string): FocusedGuild | null | undefined {
+  const body = parseJson(content);
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return undefined;
+  const { focused_guild_id: id, name } = body;
+  if (id === null) return null;
+  if (typeof id !== "string") return undefined;
+  return { id, name: (typeof name === "string" && NAME_EVIDENCE_RE.exec(name)?.[1]) || id };
 }
 
 /** The login an access request names, keeping the fields that hold text. */
