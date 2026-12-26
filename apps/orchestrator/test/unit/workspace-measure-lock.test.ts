@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { AdmissionCoordinator } from "../../src/admission/coordinator.js";
 import { ActiveGenerations } from "../../src/generation/active-generations.js";
 import type { RunEventBus } from "../../src/generation/events.js";
 import { WorkspaceLimits, type WorkspaceLimitsDatabase } from "../../src/generation/workspace.js";
@@ -7,7 +8,7 @@ import type { SandboxHandle } from "../../src/sandbox/sdk.js";
 import { agentRow } from "../helpers/generation.js";
 
 test("a workspace measure waits for an exclusive lifecycle operation on its agent", async () => {
-  const generations = new ActiveGenerations({} as never, {} as never, {} as never);
+  const generations = new ActiveGenerations({} as never, new AdmissionCoordinator(), {} as never);
   const measured: string[] = [];
   const db = {
     setInstanceWorkspaceMib: async (instanceId: string) => {
