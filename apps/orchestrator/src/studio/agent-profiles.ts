@@ -197,7 +197,8 @@ export async function applyAgentProfile(
 
 /**
  * Puts back, in the transaction `db` runs, the name, focus, and Task an applied request changed on an
- * agent. A field changed again since keeps its newer value.
+ * agent. A field changed again since keeps its newer value. A Task put back is a new version, so
+ * the request no longer matches the agent it was made on.
  */
 export async function undoAgentProfile(db: Queryable, scope: EditScope, { agent, change }: AgentRename): Promise<void> {
   await lockAgentTask(db, scope.orgId, agent.id);

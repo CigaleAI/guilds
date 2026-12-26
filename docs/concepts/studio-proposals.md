@@ -401,6 +401,12 @@ When the folder cannot move, the agent's name, focus, and Task are put
 back, the request is pending again, and the apply answers with the
 failure. A field changed again since that commit keeps its new value.
 
+Putting the Task back is a new Task version. So when the request
+changed the Task, its pending card shows as no longer applicable and an
+apply of it is refused with 409. The operator asks the coach for a fresh
+proposal, which applies normally. A request that left the Task alone
+still matches the agent and can be applied again.
+
 ### Connection grants
 
 The coach asks with

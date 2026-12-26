@@ -114,7 +114,8 @@ async function reopenEdit(db: Queryable, sessionId: string, seq: number): Promis
 /**
  * Moves the notes folder of the agent the request at `seq` renamed, once the rename is committed.
  * When the folder cannot move, the agent's profile is put back, the request is pending again, and
- * the failure is thrown.
+ * the failure is thrown. Putting a Task back is a new Task version, so a request that changed the
+ * Task is pending but stale, and the operator asks the coach for a fresh proposal.
  */
 async function moveRenamedAgentNotes(
   deps: EditAnswerDeps,
