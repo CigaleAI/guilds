@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import type { OutgoingHttpHeaders } from "node:http";
 import { buildApp } from "../../src/app.js";
 import { encryptPayload } from "../../src/credentials/crypto.js";
 import { insertConnector, setConnectorOauthClient } from "../../src/db/connectors.js";
@@ -29,7 +30,7 @@ export type RenewedOperatorCall = {
   /** The text the connector answered the renewed call with. */
   answered: string;
   status: number;
-  headers: Record<string, unknown>;
+  headers: OutgoingHttpHeaders;
   body: string;
   log: RenewingMcpFixture["log"];
 };
