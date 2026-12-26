@@ -402,8 +402,18 @@ A `state` hook runs at every run start for each connector the agent
 has on with a connected login. The hooks run in parallel under one
 5-second budget. A value over 32,000 serialised bytes, a failure, or a
 timeout puts `{ unavailable: <reason> }` under the key and logs. The
-reason is the pool's own text, such as `state hook failed`, and never
-the hook's or the provider's. The value is redacted against the login's
+reason is one of the pool's fixed reasons, and never text from what the
+hook threw:
+
+| Reason | When |
+| --- | --- |
+| `state hook failed` | The hook, or the pool's work around it, threw anything |
+| `timed out after 5000 ms` | The budget passed |
+| `credentials could not be read` | The login's credentials cannot be decrypted, so the hook does not run |
+| `value is not JSON` | The value cannot be written as JSON, such as a BigInt or a cycle |
+| `value exceeds 32000 bytes` | The redacted value is over the size limit |
+
+The value is redacted against the login's
 secrets, those renewed while the hook runs included, before it enters
 State: its token fields, each credential field the manifest does not
 mark `secret: false`, and the instance key serving a platform login.

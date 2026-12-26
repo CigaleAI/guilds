@@ -144,8 +144,11 @@ holds a credential becomes that text, redacted; any other stays a
 number. Keys that redact to the same
 text are numbered (`#2`, `#3`), and no field is lost. When the
 credentials cannot be read, the key is unavailable. The reason under the
-key and in the log is always the pool's own text; the log adds the
-error's class, from the fixed list SEC-99 describes, and the login's id.
+key and in the log is one of the pool's fixed reasons
+([State hooks](../tools-and-connectors/connectors.md#state-hooks));
+anything thrown is `state hook failed`, whatever its class or message.
+The log adds the class of what was thrown, from the fixed list SEC-99
+describes, and the login's id.
 
 **Remaining:** State stored with earlier runs is unchanged. A
 number is matched as JavaScript writes it, so a credential made only of

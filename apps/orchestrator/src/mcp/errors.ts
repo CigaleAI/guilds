@@ -34,20 +34,11 @@ export class McpDisconnectedError extends McpError {
   }
 }
 
-/** Why a State hook gave no value, in words the pool chose, which State and the logs may carry. */
-export class StateHookError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "StateHookError";
-  }
-}
-
 /** The classes a failure is told by, each with what it is reported as; a subclass comes before the class it extends. */
 const ERROR_CLASSES = [
   [McpSessionGoneError, "McpSessionGoneError"],
   [McpDisconnectedError, "McpDisconnectedError"],
   [McpError, "McpError"],
-  [StateHookError, "StateHookError"],
   [ConnectorError, "ConnectorError"],
   [OAuthReauthError, "OAuthReauthError"],
   [OAuthUnsupportedError, "OAuthUnsupportedError"],
@@ -92,6 +83,18 @@ export function mcpErrorClass(cause: unknown): McpErrorClass {
     return "TimeoutError";
   }
   return ERROR_CLASSES.find(([kind]) => cause instanceof kind)?.[1] ?? "Error";
+}
+
+/** What a tool call's failure may be logged with: its class, its HTTP status, and whether the login was not connected. */
+export type CallFailure = { errorClass: McpErrorClass; status: number | null; disconnected: boolean };
+
+/** The `CallFailure` of `cause`, the value thrown in a tool call; only an `McpError` has a status. */
+export function parseCallFailure(cause: unknown): CallFailure {
+  return {
+    errorClass: mcpErrorClass(cause),
+    status: cause instanceof McpError ? cause.status : null,
+    disconnected: cause instanceof McpDisconnectedError,
+  };
 }
 
 /**

@@ -619,6 +619,52 @@ test("a State hook that throws an error named for a credential is logged under a
   assert.equal(lines.find((item) => item.operation === "mcp.state")?.error_type, "Error");
 });
 
+class StateHookError extends Error {
+  override name = "StateHookError";
+}
+
+const THROWN_BY_HOOKS = [
+  { name: "an error named for the pool's State hook", thrown: new StateHookError(`injected ${A}`), error_type: "Error" },
+  { name: "an error in the words of a pool reason", thrown: new StateHookError("value is not JSON"), error_type: "Error" },
+  { name: "an McpError", thrown: new McpError(`injected ${A}`, 500), error_type: "McpError" },
+  { name: "an object shaped as an outcome", thrown: { kind: "unavailable", reason: `injected ${A}`, message: `injected ${A}` }, error_type: "Error" },
+  { name: "a string", thrown: `injected ${A}`, error_type: "Error" },
+];
+
+for (const { name, thrown, error_type } of THROWN_BY_HOOKS) {
+  test(`a State hook that throws ${name} is a failed hook, with none of its text in State or the logs`, async () => {
+    const { text, lines } = await logged(async () => {
+      const state = await renewedState(() => {
+        throw thrown;
+      });
+      assert.deepEqual(state, { quotes: { unavailable: "state hook failed" } });
+    });
+    assertNoCredential(text);
+    assert.doesNotMatch(text, /injected|value is not JSON/);
+    assert.deepEqual(
+      lines.filter((line) => line.operation === "mcp.state").map((line) => [line.message, line.error_type, line.connection_id]),
+      [["connector state quotes: state hook failed", error_type, "conn_1"]],
+    );
+  });
+}
+
+test("a State value JSON cannot write is unavailable, and logged with no error class", async () => {
+  const cycle: { note: string; self?: object } = { note: `injected ${A}` };
+  cycle.self = cycle;
+  for (const value of [1n, cycle, () => 1]) {
+    const { text, lines } = await logged(async () => {
+      assert.deepEqual(await renewedState(() => value), { quotes: { unavailable: "value is not JSON" } });
+    });
+    assertNoCredential(text);
+    const line = lines.find((item) => item.operation === "mcp.state");
+    assert.deepEqual([line?.message, line?.error_type], ["connector state quotes: value is not JSON", null]);
+  }
+});
+
+test("a State value JSON writes as null leaves its key out", async () => {
+  assert.deepEqual(await renewedState(() => Number.NaN), {});
+});
+
 test("a nested State value is redacted in its strings and keys, and keeps its other values and their types", async () => {
   const state = await renewedState(
     (token) => ({

@@ -26,13 +26,22 @@ import type { Queryable } from "../db/pg.js";
 import { utcMonth } from "../db/usage.js";
 import { TOKEN_REFRESH_MS } from "../github/tokens.js";
 import { newId } from "../lib/ids.js";
-import { isJsonValue, type JsonObject, type JsonValue } from "../lib/json.js";
+import type { JsonObject, JsonValue } from "../lib/json.js";
+import { parseWrittenJson } from "../lib/parse-json.js";
 import { omitEmptyOptionalStrings } from "../lib/tool-schema.js";
 import { proxyFetch, type FetchFn } from "../net/http.js";
 import { writeLog } from "../observability/log.js";
 import type { OrgPolicy } from "../policy/index.js";
 import { redact, redactJson, withJsonEscapes, type Redactions } from "../secrets/index.js";
-import { McpDisconnectedError, McpError, mcpErrorClass, redactedCallError, StateHookError } from "./errors.js";
+import {
+  McpDisconnectedError,
+  McpError,
+  mcpErrorClass,
+  parseCallFailure,
+  redactedCallError,
+  type CallFailure,
+  type McpErrorClass,
+} from "./errors.js";
 import { listedFromRows, remoteConnectorTool, type ListedTool } from "./tools.js";
 import { CALL_TOOL_TIMEOUT_MS, McpSession, publicOnly } from "./session.js";
 import { mcpDatabase, type McpDatabase } from "./database.js";
@@ -107,10 +116,21 @@ type PooledSession = { session: McpSession; token: string; expiresAt: number | n
 /** The login a call or a State hook runs on, with every secret it has run with. */
 type TrackedLogin = Login & { used: UsedCredentials };
 
-/** What a failure of adapter code leaves as: `cause`, the value thrown, as an `McpError` when it is a `ConnectorError`. */
-function translateConnectorError(cause: unknown): unknown {
-  return isConnectorError(cause) ? new McpError(cause.message, cause.status) : cause;
-}
+/** Why a State hook gave no value: the only words State and the logs carry about it. */
+type StateUnavailableReason =
+  | "state hook failed"
+  | `timed out after ${typeof STATE_TIMEOUT_MS} ms`
+  | "credentials could not be read"
+  | "value is not JSON"
+  | `value exceeds ${typeof STATE_MAX_BYTES} bytes`;
+
+/**
+ * What reading a State hook came to: its value, null when it has none, or why there is none, with
+ * the class of what was thrown, null when nothing was.
+ */
+type StateOutcome =
+  | { kind: "value"; value: JsonValue | null }
+  | { kind: "unavailable"; reason: StateUnavailableReason; errorClass: McpErrorClass | null };
 
 const NO_REMOTE: RemoteSession = {
   initialize: () => Promise.reject(new ConnectorError("connector has no endpoint")),
@@ -118,15 +138,15 @@ const NO_REMOTE: RemoteSession = {
   call: () => Promise.reject(new ConnectorError("connector has no endpoint")),
 };
 
-/** What `work` answers, or a `StateHookError` once a State hook's budget passes. */
-async function withinStateBudget<T>(work: Promise<T>): Promise<T> {
+/** The outcome of `work`, or the timed-out one once a State hook's budget passes. */
+async function withinStateBudget(work: Promise<StateOutcome>): Promise<StateOutcome> {
   let timer: NodeJS.Timeout | undefined;
   try {
     return await Promise.race([
       work,
-      new Promise<never>((_, reject) => {
+      new Promise<StateOutcome>((resolve) => {
         timer = setTimeout(
-          () => reject(new StateHookError(`timed out after ${STATE_TIMEOUT_MS} ms`)),
+          () => resolve({ kind: "unavailable", reason: `timed out after ${STATE_TIMEOUT_MS} ms`, errorClass: null }),
           STATE_TIMEOUT_MS,
         );
       }),
@@ -137,17 +157,16 @@ async function withinStateBudget<T>(work: Promise<T>): Promise<T> {
 }
 
 /**
- * Logs a failed tool call on a login, `cause` being the value thrown: a warning for a login that is
- * not connected or a refusal below 500, an error otherwise. What was thrown may hold the server's
- * words, which may echo a credential, so the line names its class and status and never its message.
+ * Logs a failed tool call on a login: a warning for a login that is not connected or a refusal
+ * below 500, an error otherwise. What was thrown may hold the server's words, which may echo a
+ * credential, so the line names its class and status and never its message.
  */
-function logCallFailure(connectionId: string, cause: unknown): void {
-  const status = cause instanceof McpError ? cause.status : null;
-  const level = cause instanceof McpDisconnectedError || (status !== null && status < 500) ? "warn" : "error";
+function logCallFailure(connectionId: string, { errorClass, status, disconnected }: CallFailure): void {
+  const level = disconnected || (status !== null && status < 500) ? "warn" : "error";
   writeLog(level, "a connector tool call failed", {
     source: "backend",
     operation: "mcp.call",
-    error_type: mcpErrorClass(cause),
+    error_type: errorClass,
     connection_id: connectionId,
     status,
   });
@@ -339,7 +358,7 @@ export class McpPool {
         return await attempt();
       }
     } catch (error) {
-      throw translateConnectorError(error);
+      throw isConnectorError(error) ? new McpError(error.message, error.status) : error;
     }
   }
 
@@ -355,7 +374,7 @@ export class McpPool {
     try {
       return await work(resolved, this.context(remote, resolved, "", settings));
     } catch (error) {
-      throw translateConnectorError(error);
+      throw isConnectorError(error) ? new McpError(error.message, error.status) : error;
     }
   }
 
@@ -495,7 +514,7 @@ export class McpPool {
     }
     if (connection.status === "connected" && !isLoginReadable(connection)) {
       const refused = new McpError("the call was refused because its credentials could not be read", 502);
-      logCallFailure(connection.id, refused);
+      logCallFailure(connection.id, parseCallFailure(refused));
       throw refused;
     }
     const login: TrackedLogin = { connection, used: new Set() };
@@ -515,7 +534,7 @@ export class McpPool {
         }
       }
     } catch (error) {
-      logCallFailure(connection.id, error);
+      logCallFailure(connection.id, parseCallFailure(error));
       throw redactedCallError(error, withJsonEscapes(await this.usedRedactions(login, server)));
     }
     return redact(text, withJsonEscapes(await this.usedRedactions(login, server)));
@@ -603,49 +622,52 @@ export class McpPool {
         if (!login) {
           return null;
         }
-        try {
-          const value = await withinStateBudget(this.readState(login, read));
-          return value === null ? null : [key, value];
-        } catch (error) {
-          const reason = error instanceof StateHookError ? error.message : "state hook failed";
-          writeLog("warn", `connector state ${manifest.slug}: ${reason}`, {
-            source: "backend",
-            operation: "mcp.state",
-            error_type: mcpErrorClass(error),
-            connection_id: login.connection.id,
-          });
-          return [key, { unavailable: reason }];
+        const outcome = await withinStateBudget(this.readState(login, read));
+        if (outcome.kind === "value") {
+          return outcome.value === null ? null : [key, outcome.value];
         }
+        writeLog("warn", `connector state ${manifest.slug}: ${outcome.reason}`, {
+          source: "backend",
+          operation: "mcp.state",
+          error_type: outcome.errorClass,
+          connection_id: login.connection.id,
+        });
+        return [key, { unavailable: outcome.reason }];
       }),
     );
     return Object.fromEntries(values.filter((value): value is [string, JsonValue] => value !== null));
   }
 
   /**
-   * The value a State hook reads on a login, null when it has none, redacted of the login's secrets,
-   * each under its field's name, and of every other one the hook ran with or the login holds once it ends.
-   * The value is redacted as JSON data, before the text its size is held against is written.
+   * What a State hook reads on a login, its value redacted of the login's secrets, each under its
+   * field's name, and of every other one the hook ran with or the login holds once it ends. The value
+   * is redacted as JSON data, before the text its size is held against is written. Whatever is thrown
+   * is `state hook failed`, as its class and message are the connector's to choose.
    */
-  private async readState({ connection, server }: ConnectorLogin, read: StateHook["read"]): Promise<JsonValue | null> {
-    if (!isLoginReadable(connection)) {
-      throw new StateHookError("credentials could not be read");
-    }
+  private async readState({ connection, server }: ConnectorLogin, read: StateHook["read"]): Promise<StateOutcome> {
     const login: TrackedLogin = { connection, used: new Set() };
-    const value = await this.onLogin(login, server, connectorCode(server), read);
-    if (value === null || value === undefined) {
-      return null;
+    try {
+      if (!isLoginReadable(connection)) {
+        return { kind: "unavailable", reason: "credentials could not be read", errorClass: null };
+      }
+      const value = await this.onLogin(login, server, connectorCode(server), read);
+      if (value === null || value === undefined) {
+        return { kind: "value", value: null };
+      }
+      const secrets = { ...loginSecrets(connection, serverManifest(server)), ...(await this.usedRedactions(login, server)) };
+      // A hook may answer a value JSON writes otherwise than it holds it, such as a date.
+      const written = parseWrittenJson(value);
+      if (written === undefined) {
+        return { kind: "unavailable", reason: "value is not JSON", errorClass: null };
+      }
+      const redacted = redactJson(written, withJsonEscapes(secrets));
+      if (Buffer.byteLength(JSON.stringify(redacted), "utf8") > STATE_MAX_BYTES) {
+        return { kind: "unavailable", reason: `value exceeds ${STATE_MAX_BYTES} bytes`, errorClass: null };
+      }
+      return { kind: "value", value: redacted };
+    } catch (error) {
+      return { kind: "unavailable", reason: "state hook failed", errorClass: mcpErrorClass(error) };
     }
-    const secrets = { ...loginSecrets(connection, serverManifest(server)), ...(await this.usedRedactions(login, server)) };
-    // A hook may answer a value JSON writes otherwise than it holds it, such as a date.
-    const written: unknown = JSON.parse(JSON.stringify(value));
-    if (!isJsonValue(written)) {
-      throw new StateHookError("value is not JSON");
-    }
-    const redacted = redactJson(written, withJsonEscapes(secrets));
-    if (Buffer.byteLength(JSON.stringify(redacted), "utf8") > STATE_MAX_BYTES) {
-      throw new StateHookError(`value exceeds ${STATE_MAX_BYTES} bytes`);
-    }
-    return redacted;
   }
 }
 

@@ -10,6 +10,7 @@ import {
   isJsonValue,
   sortKeys,
 } from "../../src/lib/json.js";
+import { parseWrittenJson } from "../../src/lib/parse-json.js";
 
 test("isJsonValue accepts every value JSON carries, at any depth", () => {
   for (const value of ["text", 0, -1.5, true, false, null, [], {}, [1, "a", null], { a: [{ b: { c: false } }] }]) {
@@ -49,6 +50,29 @@ test("isJsonObject accepts an object whose prototypes hold nothing, and refuses 
 test("isJsonObject refuses an array, a scalar, a class instance, and a field JSON cannot carry", () => {
   for (const value of [null, [], "text", 1, true, new Date(0), new Map(), { a: 1n }, { a: { b: () => 1 } }]) {
     assert.equal(isJsonObject(value), false, String(value));
+  }
+});
+
+test("parseWrittenJson answers the JSON value a value is written as", () => {
+  assert.deepEqual(parseWrittenJson({ at: new Date(0), left: undefined, rows: [1, undefined] }), {
+    at: "1970-01-01T00:00:00.000Z",
+    rows: [1, null],
+  });
+  assert.equal(parseWrittenJson("text"), "text");
+  assert.equal(parseWrittenJson(null), null);
+  assert.equal(parseWrittenJson(Number.NaN), null);
+});
+
+test("parseWrittenJson answers undefined for a value JSON cannot write", () => {
+  const cycle: { self?: object } = {};
+  cycle.self = cycle;
+  const refusing = {
+    toJSON() {
+      throw new Error("no");
+    },
+  };
+  for (const value of [undefined, () => 1, Symbol("s"), 1n, { a: [1n] }, cycle, refusing]) {
+    assert.equal(parseWrittenJson(value), undefined);
   }
 });
 
