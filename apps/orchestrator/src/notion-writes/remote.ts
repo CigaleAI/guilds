@@ -5,9 +5,8 @@ import { isVerifiedNotion } from "../connectors/servers.js";
 import type { Queryable } from "../db/pg.js";
 import type { JsonObject } from "../lib/json.js";
 import { OPERATOR_CALLER, type ConnectorLogin, type McpPool } from "../mcp/pool.js";
-import { connectionTools } from "../mcp/service.js";
+import { connectionTools, redactionsAfterCall } from "../mcp/service.js";
 import type { ToolAnswer } from "../mcp/session.js";
-import { storedTokenRedactions } from "../oauth/index.js";
 import { NotionWriteError } from "./errors.js";
 import { settlementOfAnswer, settlementOfFailure } from "./outcome.js";
 import type { NotionWrite, NotionWriteSettlement } from "./proposal.js";
@@ -56,11 +55,10 @@ export async function notionWriteRefusal(
 
 /** Sends `write` once through `login` and says how it ended. It is never sent again, whatever the answer. */
 export async function sendNotionWrite(
-  mcp: Pick<McpPool, "callOnce">,
+  mcp: Pick<McpPool, "callOnce" | "database">,
   login: ConnectorLogin,
   write: NotionWrite,
 ): Promise<NotionWriteSettlement> {
-  const redactions = storedTokenRedactions(login.connection);
   let answer: ToolAnswer;
   try {
     answer = await mcp.callOnce({
@@ -69,7 +67,8 @@ export async function sendNotionWrite(
       caller: OPERATOR_CALLER,
     });
   } catch (error) {
-    return settlementOfFailure(error instanceof Error ? error : new NotionWriteError(502, "the call failed"), redactions);
+    const failure = error instanceof Error ? error : new NotionWriteError(502, "the call failed");
+    return settlementOfFailure(failure, await redactionsAfterCall(mcp.database, login.connection));
   }
-  return settlementOfAnswer(write, answer, redactions);
+  return settlementOfAnswer(write, answer, await redactionsAfterCall(mcp.database, login.connection));
 }

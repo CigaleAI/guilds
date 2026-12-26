@@ -10,6 +10,7 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-94](#sec-94--a-coachs-notion-call-could-store-or-show-a-secret-its-redaction-missed) | A coach's Notion call could store or show a secret its redaction missed | Fixed 2026-12-26 |
 | [SEC-93](#sec-93--the-builder-could-disclose-or-borrow-a-login-reachable-only-through-a-guild-or-an-agent) | The Builder could disclose or borrow a login reachable only through a guild or an agent | Fixed 2026-12-25 |
 | [SEC-92](#sec-92--a-grant-or-a-decision-could-be-replayed-on-another-surface-or-session) | A grant or a decision could be replayed on another surface or session | Fixed 2026-12-25 |
 | [SEC-91](#sec-91--a-notion-write-proposal-could-disclose-sensitive-content) | A Notion write proposal could disclose sensitive content | Fixed 2026-12-25 |
@@ -97,6 +98,51 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-94 — A coach's Notion call could store or show a secret its redaction missed
+
+**Status:** fixed 2026-12-26.
+
+**Found:** 2026-12-26, in the review of the coaches' Notion writes.
+
+**Exposure:** two paths went around the redaction of what a login's
+server answers.
+
+- The link stored with a created page was the address Notion returned,
+  whole. A user, a query, or a fragment in it was kept and shown.
+- A call can renew the login's tokens before it is sent or after a 401.
+  The answer was redacted only against the tokens read before the call,
+  so an answer or an error that echoed a new one showed it. The error of
+  a failed read was not redacted at all.
+
+**Fix:** the link is built from the checked page id alone, and the web
+addresses in a write's evidence lose their user, query, and fragment
+(`apps/orchestrator/src/notion-writes/outcome.ts`). Once a call settles,
+the login is read again, and what the call said is redacted against the
+tokens stored before and after it (`redactionsAfterCall` in
+`apps/orchestrator/src/mcp/service.ts`). This covers write answers and
+failures, read results, and read errors. A login that cannot be read
+again changes neither the outcome of a write nor how often it is sent.
+
+**Residual risk:**
+
+- A token that is neither the one stored before the call nor the one
+  stored after it is missed: one issued and replaced during the call, or
+  replaced by a concurrent call before the login is read again.
+- When the login cannot be read again, only the tokens stored before the
+  call are redacted.
+- An endpoint error keeps the first 200 characters of its body. A token
+  cut at that point is not recognised.
+- A connection's test call in the operator app
+  (`apps/orchestrator/src/mcp/operator-call.ts`) and an agent's run
+  redact against the tokens read before their calls.
+
+**Regression test:** "a created page is linked by its id alone, and
+nothing secret in the address Notion gave is stored", "tokens renewed for
+a call are redacted from what it answers", "tokens renewed by a read's
+401 are redacted from its second answer", and "a write keeps its outcome
+when its login cannot be read again after the call" in
+`apps/orchestrator/test/integration/notion-writes.test.ts`.
 
 ## SEC-93 — The Builder could disclose or borrow a login reachable only through a guild or an agent
 

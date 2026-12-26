@@ -391,7 +391,11 @@ login. The tool must be listed on that connection and pass
 - any other tool is classified by the verbs in its name
 
 The result is redacted against that connection's stored credentials,
-capped at 64 KiB, and wrapped as untrusted evidence.
+capped at 64 KiB, and wrapped as untrusted evidence. A failed call's
+message is redacted the same way. The credentials are those stored
+before the call and those stored after it, since a call can renew the
+login's tokens (`redactionsAfterCall` in
+`apps/orchestrator/src/mcp/service.ts`).
 
 Grants live on `studio_sessions.granted_connection_ids` and end with
 the session.
@@ -418,6 +422,13 @@ The result is a `notion_write_proposal` widget, `version` 1, with
 `state`; `decided_by_user_id` and `decided_at`; and the `outcome`
 (`message`, `page_id`, `page_url`, `evidence`).
 
+Only `evidence` holds Notion's words. `message` is one of the box's own
+sentences. `page_id` is the checked id of the page: the one Notion named
+for a create, the `target_id` for an append. `page_url` is
+`https://www.notion.so/<id>`, the id in lowercase without dashes, for a
+created page, and null for any other outcome. No part of an address
+Notion returns is used.
+
 ```mermaid
 stateDiagram-v2
   [*] --> pending
@@ -440,8 +451,10 @@ stateDiagram-v2
    the proposal is `expired` and nothing is sent.
 3. The stored write is sent once. A decision carries no content, so
    what is sent is what was shown.
-4. Notion's answer is redacted against the login's stored credentials,
-   capped at 2 KiB, escaped, and kept as untrusted evidence.
+4. Notion's answer, or its error, is redacted against the credentials
+   the login stored before and after the call. The web addresses in it
+   lose their user, query, and fragment. It is then capped at 2 KiB,
+   escaped, and kept as untrusted evidence.
 
 A pending proposal whose session or access is gone becomes `expired`
 when the messages are read. One still `approved_sending` after 10
@@ -471,7 +484,7 @@ The server builds the remote call itself:
 These shapes are assumptions about Notion's hosted MCP server; the tests
 run against a fake one. The arguments of `append` are the less certain:
 Notion documents `insert_content` with a `position` for its REST API,
-not for this tool. Success is read from `{ pages: [{ id, url? }] }` for
+not for this tool. Success is read from `{ pages: [{ id }] }` for
 a create and `{ page_id }` for an append. An answer of any other shape,
 an asynchronous task included, is `uncertain`.
 

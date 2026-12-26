@@ -1,11 +1,14 @@
 import { mcpSchema } from "./tools.js";
-import { markDisconnected, mcpDatabase, storedLogin } from "./database.js";
+import { markDisconnected, mcpDatabase, storedLogin, type McpDatabase } from "./database.js";
 import type { McpPool, McpToolCall } from "./pool.js";
 import { isReadOnlyRemote, type LoadedConnector } from "../connectors/servers.js";
 import type { McpConnectionRow, McpToolRow } from "../db/mcp.js";
 import type { Queryable } from "../db/pg.js";
 import type { ToolInputSchema } from "../db/schema/index.js";
 import type { FunctionTool } from "../lib/tool-schema.js";
+import { storedTokenRedactions } from "../oauth/index.js";
+import { writeLog } from "../observability/log.js";
+import type { Redactions } from "../secrets/index.js";
 
 /**
  * A tool a connection offers: its names, what it does and takes, whether Studio may proxy it
@@ -88,6 +91,33 @@ export async function currentTools(
 export async function callTool(pool: Pick<McpPool, "call" | "database">, call: McpToolCall): Promise<string> {
   const { connection, server } = await storedLogin(pool.database, call.connectionId);
   return pool.call(connection, server, { tool: call.tool, arguments: call.arguments, caller: call.caller });
+}
+
+/**
+ * What the answer or the failure of a call on a login is redacted with: the tokens of `connection`,
+ * the login as read before the call, and those it stores now, as the call may have renewed them. A
+ * login that cannot be read again is logged and adds none, so the call's own outcome stands.
+ */
+export async function redactionsAfterCall(
+  database: Pick<McpDatabase, "getMcpConnection">,
+  connection: McpConnectionRow,
+): Promise<Redactions> {
+  const before = Object.entries(storedTokenRedactions(connection));
+  const [reread] = await Promise.allSettled([database.getMcpConnection(connection.id)]);
+  if (reread.status === "rejected") {
+    const cause: unknown = reread.reason;
+    writeLog(
+      "error",
+      "a login could not be read again after its call",
+      { source: "backend", operation: "mcp.redact", error_type: cause instanceof Error ? cause.name : "Error" },
+      cause,
+    );
+  }
+  const stored = reread.status === "fulfilled" ? reread.value : null;
+  return {
+    ...(stored === null ? {} : storedTokenRedactions(stored)),
+    ...Object.fromEntries(before.map(([name, value]) => [`${name}_before_call`, value])),
+  };
 }
 
 /**

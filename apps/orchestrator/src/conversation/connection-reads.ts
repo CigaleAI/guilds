@@ -7,8 +7,7 @@ import { capBytes } from "../lib/bytes.js";
 import type { JsonObject } from "../lib/json.js";
 import { McpError } from "../mcp/errors.js";
 import { OPERATOR_CALLER, type ConnectorLogin, type McpPool } from "../mcp/pool.js";
-import { callTool, connectionTools } from "../mcp/service.js";
-import { storedTokenRedactions } from "../oauth/index.js";
+import { callTool, connectionTools, redactionsAfterCall } from "../mcp/service.js";
 import { redact } from "../secrets/index.js";
 import { ConversationError } from "./errors.js";
 import { wrapEvidence } from "./trust.js";
@@ -52,7 +51,8 @@ export function connectionSummary(login: ConnectorLogin): ConnectionSummary {
 
 /**
  * Proxies one read-only tool on a login the operator granted. The result is redacted against that
- * login's stored credentials, byte-capped, and wrapped as untrusted evidence.
+ * login's stored credentials, byte-capped, and wrapped as untrusted evidence. What a failed call
+ * said is redacted the same way.
  */
 export async function callConnectionTool(
   db: Queryable,
@@ -84,11 +84,13 @@ export async function callConnectionTool(
     });
   } catch (error) {
     if (error instanceof McpError) {
-      throw new ConversationError(422, `${server.slug} call failed: ${error.message}`);
+      const said = redact(error.message, await redactionsAfterCall(mcp.database, connection));
+      throw new ConversationError(422, `${server.slug} call failed: ${said}`);
     }
     throw error;
   }
-  const [content, truncated] = capBytes(redact(raw, storedTokenRedactions(connection)), CONNECTION_RESULT_MAX_BYTES);
+  const redactions = await redactionsAfterCall(mcp.database, connection);
+  const [content, truncated] = capBytes(redact(raw, redactions), CONNECTION_RESULT_MAX_BYTES);
   return {
     connection: connectionSummary(login),
     tool: listed.namespaced_name,

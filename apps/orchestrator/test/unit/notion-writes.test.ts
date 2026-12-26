@@ -17,6 +17,7 @@ import { serverRow } from "../helpers/servers.js";
 
 const PAGE = "11111111-2222-3333-4444-555555555555";
 const CREATED = "99999999-2222-3333-4444-555555555555";
+const CREATED_LINK = "https://www.notion.so/99999999222233334444555555555555";
 const CREATE = { operation: "create_page", target_id: PAGE, title: "Plan", content: "# Plan" } as const;
 const APPEND = { operation: "append", target_id: PAGE, content: "More" } as const;
 
@@ -73,16 +74,38 @@ test("a write succeeded only when the answer names the page it wrote", () => {
   const created = answered(CREATE, { pages: [{ id: CREATED, url: `https://www.notion.so/${CREATED}` }] });
   assert.equal(created.state, "succeeded");
   assert.equal(created.outcome.page_id, CREATED);
-  assert.equal(created.outcome.page_url, `https://www.notion.so/${CREATED}`);
+  assert.equal(created.outcome.page_url, CREATED_LINK);
   assert.equal(answered(APPEND, { page_id: PAGE.replaceAll("-", "") }).state, "succeeded");
   assert.equal(answered(APPEND, { page_id: CREATED }).state, "uncertain");
   assert.equal(answered(CREATE, { status: "async_task" }).state, "uncertain");
   assert.equal(answered(CREATE, "The page was created!").state, "uncertain");
 });
 
-test("a page address on another host is not kept", () => {
-  for (const url of ["https://notion.so.evil.example/x", "http://www.notion.so/x", "javascript:alert(1)"]) {
-    assert.equal(answered(CREATE, { pages: [{ id: CREATED, url }] }).outcome.page_url, null, url);
+test("a created page's link is made of its id alone, whatever address Notion gave", () => {
+  for (const url of [undefined, "https://notion.so.evil.example/x", "javascript:alert(1)", `https://www.notion.so:8443/x/${CREATED}?v=1`]) {
+    assert.equal(answered(CREATE, { pages: [{ id: CREATED, url }] }).outcome.page_url, CREATED_LINK, String(url));
+  }
+  assert.equal(answered(CREATE, { pages: [{ id: CREATED.replaceAll("-", "").toUpperCase() }] }).outcome.page_url, CREATED_LINK);
+});
+
+test("an appended page is named by the id that was proposed, and has no link", () => {
+  const { outcome } = answered(APPEND, { page_id: `-${PAGE}-` });
+  assert.equal(outcome.page_id, PAGE);
+  assert.equal(outcome.page_url, null);
+});
+
+test("the addresses in evidence keep no user, query or fragment", () => {
+  const evidence = (text: string) => answered(CREATE, text).outcome.evidence ?? "";
+  for (const address of [
+    "https://user:hidden@www.notion.so/page",
+    "https://www.notion.so/page?a=1&token=hidden",
+    "https://www.notion.so/page#hidden",
+    "https:\\/\\/user:hidden@www.notion.so\\/page?a=1\\u0026token=hidden",
+  ]) {
+    const kept = evidence(`{"url":"${address}","title":"Plan"}`);
+    assert.doesNotMatch(kept, /hidden/, address);
+    assert.match(kept, /www\.notion\.so/);
+    assert.match(kept, /Plan/);
   }
 });
 

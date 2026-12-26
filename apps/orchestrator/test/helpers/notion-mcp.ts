@@ -21,7 +21,7 @@ export function rpcErrorReply(call: RpcRequest, code: number, message: string): 
  * An MCP server over HTTP with OAuth and sessions, and its authorization server. It serves MCP at
  * `/mcp` and at `/moved`, where a redirect may send a request, and keeps the method of every MCP
  * request that arrives, before it decides anything about it. It accepts one access
- * token at a time; a refresh issues the next one.
+ * token at a time; a refresh issues the next one, with a new refresh token.
  */
 export async function startNotionMcp(accessToken: string, answer: (call: RpcRequest) => CallReply) {
   const sessions = new Set<string>();
@@ -36,6 +36,8 @@ export async function startNotionMcp(accessToken: string, answer: (call: RpcRequ
     /** What `initialize` is answered with instead of a new session, when set. */
     initializeReply: null as CallReply | null,
     accessToken,
+    /** The refresh token the last refresh issued. */
+    refreshToken: "",
     answer,
     /** The `tools/call` requests that arrived. */
     calls: () => state.requests.filter((method) => method === "tools/call").length,
@@ -102,7 +104,8 @@ export async function startNotionMcp(accessToken: string, answer: (call: RpcRequ
         return;
       }
       state.accessToken = randomUUID();
-      sendJson(response, 200, { access_token: state.accessToken });
+      state.refreshToken = randomUUID();
+      sendJson(response, 200, { access_token: state.accessToken, refresh_token: state.refreshToken });
     } else {
       sendJson(response, 200, {
         authorization_servers: [origin],

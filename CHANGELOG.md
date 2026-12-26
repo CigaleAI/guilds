@@ -17,6 +17,11 @@ access to a login never includes writes.
 the organisation or the platform while it designs. The grant lasts for
 that Builder session until its recipe is applied.
 
+**Fixed.** What a login's server answers a Studio or Builder coach, an
+error included, is redacted against the tokens the login holds after
+the call as well as before it
+([SEC-94](docs/architecture/security-register.md#sec-94--a-coachs-notion-call-could-store-or-show-a-secret-its-redaction-missed)).
+
 **Changed.** The platform Guidelines describe what an agent can do in
 its writable repositories, and leave branch naming, pushes, pull
 requests, review, and delivery to its Task. **Breaking for a guild that

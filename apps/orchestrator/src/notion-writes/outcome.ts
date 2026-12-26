@@ -12,10 +12,12 @@ import type { NotionWrite, NotionWriteSettlement } from "./proposal.js";
 import { isNotionPageId } from "./validation.js";
 
 const EVIDENCE_MAX_BYTES = 2 * 1024;
-const NOTION_HOST = /(?:^|\.)notion\.(?:so|com|site)$/;
+
+/** A web address in remote text, whose slashes JSON may escape: its scheme, user, host and path, query and fragment. */
+const WEB_ADDRESS = /(https?:(?:\\?\/){2})(?:[^\s"<>/?#]*@)?([^\s"<>?#]*)(?:[?#][^\s"<>]*)?/gi;
 
 const CreatedPages = Type.Object({
-  pages: Type.Array(Type.Object({ id: Type.String(), url: Type.Optional(Type.String()) }), { minItems: 1, maxItems: 1 }),
+  pages: Type.Array(Type.Object({ id: Type.String() }), { minItems: 1, maxItems: 1 }),
 });
 const UpdatedPage = Type.Object({ page_id: Type.String() });
 
@@ -41,27 +43,31 @@ const UNSETTLED_STATUSES: ReadonlySet<number> = new Set([408, 429]);
 
 type NotionPage = { id: string; url: string | null };
 
-function notionUrl(url: string | undefined): string | null {
-  const parsed = url === undefined ? null : URL.parse(url);
-  return parsed?.protocol === "https:" && NOTION_HOST.test(parsed.hostname) ? parsed.href : null;
+/** The address of the page `pageId`, a checked Notion page id, names. */
+function notionPageUrl(pageId: string): string {
+  return `https://www.notion.so/${pageId.replaceAll("-", "").toLowerCase()}`;
 }
 
 function samePage(left: string, right: string): boolean {
   return left.replaceAll("-", "").toLowerCase() === right.replaceAll("-", "").toLowerCase();
 }
 
-/** The page the answer to `write` names in its documented result, or null when it names none. */
+/**
+ * The page the answer to `write` names in its documented result, or null when it names none. A created
+ * page is linked by its id; an appended one has no link, as the write already names it.
+ */
 function writtenPage(write: NotionWrite, answer: string): NotionPage | null {
   if (write.operation === "create_page") {
     const page = matchingJson(CreatedPages, answer)?.pages[0];
-    return page && isNotionPageId(page.id) ? { id: page.id, url: notionUrl(page.url) } : null;
+    return page && isNotionPageId(page.id) ? { id: page.id, url: notionPageUrl(page.id) } : null;
   }
   const updated = matchingJson(UpdatedPage, answer);
-  return updated && samePage(updated.page_id, write.target_id) ? { id: updated.page_id, url: null } : null;
+  return updated && samePage(updated.page_id, write.target_id) ? { id: write.target_id, url: null } : null;
 }
 
+/** Remote text as evidence. Its addresses lose their user, query and fragment, which may hold a secret the box does not know. */
 function remoteEvidence(text: string, redactions: Redactions): string {
-  const [body] = capBytes(redact(text, redactions), EVIDENCE_MAX_BYTES);
+  const [body] = capBytes(redact(text, redactions).replace(WEB_ADDRESS, "$1$2"), EVIDENCE_MAX_BYTES);
   return wrapEvidence({ source: "notion_write", body: escapeXml(body) });
 }
 

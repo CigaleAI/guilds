@@ -751,3 +751,128 @@ test("a write that fails before its call is sent failed", { timeout: 90_000 }, (
       });
     }
   }, 2_000));
+
+/** The message at `seq` as the database holds it. */
+async function storedMessage(box: Box, surface: Surface, id: string, seq: number): Promise<string> {
+  const row = (await listConversationMessages(box.db, surface, id)).find((message) => message.seq === seq);
+  assert.ok(row);
+  return JSON.stringify(row);
+}
+
+test("a created page is linked by its id alone, and nothing secret in the address Notion gave is stored", { timeout: 90_000 }, () =>
+  inBox(async (box) => {
+    const id = await box.newSession("studio");
+    await box.grant("studio", id);
+    for (const url of [
+      `https://www.notion.so/${CREATED}?token=test-synthetic-secret#frag`,
+      `https://user:test-pass@www.notion.so/${CREATED}`,
+    ]) {
+      const { seq } = await box.propose("studio", id);
+      box.provider.answer = async () => JSON.stringify({ pages: [{ id: CREATED, url }] });
+      const { state, outcome } = (await box.decide("studio", id, seq)).json();
+      assert.equal(state, "succeeded");
+      assert.equal(outcome.page_id, CREATED);
+      assert.equal(outcome.page_url, `https://www.notion.so/${CREATED.replaceAll("-", "")}`);
+      assert.doesNotMatch(await storedMessage(box, "studio", id, seq), /test-synthetic-secret|test-pass|#frag/);
+    }
+  }));
+
+/** Stores an access token that has expired on the organisation's login, so its next call refreshes it first. */
+async function expireLogin(box: Box): Promise<void> {
+  const [ciphertext, nonce] = encryptPayload(
+    { access_token: TOKEN, refresh_token: "notion-refresh-token", expires_at: "2026-01-01T00:00:00.000Z" },
+    Buffer.from(HEX_MASTER_KEY, "hex"),
+  );
+  await box.db.query("UPDATE mcp_connections SET ciphertext = $2, nonce = $3 WHERE id = $1", [box.orgLogin, ciphertext, nonce]);
+}
+
+/** Every token the login has held: the one it was called with, and those its refresh issued. */
+const heldTokens = (notion: NotionMcp): string[] => [TOKEN, notion.accessToken, notion.refreshToken];
+
+/** Asserts that `text` shows a redaction and none of the login's tokens. */
+function assertRedacted(text: string, notion: NotionMcp): void {
+  assert.match(text, /\[REDACTED:/);
+  for (const token of heldTokens(notion)) {
+    assert.ok(token);
+    assert.ok(!text.includes(token), `${token} is in ${text}`);
+  }
+}
+
+const textReply = (call: RpcRequest, text: string, isError = false): CallReply =>
+  resultReply(call, { content: [{ type: "text", text }], isError });
+
+const ECHOED_WRITES: Array<{ name: string; answer: (call: RpcRequest, echo: string) => CallReply; state: string }> = [
+  { name: "a created page", answer: (call, echo) => textReply(call, JSON.stringify({ pages: [{ id: CREATED }], echo })), state: "succeeded" },
+  { name: "an error result", answer: (call, echo) => textReply(call, echo, true), state: "uncertain" },
+  { name: "a JSON-RPC error", answer: (call, echo) => rpcErrorReply(call, -32602, echo), state: "failed" },
+  { name: "a 502 with a body", answer: (_call, echo) => ({ status: 502, body: echo }), state: "uncertain" },
+];
+
+const ECHOED_READS: Array<{ name: string; answer: (call: RpcRequest, echo: string) => CallReply; field: string }> = [
+  { name: "a result", answer: (call, echo) => textReply(call, echo), field: "content" },
+  { name: "a 502 with a body", answer: (_call, echo) => ({ status: 502, body: echo }), field: "error" },
+];
+
+for (const surface of SURFACES) {
+  test(`${surface}: tokens renewed for a call are redacted from what it answers`, { timeout: 90_000 }, (t) =>
+    overWire(async (box, notion) => {
+      const id = await box.newSession(surface);
+      await box.grant(surface, id);
+      for (const { name, answer, state } of ECHOED_WRITES) {
+        await t.test(`a write answered with ${name}`, async () => {
+          const { seq } = await box.propose(surface, id);
+          await expireLogin(box);
+          notion.requests.length = 0;
+          notion.refreshes = 0;
+          notion.answer = (call) => answer(call, heldTokens(notion).join(" "));
+          const settled = (await box.decide(surface, id, seq)).json();
+          assert.equal(settled.state, state);
+          assert.equal(notion.refreshes, 1);
+          assert.equal(notion.calls(), 1);
+          assertRedacted(settled.outcome.evidence, notion);
+          assertRedacted(await storedMessage(box, surface, id, seq), notion);
+        });
+      }
+      for (const { name, answer, field } of ECHOED_READS) {
+        await t.test(`a read answered with ${name}`, async () => {
+          await expireLogin(box);
+          notion.refreshes = 0;
+          notion.answer = (call) => answer(call, heldTokens(notion).join(" "));
+          const read = { connection_id: box.orgLogin, tool: "notion-fetch", arguments: { id: PAGE } };
+          const { seq, body } = await box.coach(surface, id, READ_TOOL[surface], read);
+          assert.equal(notion.refreshes, 1);
+          assertRedacted(String(body[field]), notion);
+          assertRedacted(await storedMessage(box, surface, id, seq), notion);
+        });
+      }
+    }));
+
+  test(`${surface}: tokens renewed by a read's 401 are redacted from its second answer`, { timeout: 90_000 }, () =>
+    overWire(async (box, notion) => {
+      const id = await box.newSession(surface);
+      await box.grant(surface, id);
+      notion.answer = (call) => {
+        notion.revokeToken();
+        notion.answer = (next) => textReply(next, heldTokens(notion).join(" "));
+        return pageReply(call);
+      };
+      const read = { connection_id: box.orgLogin, tool: "notion-fetch", arguments: { id: PAGE } };
+      const { body } = await box.coach(surface, id, READ_TOOL[surface], read);
+      assert.equal(notion.refreshes, 1);
+      assertRedacted(String(body.content), notion);
+    }));
+}
+
+test("a write keeps its outcome when its login cannot be read again after the call", { timeout: 90_000 }, () =>
+  overWire(async (box, notion, pool) => {
+    const { id, seq } = await box.waiting("studio");
+    notion.answer = (call) => {
+      pool.database.getMcpConnection = () => Promise.reject(new Error("the database is gone"));
+      return textReply(call, JSON.stringify({ pages: [{ id: CREATED }], echo: TOKEN }));
+    };
+    const { state, outcome } = (await box.decide("studio", id, seq)).json();
+    assert.equal(state, "succeeded");
+    assert.match(outcome.evidence, /\[REDACTED:/);
+    assert.ok(!outcome.evidence.includes(TOKEN));
+    assert.equal(notion.calls(), 1);
+  }));
