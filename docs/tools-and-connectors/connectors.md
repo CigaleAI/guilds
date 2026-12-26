@@ -407,6 +407,9 @@ the hook's or the provider's. The value is redacted against the login's
 secrets, those renewed while the hook runs included, before it enters
 State: its token fields, each credential field the manifest does not
 mark `secret: false`, and the instance key serving a platform login.
+Strings, object keys, and numbers whose decimal text holds a secret are
+redacted; such a number becomes a string. Keys that become the same are
+told apart by `#2`, `#3`, and so on.
 A key core uses is dropped. The prompt renders the
 manifest's `state.intro` for each key present.
 

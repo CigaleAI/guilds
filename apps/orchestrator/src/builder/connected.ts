@@ -8,7 +8,7 @@ import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { keepMatching } from "../lib/decode.js";
 import { isJsonValue, isObjectNode, type JsonValue } from "../lib/json.js";
 import { storedTokenRedactions } from "../oauth/index.js";
-import { redact } from "../secrets/index.js";
+import { redact, withJsonEscapes } from "../secrets/index.js";
 import { isText } from "../toolbox/schema.js";
 
 const SEARCH_REMOTES = ["search", "notion-search", "Search"];
@@ -376,7 +376,7 @@ export async function searchConnectedWorkspace(
       arguments: query ? { query } : {},
       caller: OPERATOR_CALLER,
     });
-    const parsed = parseWorkspaceHits(redact(raw, storedTokenRedactions(connection)));
+    const parsed = parseWorkspaceHits(redact(raw, withJsonEscapes(storedTokenRedactions(connection))));
     const databases = parsed.hits.filter((hit) => hit.kind === "database");
     return {
       server: slug,

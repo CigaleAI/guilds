@@ -32,8 +32,10 @@ the call ran with, and a result whose credentials cannot be verified is
 withheld without repeating the call. A failed State hook reads
 `state hook failed` and a failed workspace search in the Builder reads
 `search failed`, in place of the provider's message. The logs of failed
-connector calls name the error's class, status, and login, and leave
-out its message
+connector calls name the error's class, from a fixed list, its status,
+and its login, and leave out its message and the name it gives itself. A
+credential that JSON escapes, such as one with a quote or a line break,
+is redacted from results, State, and the Builder's search too
 ([SEC-98](docs/architecture/security-register.md#sec-98--a-credential-renewed-during-a-connector-call-was-not-redacted-from-its-outcome),
 [SEC-99](docs/architecture/security-register.md#sec-99--a-failed-connector-calls-raw-exception-was-logged),
 [SEC-100](docs/architecture/security-register.md#sec-100--a-state-hooks-failure-text-entered-state-and-the-logs-and-its-value-kept-a-renewed-credential),

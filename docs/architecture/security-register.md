@@ -115,10 +115,11 @@ Builder's stored messages.
 **Fix:** the pool redacts the text and the errors of every call
 (SEC-98). The search also redacts the text of the login's stored
 credentials before it reads hits or cuts the excerpt, and a failure is
-`search failed`.
+`search failed`. Both passes match a credential as JSON text escapes it
+too, so parsing the result does not restore one.
 
 **Remaining:** Builder messages stored before the fix are unchanged.
-Redaction matches exact values.
+Redaction matches exact values and the JSON forms SEC-98 names.
 
 ## SEC-100 — A State hook's failure text entered State and the logs, and its value kept a renewed credential
 
@@ -136,12 +137,20 @@ hook ran, so one renewed while it ran could stay in the value. State is
 part of the prompt.
 
 **Fix:** a value is redacted of the login's credentials from before the
-hook, each one the hook ran with, and those stored once it ends. When
-they cannot be read, the key is unavailable. The reason under the key
-and in the log is always the pool's own text; the log adds the error's
-class and the login's id.
+hook, each one the hook ran with, and those stored once it ends. Every
+string and object key in it is redacted before it is written as JSON, so
+a credential JSON escapes is recognised. A number whose decimal text
+holds a credential becomes that text, redacted; any other stays a
+number. Keys that redact to the same
+text are numbered (`#2`, `#3`), and no field is lost. When the
+credentials cannot be read, the key is unavailable. The reason under the
+key and in the log is always the pool's own text; the log adds the
+error's class, from the fixed list SEC-99 describes, and the login's id.
 
-**Remaining:** State stored with earlier runs is unchanged.
+**Remaining:** State stored with earlier runs is unchanged. A
+number is matched as JavaScript writes it, so a credential made only of
+digits is not recognised in a number that drops its leading zeros or is
+too large to hold every digit.
 
 ## SEC-99 — A failed connector call's raw exception was logged
 
@@ -153,14 +162,19 @@ No exposure is known.
 **Where:** `logCallFailure` in `apps/orchestrator/src/mcp/pool.ts`, and
 the connection calls of `apps/orchestrator/src/generation/tool-calls.ts`.
 
-**Exposure:** both logged the exception's message, stack, and causes
-before any caller could redact them. Log lines are redacted of the
+**Exposure:** both logged the exception's name, message, stack, and
+causes before any caller could redact them, and a connector can write
+any text in each. Log lines are redacted of the
 process's environment secrets, not of a login's credentials, so one a
 connector echoed in an error reached the logs, and Sentry when it is
 set.
 
 **Fix:** each line has a fixed message, the error's class, the HTTP
-status, and the login's id. The exception is not passed to the log.
+status, and the login's id. The class is one of a fixed list, told by
+what the exception is an instance of (`mcpErrorClass` in
+`apps/orchestrator/src/mcp/errors.ts`) and never by its name; any other
+exception is `Error`. The error a call throws is named the same way. The
+exception is not passed to the log.
 
 **Remaining:** lines written before the fix are unchanged. A provider's
 own explanation of a failure is in the call's result, redacted, and not
@@ -191,15 +205,22 @@ login's own, each renewed one, the instance key of a platform login,
 and the one a pooled session or a GitHub App installation token sends.
 When the call ends it adds those the login then stores, and redacts the
 result, or the message of a new error of the same class and status,
-before any caller cuts it. A login that cannot be decrypted is refused
-before anything is sent. When the stored login cannot be read after the
-call, the outcome is withheld and the call is not repeated. The
-redactions of runs and of operator calls still apply after the pool's.
+before any caller cuts it. Each credential is matched as it is and as
+JSON text escapes it, up to JSON text inside JSON text. A login that
+cannot be decrypted is refused before anything is sent. When the
+stored login cannot be read after the call, the outcome is withheld
+and the call is not repeated. The redactions of runs and of operator
+calls still apply after the pool's.
 
 **Remaining:**
 
-- Redaction matches exact values: a credential a connector encodes or
-  splits is not recognised.
+- Redaction matches exact values and their usual JSON escapes: quotes,
+  backslashes, and control characters, with or without `\/` for slashes,
+  `\uXXXX` for characters outside ASCII, and the HTML-safe `\uXXXX` for
+  `<`, `>`, `&`, U+2028, and U+2029 together, in lower or upper case. A
+  credential a connector splits or encodes in another way, such as
+  `\u0061` for `a` or `\u003c` for `<` with `&` left as it is, is not
+  recognised.
 - A withheld call may have taken effect at its provider.
 - Results stored before the fix are unchanged.
 

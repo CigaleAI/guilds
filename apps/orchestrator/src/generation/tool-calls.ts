@@ -4,9 +4,9 @@ import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { getRun, listMessages, type MessageRow } from "../db/runs.js";
 import type { AssistantMessage, ToolCall, ToolMessage, ToolResultMetadata } from "../db/schema/index.js";
 import type { FunctionTool } from "../lib/tool-schema.js";
-import { McpError } from "../mcp/errors.js";
+import { McpError, mcpErrorClass } from "../mcp/errors.js";
 import { callTool } from "../mcp/service.js";
-import { errorMessage, errorName, writeLog, type LogFields } from "../observability/log.js";
+import { errorMessage, writeLog, type LogFields } from "../observability/log.js";
 import { redact } from "../secrets/index.js";
 import {
   identityOutput,
@@ -351,7 +351,7 @@ export class ToolCalls {
         fields: {
           operation: `tool.${call.function.name}`,
           run_id: call.id,
-          error_type: errorName(error),
+          error_type: mcpErrorClass(error),
           connection_id: connectionId,
           status: error instanceof McpError ? error.status : null,
         },

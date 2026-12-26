@@ -29,10 +29,10 @@ import { newId } from "../lib/ids.js";
 import { isJsonValue, type JsonObject, type JsonValue } from "../lib/json.js";
 import { omitEmptyOptionalStrings } from "../lib/tool-schema.js";
 import { proxyFetch, type FetchFn } from "../net/http.js";
-import { errorName, writeLog } from "../observability/log.js";
+import { writeLog } from "../observability/log.js";
 import type { OrgPolicy } from "../policy/index.js";
-import { redact, type Redactions } from "../secrets/index.js";
-import { McpDisconnectedError, McpError, redactedCallError } from "./errors.js";
+import { redact, redactJson, withJsonEscapes, type Redactions } from "../secrets/index.js";
+import { McpDisconnectedError, McpError, mcpErrorClass, redactedCallError, StateHookError } from "./errors.js";
 import { listedFromRows, remoteConnectorTool, type ListedTool } from "./tools.js";
 import { CALL_TOOL_TIMEOUT_MS, McpSession, publicOnly } from "./session.js";
 import { mcpDatabase, type McpDatabase } from "./database.js";
@@ -107,14 +107,6 @@ type PooledSession = { session: McpSession; token: string; expiresAt: number | n
 /** The login a call or a State hook runs on, with every secret it has run with. */
 type TrackedLogin = Login & { used: UsedCredentials };
 
-/** Why a State hook gave no value, in words the pool chose, which State and the logs may carry. */
-class StateHookError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "StateHookError";
-  }
-}
-
 /** What a failure of adapter code leaves as: `cause`, the value thrown, as an `McpError` when it is a `ConnectorError`. */
 function translateConnectorError(cause: unknown): unknown {
   return isConnectorError(cause) ? new McpError(cause.message, cause.status) : cause;
@@ -155,7 +147,7 @@ function logCallFailure(connectionId: string, cause: unknown): void {
   writeLog(level, "a connector tool call failed", {
     source: "backend",
     operation: "mcp.call",
-    error_type: errorName(cause),
+    error_type: mcpErrorClass(cause),
     connection_id: connectionId,
     status,
   });
@@ -489,8 +481,9 @@ export class McpPool {
    * Calls one of a login's remote tools and answers its result as text. A call on a platform
    * login counts against the caller's organisation, whose cap may refuse it. The result, and the
    * message of an error, are redacted of every secret the call ran with and of those the login
-   * holds once it ends. A login whose secrets cannot be read is refused before anything is sent;
-   * when they cannot be read afterwards, the outcome is withheld and the call is not repeated.
+   * holds once it ends, as they are and as JSON text escapes them. A login whose secrets cannot be
+   * read is refused before anything is sent; when they cannot be read afterwards, the outcome is
+   * withheld and the call is not repeated.
    */
   async call(connection: McpConnectionRow, server: LoadedConnector, call: RemoteCall): Promise<string> {
     const metered = connection.owner_scope === "platform" && call.caller.orgId ? call.caller.orgId : null;
@@ -523,9 +516,9 @@ export class McpPool {
       }
     } catch (error) {
       logCallFailure(connection.id, error);
-      throw redactedCallError(error, await this.usedRedactions(login, server));
+      throw redactedCallError(error, withJsonEscapes(await this.usedRedactions(login, server)));
     }
-    return redact(text, await this.usedRedactions(login, server));
+    return redact(text, withJsonEscapes(await this.usedRedactions(login, server)));
   }
 
   /**
@@ -554,7 +547,7 @@ export class McpPool {
       writeLog("error", "a login's credentials could not be read to redact an outcome", {
         source: "backend",
         operation: "mcp.redact",
-        error_type: errorName(error),
+        error_type: mcpErrorClass(error),
         connection_id: connectionId,
       });
       throw new McpError("the result was withheld because its credentials could not be verified", 502);
@@ -618,7 +611,7 @@ export class McpPool {
           writeLog("warn", `connector state ${manifest.slug}: ${reason}`, {
             source: "backend",
             operation: "mcp.state",
-            error_type: errorName(error),
+            error_type: mcpErrorClass(error),
             connection_id: login.connection.id,
           });
           return [key, { unavailable: reason }];
@@ -631,6 +624,7 @@ export class McpPool {
   /**
    * The value a State hook reads on a login, null when it has none, redacted of the login's secrets,
    * each under its field's name, and of every other one the hook ran with or the login holds once it ends.
+   * The value is redacted as JSON data, before the text its size is held against is written.
    */
   private async readState({ connection, server }: ConnectorLogin, read: StateHook["read"]): Promise<JsonValue | null> {
     if (!isLoginReadable(connection)) {
@@ -642,13 +636,14 @@ export class McpPool {
       return null;
     }
     const secrets = { ...loginSecrets(connection, serverManifest(server)), ...(await this.usedRedactions(login, server)) };
-    const text = redact(JSON.stringify(value), secrets);
-    if (Buffer.byteLength(text, "utf8") > STATE_MAX_BYTES) {
-      throw new StateHookError(`value exceeds ${STATE_MAX_BYTES} bytes`);
-    }
-    const redacted: unknown = JSON.parse(text);
-    if (!isJsonValue(redacted)) {
+    // A hook may answer a value JSON writes otherwise than it holds it, such as a date.
+    const written: unknown = JSON.parse(JSON.stringify(value));
+    if (!isJsonValue(written)) {
       throw new StateHookError("value is not JSON");
+    }
+    const redacted = redactJson(written, withJsonEscapes(secrets));
+    if (Buffer.byteLength(JSON.stringify(redacted), "utf8") > STATE_MAX_BYTES) {
+      throw new StateHookError(`value exceeds ${STATE_MAX_BYTES} bytes`);
     }
     return redacted;
   }

@@ -1044,15 +1044,20 @@ text and errors already redacted:
    joins the set. A login that is gone adds nothing. One that cannot be
    read withholds the outcome behind an `McpError` 502; the call is not
    repeated.
-4. The result is redacted as `[REDACTED:mcp_<connection id>_used_<n>]`.
-   A failure is a new error of the same class and status with its
-   message redacted, without the thrown error's stack or causes.
+4. The result is redacted as `[REDACTED:mcp_<connection id>_used_<n>]`,
+   each secret matched as it is and as JSON text escapes it
+   (`withJsonEscapes`, `src/secrets/index.ts`). A failure is a new error
+   of the same class and status with its message redacted, without the
+   thrown error's name, stack, or causes. Its class is one of a fixed
+   list (`mcpErrorClass`, `src/mcp/errors.ts`), `Error` when it is none
+   of the others.
 
 Callers filter and cut the text after that. Runs, operator calls, and
 the coaches' calls redact it once more with the secrets they hold.
 
-A State hook runs with the same set, and its value is redacted the same
-way ([State hooks](../tools-and-connectors/connectors.md#state-hooks)).
+A State hook runs with the same set, and its value is redacted of it,
+strings and object keys, before it is written as JSON
+([State hooks](../tools-and-connectors/connectors.md#state-hooks)).
 
 ## HTTP and WebSocket
 
@@ -1132,8 +1137,8 @@ Structured JSON logs on stdout:
 
 Prompts, model payloads, raw tool output, and secret values are not
 logged. A failed connector call or State hook logs a fixed message, the
-error's class, and the login's `connection_id`, with the HTTP status of
-a call, and nothing of the exception.
+error's class from a fixed list, and the login's `connection_id`, with
+the HTTP status of a call, and nothing of the exception.
 
 A request id comes from the `X-Request-Id` header when the caller
 sends one and is echoed on the response. The web app sends its

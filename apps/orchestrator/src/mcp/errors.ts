@@ -1,5 +1,10 @@
-import { errorMessage, errorName } from "../observability/log.js";
-import { redact, type Redactions } from "../secrets/index.js";
+import { ConnectorError } from "../connectors/types.js";
+import { GithubError } from "../github/index.js";
+import { AgentFileError } from "../lib/agent-file.js";
+import { OAuthError, OAuthReauthError, OAuthUnsupportedError } from "../oauth/index.js";
+import { errorMessage } from "../observability/log.js";
+import { redact, type RedactionForms } from "../secrets/index.js";
+import { ToolArgumentError } from "../toolbox/errors.js";
 
 export class McpError extends Error {
   status: number | null;
@@ -29,15 +34,64 @@ export class McpDisconnectedError extends McpError {
   }
 }
 
+/** Why a State hook gave no value, in words the pool chose, which State and the logs may carry. */
+export class StateHookError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StateHookError";
+  }
+}
+
+/** The classes a failure is told by, each with what it is reported as; a subclass comes before the class it extends. */
+const ERROR_CLASSES = [
+  [McpSessionGoneError, "McpSessionGoneError"],
+  [McpDisconnectedError, "McpDisconnectedError"],
+  [McpError, "McpError"],
+  [StateHookError, "StateHookError"],
+  [ConnectorError, "ConnectorError"],
+  [OAuthReauthError, "OAuthReauthError"],
+  [OAuthUnsupportedError, "OAuthUnsupportedError"],
+  [OAuthError, "OAuthError"],
+  [GithubError, "GithubError"],
+  [AgentFileError, "AgentFileError"],
+  [ToolArgumentError, "ToolArgumentError"],
+  [SyntaxError, "SyntaxError"],
+  [TypeError, "TypeError"],
+  [RangeError, "RangeError"],
+] as const;
+
+/** What a connector's failure is reported as, in a log line and as a rethrown error's name; `Error` when it is none of the others. */
+export type McpErrorClass = (typeof ERROR_CLASSES)[number][1] | "AbortError" | "TimeoutError" | "Error";
+
 /**
  * A tool call's failure that is no `McpError`, such as a refused token request or a file its connector
- * could not read. It keeps the name of the class that was thrown.
+ * could not read. It keeps the class of what was thrown, as `mcpErrorClass` tells it.
  */
 export class McpCallError extends Error {
-  constructor(name: string, message: string) {
+  readonly errorClass: McpErrorClass;
+
+  constructor(errorClass: McpErrorClass, message: string) {
     super(message);
-    this.name = name;
+    this.name = errorClass;
+    this.errorClass = errorClass;
   }
+}
+
+/**
+ * The class of `cause`, a value thrown in connector work. It is told by identity alone: an error's
+ * name and message are text a connector or its remote can write, and may hold a credential.
+ */
+export function mcpErrorClass(cause: unknown): McpErrorClass {
+  if (cause instanceof McpCallError) {
+    return cause.errorClass;
+  }
+  if (cause instanceof DOMException && cause.code === DOMException.ABORT_ERR) {
+    return "AbortError";
+  }
+  if (cause instanceof DOMException && cause.code === DOMException.TIMEOUT_ERR) {
+    return "TimeoutError";
+  }
+  return ERROR_CLASSES.find(([kind]) => cause instanceof kind)?.[1] ?? "Error";
 }
 
 /**
@@ -45,9 +99,9 @@ export class McpCallError extends Error {
  * with its message redacted and nothing else of it. A `SyntaxError` quotes a fragment of the text it
  * could not parse, in which a cut credential is not recognised, so its message is left out.
  */
-export function redactedCallError(cause: unknown, redactions: Redactions): McpError | McpCallError {
+export function redactedCallError(cause: unknown, redactions: RedactionForms): McpError | McpCallError {
   if (cause instanceof SyntaxError) {
-    return new McpCallError(cause.name, "a reply could not be parsed");
+    return new McpCallError("SyntaxError", "a reply could not be parsed");
   }
   const message = redact(errorMessage(cause), redactions);
   if (cause instanceof McpDisconnectedError) {
@@ -56,5 +110,5 @@ export function redactedCallError(cause: unknown, redactions: Redactions): McpEr
   if (cause instanceof McpSessionGoneError && cause.status !== null) {
     return new McpSessionGoneError(cause.status);
   }
-  return cause instanceof McpError ? new McpError(message, cause.status) : new McpCallError(errorName(cause), message);
+  return cause instanceof McpError ? new McpError(message, cause.status) : new McpCallError(mcpErrorClass(cause), message);
 }
