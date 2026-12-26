@@ -309,7 +309,8 @@ opens that run and step in Studio's **History**
 The transcript renders committed rows. Reasoning, text deltas, and
 the progress lines of a running `browse` call stream over the run's SSE stream before
 their row lands ([Runs](runs.md#streaming)). On reconnect the view
-reloads the ordered history, then consumes new events.
+reloads the ordered history, then consumes new events. It also reloads
+the history once when a generation ends.
 
 ### Code
 
