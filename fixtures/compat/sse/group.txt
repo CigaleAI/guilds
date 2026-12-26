@@ -13,10 +13,10 @@ event: group.message.committed
 data: {"id": 1, "seq": 1, "author_type": "user", "author_name": "operator", "author_agent_id": null, "author_user_id": "user_operator", "source_run_id": null, "content": "@researcher hello group", "reply_to_seq": null, "tagged": ["researcher"], "tagged_agent_ids": ["<id:a:1>"], "tagged_user_ids": [], "created_at": "<ts:+00:00-us>"}
 
 event: group.delivery.started
-data: {"agent_id": "<id:a:1>", "agent_name": "researcher", "through_seq": 1}
+data: {"agent_id": "<id:a:1>", "agent_name": "researcher", "through_seq": 1, "run_id": "<group-run>"}
 
 event: group.delivery.finished
-data: {"agent_id": "<id:a:1>", "through_seq": 1}
+data: {"agent_id": "<id:a:1>", "through_seq": 1, "run_id": "<group-run>"}
 
 event: group.idle
 data: {"guild_id": "<id:guild:3>", "chat_seq": 1, "agent_message_count": 0, "agent_message_limit": 8, "dispatching": true, "pending_agent_count": 0, "active_agents": [], "limit_reached": false, "errors": [], "last_recipient_decision": {"through_seq": 1, "source": "tags", "names": ["researcher"]}}

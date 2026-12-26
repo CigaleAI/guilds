@@ -4,8 +4,10 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { api } from "../client";
-import { guildKeys, guildPath } from "./guilds";
+import { guildKeys } from "./guildKeys";
+import { guildPath } from "./guilds";
 import { runKeys } from "./runs";
+import { scheduleKeys } from "./scheduleKeys";
 import type {
   GuildSchedule,
   Schedule,
@@ -17,11 +19,6 @@ import type {
   ScheduleTrigger,
   TriggeredRun,
 } from "../types/schedules";
-
-/** Query keys of routines. Identity is fixed for the page's life, so keys carry no user or org. */
-export const scheduleKeys = {
-  agentSchedules: (agentId: string) => ["agent", agentId, "schedules"] as const,
-};
 
 /** The agent's routines, to name the runs they started. */
 export function useAgentSchedules(agentId: string) {
@@ -60,14 +57,14 @@ export function useUpdateSchedule(agentId: string) {
   });
 }
 
-/** Pausing keeps the planned wake; resuming plans the next one from now. */
+/** Pausing keeps the planned wake; resuming plans the next one from now, on the instance it names. */
 export function useSetSchedulePaused(agentId: string) {
   const refresh = useScheduleRefresh(agentId);
   return useMutation({
-    mutationFn: ({ scheduleId, paused }: SchedulePause) =>
+    mutationFn: ({ scheduleId, paused, instanceId }: SchedulePause) =>
       api<Schedule>(`${schedulesPath(agentId)}/${encodeURIComponent(scheduleId)}`, {
         method: "PATCH",
-        body: { paused },
+        body: { paused, ...(instanceId !== undefined ? { instance_id: instanceId } : {}) },
       }),
     onSuccess: refresh,
   });

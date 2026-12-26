@@ -7,6 +7,7 @@ The words used throughout guilds.run. Each one links to the page that explains i
 | Term | What it is |
 | --- | --- |
 | [Instance](concepts/how-it-fits.md#the-hierarchy) | One running box. The scope in code is `platform`. |
+| [Agent instance](concepts/agents.md#instances) | One seat an agent works from: its own home, machine slot and logins, generating one run at a time. An agent has one by default and up to eight. |
 | [Organisation](concepts/organisations.md) | The ownership boundary: its guilds, machines, model keys, secrets, logins, and usage stay inside it. |
 | [Guild](concepts/guilds.md) | A standing team of agents with one group chat, shared notes, and shared collections. |
 | [Agent](concepts/agents.md) | One worker in one guild: a name, a focus, a model source, and tools. It sits on one machine. |

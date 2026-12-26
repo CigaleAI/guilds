@@ -8,6 +8,71 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Changed.** Each agent now runs from an instance: migration 0040
+adds an `agent_instances` table and makes every existing agent its own
+primary instance, whose id is the agent id. That instance keeps the
+agent's slot, home, harness logins and disk size, and every run points
+at it. Homes, runtime folders, git tokens and seats are keyed by
+instance, and a run is refused if its instance isn't ready. Lists,
+usage and the group cursor still show one agent. Nothing changes for
+a box that has one instance per agent. A subscription agent's MCP
+grant is held per instance, so two instances' turns call tools at once
+under the agent's one path. A group interrupt cancels its deliveries by
+run id, which `group.delivery.started` and `group.delivery.finished`
+now carry as `run_id`. An agent's group post no longer moves its own
+cursor; only the dispatcher does, so a tag sent while the agent posts
+is still delivered. A group delivery starts on the first eligible free
+instance while the agent's others generate, and waits only when none is
+free. One the plan's concurrent runs refuse is no longer retried by
+its own release; it waits for a later one. `sweep:workspaces --apply` rechecks each folder's
+owners under a database lock that new instances and moves also take,
+and keeps a folder that gained an owner after the plan. A run's
+`memory_write` is refused over a Memory that changed since the run read
+it, with the live text to merge, and takes an optional `base_version`;
+the same check holds when Memory lives in a notes folder. The
+**State › Memory** editor now refuses a save over a Memory written
+since your edit began, keeps your text, and lets you load or overwrite the live one. Saving
+the text Memory already holds no longer adds a version. A routine's
+run now reserves the routine until it ends: a tick leaves its next
+wake-up due, and **Trigger now** is 409 `the routine is already
+running`. The ticker's run records the occurrence it is for
+(`scheduled_for`) and advances the routine in the same transaction,
+so a restart or a second process cannot run one occurrence twice.
+Moving or deleting an agent now stops the processes and removes the
+homes of every one of its instances. A move updates the database
+first, recording itself in `agent_moves` with its instances `moving`,
+and then moves the homes. Deleting an agent sets `deleting_at` before
+any home goes, so the agent takes no work. Boot finishes a move or a
+deletion that a restart cut off. `POST /api/agents/:agent_id/instances`
+with `{ ordinal }` adds an instance at that ordinal, and returns 409 if
+the ordinal is taken. `DELETE /api/agents/:agent_id/instances/:instance_id`
+removes one instance; the primary can't be removed, and an instance with a
+video job under way is refused. A removal completes the instance's active
+runs, cancels their wake-ups (`instance_removed`), and pauses the routines
+pinned to it. Its runs keep their ordinal and refuse **Resume** with
+`this run's instance was removed`. The organisation policy's
+`maxInstancesPerAgent` defaults to 1, and `maxAgentsPerMachine` now counts
+instances. At startup, an instance left mid-add is discarded and a removal
+left unfinished is completed.
+`POST /api/agents/:agent_id/instances/:instance_id/logins` with
+`{ source_instance_id, browser: true }` replaces that instance's browser
+profile with a copy of another instance's. Both browsers stop first, and the
+copy is staged and swapped in, so a failed copy leaves the profile as it was.
+Files are copied at mode 600, links that leave the home are refused, and
+Chrome's lock files are left out. An add with `copy_logins: true` copies the
+primary's profile and reports `logins: "copied"` or `"failed"`. Harness logins
+are not copied yet: each instance signs in on its own.
+An instance's terminal and browser are served at
+`/api/agents/:agent_id/instances/:instance_id/cli…` and `…/browser…`. The
+agent's own paths still serve its primary. A path that names an instance
+which is not the agent's or not `ready` returns 404. Removing an instance, or
+deleting its agent, closes that instance's open terminal and browser sockets
+with code 4404 `instance removed`, so a tab left open never reaches a later
+instance at the same ordinal.
+Adding, removing and copying logins into instances is limited to 10 requests
+per minute per user on each of the three routes. A request over the limit
+returns 429 with `Retry-After` and changes nothing.
+
 **Changed.** The platform Guidelines describe what an agent can do in
 its writable repositories, and leave branch naming, pushes, pull
 requests, review, and delivery to its Task. **Breaking for a guild that
@@ -19,11 +84,205 @@ fresh run, and revert to the prior build if guidance or access
 boundaries regress
 ([SEC-85](docs/architecture/security-register.md#sec-85--guilds-that-relied-on-the-platforms-branch-and-pull-request-convention-lose-it)).
 
+**Added.** An agent can work from several instances at once.
+`MAX_INSTANCES_PER_AGENT` (default 1, at most 8) sets how many core's
+policy allows; an extension's policy sets its own `maxInstancesPerAgent`.
+A pull request's preview (`scripts/preview-stack.sh`) sets it to 2 in its
+own `.env` and checks the agent `preview` has room for a second instance.
+New work goes to the first instance that is ready, free and, for a
+subscription agent, has a recorded harness login. If none has a login,
+the first free one takes it and fails as a single instance would. A
+failed login never disables the agent. A run opened without a message
+goes to the ready instance with the fewest active runs.
+`POST /api/agents/:agent_id/runs` takes an optional `instance_id`, and
+`GET /api/agents/:agent_id/instances` lists each instance's ordinal,
+state, logins, disk and whether it is generating, with `max_instances`.
+A run's view carries `instance_id` and `instance_ordinal`. **Settings ›
+Machine** lists the instances with **Add instance** (copying the first
+instance's browser logins by default) and **Remove**. **New session**,
+**CLI** and **Browser** offer an instance picker, a session's title names
+its instance after the first, and the inspector header reads `2 of 3
+running`. A recipe role may set `instances` (1 to 8): capture writes it,
+validation refuses more than the plan allows, and apply creates the
+instances. Log lines about one instance carry `instance_id`.
+A routine can be pinned to one instance: routine create and update take
+`instance_id` (a `ready` instance of the agent, or null for Any), and a
+routine's view carries `instance_id`, `instance_ordinal`, `paused_reason`
+and `paused_instance_id`. A pinned routine waits for its instance while it
+is busy, and **Trigger now** is then 409. A routine paused by its
+instance's removal resumes only with an `instance_id` in the same request;
+the routine form has an **Instance** select.
+Removing an instance shows the routines it paused without a reload.
+
+**Fixed.** A machine's reserved disk counts an agent's disk cap once per
+instance, each instance having its own home: `allocated_workspace_mib`
+in `GET /api/orgs/:org/machines` and the **Reserved disk** meter count
+every instance, as the planned load does. In an agent's settings, the
+planned load and reserved disk count all its instances, whether it stays
+on its machine or moves, and the safe **Max disk** is the unreserved room
+shared among them.
+
+**Fixed.** Removing an instance, deleting an agent or deleting a guild
+no longer removes homes or rows when the processes on the machine fail
+to stop. The request returns 503 and the failure is logged. An instance
+stays `removing` and an agent stays deleting, with their homes and
+machine slots kept. Repeating the request, or the next startup, retries
+the stop, and only a stop that succeeds removes the homes and rows.
+Deleting a guild stops every agent's processes before it removes any
+home, so when one agent fails to stop, every agent of the guild keeps
+its home, row and slots. No guild deletion is recorded: the next startup
+does not retry it, and the request must be repeated to delete the guild.
+
+**Fixed.** [Maintain › Restore](docs/operations/maintain.md#restore)
+loads a dump into a new, empty database next to the current one, with
+`--exit-on-error --single-transaction`, and renames it into place only
+when the restore succeeded. The orchestrator starts again only after
+that switch. The current database is kept as
+`agent_platform_before_restore` until the operator drops it, and the
+steps to go back to it stop before the restart when the swap fails, such
+as while an `agent_platform_failed_restore` is left over. Before, the
+steps dropped the database before reading the dump, so a missing or
+broken dump left an empty database the next start ran on, and restoring
+with `pg_restore --clean` over a database a later migration changed
+failed and left tables the next start could not migrate.
+
+**Fixed.** Copying a browser profile between instances refuses an
+absolute link, which would still point into the source's home, and a link
+that leads out of the source's home through another link or that would
+lead out of the destination's home where it lands; the destination is left
+as it was. A source instance whose own profile a cut-off copy left aside
+gets it back before it is read, so the copy no longer replaces the
+destination's cookies with an empty profile.
+
+**Fixed.** A browser profile copy treats a name starting with two dots,
+like `..cache`, as a file of the profile rather than a step out of it: a
+link to it is followed through the copy, so a valid one is kept on a fresh
+instance and one to a file the copy skips is refused, not left dangling.
+
+**Fixed.** A browser profile copy refuses a source whose profile is a
+file or a link, even to a folder, instead of replacing the destination's
+cookies with it, and a link ending in `/` or `/.` is kept only where it
+ends on a folder in the destination's home, as it does in the source's.
+
+**Fixed.** The Browser and CLI tabs read the instance they open, its
+machine and its slot after any removal or move in progress ends, not
+before: a tab that waited on a removal no longer starts the removed
+instance's terminal, and one that waited on a move starts on the new
+machine and slot, not the one the instance left.
+
+**Fixed.** A run on a second instance reads and writes its own home: its
+file tools, `secret_store` and the files its connection tools save used
+the primary's home, and a made video landed there too. A video is now
+written to its run's instance on the machine the agent is on once the
+download ends, so a move during the download no longer loses it.
+
+**Fixed.** A link a copied browser profile keeps is checked where it lands
+once the copy is in place, not through the profile it replaces: a link out
+of the profile and back into it by name is kept, even on an instance with
+an empty profile, and a link only the replaced profile satisfies, or that
+steps out of the destination's home on the way, refuses the copy.
+
+**Fixed.** A browser profile copy cut off between its two renames no
+longer loses the destination's own profile. Preparing that instance's home
+for its next run now puts the profile left aside back before the browser
+uses it, instead of making an empty one that the next copy, even a failing
+one, kept while dropping the original.
+
+**Fixed.** Moving an agent to another machine is refused with 409 while
+one of its instances is still being added or removed (`provisioning` or
+`removing`), before any process stops and again under the placement lock.
+A move after a removal that returned 503 no longer turns the removed
+instance back to ready; retry the removal, or restart to finish an
+interrupted add, then move.
+
+**Fixed.** Runs started at the same time on an agent with several
+instances take the next free instance instead of returning 409 `agent is
+already generating`. A run with a message, a group delivery and a routine's
+run now claim their instance before the run is prepared, and a routine is
+reserved from that claim. A run pinned to an instance, by the operator's
+pick or the routine's, still waits for that instance alone. A preparation
+that fails frees the instance and the routine at once.
+
+**Fixed.** An instance removed between the moment a run picks it and the
+moment the run claims it no longer reports 404 `agent not found`. The lost
+instance counts as busy: a run with a message gets 409, a group delivery
+waits without moving its cursor, and a routine stays due for the next tick.
+A missing or deleted agent is still 404.
+
+**Fixed.** The **State › Memory** editor saves against the version your
+edit started from, so a newer version read while you type is no longer
+overwritten. A refused save keeps your draft and asks you to choose
+**Load latest (discard my draft)** or **Overwrite with my draft**.
+
+**Fixed.** The **CLI** and **Browser** tabs read **Live** only while their
+socket is open. A closed socket shows **Disconnected**, with its reason when
+the server gives one, and **Reconnect** opens the same instance again. A tab
+whose instance was removed shows **Instance removed** and connects again only
+to an instance you pick; it never falls back to the first instance, nor to a
+new instance at the removed one's ordinal. The **Browser** tab, whose
+close carries no reason, shows **Instance removed** too, as soon as the
+instance is being removed.
+
+**Fixed.** A removed instance is no longer offered in the **CLI** or
+**Browser** tab's instance picker, nor among the instances the
+**Instance removed** panel opens, even while the tab's list of instances
+still holds it. A new instance at its ordinal is offered and opens only
+once you pick it; a tab showing **Instance removed** offers an instance
+added elsewhere within seconds.
+
+**Fixed.** An agent whose runs all end while its inspector is open on a
+tab other than **Chat**, such as runs cancelled from another client, reads
+idle within seconds in the inspector header, the sidebar and the guild's
+active count, instead of staying running until the page is reloaded.
+It re-reads only the agent and the guild's agents, joining a slow read
+rather than restarting it.
+
+**Fixed.** A removed instance's Chrome can no longer survive into the
+next instance placed in its slot
+([SEC-84](docs/architecture/security-register.md#sec-84--a-removed-instances-browser-could-survive-into-the-next-instances-slot)).
+Removing an instance, deleting an agent or moving it frees a slot or a
+home only once `agent-stop` proves no process of the instance is left.
+It signals only processes it can tie to the instance: one whose
+environment it cannot read counts as the instance's through its parent,
+process group or session, and is otherwise left alone. A stop that
+reports no exit code is a failed stop: 503. A machine whose runtime image
+cannot prove its stops has its container recycled: at once when nothing
+on it generates, and the operation completes in the same call; else when
+its last generation ends, and the call is 503 `machine runtime cannot
+prove cleanup; its container is recycled once nothing on it generates`.
+After a 503, an instance removal or an agent deletion stays recorded, and
+a repeat or the next startup retries it. A move or a guild deletion
+records nothing and must be retried, once the container is gone when the
+runtime could not prove the stop. A machine runs the proving `agent-stop`
+once `./setup.sh` has rebuilt the agent image and its container is
+recreated. A stop may take up to 75 seconds.
+
+**Fixed.** A home that cannot be removed, such as one a process still
+writes to, makes removing an instance, deleting an agent or deleting a
+guild return 503 with its row and slot kept, and a retry finishes it.
+
+**Fixed.** Input on an instance's **Browser** or **CLI** view keeps that
+instance's Chrome up; it renewed the primary's, so a second instance's
+Chrome stopped after 5 minutes while in use. A Chrome's idle stop and
+the stop after a change of browser settings wait for any start, removal
+or move of the agent in progress, and an idle stop does nothing when
+the instance was used in the meantime or is generating.
+
+**Fixed.** A **Browser** or **CLI** view whose machine closes its
+connection is closed with the machine's code when a server may send it,
+else 1011, and the reason `upstream closed`; it closed with no code.
+
 **Fixed.** Prompt Studio's effective prompt shows the repository
 guidance, pull request tool, and State `repositories` that the agent's
 next run gets, and none of them when the agent picks a repository it
 can no longer use, since that run would not start
 ([SEC-86](docs/architecture/security-register.md#sec-86--studios-effective-prompt-shows-every-repository-variant-instead-of-the-agents)).
+
+**Breaking for extensions.** A sandbox provider's `purgeAgent` resolves
+to `"verified"` when the runtime proved the stop and `"unverified"`
+when it did not, and rejects when the stop failed. An extension's
+provider returns `"verified"` only when no process of the seat's
+instance is left.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
@@ -36,6 +295,11 @@ open it.
 **Fixed.** Completing a browser sign-in, such as Notion's, updates the
 connector's card in place: it reads connected, or shows the settings
 it still needs, without reloading the page.
+
+**Fixed.** An agent's chat shows the final reply, with no partly
+streamed copy below it, when a run ends while the page's live updates
+are interrupted, such as behind a proxy that holds them back, without
+reloading the page.
 
 **Changed.** A guild's **Prompt map** tab connects agents and
 their routines to shared notes and tables. Icons open in **Preview**.

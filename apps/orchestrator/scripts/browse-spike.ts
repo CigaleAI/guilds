@@ -9,6 +9,7 @@
 // browser_model, on BROWSER_MODEL_API_KEY at BROWSER_MODEL_BASE_URL when set. The script reads the
 // agent and does not migrate the database.
 import { Fastbrowse, type RunOptions } from "fastbrowse";
+import { primaryInstanceId } from "../src/lib/instance-ids.js";
 import { openCdpBridge, type CdpBridge } from "../src/browse/bridge.js";
 import { fastbrowseEnv } from "../src/browse/env.js";
 import { loadToolConfig } from "../src/config/index.js";
@@ -120,7 +121,7 @@ try {
   }
   await sandboxes.start();
   const machine = agentMachine(agent);
-  prepareBrowserWorkspace(config.workspaceRoot, machine.id, agent.id);
+  prepareBrowserWorkspace(config.workspaceRoot, machine.id, primaryInstanceId(agent.id));
   const sandbox = await sandboxes.ensure(machine);
   await sandboxes.startBrowser(sandbox, agentSeat(agent));
   const target = await sandboxes.cdpTarget(sandbox, agentSeat(agent));

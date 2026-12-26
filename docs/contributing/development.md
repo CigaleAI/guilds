@@ -223,7 +223,7 @@ and `PREVIEW_MODEL_KEY` and the variable `PREVIEW_MODEL`.
 | | Preview |
 | --- | --- |
 | What it serves | The pull request's head commit, with the orchestrator built from it, at a random `trycloudflare.com` hostname, behind basic auth: the user `preview` and the password `PREVIEW_PASSWORD` |
-| What it holds | The operator; the provider `PREVIEW_MODEL` names, connected with `PREVIEW_MODEL_KEY`, with that model chosen and made the organisation's default; a guild `preview` with an agent `preview` on that model, without a browser |
+| What it holds | The operator; the provider `PREVIEW_MODEL` names, connected with `PREVIEW_MODEL_KEY`, with that model chosen and made the organisation's default; a guild `preview` with an agent `preview` on that model, without a browser. Its agents may have two instances each (`MAX_INSTANCES_PER_AGENT=2` in the preview's own `.env`; an install keeps one), and `up` fails unless the orchestrator reports that limit for the agent `preview` and its machine has a free slot for a second instance |
 | Where the URL is | The pull request's deployment in the `preview` environment, shown as its View deployment button. The deployment carries the URL and no credential |
 | Who holds the password | The `preview` environment, and whoever the maintainers give it to |
 | When it ends | A review submitted after the deployment, the `preview` label removed, or forty-five minutes after the deployment. The job then tears the preview down and marks the deployment inactive, as it does when a step fails or the job is cancelled |

@@ -1,6 +1,8 @@
 import type { Run, RunKind } from "../../api/types/runs";
 import type { Schedule } from "../../api/types/schedules";
 import type { StatusBadgeStatus } from "@guildsrun/ui";
+import { instanceSuffix } from "./instances/instances";
+
 export const runKindLabel: Record<RunKind, string> = {
   direct: "Direct session",
   group: "Group chat",
@@ -9,11 +11,12 @@ export const runKindLabel: Record<RunKind, string> = {
 
 /** A run's name in lists: routine runs take their routine's description while it exists. */
 export function runTitle(run: Run, schedules?: readonly Schedule[]): string {
-  if (run.kind !== "schedule") return runKindLabel[run.kind];
-  return (
-    schedules?.find((schedule) => schedule.id === run.schedule_id)?.description ||
-    runKindLabel.schedule
-  );
+  const title =
+    run.kind !== "schedule"
+      ? runKindLabel[run.kind]
+      : schedules?.find((schedule) => schedule.id === run.schedule_id)?.description ||
+        runKindLabel.schedule;
+  return `${title}${instanceSuffix(run.instance_ordinal)}`;
 }
 
 /** Run errors that stop a run for good: it cannot be resumed, only replaced by a new one. */

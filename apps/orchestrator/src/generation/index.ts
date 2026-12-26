@@ -4,22 +4,8 @@ import type { ArtifactStore } from "../artifacts/store.js";
 import { browseService } from "../browse/service.js";
 import { imageService } from "../images/service.js";
 import { videoService } from "../videos/service.js";
-import { deleteAgent, getAgent, listAgents } from "../db/agents.js";
-import { deleteGuild, getGuild } from "../db/guilds.js";
-import { bindQuery, type Queryable } from "../db/pg.js";
-import {
-  appendRunError,
-  completeGroupDelivery,
-  completeRun,
-  getRun,
-  insertMessage,
-  listActiveRuns,
-  listRuns,
-  nextGeneration,
-  nextSeq,
-  reopenRun,
-  type RunRow,
-} from "../db/runs.js";
+import type { Queryable } from "../db/pg.js";
+import type { RunRow } from "../db/runs.js";
 import { runItem, type RunView } from "../db/views.js";
 import { guildGroupChat, type GroupChat } from "../groupchat/index.js";
 import type { GroupDelivery, GroupRunner } from "../groupchat/delivery.js";
@@ -33,86 +19,40 @@ import { OPEN_POLICY, watchExecution, type OrgPolicy } from "../policy/index.js"
 import { agentSchedules, type Schedules } from "../schedules/service.js";
 import { agentScripts, type Scripts } from "../scripts/catalog.js";
 import { defaultGroupRouter } from "../typesafe/group.js";
-import { getPendingRunWake } from "../db/wakes.js";
 import { pendingWakeItem, type PendingWakeView } from "../wakes/item.js";
 import { agentWakes, type Wakes } from "../wakes/service.js";
 import { AdmissionCoordinator } from "../admission/coordinator.js";
-import { ActiveGenerations, activeGenerationsDatabase } from "./active-generations.js";
+import { ActiveGenerations, type Claim } from "./active-generations.js";
 import { terminalCapOf } from "./caps.js";
-import { CodingRuns, codingRunsDatabase } from "./coding.js";
-import { generationLive, ModelCompletion, modelCompletionDatabase } from "./completion.js";
+import { generationDatabase, type GenerationDatabase } from "./database.js";
+import { CodingRuns } from "./coding.js";
+import { generationLive, ModelCompletion } from "./completion.js";
 import { isAdmissionRefusal, logOperationFailure, RunRequestError, type OperationFailure } from "./errors.js";
-import { RunEventBus, runEventsDatabase } from "./events.js";
-import { RunGenerator, runGeneratorDatabase } from "./generate.js";
-import { HarnessLoop, harnessLoopDatabase } from "./harness-loop.js";
-import { HarnessMcpServer, harnessMcpDatabase } from "./harness-mcp.js";
+import { RunEventBus } from "./events.js";
+import { RunGenerator } from "./generate.js";
+import { HarnessLoop } from "./harness-loop.js";
+import { HarnessMcpServer } from "./harness-mcp.js";
 import { runTakesMessages } from "./lifecycle.js";
-import { AgentMachines, agentMachinesDatabase, type GenerationSandboxes } from "./machines.js";
+import { INSTANCE_REMOVED, InstanceLifecycle } from "./instance-lifecycle.js";
+import { AgentMachines, type GenerationSandboxes } from "./machines.js";
 import {
   generationArtifacts,
   RunPreparation,
-  runPreparationDatabase,
   type ConnectorPool,
 } from "./prepare.js";
-import { RunSecrets, runSecretsDatabase } from "./run-secrets.js";
-import { Runs, runsDatabase } from "./runs.js";
-import { ToolCalls, toolCallsDatabase } from "./tool-calls.js";
-import { RunVideos, runVideosDatabase } from "./videos.js";
-import { RunWakes, runWakesDatabase } from "./wakes.js";
+import { RunSecrets } from "./run-secrets.js";
+import { Runs } from "./runs.js";
+import { ToolCalls } from "./tool-calls.js";
+import { RunVideos } from "./videos.js";
+import { RunWakes } from "./wakes.js";
 import { toolServices, type ToolServices } from "../toolbox/services.js";
-import { WorkspaceLimits, workspaceLimitsDatabase } from "./workspace.js";
+import { WorkspaceLimits } from "./workspace.js";
 import type { GenerationArtifacts } from "./prepare.js";
 
 /** How long a loop's machines wait idle before they stop, and how often its scheduler wakes the due schedules. */
 export type GenerationLoopTimings = { idleTimeoutMs: number; schedulerTickMs: number };
 
 export const LOOP_TIMINGS: GenerationLoopTimings = { idleTimeoutMs: 5 * 60 * 1000, schedulerTickMs: 30_000 };
-
-/** The db/ functions the loop's own run and delete operations read and write through, on `db`. */
-function loopDatabase(db: Queryable) {
-  return {
-    getRun: bindQuery(db, getRun),
-    getAgent: bindQuery(db, getAgent),
-    getGuild: bindQuery(db, getGuild),
-    listAgents: bindQuery(db, listAgents),
-    listRuns: bindQuery(db, listRuns),
-    listActiveRuns: bindQuery(db, listActiveRuns),
-    nextGeneration: bindQuery(db, nextGeneration),
-    nextSeq: bindQuery(db, nextSeq),
-    insertMessage: bindQuery(db, insertMessage),
-    appendRunError: bindQuery(db, appendRunError),
-    completeRun: bindQuery(db, completeRun),
-    reopenRun: bindQuery(db, reopenRun),
-    completeGroupDelivery: bindQuery(db, completeGroupDelivery),
-    deleteAgent: bindQuery(db, deleteAgent),
-    deleteGuild: bindQuery(db, deleteGuild),
-    getPendingRunWake: bindQuery(db, getPendingRunWake),
-  };
-}
-
-/** The db/ functions a generation loop and each of its parts read and write through, on `db`. */
-function generationDatabase(db: Queryable) {
-  return {
-    ...activeGenerationsDatabase(db),
-    ...runEventsDatabase(db),
-    ...agentMachinesDatabase(db),
-    ...runPreparationDatabase(db),
-    ...modelCompletionDatabase(db),
-    ...codingRunsDatabase(db),
-    ...workspaceLimitsDatabase(db),
-    ...toolCallsDatabase(db),
-    ...runSecretsDatabase(db),
-    ...runsDatabase(db),
-    ...runWakesDatabase(db),
-    ...runVideosDatabase(db),
-    ...harnessLoopDatabase(db),
-    ...harnessMcpDatabase(db),
-    ...runGeneratorDatabase(db),
-    ...loopDatabase(db),
-  };
-}
-
-export type GenerationDatabase = ReturnType<typeof generationDatabase>;
 
 /** One run as its own page reads it: its view, and its pending wake-up, or null. */
 export type RunDetailView = RunView & { pending_wake: PendingWakeView | null };
@@ -187,6 +127,8 @@ export class GenerationLoop implements GroupRunner {
   generations: ActiveGenerations;
   events: RunEventBus;
   machines: AgentMachines;
+  /** Adds and removes the agents' instances. */
+  instances: InstanceLifecycle;
   preparation: RunPreparation;
   completion: ModelCompletion;
   harness: HarnessLoop;
@@ -214,6 +156,7 @@ export class GenerationLoop implements GroupRunner {
     this.events = services.events;
     this.credentials = services.credentials;
     this.machines = new AgentMachines({ db, sandboxes, workspaceRoot, generations: this.generations }, timings.idleTimeoutMs);
+    this.instances = new InstanceLifecycle({ db, machines: this.machines, generations: this.generations });
     const { groupRouter } = services;
     this.groupChat = services.groupChat;
     this.groupChat.bind(this);
@@ -248,7 +191,7 @@ export class GenerationLoop implements GroupRunner {
     this.secrets = new RunSecrets(db, this.machines);
     const { tools } = services;
     this.coding = new CodingRuns({ db, generations: this.generations, machines: this.machines, events: this.events, tools });
-    this.workspace = new WorkspaceLimits(db, this.events);
+    this.workspace = new WorkspaceLimits(db, this.events, this.generations);
     this.toolCalls = new ToolCalls({
       db,
       mcp: this.mcp,
@@ -379,6 +322,21 @@ export class GenerationLoop implements GroupRunner {
     return this.generations.isAgentBusy(agentId);
   }
 
+  async canTakeGroupDelivery(agentId: string): Promise<boolean> {
+    return this.generations.hasAvailableInstance(agentId);
+  }
+
+  async cancelRun(runId: string): Promise<void> {
+    try {
+      await this.cancel(runId);
+    } catch (error) {
+      // The run is not created yet, or ended before the cancel reached it.
+      if (!(error instanceof RunRequestError)) {
+        throw error;
+      }
+    }
+  }
+
   async cancelAgentRuns(agentId: string): Promise<void> {
     for (const runId of this.generations.runIdsOf(agentId)) {
       try {
@@ -396,23 +354,67 @@ export class GenerationLoop implements GroupRunner {
     return this.generations.waitForLockRelease(seen);
   }
 
-  /** Deletes the agent once its runs stop and its machine lets it go. */
+  /**
+   * Deletes the agent once its runs stop and its machine lets it go: its deletion is recorded
+   * first, so it takes no work from then on and boot finishes it when the process stops midway;
+   * then every instance's processes stop and its home goes; then its notes and its row. A stop
+   * that is not proven, or a home that is not removed, is 503, the agent left deleting with its
+   * rows and slots: a repeat or the next boot retries the deletion, and nothing else does.
+   */
   async deleteAgent(agentId: string): Promise<void> {
     const agent = await this.db.getAgent(agentId);
     if (agent === null) {
       throw new RunRequestError(404, "agent not found");
     }
-    this.generations.holdAgent(agentId);
+    const unlock = await this.generations.lockLifecycle(agentId, "exclusive");
     try {
-      logOperationFailure(await this.machines.removeAgent(agent));
-      await this.notes.deleteAgent(agent.org_slug, agent.guild_name, agent.name);
-      await this.db.deleteAgent(agentId);
+      this.generations.holdAgent(agentId);
+      try {
+        await this.db.markAgentDeleting(agentId);
+        const failure = await this.machines.removeAgent(agent);
+        if (failure !== null) {
+          logOperationFailure(failure);
+          throw new RunRequestError(
+            503,
+            `could not finish deleting the agent (${failure.message}); deletion will retry on a repeat or at the next startup`,
+          );
+        }
+        await this.notes.deleteAgent(agent.org_slug, agent.guild_name, agent.name);
+        await this.db.deleteAgent(agentId);
+      } finally {
+        this.generations.releaseAgent(agentId);
+      }
     } finally {
-      this.generations.releaseAgent(agentId);
+      unlock();
     }
   }
 
-  /** Deletes the guild with its agents once their runs stop and their machines let them go. */
+  /** At boot, finishes each move and each agent deletion the process stopped in the middle of. */
+  async resumeLifecycle(): Promise<void> {
+    await this.machines.resumeMoves();
+    await this.instances.resumeAll();
+    for (const agentId of await this.db.listDeletingAgents()) {
+      logOperationFailure(await this.resumeDeletion(agentId));
+    }
+  }
+
+  /** Finishes one recorded deletion; returns the failure that stopped it. */
+  private async resumeDeletion(agentId: string): Promise<OperationFailure | null> {
+    try {
+      await this.deleteAgent(agentId);
+      return null;
+    } catch (error) {
+      return { message: "agent deletion resume failed", fields: { agent_id: agentId, operation: "agent.delete" }, error };
+    }
+  }
+
+  /**
+   * Deletes the guild with its agents once their runs stop and their machines let them go. Every
+   * agent's processes stop before any home goes; a stop that is not proven is 503, every home, row
+   * and slot of the guild kept. A home that is not removed is 503 too: the homes removed before it
+   * stay removed, and every row, slot and note is kept. No pending deletion is recorded, so only an
+   * explicit retry finishes it; removing a missing home is a no-op.
+   */
   async deleteGuild(guildId: string): Promise<void> {
     const guild = await this.db.getGuild(guildId);
     if (guild === null) {
@@ -425,18 +427,48 @@ export class GenerationLoop implements GroupRunner {
       throw new RunRequestError(409, "guild group chat is delivering");
     }
     const agentIds = (await this.db.listAgents(guildId)).map((row) => row.id);
-    this.generations.holdGuild(guildId, agentIds);
+    const unlocks: Array<() => void> = [];
+    for (const agentId of [...agentIds].sort()) {
+      unlocks.push(await this.generations.lockLifecycle(agentId, "exclusive"));
+    }
     try {
-      for (const agentId of agentIds) {
-        const agent = await this.db.getAgent(agentId);
-        if (agent !== null) {
-          logOperationFailure(await this.machines.removeAgent(agent));
+      this.generations.holdGuild(guildId, agentIds);
+    } catch (error) {
+      unlocks.forEach((unlock) => unlock());
+      throw error;
+    }
+    try {
+      const agents = (await Promise.all(agentIds.map((agentId) => this.db.getAgent(agentId)))).filter(
+        (agent) => agent !== null,
+      );
+      // Every agent stops before any home goes, so a failed stop leaves the whole guild as it was.
+      let failure: OperationFailure | null = null;
+      for (const agent of agents) {
+        const stopped = await this.machines.stopAgent(agent);
+        logOperationFailure(stopped);
+        failure ??= stopped;
+      }
+      if (failure !== null) {
+        throw new RunRequestError(
+          503,
+          `could not stop an agent's processes (${failure.message}); the guild was not deleted: retry the deletion`,
+        );
+      }
+      for (const agent of agents) {
+        const removed = await this.machines.removeAgentHomes(agent);
+        if (removed !== null) {
+          logOperationFailure(removed);
+          throw new RunRequestError(
+            503,
+            "could not remove an agent's home; the guild was not deleted, and homes already removed stay gone: retry the deletion",
+          );
         }
       }
       await this.notes.deleteGuild(guild.org_slug, guild.name);
       await this.db.deleteGuild(guildId);
     } finally {
       this.generations.releaseGuild(guildId, agentIds);
+      unlocks.forEach((unlock) => unlock());
     }
   }
 
@@ -457,6 +489,9 @@ export class GenerationLoop implements GroupRunner {
     if ((await this.db.getAgent(run.agent_id)) === null) {
       throw new RunRequestError(404, "agent not found");
     }
+    if (run.instance_id === null) {
+      throw new RunRequestError(409, INSTANCE_REMOVED);
+    }
     await this.db.reopenRun(runId, new Date());
     return this.currentRunView(runId);
   }
@@ -468,8 +503,11 @@ export class GenerationLoop implements GroupRunner {
     attachments: AttachmentRef[] = [],
   ): Promise<RunDetailView> {
     const run = await this.runTakingMessages(runId);
+    if (run.instance_id === null) {
+      throw new RunRequestError(409, INSTANCE_REMOVED);
+    }
     try {
-      await this.beginGeneration(runId, run.agent_id);
+      await this.beginGeneration(runId, run.agent_id, run.instance_id);
     } catch (error) {
       if (isAdmissionRefusal(error)) {
         throw new RunRequestError(409, error.message);
@@ -506,7 +544,7 @@ export class GenerationLoop implements GroupRunner {
   private async insertOperatorMessage(run: RunRow, content: string, attachments: AttachmentRef[]): Promise<number> {
     const now = new Date();
     const generation = await this.db.nextGeneration(run.id);
-    const agent = await this.db.getAgent(run.agent_id);
+    const agent = await this.db.getAgent(run.agent_id, run.instance_id);
     const seq = await this.db.nextSeq(run.id);
     if (agent !== null) {
       await this.secrets.sync(agent);
@@ -555,6 +593,7 @@ export class GenerationLoop implements GroupRunner {
   }
 
   async reconcile(): Promise<void> {
+    await this.resumeLifecycle();
     const now = new Date();
     for (const run of await this.db.listActiveRuns()) {
       await this.harness.endLostTurn(run);
@@ -607,8 +646,18 @@ export class GenerationLoop implements GroupRunner {
   }
 
   /** Admits a generation of the run on its agent; the agent's machine stops counting down to its idle stop. */
-  async beginGeneration(runId: string, agentId: string): Promise<void> {
-    const machineId = await this.generations.begin(runId, agentId);
+  async beginGeneration(runId: string, agentId: string, instanceId?: string, scheduleId?: string): Promise<void> {
+    this.watchGeneration(runId, await this.generations.start(runId, agentId, instanceId, scheduleId ?? null));
+  }
+
+  /** Begins the generation of a revalidated claim's run; its machine stops counting down to its idle stop. */
+  beginClaimed(claim: Claim): void {
+    this.generations.begin(claim);
+    this.watchGeneration(claim.runId, claim.machineId);
+  }
+
+  /** Watches a begun generation's access, and keeps the machine it generates on from its idle stop. */
+  private watchGeneration(runId: string, machineId: string | null): void {
     const orgId = this.generations.orgOf(runId);
     if (orgId && this.policy !== OPEN_POLICY) {
       this.accessWatches.set(runId, watchExecution(this.policy, orgId, () => {

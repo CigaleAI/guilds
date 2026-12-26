@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { writeBinding } from "../../src/access/bindings.js";
@@ -158,6 +159,7 @@ before(async () => {
     {
       runId: RUN,
       agentId: AGENT,
+      instanceId: primaryInstanceId(AGENT),
       configSnapshot: runSnapshot(AGENT_CONFIG),
       systemContent: "system",
       taskContent: "task",

@@ -54,6 +54,9 @@ export type Run = {
   created_at: string;
   updated_at: string;
   group_chat_through_seq: number | null;
+  /** The instance the run belongs to, and its ordinal (1 for the agent's first). */
+  instance_id: string | null;
+  instance_ordinal: number;
   schedule_id?: string;
   /** What each turn of a subscription agent's run changed; a turn that changed nothing has none. */
   turn_changes?: RunTurnChange[];
@@ -83,7 +86,7 @@ export type WakeUp = {
 };
 
 /** The operator's first message to an agent, with the images attached to it. */
-export type NewRun = { message: string; files?: File[] };
+export type NewRun = { message: string; files?: File[]; instance_id?: string };
 
 /** The operator's next message in a run, with the images attached to it. */
 export type RunMessageInput = { runId: string; content: string; files?: File[] };

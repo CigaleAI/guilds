@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { primaryInstanceId, type InstanceId } from "../lib/instance-ids.js";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { renderMemorySection } from "../memory/index.js";
@@ -391,17 +392,33 @@ export function attachState(system: string, state: RunState): string {
   return `${system.replace(/\s+$/, "")}\n\n${STATE_PREFIX}${JSON.stringify(state, null, 2)}\n`;
 }
 
-function attachIdentity(system: string, agentName: string, agentId: string): string {
+function attachIdentity(system: string, agentName: string, agentId: string, instanceId?: InstanceId): string {
   if (!(agentName && agentId)) {
     return system;
   }
-  return `${system.replace(/\s+$/, "")}\n\nYou are ${agentName}. Your id is ${agentId}. Your home is ${agentHome(agentId)}.\n`;
+  const home = agentHome(instanceId ?? primaryInstanceId(agentId));
+  return `${system.replace(/\s+$/, "")}\n\nYou are ${agentName}. Your id is ${agentId}. Your home is ${home}.\n`;
+}
+
+/**
+ * The standing prompt as its hash reads it: the identity line names the agent's primary home
+ * whichever instance it was written for, so the instances of one agent hash alike and a primary's
+ * prompt hashes as it always has.
+ */
+export function standingForHash(standing: string, agentId: string, instanceId: InstanceId): string {
+  if (instanceId === agentId) {
+    return standing;
+  }
+  const from = `Your id is ${agentId}. Your home is ${agentHome(instanceId)}.\n`;
+  const to = `Your id is ${agentId}. Your home is ${agentHome(primaryInstanceId(agentId))}.\n`;
+  return standing.endsWith(from) ? `${standing.slice(0, -from.length)}${to}` : standing;
 }
 
 export function hydrateStanding(options: {
   systemPath: string;
   agentName: string;
   agentId: string;
+  instanceId?: InstanceId;
 }): string {
   if (!existsSync(options.systemPath)) {
     throw new PromptError("system.md not found");
@@ -410,6 +427,7 @@ export function hydrateStanding(options: {
     readFileSync(options.systemPath, "utf8"),
     options.agentName,
     options.agentId,
+    options.instanceId,
   );
 }
 
@@ -427,6 +445,7 @@ export function hydratePrompts(
     guildName?: string;
     agentName?: string;
     agentId?: string;
+    instanceId?: InstanceId;
   },
 ): [string, string | null] {
   if (!existsSync(options.systemPath)) {
@@ -458,7 +477,7 @@ export function hydratePrompts(
       );
     }
   }
-  system = attachIdentity(system, options.agentName ?? "", options.agentId ?? "");
+  system = attachIdentity(system, options.agentName ?? "", options.agentId ?? "", options.instanceId);
   if (!options.includeTask) {
     return [system, null];
   }

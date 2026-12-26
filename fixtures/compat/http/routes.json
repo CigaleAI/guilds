@@ -17361,6 +17361,10 @@
           "description": "Monday inbox",
           "instruction": "Check Gmail and write a note.",
           "paused": false,
+          "instance_id": null,
+          "instance_ordinal": null,
+          "paused_reason": null,
+          "paused_instance_id": null,
           "next_run_at": "<ts:+00:00>",
           "last_run_at": null,
           "created_at": "<ts:+00:00-us>",
@@ -17398,6 +17402,10 @@
           "description": "Monday inbox",
           "instruction": "Check Gmail and write a note.",
           "paused": true,
+          "instance_id": null,
+          "instance_ordinal": null,
+          "paused_reason": null,
+          "paused_instance_id": null,
           "next_run_at": "<ts:+00:00>",
           "last_run_at": null,
           "created_at": "<ts:+00:00-us>",
@@ -17981,866 +17989,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
-                      }
-                    },
-                    "required": [
-                      "content"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "script_create",
-                  "description": "Create or replace a reusable Python script for this agent. name matches ^[a-z][a-z0-9_-]{0,62}$. description is a short why so later wakes know when to run it. source is the Python file, which is stored at scripts/<name>.py in your home. Optional parameters is a JSON Schema object that also offers the script as a tool under its name from the next run on. A script reads its arguments as a JSON object from stdin (json.load(sys.stdin)): script_run arguments, or that tool's arguments. Replacing a script this run started with takes effect from the next run. An agent may hold at most its max_scripts setting (default 10); replacing a name does not count as a new script. Read secrets from the process environment inside the script; never print them.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "name": {
-                        "type": "string"
                       },
-                      "description": {
-                        "type": "string"
-                      },
-                      "source": {
-                        "type": "string"
-                      },
-                      "parameters": {
-                        "type": "object"
-                      }
-                    },
-                    "required": [
-                      "name",
-                      "description",
-                      "source"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "script_list",
-                  "description": "List this agent's reusable scripts and why each exists.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {},
-                    "required": []
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "script_read",
-                  "description": "Read one of this agent's scripts by name from script_list.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "name": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "name"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "script_run",
-                  "description": "Run one of this agent's Python scripts by name. The file executes in your home as scripts/<name>.py with the bound environment variables available. Optional arguments is a JSON object the script reads from stdin (json.load(sys.stdin)); without it the script reads {}.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "name": {
-                        "type": "string"
-                      },
-                      "arguments": {
-                        "type": "object"
-                      }
-                    },
-                    "required": [
-                      "name"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "script_delete",
-                  "description": "Delete one of this agent's scripts by name from script_list. The file leaves scripts/ in your home and cannot be run again this run.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "name": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "name"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "cron": {
-                        "type": "string",
-                        "description": "5-field UTC expression: minute hour day month weekday, e.g. '0 9 * * 1'"
-                      },
-                      "description": {
-                        "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
-                      },
-                      "instruction": {
-                        "type": "string",
-                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
-                      }
-                    },
-                    "required": [
-                      "cron",
-                      "description",
-                      "instruction"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "timezone": {
-                        "type": "string",
-                        "description": "IANA name, e.g. Europe/Paris"
-                      },
-                      "start": {
-                        "type": "string",
-                        "description": "HH:MM local time"
-                      },
-                      "end": {
-                        "type": "string",
-                        "description": "HH:MM local time; earlier than start spans midnight"
-                      },
-                      "max_wakes": {
+                      "base_version": {
                         "type": "integer",
-                        "description": "most wake-ups per window; gaps are at least 5 minutes"
-                      },
-                      "description": {
-                        "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
-                      },
-                      "instruction": {
-                        "type": "string",
-                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
-                      }
-                    },
-                    "required": [
-                      "timezone",
-                      "start",
-                      "end",
-                      "max_wakes",
-                      "description",
-                      "instruction"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "schedule_list",
-                  "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {},
-                    "required": []
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "schedule_update",
-                  "description": "Change one of this agent's schedules by id from schedule_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use schedule_pause and schedule_resume.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "schedule_id": {
-                        "type": "string"
-                      },
-                      "cron": {
-                        "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new 5-field UTC expression: minute hour day month weekday, e.g. '0 9 * * 1'"
-                      },
-                      "window": {
-                        "type": "object",
-                        "description": "new random wake-ups inside a daily local-time window",
-                        "properties": {
-                          "timezone": {
-                            "type": "string",
-                            "description": "IANA name, e.g. Europe/Paris"
-                          },
-                          "start": {
-                            "type": "string",
-                            "description": "HH:MM local time"
-                          },
-                          "end": {
-                            "type": "string",
-                            "description": "HH:MM local time; earlier than start spans midnight"
-                          },
-                          "max_wakes": {
-                            "type": "integer",
-                            "description": "most wake-ups per window; gaps are at least 5 minutes"
-                          }
-                        },
-                        "required": [
-                          "timezone",
-                          "start",
-                          "end",
-                          "max_wakes"
-                        ]
-                      },
-                      "description": {
-                        "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
-                      },
-                      "instruction": {
-                        "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown (up to 6000 characters) for the Schedule wake-up user message"
-                      }
-                    },
-                    "required": [
-                      "schedule_id"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "schedule_pause",
-                  "description": "Pause a schedule so it stops firing. Resume later with schedule_resume.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "schedule_id": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "schedule_id"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "schedule_resume",
-                  "description": "Resume a paused schedule. The next fire is recomputed from now.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "schedule_id": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "schedule_id"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "schedule_delete",
-                  "description": "Delete one of this agent's schedules by id from schedule_list.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "schedule_id": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "schedule_id"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "secret_store",
-                  "description": "Save a value you produced in the sandbox (a generated key, a token you obtained) as a secret: an environment variable of this organisation, granted to you. Have a script write the value to a file in your home and never print it; pass that file. The tool reads the file, stores the value encrypted, and deletes the file. name is the variable name; names are shared by the whole organisation, so pick one specific to its purpose. description tells agents how to use it (at most 400 characters). Storing again under a name you stored rotates its value. The variable is in your environment from the next generation. A value you already saw stays in earlier results; results from this call onward are redacted. You cannot read a value back, delete a secret, or share it; an operator does that.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "name": {
-                        "type": "string",
-                        "description": "environment variable name, for example ACME_API_KEY"
-                      },
-                      "description": {
-                        "type": "string",
-                        "description": "how agents use this value, at most 400 characters"
-                      },
-                      "file": {
-                        "type": "string",
-                        "description": "path in your home to a file holding the value"
-                      }
-                    },
-                    "required": [
-                      "name",
-                      "description",
-                      "file"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "secret_request",
-                  "description": "Ask the operator in this chat for a secret you need and cannot produce yourself: an API key, token, or password. The operator answers from a card in the conversation; the value never passes through the chat. name is the environment variable name; description is how you will use it and becomes the secret's description; reason is why you need it now (at most 400 characters). When the result says asked, end your turn: the variable is in your environment once the operator answers. When it says available, the variable is already set.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "name": {
-                        "type": "string",
-                        "description": "environment variable name, for example ACME_API_KEY"
-                      },
-                      "description": {
-                        "type": "string",
-                        "description": "how you will use the value, at most 400 characters"
-                      },
-                      "reason": {
-                        "type": "string",
-                        "description": "why you need it now, at most 400 characters"
-                      }
-                    },
-                    "required": [
-                      "name",
-                      "description",
-                      "reason"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "group_post",
-                  "description": "Post a public message to this agent's guild chat. The chat is only for coordination: handing a task to another agent, asking another agent for help or a question, and talking with an operator. Work products stay in their canonical artifact; do not post them or unsolicited status. Format cleanly using Markdown with line breaks, paragraphs, and bullet points where appropriate. Tag @agent-name to ask that agent to reply, @operator-name to ask that operator, or @user to ask every operator. Untagged posts do not ask anyone to reply. content must contain non-whitespace text.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "content": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "content"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "wake_after",
-                  "description": "Come back to the result of a long process that finishes on its own, such as a CI run, a deploy, or an export: this run takes one more turn after `minutes`, opening with a Wake-up message, and you decide then what to do. It is for waiting on an outcome you cannot get by working, not a way to pause or to pace ordinary work. The run has one pending wake-up; setting another replaces it. Write in message what to check and where, because earlier tool results are stubbed by the time you wake. Processes on your machine end 5 minutes after your last turn, so check a background command with a delay under 5 minutes. For work that repeats on a clock, a routine is the right tool. Refused when the run has no wake-ups left.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "minutes": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 360,
-                        "description": "whole minutes from now, 1 to 360"
-                      },
-                      "message": {
-                        "type": "string",
-                        "maxLength": 1000,
-                        "description": "optional note to yourself: what to check and where, at most 1000 characters"
-                      }
-                    },
-                    "required": [
-                      "minutes"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "wake_cancel",
-                  "description": "Cancel this run's pending wake-up, set with wake_after. Says so when there is none.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {},
-                    "required": []
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "report_issue",
-                  "description": "Report a problem with this agent's tooling or platform to the operator. Use when this run cannot get past it and the operator must act: a tool, an API or MCP login, or the sandbox keeps blocking the work this run needs, or output the work needs was cut off and no other way reaches it. Do not use for what this run got past (a corrected call, a narrower read, a retry), missing facts, Task questions, or ordinary empty search results. kind is tool_failure, truncated, api, or other. Name the failing tool when you know it. summary is one line; detail is what happened and any error text. severity blocking is for a problem that makes every further run of this agent pointless or harmful until the operator fixes it, such as a revoked login the Task depends on: it ends this run at once and disables this agent until the operator resolves the issue.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "summary": {
-                        "type": "string",
-                        "description": "one-line title, at most 200 characters"
-                      },
-                      "detail": {
-                        "type": "string",
-                        "description": "what failed, including the tool name and error text when you have them"
-                      },
-                      "kind": {
-                        "type": "string",
-                        "enum": [
-                          "tool_failure",
-                          "truncated",
-                          "api",
-                          "other"
-                        ],
-                        "description": "tool_failure for a failed call, truncated when output the work needs was cut off, api for login or remote HTTP errors, other for the rest"
-                      },
-                      "severity": {
-                        "type": "string",
-                        "enum": [
-                          "low",
-                          "medium",
-                          "high",
-                          "blocking"
-                        ],
-                        "description": "optional; defaults to medium. blocking ends this run and disables this agent until the operator resolves the issue"
-                      },
-                      "tool_name": {
-                        "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. the tool that failed, when known"
-                      }
-                    },
-                    "required": [
-                      "summary",
-                      "detail",
-                      "kind"
-                    ]
-                  }
-                }
-              }
-            ],
-            "browser": false,
-            "browser_language": "en-US",
-            "browser_optimized": false,
-            "browser_model": null,
-            "image_model": null,
-            "video_model": null,
-            "max_video_seconds": 8,
-            "harness": null,
-            "harness_model": null,
-            "harness_effort": null,
-            "secret_aliases": {},
-            "secrets": [],
-            "database": false,
-            "max_steps": 30,
-            "max_tokens": 8192,
-            "temperature": 1,
-            "max_tool_calls": 50,
-            "max_input_tokens": 100000,
-            "max_wake_ups": 10,
-            "max_turn_minutes": 30,
-            "thinking_level": "none",
-            "scripting": true,
-            "memory": true,
-            "keep_tool_result_generations": 1,
-            "projection_policy_version": 1
-          },
-          "errors": [],
-          "generating": false,
-          "system_prompt_hash": "026b7b8f8a8217d137c76b0b6c9688e2399129418f93592c0ba8e15a8a76dea1",
-          "task_prompt_hash": "464b478d3db18d687d94b65f62adef44daf8514787360b7e83bb2923f060bb6d",
-          "memory_prompt_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-          "created_at": "<ts:+00:00-us>",
-          "updated_at": "<ts:+00:00-us>",
-          "kind": "direct",
-          "group_chat_through_seq": null
-        }
-      }
-    },
-    {
-      "name": "run-get",
-      "request": {
-        "method": "GET",
-        "path": "/api/runs/<id:r:2>",
-        "headers": {
-          "X-Guilds-User": "user_operator",
-          "X-Guilds-Org": "org_home"
-        },
-        "json": null,
-        "params": null
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-length": "12348",
-          "content-type": "application/json"
-        },
-        "json": {
-          "id": "<id:r:2>",
-          "agent_id": "<id:a:1>",
-          "status": "active",
-          "config_snapshot": {
-            "mcp": [],
-            "model": "openrouter/openai/gpt-5.6-luna",
-            "tools": [
-              {
-                "type": "function",
-                "function": {
-                  "name": "note_find",
-                  "description": "Search or list Markdown notes the agent may read.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "query": {
-                        "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value."
-                      },
-                      "limit": {
-                        "type": "integer",
-                        "description": "at most 100, default 20"
-                      }
-                    },
-                    "required": []
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "note_get",
-                  "description": "Read one Markdown note by display path.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "path": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "path"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "note_write",
-                  "description": "Create or update a Markdown note. With key, write the note of that name: an existing note is updated when your access to it is write and refused otherwise, and a missing one is created, written by you alone and read by your guild until an operator changes its access. With path, rewrite the existing note that display path names, when your access to it is write. key is the .md file name (for example queries.md); notes have no folders, and one name is one note across the organisation. Do not pass org, guild, or agent ids.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "path": {
-                        "type": "string",
-                        "description": "the display path of an existing note to rewrite; omit key"
-                      },
-                      "key": {
-                        "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. the .md file name, for example queries.md"
-                      },
-                      "content": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "content"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "note_delete",
-                  "description": "Soft-delete a Markdown note by display path.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "path": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "path"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "record_search",
-                  "description": "Search records by text across the collections you can read.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "collection": {
-                        "type": "string",
-                        "description": "optional collection name; omit to search every readable collection"
-                      },
-                      "query": {
-                        "type": "string",
-                        "description": "words to find in any column; OR, quotes, and - are supported; one token also matches partially"
-                      },
-                      "where": {
-                        "type": "object",
-                        "description": "column \u2192 term, for example {\"status\": \"new\", \"score\": {\"gte\": 80}, \"id\": 42}: text and an open array item match by substring or similar spelling, a column with allowed values exactly (a term outside the list is an error), number and datetime exactly or by {gte, lte}, boolean and id exactly, null a missing value; needs collection"
-                      },
-                      "limit": {
-                        "type": "integer",
-                        "description": "at most 100, default 20"
-                      }
-                    },
-                    "required": [
-                      "query"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "record_list",
-                  "description": "List records of one collection.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "collection": {
-                        "type": "string"
-                      },
-                      "where": {
-                        "type": "object",
-                        "description": "column \u2192 term, for example {\"status\": \"new\", \"score\": {\"gte\": 80}, \"id\": 42}: text and an open array item match by substring or similar spelling, a column with allowed values exactly (a term outside the list is an error), number and datetime exactly or by {gte, lte}, boolean and id exactly, null a missing value"
-                      },
-                      "since": {
-                        "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. ISO 8601 timestamp; only records created or updated at or after it, oldest change first"
-                      },
-                      "order": {
-                        "type": "object",
-                        "description": "{\"column\": \"updated_at\", \"direction\": \"desc\"}; a declared column, id, created_at, or updated_at"
-                      },
-                      "limit": {
-                        "type": "integer",
-                        "description": "at most 100, default 20; an empty result never needs a larger limit"
-                      },
-                      "offset": {
-                        "type": "integer",
-                        "description": "records to skip, default 0"
-                      }
-                    },
-                    "required": [
-                      "collection"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "record_add",
-                  "description": "Add a record; the store assigns its id.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "collection": {
-                        "type": "string"
-                      },
-                      "body": {
-                        "type": "object",
-                        "description": "column \u2192 value for the declared columns"
-                      }
-                    },
-                    "required": [
-                      "collection",
-                      "body"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "record_update",
-                  "description": "Merge a patch into one record by id.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "collection": {
-                        "type": "string"
-                      },
-                      "id": {
-                        "type": "integer",
-                        "description": "the record id from record_list, record_search, or record_add"
-                      },
-                      "body": {
-                        "type": "object",
-                        "description": "column \u2192 value for the columns that change; null clears an optional column"
-                      }
-                    },
-                    "required": [
-                      "collection",
-                      "id",
-                      "body"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "record_remove",
-                  "description": "Soft-delete one record by id.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "collection": {
-                        "type": "string"
-                      },
-                      "id": {
-                        "type": "integer"
-                      }
-                    },
-                    "required": [
-                      "collection",
-                      "id"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "file_find",
-                  "description": "Search or list the shared files you may read.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "query": {
-                        "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value."
-                      },
-                      "limit": {
-                        "type": "integer",
-                        "description": "at most 100, default 20"
-                      }
-                    },
-                    "required": []
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "file_fetch",
-                  "description": "Copy a shared file into your home.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "path": {
-                        "type": "string",
-                        "description": "the file's display path, from file_find"
-                      },
-                      "home_path": {
-                        "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. destination in your home; default shared/<name>"
-                      }
-                    },
-                    "required": [
-                      "path"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "file_put",
-                  "description": "Share a file from your home.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "home_path": {
-                        "type": "string",
-                        "description": "the file in your home, relative to it or absolute under it"
-                      },
-                      "description": {
-                        "type": "string",
-                        "description": "what the file is, in one or two sentences"
-                      },
-                      "name": {
-                        "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. the file's name in the store; default its name in your home"
-                      },
-                      "mime": {
-                        "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. the file's media type; default from its name"
-                      }
-                    },
-                    "required": [
-                      "home_path",
-                      "description"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "file_delete",
-                  "description": "Delete a shared file by display path.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "path": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "path"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "function",
-                "function": {
-                  "name": "memory_write",
-                  "description": "Replace your whole Memory with the full text to keep. Call it only when the next run needs something this run learned.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "content": {
-                        "type": "string"
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -19343,6 +18495,874 @@
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
           "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1
+        }
+      }
+    },
+    {
+      "name": "run-get",
+      "request": {
+        "method": "GET",
+        "path": "/api/runs/<id:r:2>",
+        "headers": {
+          "X-Guilds-User": "user_operator",
+          "X-Guilds-Org": "org_home"
+        },
+        "json": null,
+        "params": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-length": "12348",
+          "content-type": "application/json"
+        },
+        "json": {
+          "id": "<id:r:2>",
+          "agent_id": "<id:a:1>",
+          "status": "active",
+          "config_snapshot": {
+            "mcp": [],
+            "model": "openrouter/openai/gpt-5.6-luna",
+            "tools": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "note_find",
+                  "description": "Search or list Markdown notes the agent may read.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "query": {
+                        "type": "string",
+                        "description": "Optional. Omit this key when unused; do not pass an empty value."
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "description": "at most 100, default 20"
+                      }
+                    },
+                    "required": []
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "note_get",
+                  "description": "Read one Markdown note by display path.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "note_write",
+                  "description": "Create or update a Markdown note. With key, write the note of that name: an existing note is updated when your access to it is write and refused otherwise, and a missing one is created, written by you alone and read by your guild until an operator changes its access. With path, rewrite the existing note that display path names, when your access to it is write. key is the .md file name (for example queries.md); notes have no folders, and one name is one note across the organisation. Do not pass org, guild, or agent ids.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "description": "the display path of an existing note to rewrite; omit key"
+                      },
+                      "key": {
+                        "type": "string",
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. the .md file name, for example queries.md"
+                      },
+                      "content": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "content"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "note_delete",
+                  "description": "Soft-delete a Markdown note by display path.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "record_search",
+                  "description": "Search records by text across the collections you can read.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "collection": {
+                        "type": "string",
+                        "description": "optional collection name; omit to search every readable collection"
+                      },
+                      "query": {
+                        "type": "string",
+                        "description": "words to find in any column; OR, quotes, and - are supported; one token also matches partially"
+                      },
+                      "where": {
+                        "type": "object",
+                        "description": "column \u2192 term, for example {\"status\": \"new\", \"score\": {\"gte\": 80}, \"id\": 42}: text and an open array item match by substring or similar spelling, a column with allowed values exactly (a term outside the list is an error), number and datetime exactly or by {gte, lte}, boolean and id exactly, null a missing value; needs collection"
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "description": "at most 100, default 20"
+                      }
+                    },
+                    "required": [
+                      "query"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "record_list",
+                  "description": "List records of one collection.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "collection": {
+                        "type": "string"
+                      },
+                      "where": {
+                        "type": "object",
+                        "description": "column \u2192 term, for example {\"status\": \"new\", \"score\": {\"gte\": 80}, \"id\": 42}: text and an open array item match by substring or similar spelling, a column with allowed values exactly (a term outside the list is an error), number and datetime exactly or by {gte, lte}, boolean and id exactly, null a missing value"
+                      },
+                      "since": {
+                        "type": "string",
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. ISO 8601 timestamp; only records created or updated at or after it, oldest change first"
+                      },
+                      "order": {
+                        "type": "object",
+                        "description": "{\"column\": \"updated_at\", \"direction\": \"desc\"}; a declared column, id, created_at, or updated_at"
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "description": "at most 100, default 20; an empty result never needs a larger limit"
+                      },
+                      "offset": {
+                        "type": "integer",
+                        "description": "records to skip, default 0"
+                      }
+                    },
+                    "required": [
+                      "collection"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "record_add",
+                  "description": "Add a record; the store assigns its id.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "collection": {
+                        "type": "string"
+                      },
+                      "body": {
+                        "type": "object",
+                        "description": "column \u2192 value for the declared columns"
+                      }
+                    },
+                    "required": [
+                      "collection",
+                      "body"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "record_update",
+                  "description": "Merge a patch into one record by id.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "collection": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "integer",
+                        "description": "the record id from record_list, record_search, or record_add"
+                      },
+                      "body": {
+                        "type": "object",
+                        "description": "column \u2192 value for the columns that change; null clears an optional column"
+                      }
+                    },
+                    "required": [
+                      "collection",
+                      "id",
+                      "body"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "record_remove",
+                  "description": "Soft-delete one record by id.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "collection": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "collection",
+                      "id"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "file_find",
+                  "description": "Search or list the shared files you may read.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "query": {
+                        "type": "string",
+                        "description": "Optional. Omit this key when unused; do not pass an empty value."
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "description": "at most 100, default 20"
+                      }
+                    },
+                    "required": []
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "file_fetch",
+                  "description": "Copy a shared file into your home.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "description": "the file's display path, from file_find"
+                      },
+                      "home_path": {
+                        "type": "string",
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. destination in your home; default shared/<name>"
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "file_put",
+                  "description": "Share a file from your home.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "home_path": {
+                        "type": "string",
+                        "description": "the file in your home, relative to it or absolute under it"
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "what the file is, in one or two sentences"
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. the file's name in the store; default its name in your home"
+                      },
+                      "mime": {
+                        "type": "string",
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. the file's media type; default from its name"
+                      }
+                    },
+                    "required": [
+                      "home_path",
+                      "description"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "file_delete",
+                  "description": "Delete a shared file by display path.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "memory_write",
+                  "description": "Replace your whole Memory with the full text to keep. Call it only when the next run needs something this run learned.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "content": {
+                        "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
+                      }
+                    },
+                    "required": [
+                      "content"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "script_create",
+                  "description": "Create or replace a reusable Python script for this agent. name matches ^[a-z][a-z0-9_-]{0,62}$. description is a short why so later wakes know when to run it. source is the Python file, which is stored at scripts/<name>.py in your home. Optional parameters is a JSON Schema object that also offers the script as a tool under its name from the next run on. A script reads its arguments as a JSON object from stdin (json.load(sys.stdin)): script_run arguments, or that tool's arguments. Replacing a script this run started with takes effect from the next run. An agent may hold at most its max_scripts setting (default 10); replacing a name does not count as a new script. Read secrets from the process environment inside the script; never print them.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "parameters": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "description",
+                      "source"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "script_list",
+                  "description": "List this agent's reusable scripts and why each exists.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {},
+                    "required": []
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "script_read",
+                  "description": "Read one of this agent's scripts by name from script_list.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "script_run",
+                  "description": "Run one of this agent's Python scripts by name. The file executes in your home as scripts/<name>.py with the bound environment variables available. Optional arguments is a JSON object the script reads from stdin (json.load(sys.stdin)); without it the script reads {}.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "arguments": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "script_delete",
+                  "description": "Delete one of this agent's scripts by name from script_list. The file leaves scripts/ in your home and cannot be run again this run.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "schedule_create_cron",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "cron": {
+                        "type": "string",
+                        "description": "5-field UTC expression: minute hour day month weekday, e.g. '0 9 * * 1'"
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                      },
+                      "instruction": {
+                        "type": "string",
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
+                      }
+                    },
+                    "required": [
+                      "cron",
+                      "description",
+                      "instruction"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "schedule_create_window",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "timezone": {
+                        "type": "string",
+                        "description": "IANA name, e.g. Europe/Paris"
+                      },
+                      "start": {
+                        "type": "string",
+                        "description": "HH:MM local time"
+                      },
+                      "end": {
+                        "type": "string",
+                        "description": "HH:MM local time; earlier than start spans midnight"
+                      },
+                      "max_wakes": {
+                        "type": "integer",
+                        "description": "most wake-ups per window; gaps are at least 5 minutes"
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                      },
+                      "instruction": {
+                        "type": "string",
+                        "description": "Markdown (up to 6000 characters) for the Schedule wake-up user message"
+                      }
+                    },
+                    "required": [
+                      "timezone",
+                      "start",
+                      "end",
+                      "max_wakes",
+                      "description",
+                      "instruction"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "schedule_list",
+                  "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {},
+                    "required": []
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "schedule_update",
+                  "description": "Change one of this agent's schedules by id from schedule_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use schedule_pause and schedule_resume.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "schedule_id": {
+                        "type": "string"
+                      },
+                      "cron": {
+                        "type": "string",
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new 5-field UTC expression: minute hour day month weekday, e.g. '0 9 * * 1'"
+                      },
+                      "window": {
+                        "type": "object",
+                        "description": "new random wake-ups inside a daily local-time window",
+                        "properties": {
+                          "timezone": {
+                            "type": "string",
+                            "description": "IANA name, e.g. Europe/Paris"
+                          },
+                          "start": {
+                            "type": "string",
+                            "description": "HH:MM local time"
+                          },
+                          "end": {
+                            "type": "string",
+                            "description": "HH:MM local time; earlier than start spans midnight"
+                          },
+                          "max_wakes": {
+                            "type": "integer",
+                            "description": "most wake-ups per window; gaps are at least 5 minutes"
+                          }
+                        },
+                        "required": [
+                          "timezone",
+                          "start",
+                          "end",
+                          "max_wakes"
+                        ]
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                      },
+                      "instruction": {
+                        "type": "string",
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown (up to 6000 characters) for the Schedule wake-up user message"
+                      }
+                    },
+                    "required": [
+                      "schedule_id"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "schedule_pause",
+                  "description": "Pause a schedule so it stops firing. Resume later with schedule_resume.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "schedule_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "schedule_id"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "schedule_resume",
+                  "description": "Resume a paused schedule. The next fire is recomputed from now.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "schedule_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "schedule_id"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "schedule_delete",
+                  "description": "Delete one of this agent's schedules by id from schedule_list.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "schedule_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "schedule_id"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "secret_store",
+                  "description": "Save a value you produced in the sandbox (a generated key, a token you obtained) as a secret: an environment variable of this organisation, granted to you. Have a script write the value to a file in your home and never print it; pass that file. The tool reads the file, stores the value encrypted, and deletes the file. name is the variable name; names are shared by the whole organisation, so pick one specific to its purpose. description tells agents how to use it (at most 400 characters). Storing again under a name you stored rotates its value. The variable is in your environment from the next generation. A value you already saw stays in earlier results; results from this call onward are redacted. You cannot read a value back, delete a secret, or share it; an operator does that.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "environment variable name, for example ACME_API_KEY"
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "how agents use this value, at most 400 characters"
+                      },
+                      "file": {
+                        "type": "string",
+                        "description": "path in your home to a file holding the value"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "description",
+                      "file"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "secret_request",
+                  "description": "Ask the operator in this chat for a secret you need and cannot produce yourself: an API key, token, or password. The operator answers from a card in the conversation; the value never passes through the chat. name is the environment variable name; description is how you will use it and becomes the secret's description; reason is why you need it now (at most 400 characters). When the result says asked, end your turn: the variable is in your environment once the operator answers. When it says available, the variable is already set.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "environment variable name, for example ACME_API_KEY"
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "how you will use the value, at most 400 characters"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "description": "why you need it now, at most 400 characters"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "description",
+                      "reason"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "group_post",
+                  "description": "Post a public message to this agent's guild chat. The chat is only for coordination: handing a task to another agent, asking another agent for help or a question, and talking with an operator. Work products stay in their canonical artifact; do not post them or unsolicited status. Format cleanly using Markdown with line breaks, paragraphs, and bullet points where appropriate. Tag @agent-name to ask that agent to reply, @operator-name to ask that operator, or @user to ask every operator. Untagged posts do not ask anyone to reply. content must contain non-whitespace text.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "content": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "content"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "wake_after",
+                  "description": "Come back to the result of a long process that finishes on its own, such as a CI run, a deploy, or an export: this run takes one more turn after `minutes`, opening with a Wake-up message, and you decide then what to do. It is for waiting on an outcome you cannot get by working, not a way to pause or to pace ordinary work. The run has one pending wake-up; setting another replaces it. Write in message what to check and where, because earlier tool results are stubbed by the time you wake. Processes on your machine end 5 minutes after your last turn, so check a background command with a delay under 5 minutes. For work that repeats on a clock, a routine is the right tool. Refused when the run has no wake-ups left.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "minutes": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 360,
+                        "description": "whole minutes from now, 1 to 360"
+                      },
+                      "message": {
+                        "type": "string",
+                        "maxLength": 1000,
+                        "description": "optional note to yourself: what to check and where, at most 1000 characters"
+                      }
+                    },
+                    "required": [
+                      "minutes"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "wake_cancel",
+                  "description": "Cancel this run's pending wake-up, set with wake_after. Says so when there is none.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {},
+                    "required": []
+                  }
+                }
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "report_issue",
+                  "description": "Report a problem with this agent's tooling or platform to the operator. Use when this run cannot get past it and the operator must act: a tool, an API or MCP login, or the sandbox keeps blocking the work this run needs, or output the work needs was cut off and no other way reaches it. Do not use for what this run got past (a corrected call, a narrower read, a retry), missing facts, Task questions, or ordinary empty search results. kind is tool_failure, truncated, api, or other. Name the failing tool when you know it. summary is one line; detail is what happened and any error text. severity blocking is for a problem that makes every further run of this agent pointless or harmful until the operator fixes it, such as a revoked login the Task depends on: it ends this run at once and disables this agent until the operator resolves the issue.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "summary": {
+                        "type": "string",
+                        "description": "one-line title, at most 200 characters"
+                      },
+                      "detail": {
+                        "type": "string",
+                        "description": "what failed, including the tool name and error text when you have them"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "tool_failure",
+                          "truncated",
+                          "api",
+                          "other"
+                        ],
+                        "description": "tool_failure for a failed call, truncated when output the work needs was cut off, api for login or remote HTTP errors, other for the rest"
+                      },
+                      "severity": {
+                        "type": "string",
+                        "enum": [
+                          "low",
+                          "medium",
+                          "high",
+                          "blocking"
+                        ],
+                        "description": "optional; defaults to medium. blocking ends this run and disables this agent until the operator resolves the issue"
+                      },
+                      "tool_name": {
+                        "type": "string",
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. the tool that failed, when known"
+                      }
+                    },
+                    "required": [
+                      "summary",
+                      "detail",
+                      "kind"
+                    ]
+                  }
+                }
+              }
+            ],
+            "browser": false,
+            "browser_language": "en-US",
+            "browser_optimized": false,
+            "browser_model": null,
+            "image_model": null,
+            "video_model": null,
+            "max_video_seconds": 8,
+            "harness": null,
+            "harness_model": null,
+            "harness_effort": null,
+            "secret_aliases": {},
+            "secrets": [],
+            "database": false,
+            "max_steps": 30,
+            "max_tokens": 8192,
+            "temperature": 1,
+            "max_tool_calls": 50,
+            "max_input_tokens": 100000,
+            "max_wake_ups": 10,
+            "max_turn_minutes": 30,
+            "thinking_level": "none",
+            "scripting": true,
+            "memory": true,
+            "keep_tool_result_generations": 1,
+            "projection_policy_version": 1
+          },
+          "errors": [],
+          "generating": false,
+          "system_prompt_hash": "026b7b8f8a8217d137c76b0b6c9688e2399129418f93592c0ba8e15a8a76dea1",
+          "task_prompt_hash": "464b478d3db18d687d94b65f62adef44daf8514787360b7e83bb2923f060bb6d",
+          "memory_prompt_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "created_at": "<ts:+00:00-us>",
+          "updated_at": "<ts:+00:00-us>",
+          "kind": "direct",
+          "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1,
           "pending_wake": null
         }
       }
@@ -19814,6 +19834,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -20316,6 +20340,8 @@
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
           "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1,
           "pending_wake": null
         }
       }
@@ -20675,6 +20701,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -21177,6 +21207,8 @@
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
           "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1,
           "pending_wake": null
         }
       }
@@ -21538,6 +21570,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -22039,7 +22075,9 @@
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
-          "group_chat_through_seq": null
+          "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1
         }
       }
     },
@@ -36385,6 +36423,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -36886,7 +36928,9 @@
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
-          "group_chat_through_seq": null
+          "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1
         }
       }
     },
@@ -37247,6 +37291,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -37749,6 +37797,8 @@
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
           "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1,
           "pending_wake": null
         }
       }
@@ -38108,6 +38158,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -38609,7 +38663,9 @@
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
-          "group_chat_through_seq": null
+          "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1
         }
       }
     },
@@ -38970,6 +39026,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -39472,6 +39532,8 @@
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
           "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1,
           "pending_wake": null
         }
       }
@@ -39831,6 +39893,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -40341,6 +40407,8 @@
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
           "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1,
           "pending_wake": null
         }
       }
@@ -40480,6 +40548,10 @@
           "description": "Monday inbox",
           "instruction": "Check Gmail and write a note.",
           "paused": false,
+          "instance_id": null,
+          "instance_ordinal": null,
+          "paused_reason": null,
+          "paused_instance_id": null,
           "next_run_at": "<ts:+00:00>",
           "last_run_at": null,
           "created_at": "<ts:+00:00-us>",
@@ -40884,6 +40956,10 @@
                     "properties": {
                       "content": {
                         "type": "string"
+                      },
+                      "base_version": {
+                        "type": "integer",
+                        "description": "The Memory version this text replaces, from a refused write. Omit it otherwise."
                       }
                     },
                     "required": [
@@ -41385,7 +41461,9 @@
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
           "kind": "direct",
-          "group_chat_through_seq": null
+          "group_chat_through_seq": null,
+          "instance_id": "<id:a:1>",
+          "instance_ordinal": 1
         }
       }
     },

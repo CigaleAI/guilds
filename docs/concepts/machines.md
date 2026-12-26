@@ -178,6 +178,12 @@ For the same reason, an operator cannot place an agent on a machine
 that hosts an agent of a guild they cannot see
 ([Security register](../architecture/security-register.md#sec-26--a-member-could-place-an-agent-beside-a-private-guilds-agents)).
 
+### Instances
+
+Each [instance](agents.md#instances) of an agent takes a slot on the
+agent's machine, so `maxAgentsPerMachine` counts instances. Every
+instance of an agent is on the same machine; a move moves them all.
+
 ## In the app
 
 ### Settings › Machines
@@ -395,6 +401,15 @@ The move is refused in these cases:
 - The target machine is below the agent's minimum (422).
 - The box runs no generation loop (503, `generation is
   unavailable`).
+- The agent's processes are not proven stopped on the machine it
+  leaves (503). Nothing moves and no move is recorded: retry it.
+
+A machine whose runtime image is older than the orchestrator cannot
+prove the stop. When nothing on it generates, its container is
+recycled and the move completes in the same call. Else the move is
+503, the container is recycled when the last generation on it ends,
+and the move must be retried once the container is gone
+([Orchestrator](../architecture/orchestrator.md#concurrency-rules)).
 
 ### The container
 

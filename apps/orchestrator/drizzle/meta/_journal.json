@@ -274,6 +274,13 @@
       "when": 1797606000000,
       "tag": "0039_org_max_file_mib",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797609600000,
+      "tag": "0040_agent_instances",
+      "breakpoints": true
     }
   ]
 }

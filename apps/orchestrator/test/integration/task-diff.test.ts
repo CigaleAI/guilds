@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { buildApp } from "../../src/app.js";
@@ -71,6 +72,7 @@ test("an old code_task call of a run has no diff or log route", { timeout: 60_00
       {
         runId: "r_diff",
         agentId: "a_diff",
+        instanceId: primaryInstanceId("a_diff"),
         configSnapshot: runSnapshot(),
         systemContent: "sys",
         taskContent: "task",

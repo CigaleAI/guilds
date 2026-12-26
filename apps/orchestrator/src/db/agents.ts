@@ -2,6 +2,8 @@ import type { InferSelectModel } from "drizzle-orm";
 import type { ChangeActor } from "../lib/change-actor.js";
 import { newId } from "../lib/ids.js";
 import { homeAgentOnlyNotesAndFiles } from "./artifact-access.js";
+import type { AgentInstance } from "./instances.js";
+import type { InstanceId } from "../lib/instance-ids.js";
 import { GuildNameTaken, RowMissing } from "./errors.js";
 import { guildOperatorsColumn, type GuildOperatorRow } from "./guilds.js";
 import { formatJsonb } from "./codecs.js";
@@ -39,14 +41,30 @@ export type GuildAgentRow = AgentSummaryRow &
     | "task_hash"
     | "task_updated_at"
     | "machine_id"
-    | "machine_slot"
   > & {
+    /** The slot of the agent's primary instance. */
+    machine_slot: AgentInstance["machine_slot"];
     machine_name: Machine["name"];
     machine_box: Machine["box"];
   };
 
-export type AgentRow = GuildAgentRow &
-  Pick<Agent, "workspace_mib" | "harness_logins"> & {
+/**
+ * An agent as one of its instances sees it: the agent's definition, with the instance it was read
+ * for (the primary unless another is named) giving the slot, logins, and disk of that home.
+ */
+export type AgentRow = GuildAgentRow & {
+    instance_id: InstanceId;
+    instance_ordinal: AgentInstance["ordinal"];
+    /** The lifecycle state of the instance the row was read for. */
+    instance_state: AgentInstance["state"];
+    /** When a deletion of the agent started; it takes no work from then on. Null for a live agent. */
+    deleting_at: Date | string | null;
+    /** The measured disk of this instance's home; null until measured. */
+    instance_workspace_mib: AgentInstance["workspace_mib"];
+    /** The measured disk of the agent's instances, summed; null while none is measured. */
+    workspace_mib: AgentInstance["workspace_mib"];
+    /** The harness logins of the instance the row was read for. */
+    harness_logins: AgentInstance["harness_logins"];
     machine_cpu: Machine["cpu"];
     machine_memory_mib: Machine["memory_mib"];
     machine_max_workspace_mib: Machine["max_workspace_mib"];
@@ -191,8 +209,9 @@ export async function listAgents(pool: Queryable, guildId: string): Promise<Guil
   const result = await pool.query<GuildAgentRow>(
     `SELECT a.id, a.guild_id, a.org_id, a.name, a.focus, a.wake_triggers, a.avatar_shape, a.avatar_color, a.config,
             a.created_at, a.updated_at, a.task, a.task_version, a.task_hash, a.task_updated_at,
-            a.machine_id, a.machine_slot, m.name AS machine_name, m.box AS machine_box
+            a.machine_id, i.machine_slot, m.name AS machine_name, m.box AS machine_box
      FROM agents a JOIN machines m ON m.id = a.machine_id
+     JOIN agent_instances i ON i.id = a.id
      WHERE a.guild_id = $1 ORDER BY a.created_at`,
     [guildId],
   );
@@ -217,22 +236,31 @@ export type AgentInsert = NewAgent & {
   machineSlot: number;
 };
 
-/** Inserts an agent into its guild's organisation; returns the organisation and the task's first version. */
+/**
+ * Inserts an agent into its guild's organisation with its primary instance, ready, in the machine
+ * slot decided; returns the organisation and the task's first version.
+ */
 export async function insertAgent(
   db: Queryable,
   agent: AgentInsert,
   now: Date,
 ): Promise<{ org_id: string; task_version: number }> {
   const result = await db.query<{ org_id: string; task_version: number }>(
-    `INSERT INTO agents (
+    `WITH inserted AS (
+     INSERT INTO agents (
        id, guild_id, name, config, focus, avatar_shape, avatar_color, org_id,
        created_at, updated_at, group_chat_delivered_through,
-       task, task_version, task_hash, task_updated_at, wake_triggers, machine_id, machine_slot
+       task, task_version, task_hash, task_updated_at, wake_triggers, machine_id
      )
      SELECT $1, $2, $3, $4::jsonb, $6, $7, $8, p.org_id, $5, $5, p.group_chat_seq,
-            $9, 1, $10, $5, $11, $12, $13
+            $9, 1, $10, $5, $11, $12
      FROM guilds p WHERE p.id = $2
-     RETURNING org_id, task_version`,
+     RETURNING id, org_id, task_version, machine_id, created_at
+     ), primary_instance AS (
+       INSERT INTO agent_instances (id, org_id, agent_id, ordinal, machine_id, machine_slot, state, created_at)
+       SELECT id, org_id, id, 1, machine_id, $13, 'ready', created_at FROM inserted
+     )
+     SELECT org_id, task_version FROM inserted`,
     [
       agent.agentId,
       agent.guildId,
@@ -288,13 +316,24 @@ export async function deleteAgent(pool: Queryable, agentId: string): Promise<voi
   });
 }
 
-export async function getAgent(pool: Queryable, agentId: string): Promise<AgentRow | null> {
+/**
+ * The agent as `instanceId` sees it, the primary when none is named; null when the agent is missing
+ * or has no instance with that id.
+ */
+export async function getAgent(
+  pool: Queryable,
+  agentId: string,
+  instanceId?: InstanceId | null,
+): Promise<AgentRow | null> {
   const result = await pool.query<AgentRow>(
     `SELECT
        a.id, a.guild_id, a.name, a.focus, a.wake_triggers, a.avatar_shape, a.avatar_color, a.config,
        a.created_at, a.updated_at,
-       a.task, a.task_version, a.task_hash, a.task_updated_at, a.workspace_mib, a.harness_logins,
-       a.machine_id, a.machine_slot, m.name AS machine_name, m.box AS machine_box,
+       a.task, a.task_version, a.task_hash, a.task_updated_at,
+       (SELECT SUM(w.workspace_mib)::integer FROM agent_instances w WHERE w.agent_id = a.id) AS workspace_mib,
+       i.harness_logins, i.id AS instance_id, i.ordinal AS instance_ordinal,
+       i.state AS instance_state, i.workspace_mib AS instance_workspace_mib, a.deleting_at,
+       a.machine_id, i.machine_slot, m.name AS machine_name, m.box AS machine_box,
        m.cpu AS machine_cpu, m.memory_mib AS machine_memory_mib,
        m.max_workspace_mib AS machine_max_workspace_mib, m.workspace_mib AS machine_workspace_mib,
        m.harnesses AS machine_harnesses,
@@ -306,36 +345,37 @@ export async function getAgent(pool: Queryable, agentId: string): Promise<AgentR
      JOIN guilds p ON p.id = a.guild_id
      JOIN orgs o ON o.id = p.org_id
      JOIN machines m ON m.id = a.machine_id
+     JOIN agent_instances i ON i.agent_id = a.id AND i.id = COALESCE($2, a.id)
      WHERE a.id = $1`,
-    [agentId],
+    [agentId, instanceId ?? null],
   );
   return result.rows[0] ?? null;
 }
 
-/** Records when the agent's harness last found a login in its home, and whose it is when known. */
+/** Records when the instance's harness last found a login in its home, and whose it is when known. */
 export async function markHarnessLogin(
   pool: Queryable,
-  agentId: string,
+  instanceId: InstanceId,
   login: FoundHarnessLogin,
   now: Date,
 ): Promise<void> {
   await pool.query(
-    `UPDATE agents
+    `UPDATE agent_instances
      SET harness_logins = harness_logins
        || jsonb_build_object($2::text, jsonb_build_object('seen_at', $3::text, 'account', $4::text))
      WHERE id = $1`,
-    [agentId, login.harness, now.toISOString(), login.account],
+    [instanceId, login.harness, now.toISOString(), login.account],
   );
 }
 
-/** Forgets the agent's harness login, once a check found no credential in its home. */
+/** Forgets the instance's harness login, once a check found no credential in its home. */
 export async function clearHarnessLogin(
   pool: Queryable,
-  agentId: string,
+  instanceId: InstanceId,
   harness: Harness,
 ): Promise<void> {
-  await pool.query(`UPDATE agents SET harness_logins = harness_logins - $2::text WHERE id = $1`, [
-    agentId,
+  await pool.query(`UPDATE agent_instances SET harness_logins = harness_logins - $2::text WHERE id = $1`, [
+    instanceId,
     harness,
   ]);
 }
@@ -386,13 +426,6 @@ export async function setAgentRepositories(
   );
 }
 
-export async function setAgentWorkspaceMib(
-  pool: Queryable,
-  agentId: string,
-  mib: number,
-): Promise<void> {
-  await pool.query(`UPDATE agents SET workspace_mib = $2 WHERE id = $1`, [agentId, mib]);
-}
 
 export async function getAgentTask(
   db: Queryable,

@@ -1,5 +1,7 @@
 import { PolicyError } from "../policy/index.js";
+import { primaryInstanceId } from "../lib/instance-ids.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
+import { RowMissing } from "../db/errors.js";
 import {
   bindQuery,
   bindTransaction,
@@ -19,7 +21,7 @@ import {
   type VideoOutcome,
 } from "../db/videos.js";
 import type { MediaUsageMetadata } from "../db/schema/index.js";
-import { agentHome, writeAgentFile } from "../lib/agent-file.js";
+import { agentHome, writeAgentFile, type WorkspaceDir } from "../lib/agent-file.js";
 import {
   reportModelUsage,
   resolveModelCredentials,
@@ -91,9 +93,9 @@ export type RunVideosServices = {
   db: RunVideosDatabase;
   credentials: ModelCredentialsProvider;
   events: Pick<RunEventBus, "publishCommitted">;
-  generations: Pick<ActiveGenerations, "isAgentBusy">;
+  generations: Pick<ActiveGenerations, "isInstanceBusy" | "withLifecycle">;
   machines: Pick<AgentMachines, "agentWorkspace">;
-  starter: GenerationStarter;
+  starter: Pick<GenerationStarter, "beginGeneration" | "endGeneration" | "generateInBackground">;
   fetch: typeof fetch;
 };
 
@@ -118,7 +120,7 @@ export class RunVideos {
       logOperationFailure(await this.orFailure(job, "video.settle", () => this.settle(job, now ?? new Date())));
     }
     for (const job of await db.listSettledVideoJobs()) {
-      if (!generations.isAgentBusy(job.agent_id)) {
+      if (!generations.isInstanceBusy({ agentId: job.agent_id, instanceId: job.instance_id ?? primaryInstanceId(job.agent_id) })) {
         logOperationFailure(await this.orFailure(job, "video.deliver", () => this.deliver(job)));
       }
     }
@@ -198,7 +200,11 @@ export class RunVideos {
         AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
         this.services.fetch,
       );
-      await writeAgentFile(await this.services.machines.agentWorkspace(agent), job.home_path, video.bytes);
+      // The write takes the agent's lifecycle lock shared, so it never lands in a home that is moving,
+      // and finds the run's instance where it is now, under that lock.
+      await this.services.generations.withLifecycle(agent.id, "shared", async () =>
+        writeAgentFile(await this.runHome(job), job.home_path, video.bytes),
+      );
       bytes = video.bytes.length;
     } catch (error) {
       const failed = await this.services.db.countVideoDownloadFailure(job.id);
@@ -210,6 +216,14 @@ export class RunVideos {
     }
     await this.report(asked, usage);
     return { bytes, usage, error: null };
+  }
+
+  /** The home of the instance the job's run works from, on the machine it is on now; the primary's for a run written before instances. */
+  private async runHome(job: VideoJobRow): Promise<WorkspaceDir> {
+    const { db, machines } = this.services;
+    const run = await db.getRun(job.run_id);
+    if (run === null) throw new RowMissing("the video's run is gone");
+    return machines.agentWorkspace(await db.getAgent(job.agent_id, run.instance_id));
   }
 
   private async report({ job, credentials }: AskedJob, usage: MediaUsageMetadata): Promise<void> {
@@ -238,7 +252,7 @@ export class RunVideos {
       return;
     }
     try {
-      await starter.beginGeneration(run.id, run.agent_id);
+      await starter.beginGeneration(run.id, run.agent_id, run.instance_id ?? undefined);
     } catch (error) {
       if (error instanceof ConflictError || error instanceof AgentDisabledError || error instanceof PolicyError) {
         return;
@@ -273,7 +287,7 @@ export class RunVideos {
       }
       const generation = await tx.nextGeneration(run.id);
       const reopened = await tx.reopenForWake(run.id, generation, now);
-      const [payload, metadata] = videoUserMessage(delivered, agentHome(run.agent_id), generation, reopened);
+      const [payload, metadata] = videoUserMessage(delivered, agentHome(run.instance_id ?? primaryInstanceId(run.agent_id)), generation, reopened);
       const message = await tx.insertMessage(
         { runId: run.id, seq: await tx.nextSeq(run.id), payload, metadata },
         now,

@@ -24,6 +24,7 @@ import {
   setScheduleNextRun,
   updateSchedule,
 } from "../db/schedules.js";
+import { lockInstanceShared } from "../db/instances.js";
 import { bindQuery, bindTransaction, type Queryable, type Transaction } from "../db/pg.js";
 
 /** The db/ functions routines are read and written through, on `db`. */
@@ -40,6 +41,7 @@ function scheduleQueries(db: Queryable) {
     updateSchedule: bindQuery(db, updateSchedule),
     setScheduleNextRun: bindQuery(db, setScheduleNextRun),
     recordChangeIfAny: bindQuery(db, recordChangeIfAny),
+    lockInstanceShared: bindQuery(db, lockInstanceShared),
   };
 }
 
@@ -64,7 +66,10 @@ export type GuildScheduleItem = ScheduleItem & {
 export class Schedules {
   constructor(public db: ScheduleDatabase) {}
 
-  /** Creates the routine `draft` describes for the agent, validated; it starts unpaused unless `draft` pauses it. */
+  /**
+   * Creates the routine `draft` describes for the agent, validated; it starts unpaused unless
+   * `draft` pauses it, and runs on any instance unless `draft` pins it to one.
+   */
   async create(actor: ChangeActor, agentId: string, draft: RoutineDraft): Promise<ScheduleRow> {
     const timing = validateTiming(draft.when);
     const summary = validateScheduleDescription(draft.description);
@@ -73,6 +78,7 @@ export class Schedules {
     const scheduleId = newId("sch");
     const paused = draft.paused ?? false;
     return this.db.scheduleTransaction(async (tx) => {
+      await assertPinnable(tx, agentId, draft.instanceId ?? null);
       const row = await tx.insertSchedule(
         {
           scheduleId,
@@ -82,6 +88,7 @@ export class Schedules {
           instruction: text,
           wake: paused ? { at: now, windowFires: 0 } : planWake(timing, now),
           paused,
+          instanceId: draft.instanceId ?? null,
         },
         now,
       );
@@ -171,9 +178,13 @@ export class Schedules {
     }
     const now = new Date();
     const key = { agentId, scheduleId: token };
-    const updated = await this.changeSchedule(key, actor, (tx) =>
-      paused ? tx.pauseSchedule(key, now) : tx.resumeSchedule(key, planWake(rowTiming(row), now), now),
-    );
+    const updated = await this.changeSchedule(key, actor, (tx, before) => {
+      if (paused) {
+        return tx.pauseSchedule(key, now);
+      }
+      assertResumable(before, { paused: false });
+      return tx.resumeSchedule(key, planWake(rowTiming(before), now), now);
+    });
     if (updated === null) {
       throw new ScheduleError("schedule not found", 404);
     }
@@ -181,9 +192,9 @@ export class Schedules {
   }
 
   /**
-   * Changes a routine's timing, description, instruction, or paused state;
-   * a field left out keeps its value. A new timing, or a resume, plans the
-   * next wake-up from now; otherwise the planned one stays.
+   * Changes a routine's timing, description, instruction, paused state, or
+   * pinned instance; a field left out keeps its value. A new timing, or a
+   * resume, plans the next wake-up from now; otherwise the planned one stays.
    */
   async update(
     actor: ChangeActor,
@@ -195,29 +206,40 @@ export class Schedules {
     if (row === null) {
       throw new ScheduleError("schedule not found", 404);
     }
-    const fields = changedFields(row, changes);
-    const replan = !fields.paused && (changes.when !== undefined || row.paused);
     const now = new Date();
     const key = { agentId, scheduleId: row.id };
-    const updated = await this.changeSchedule(key, actor, (tx) =>
-      tx.updateSchedule(key, { ...fields, wake: replan ? planWake(fields.timing, now) : null }, now),
-    );
+    const updated = await this.changeSchedule(key, actor, async (tx, before) => {
+      const fields = changedFields(before, changes);
+      const replan = !fields.paused && (changes.when !== undefined || before.paused);
+      if (changes.paused === false) {
+        assertResumable(before, changes);
+      }
+      const instanceId = changes.instanceId === undefined ? before.instance_id : changes.instanceId;
+      if (instanceId !== before.instance_id) {
+        await assertPinnable(tx, agentId, instanceId);
+      }
+      const wake = replan ? planWake(fields.timing, now) : null;
+      return tx.updateSchedule(key, { ...fields, instanceId, wake }, now);
+    });
     if (updated === null) {
       throw new ScheduleError("schedule not found", 404);
     }
     return updated;
   }
 
-  /** Runs `write` on one routine, locked, and logs what it changed against `actor`. */
+  /** Runs `write` on one routine, locked, and logs what it changed against `actor`; null when it is gone. */
   private changeSchedule(
     key: ScheduleKey,
     actor: ChangeActor,
-    write: (tx: ScheduleQueries) => Promise<ScheduleRow | null>,
+    write: (tx: ScheduleQueries, before: ScheduleRow) => Promise<ScheduleRow | null>,
   ): Promise<ScheduleRow | null> {
     return this.db.scheduleTransaction(async (tx) => {
       const before = await tx.lockSchedule(key);
-      const after = await write(tx);
-      await tx.recordChangeIfAny(actor, before && after ? routineChange(before, after) : null);
+      if (before === null) {
+        return null;
+      }
+      const after = await write(tx, before);
+      await tx.recordChangeIfAny(actor, after ? routineChange(before, after) : null);
       return after;
     });
   }
@@ -238,26 +260,55 @@ export function agentSchedules(db: Queryable): Schedules {
   return new Schedules(scheduleDatabase(db));
 }
 
-/** A new routine: when it runs, what it is for, what the agent is told, and whether it starts paused. */
+/**
+ * A new routine: when it runs, what it is for, what the agent is told, whether it starts paused,
+ * and the instance it is pinned to (null or absent runs it on any).
+ */
 export type RoutineDraft = {
   when: RoutineTimingInput;
   description: string;
   instruction: string;
   paused?: boolean;
+  instanceId?: string | null;
 };
 
-/** What an update may change; a key left out keeps the routine's value. */
+/** What an update may change; a key left out keeps the routine's value. `instanceId` null runs it on any instance. */
 export type ScheduleChanges = {
   when?: RoutineTimingInput;
   description?: string;
   instruction?: string;
   paused?: boolean;
+  instanceId?: string | null;
 };
 
 /**
+ * Refuses, 422, a pin to anything but a `ready` instance of the agent, which stays so until the
+ * transaction `tx` runs ends; null, any instance, passes.
+ */
+async function assertPinnable(tx: ScheduleQueries, agentId: string, instanceId: string | null): Promise<void> {
+  if (instanceId === null) {
+    return;
+  }
+  const instance = await tx.lockInstanceShared(agentId, instanceId);
+  if (instance?.state !== "ready") {
+    throw new ScheduleError("instance_id must name a ready instance of the agent");
+  }
+}
+
+/**
+ * Refuses, 409, to resume a routine its instance's removal paused unless `changes` pick its
+ * instance, another or any: that pause is never read as running on any instance.
+ */
+function assertResumable(row: ScheduleRow, changes: ScheduleChanges): void {
+  if (row.paused_reason === "instance_removed" && changes.instanceId === undefined) {
+    throw new ScheduleError("pick an instance or Any to resume this routine", 409);
+  }
+}
+
+/**
  * The changes a request or tool call names: `cron` or `window` for a new
- * timing, `description`, `instruction`, and `paused`. A field it leaves out
- * is left out of the changes.
+ * timing, `description`, `instruction`, `paused`, and `instance_id`. A field
+ * it leaves out is left out of the changes.
  */
 export function scheduleChanges(input: RoutineChangeInput): ScheduleChanges {
   const timed = input.cron !== undefined || input.window !== undefined;
@@ -266,6 +317,7 @@ export function scheduleChanges(input: RoutineChangeInput): ScheduleChanges {
     ...(input.description !== undefined ? { description: input.description } : {}),
     ...(input.instruction !== undefined ? { instruction: input.instruction } : {}),
     ...(input.paused !== undefined ? { paused: input.paused } : {}),
+    ...(input.instance_id !== undefined ? { instanceId: input.instance_id } : {}),
   };
 }
 

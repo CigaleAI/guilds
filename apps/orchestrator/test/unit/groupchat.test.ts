@@ -272,13 +272,6 @@ class MemoryGroupDB {
       guild.group_chat_seq = Number(guild.group_chat_seq) + 1;
       guild.group_agent_message_count = Number(guild.group_agent_message_count) + 1;
       const seq = Number(guild.group_chat_seq);
-      const agent = this.agents[agentId];
-      if (agent) {
-        agent.group_chat_delivered_through = Math.max(
-          Number(agent.group_chat_delivered_through),
-          seq,
-        );
-      }
       return this.insert(
         guildId,
         seq,
@@ -414,8 +407,8 @@ class FakeRunner implements GroupRunner {
   started: string[] = [];
   cancelled: string[] = [];
 
-  isAgentBusy(agentId: string): boolean {
-    return this.busy.has(agentId);
+  async canTakeGroupDelivery(agentId: string): Promise<boolean> {
+    return !this.busy.has(agentId);
   }
 
   async waitForLockRelease(seen: number): Promise<void> {
@@ -444,6 +437,7 @@ class FakeRunner implements GroupRunner {
       throw new DeliveryDisabledError("agent is disabled by a blocking issue");
     }
     this.started.push(agentId);
+    if (delivery.runId) this.runIds.set(agentId, delivery.runId);
     const gate = this.gates.get(agentId) ?? this.gate;
     if (gate) {
       await gate.wait();
@@ -452,7 +446,12 @@ class FakeRunner implements GroupRunner {
     this.delivery_cursors.push(deliveredThrough);
   }
 
-  async cancelAgentRuns(agentId: string): Promise<void> {
+  /** The run id each started delivery was given, by agent. */
+  runIds = new Map<string, string>();
+
+  async cancelRun(runId: string): Promise<void> {
+    const agentId = [...this.runIds].find(([, id]) => id === runId)?.[0];
+    if (agentId === undefined) return;
     this.cancelled.push(agentId);
     this.gates.get(agentId)?.set();
   }
@@ -465,7 +464,7 @@ async function waitStarted(runner: FakeRunner, count: number): Promise<void> {
 }
 
 function activeDelivery(id: string, throughSeq: number): ActiveDelivery {
-  return { id, name: id, throughSeq };
+  return { id, name: id, throughSeq, runId: `r_${id}`, interrupted: false };
 }
 
 async function waitDispatch(chat: GroupChat, guildId = "guild_1"): Promise<void> {
@@ -514,7 +513,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     assert.equal(message.author_name, "ada");
   });
 
-  test("posting_agent_advances_own_cursor", async () => {
+  test("posting_agent_leaves_own_cursor_to_the_dispatcher", async () => {
     const { db, chat } = seed();
     await chat.postUser("guild_1", "Plan the release.", OPERATOR);
     const ack = await chat.postFromRun(
@@ -525,10 +524,11 @@ describe("groupchat", { concurrency: 1 }, () => {
       "I found the constraints.",
     );
     assert.equal(ack, "posted id=2 seq=2");
-    assert.equal(db.agents.a_1?.group_chat_delivered_through, 2);
+    // A post says who wrote it, not that its author read what came before.
+    assert.equal(db.agents.a_1?.group_chat_delivered_through, 0);
     assert.equal(db.agents.a_2?.group_chat_delivered_through, 0);
     const state = await chat.state("guild_1");
-    assert.equal(state.pending_agent_count, 1);
+    assert.equal(state.pending_agent_count, 2);
     assert.equal(state.agent_message_count, 1);
     const listed = await chat.listMessages("guild_1");
     assert.deepEqual(
@@ -1035,6 +1035,33 @@ describe("groupchat", { concurrency: 1 }, () => {
     assert.equal(state.dispatching, false);
   });
 
+  test("a tag followed by the agent's post from a routine on another instance is delivered once, and the cursor moves once", async () => {
+    const { db, chat } = seed();
+    const runner = new FakeRunner();
+    // Another instance of the researcher is running a routine: the delivery waits for it.
+    runner.busy.add("a_1");
+    const advances: Array<[string, number]> = [];
+    const advance = db.advanceGroupCursor.bind(db);
+    db.advanceGroupCursor = async (agentId: string, seq: number) => {
+      advances.push([agentId, seq]);
+      return advance(agentId, seq);
+    };
+    chat.bind(runner);
+    await chat.postUser("guild_1", "@researcher check the release notes", OPERATOR);
+    await sleep(50);
+    assert.deepEqual(runner.deliveries, []);
+    // The routine run posts before the tag was delivered.
+    assert.equal(await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "Nightly digest ready."), "posted id=2 seq=2");
+    assert.equal(db.agents.a_1?.group_chat_delivered_through, 0);
+    runner.busy.clear();
+    runner.release();
+    await waitDispatch(chat);
+    assert.deepEqual(runner.deliveries, [["a_1", 2]]);
+    assert.deepEqual(runner.delivery_cursors, [0]);
+    assert.deepEqual(advances.filter(([agentId]) => agentId === "a_1"), [["a_1", 2]]);
+    assert.equal(db.agents.a_1?.group_chat_delivered_through, 2);
+  });
+
   test("dispatcher_skips_busy_agent_for_idle_peer", async () => {
     const { db, chat } = seed();
     const runner = new FakeRunner();
@@ -1133,8 +1160,10 @@ describe("groupchat", { concurrency: 1 }, () => {
     chat.bind(runner);
     await chat.wake("guild_1");
     await waitDispatch(chat);
-    assert.deepEqual(runner.deliveries, [["a_2", 2]]);
-    assert.deepEqual(runner.delivery_cursors, [0]);
+    // The author's post does not mark the user's post read: a direct run posted it, and no
+    // delivery gave it the user's post, so both agents get one.
+    assert.deepEqual(runner.deliveries, [["a_1", 2], ["a_2", 2]]);
+    assert.deepEqual(runner.delivery_cursors, [0, 0]);
     assert.equal(db.agents.a_2?.group_chat_delivered_through, 2);
   });
 
@@ -1280,7 +1309,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     await waitStarted(runner, 2);
     assert.deepEqual(runner.started, ["a_1", "a_2"]);
     const state = await chat.state("guild_1");
-    assert.deepEqual(state.active_agents, [{ id: "a_1", name: "researcher" }]);
+    assert.deepEqual(state.active_agents, [{ id: "a_1", name: "researcher", run_id: runner.runIds.get("a_1") }]);
     runner.gates.get("a_1")?.set();
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, [
@@ -1354,6 +1383,33 @@ describe("groupchat", { concurrency: 1 }, () => {
     assert.deepEqual(runner.deliveries.at(-1), ["a_1", 2]);
   });
 
+  test("interrupt_cancels_the_run_id_each_delivery_published_and_untagged_cancels_every_delivery", async () => {
+    const { chat } = seed();
+    const runner = new FakeRunner();
+    const cancelledRuns: string[] = [];
+    const cancel = runner.cancelRun.bind(runner);
+    runner.cancelRun = async (runId: string) => {
+      cancelledRuns.push(runId);
+      await cancel(runId);
+    };
+    runner.gates.set("a_1", new AsyncEvent());
+    runner.gates.set("a_2", new AsyncEvent());
+    chat.bind(runner);
+    const queue = chat.subscribe("guild_1");
+    await chat.postUser("guild_1", "@researcher @writer dig into this.", OPERATOR);
+    await waitStarted(runner, 2);
+    const started: Record<string, string> = {};
+    while (!queue.empty()) {
+      const [name, data] = await queue.get();
+      if (name === "group.delivery.started") started[String(data.agent_id)] = String(data.run_id);
+    }
+    assert.deepEqual(started, Object.fromEntries(runner.runIds), "each delivery publishes the run id it runs under");
+    assert.notEqual(started.a_1, started.a_2);
+    await chat.postUserInterruption("guild_1", "stop, both of you.", OPERATOR);
+    await waitDispatch(chat);
+    assert.deepEqual(new Set(cancelledRuns), new Set([started.a_1, started.a_2]));
+  });
+
   test("post_without_interrupt_cancels_nothing", async () => {
     const { chat } = seed();
     const runner = new FakeRunner();
@@ -1389,7 +1445,7 @@ describe("groupchat", { concurrency: 1 }, () => {
       actionable,
       tagged: new Set(["researcher", "writer"]),
       active: new Map([["a_3", activeDelivery("a_3", 1)]]),
-      isBusy: () => false,
+      available: new Set(["a_1", "a_2"]),
     });
     assert.deepEqual(
       plan.start.map((agent) => agent.id),
@@ -1407,7 +1463,7 @@ describe("groupchat", { concurrency: 1 }, () => {
       actionable,
       tagged: new Set(),
       active: new Map(),
-      isBusy: () => false,
+      available: new Set(["a_1", "a_2"]),
     });
     assert.deepEqual(
       free.start.map((agent) => agent.id),
@@ -1417,14 +1473,14 @@ describe("groupchat", { concurrency: 1 }, () => {
       actionable,
       tagged: new Set(),
       active: new Map([["a_3", activeDelivery("a_3", 1)]]),
-      isBusy: () => false,
+      available: new Set(["a_1", "a_2"]),
     });
     assert.deepEqual(underWay.start, []);
     const besideTagged = deliveriesToStart({
       actionable,
       tagged: new Set(["writer"]),
       active: new Map(),
-      isBusy: () => false,
+      available: new Set(["a_1", "a_2"]),
     });
     assert.deepEqual(
       besideTagged.start.map((agent) => agent.id),
@@ -1437,7 +1493,7 @@ describe("groupchat", { concurrency: 1 }, () => {
       actionable: [{ id: "a_1", name: "researcher" }],
       tagged: new Set(["researcher"]),
       active: new Map(),
-      isBusy: () => true,
+      available: new Set(),
     });
     assert.deepEqual(plan.start, []);
     assert.equal(plan.waitsForRelease, true);
@@ -1445,7 +1501,7 @@ describe("groupchat", { concurrency: 1 }, () => {
       actionable: [{ id: "a_1", name: "researcher" }],
       tagged: new Set(["researcher"]),
       active: new Map([["a_1", activeDelivery("a_1", 1)]]),
-      isBusy: () => true,
+      available: new Set(),
     });
     assert.equal(inRun.waitsForRelease, false);
   });

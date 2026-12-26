@@ -38,7 +38,9 @@
     "created_at": "2026-09-13T12:00:00.123456+00:00",
     "updated_at": "2026-09-13T12:00:00.123456+00:00",
     "kind": "direct",
-    "group_chat_through_seq": null
+    "group_chat_through_seq": null,
+    "instance_id": "a_1",
+    "instance_ordinal": 1
   },
   "group_message": {
     "id": 9,

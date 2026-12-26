@@ -1,4 +1,5 @@
 import { getMcpServerBySlug } from "../connectors/servers.js";
+import { listInstances } from "../db/instances.js";
 import {
   HARNESSES,
   type AgentConfig,
@@ -46,6 +47,7 @@ export function captureDatabase(db: Queryable) {
     getMcpServerBySlug: bindQuery(db, getMcpServerBySlug),
     listSecrets: bindQuery(db, listSecrets),
     listGuildRepositories: bindQuery(db, listGuildRepositories),
+    listInstances: bindQuery(db, listInstances),
   };
 }
 
@@ -248,7 +250,14 @@ async function captureRole(capture: Capture, agent: GuildAgentRow, access: Acces
     schedules: await captureSchedules(capture, agent.id, role),
     native_tools: Object.fromEntries(access.tools.map((item) => [item.name, item.enabled])),
     browser: { required: browserRequired, instructions: "", author: operatorAuthor() },
+    ...(await capturedInstances(capture, agent.id)),
   };
+}
+
+/** How many instances the agent works from, when more than one: the recipe leaves one unsaid. */
+async function capturedInstances(capture: Capture, agentId: string): Promise<Pick<RecipeRole, "instances">> {
+  const count = (await capture.deps.db.listInstances(agentId)).length;
+  return count > 1 ? { instances: count } : {};
 }
 
 type RecipeScope = "org" | "guild" | "agent";

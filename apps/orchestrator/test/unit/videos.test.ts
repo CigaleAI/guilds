@@ -493,6 +493,7 @@ function fakeVideos(fake: FakeVideos) {
   const outcomes: VideoOutcome[] = [];
   const inserted: Array<{ payload: unknown; metadata: unknown }> = [];
   const reported: ModelUsage[] = [];
+  const lifecycle: string[] = [];
   let attempts = 0;
   const agent = agentRow();
   const tx = {
@@ -533,7 +534,13 @@ function fakeVideos(fake: FakeVideos) {
         calls.push(`published ${row.run_id} ${row.seq}`);
       },
     } as unknown as RunVideosServicesEvents,
-    generations: { isAgentBusy: () => fake.busy === true } as unknown as ActiveGenerations,
+    generations: {
+      isInstanceBusy: () => fake.busy === true,
+      withLifecycle: async <T>(agentId: string, mode: string, work: () => Promise<T>) => {
+        lifecycle.push(`${agentId} ${mode}`);
+        return work();
+      },
+    } as unknown as ActiveGenerations,
     machines: { agentWorkspace: async () => home } as unknown as AgentMachines,
     starter: {
       beginGeneration: async (runId: string) => {
@@ -551,7 +558,7 @@ function fakeVideos(fake: FakeVideos) {
     },
     fetch: fake.fetch,
   });
-  return { videos, home, calls, outcomes, inserted, reported };
+  return { videos, home, calls, outcomes, inserted, reported, lifecycle };
 }
 
 type RunVideosServicesEvents = ConstructorParameters<typeof RunVideos>[0]["events"];
@@ -570,6 +577,7 @@ test("a pending job whose video is made lands it in the agent's home, settles wi
   await fake.videos.tick(NOW);
   assert.deepEqual(received.map((request) => request.url), [POLLING, CONTENT]);
   assert.deepEqual(readFileSync(path.join(fake.home, "videos", "vid_1.mp4")), MP4);
+  assert.deepEqual(fake.lifecycle, ["a_1 shared"], "the write lands under the agent's shared lifecycle lock");
   assert.deepEqual(fake.calls, ["settle vid_1"]);
   assert.deepEqual(fake.outcomes, [{ bytes: MP4.length, usage: USAGE, error: null }]);
   assert.deepEqual(fake.reported, [

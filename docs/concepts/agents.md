@@ -181,6 +181,40 @@ flowchart LR
   no home that only its rows reached homed in that guild, so they
   stay hidden from the operators outside it. Its posts in the group chat stay, under the name it had.
 
+## Instances
+
+An agent works from one or more **instances**. The agent is the
+definition: its name, Task, configuration, access, routines and Memory.
+An instance is a seat it works from, with its own home
+(`/home/<instance id>`), machine slot, harness and browser logins, and
+disk. Each instance generates one run at a time, so an agent with three
+instances runs three at once. The first instance's id is the agent's
+id; it can't be removed.
+
+New work goes to the first instance, lowest number first, that is ready
+and free and, for a subscription agent, whose home has a recorded login
+for its harness. If no free instance has one, the first free instance
+takes the work and fails as a lone instance would. A failed login never
+disables the agent, so the other instances keep working. A run opened
+without a message goes to the ready instance with the fewest active
+runs. A message to a run goes to that run's instance, and is refused
+with 409 while that instance generates.
+
+| Work | Goes to | When none can take it |
+| --- | --- | --- |
+| New session with a message | the instance picked, else the first eligible | 409 `agent is already generating` |
+| New session without one | the instance picked, else the least loaded ready one | 409 `no instance is ready` |
+| Message to a run | the run's instance | 409 while that instance generates |
+| Group-chat delivery | the first eligible | waits |
+| Routine | its pinned instance, else the first eligible | stays due for the next tick |
+| Run wake-up, video job | the run's instance | tried at the next tick |
+
+Instances share the agent's routines, Memory, notes, group-chat cursor
+and access. They don't share their homes: files, logins and processes
+stay on their own instance. A box allows one instance per agent unless
+`MAX_INSTANCES_PER_AGENT` allows more, up to 8
+([Configure](../operations/configure.md)).
+
 ## In the app
 
 ### Sidebar
@@ -309,6 +343,18 @@ lists what is missing. One **Save** and
 one **Discard** at the bottom cover every section. Enter in a field
 saves.
 
+**Machine** lists the agent's instances when it has several, or when
+the plan allows more: each one's number, state (**Ready**, **Running**,
+**Setting up**, **Moving**, **Removing**), **Not signed in** for a
+subscription agent's harness, and disk. **Add instance** adds the next
+number, with **Copy logins from instance #1** on by default (the
+browser profile only; each harness signs in on its own). **Remove**,
+on each instance but the first while it is idle, deletes its home and
+frees its slot; its sessions stay readable. With several instances,
+**New session**, **CLI** and **Browser** offer an instance picker, a
+session's title names its instance after the first (` · #2`), and the
+header reads `2 of 3 running`.
+
 - **Identity**: the name, the focus, the avatar picker, and **Wake me
   when** under **Group chat**, which shows the focus while it is
   empty.
@@ -346,6 +392,7 @@ saves.
 | Rename | refused while the agent generates, or while its guild is being deleted |
 | Delete | refused while the agent generates |
 | Configuration change | affects new runs only |
+| Instances | 1 by default, at most the plan's `maxInstancesPerAgent` and never more than 8; the first can't be removed; adding or removing one is limited to 10 requests a minute per user |
 
 ## Reference
 

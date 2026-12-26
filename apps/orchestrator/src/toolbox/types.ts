@@ -1,4 +1,5 @@
 import type { WorkspaceDir } from "../lib/agent-file.js";
+import { primaryInstanceId, type InstanceId } from "../lib/instance-ids.js";
 import type { Static, TObject } from "typebox";
 import { DEFAULT_MAX_SCRIPTS, DEFAULT_MAX_WAKE_UPS } from "../agents/config.js";
 import type { Harness, Effort, ReportedToolMetadata } from "../db/schema/index.js";
@@ -107,6 +108,8 @@ export type ToolRun = {
   workspace_dir: WorkspaceDir | null;
   /** The agent's home in its machine, where its commands run: `/home/<agent id>`. */
   agent_home: string;
+  /** The instance the run works from: whose home, runtime folder, and logins it reaches. */
+  instance_id: InstanceId;
   /** Chrome's DevTools port for the agent's browser, from its slot; null without one. */
   cdp_port: number | null;
   /** What a cancel of the run sets; null when nothing cancels the work. */
@@ -160,7 +163,8 @@ export function createToolRun(
     secret_aliases: {},
     artifact_actor: null,
     workspace_dir: null,
-    agent_home: agentHome(partial.agent_id),
+    agent_home: agentHome(partial.instance_id ?? primaryInstanceId(partial.agent_id)),
+    instance_id: partial.instance_id ?? primaryInstanceId(partial.agent_id),
     cdp_port: null,
     cancel_event: null,
     memory_replaced_by: "",

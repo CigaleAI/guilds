@@ -144,6 +144,7 @@ orchestrator_lane() {
     step import-cycles pnpm --filter @guildsrun/orchestrator cycles &&
     step compat-verify pnpm --filter @guildsrun/orchestrator compat:verify &&
     step test-orchestrator pnpm --filter @guildsrun/orchestrator "$test_orchestrator" &&
+    step runtime-scripts "$core_path/runtime/test/run.sh" &&
     extension_steps orchestrator
 }
 

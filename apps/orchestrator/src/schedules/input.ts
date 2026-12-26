@@ -18,11 +18,15 @@ export const RoutineTimingInput = Type.Object({
 });
 export type RoutineTimingInput = Static<typeof RoutineTimingInput>;
 
-/** A change to a routine: a new timing, description, instruction, or paused state; a field left out keeps its value. */
+/**
+ * A change to a routine: a new timing, description, instruction, paused state, or the instance it
+ * is pinned to (null for any); a field left out keeps its value.
+ */
 export const RoutineChangeInput = Type.Object({
   ...RoutineTimingInput.properties,
   description: Type.Optional(Type.String()),
   instruction: Type.Optional(Type.String()),
   paused: Type.Optional(Type.Boolean()),
+  instance_id: Type.Optional(Type.Union([Type.String(), Type.Null()])),
 });
 export type RoutineChangeInput = Static<typeof RoutineChangeInput>;

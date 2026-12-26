@@ -11,6 +11,7 @@ import {
   DeliveryCreateError,
   deliveriesToStart,
   interruptTargets,
+  releaseToWaitPast,
   withActiveCursors,
   type ActiveDelivery,
   type DeliveryStart,
@@ -33,6 +34,7 @@ import { getAgent, listAgents } from "../db/agents.js";
 import { getRun } from "../db/runs.js";
 import type { GroupChatFailure, RecipientRouting } from "../db/schema/index.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
+import { newId } from "../lib/ids.js";
 
 const EVENT_QUEUE_LIMIT = 4096;
 
@@ -89,10 +91,10 @@ function groupChatDatabase(db: Queryable) {
 export type GroupChatDatabase = ReturnType<typeof groupChatDatabase>;
 
 /** A group run starting: its agent, the agent's name while it runs, and the snapshot it sees. */
-export type DeliveryStarted = { agent_id: string; agent_name: string | null; through_seq: number };
+export type DeliveryStarted = { agent_id: string; agent_name: string | null; through_seq: number; run_id: string | null };
 
 /** A group run that finished: its agent, and the snapshot it saw. */
-export type DeliveryFinished = { agent_id: string; through_seq: number };
+export type DeliveryFinished = { agent_id: string; through_seq: number; run_id: string | null };
 
 /** An agent's routine that was created, edited, paused, resumed or deleted. */
 export type RoutinesChanged = { agent_id: string; action: string; schedule_id: string };
@@ -139,7 +141,8 @@ type DispatchHandle = {
 };
 
 /** A group run under way as the chat's state names it. */
-export type ActiveAgent = Pick<ActiveDelivery, "id" | "name">;
+/** An agent in a group run, and the run it is responding in. */
+export type ActiveAgent = Pick<ActiveDelivery, "id" | "name"> & { run_id: string };
 
 /** A guild's group chat as its operators and streams see it: its counters, its runs, its last pick. */
 export type GroupChatView = {
@@ -442,8 +445,13 @@ export class GroupChat {
     if (runner === null) {
       return;
     }
-    const targets = interruptTargets([...this._active_for(guildId).keys()], taggedAgentIds);
-    await Promise.all(targets.map((agentId) => runner.cancelAgentRuns(agentId)));
+    const active = this._active_for(guildId);
+    const targets = interruptTargets([...active.keys()], taggedAgentIds).flatMap((agentId) => {
+      const delivery = active.get(agentId);
+      return delivery ? [delivery] : [];
+    });
+    for (const delivery of targets) delivery.interrupted = true;
+    await Promise.all(targets.map((delivery) => runner.cancelRun(delivery.runId)));
   }
 
   async _tags(guildId: string, text: string): Promise<GroupTags> {
@@ -525,7 +533,12 @@ export class GroupChat {
     const members = await this.db.listAgents(guildId);
     const tagged = new Set<string>();
     const fanout = new Set<string>();
-    for (const agent of pending) {
+    // A post leaves its author's cursor where it was, so an agent whose only unseen messages are
+    // its own is pending but has nothing to answer: it is no option, and the plan moves it past.
+    const offered = pending.filter((agent) =>
+      rows.some((row) => row.seq > agent.group_chat_delivered_through && row.author_agent_id !== agent.id),
+    );
+    for (const agent of offered) {
       const name = agent.name;
       const deliveredThrough = agent.group_chat_delivered_through;
       if (taggedRecipientNamesAfter(rows, members, deliveredThrough).has(name)) {
@@ -543,7 +556,7 @@ export class GroupChat {
       decision = await router.recipients({
         rows,
         members,
-        pending,
+        pending: offered,
         taggedNames: tagged,
         ruleNames: fanout,
       });
@@ -564,7 +577,8 @@ export class GroupChat {
 
   /**
    * Starts a run for every pending agent that may start now, and waits until something changes:
-   * a post, a run ending, or a busy agent coming free. Each agent has at most one group run.
+   * a post, a run ending, or a busy agent's instance coming free. Each agent has at most one
+   * group run.
    */
   async _dispatch(guildId: string): Promise<void> {
     const current = this._dispatch_tasks.get(guildId);
@@ -634,11 +648,13 @@ export class GroupChat {
         await this.db.advanceGroupCursor(agent.id, snapshot);
       }
     }
+    const canTake = await Promise.all(actionable.map((agent) => runner.canTakeGroupDelivery(agent.id)));
+    const available = new Set(actionable.filter((_, index) => canTake[index]).map((agent) => agent.id));
     const plan = deliveriesToStart({
       actionable,
       tagged: pick.tagged,
       active: this._active_for(guildId),
-      isBusy: (agentId) => runner.isAgentBusy(agentId),
+      available,
     });
     return { ...plan, pick };
   }
@@ -653,6 +669,8 @@ export class GroupChat {
       id: agent.id,
       name: agent.name,
       throughSeq: through.snapshot,
+      runId: newId("r"),
+      interrupted: false,
     };
     active.set(delivery.id, delivery);
     const recipients = through.pick ? serializeRecipientDecision(through.pick.decision) : null;
@@ -661,6 +679,8 @@ export class GroupChat {
       throughSeq: through.snapshot,
       deliveredThrough: agent.group_chat_delivered_through,
       recipients,
+      runId: delivery.runId,
+      interrupted: () => delivery.interrupted,
     }).finally(() => {
       active.delete(delivery.id);
       this._kick(guildId).set();
@@ -677,6 +697,7 @@ export class GroupChat {
       agent_id: delivery.agentId,
       agent_name: active?.name ?? null,
       through_seq: delivery.throughSeq,
+      run_id: delivery.runId ?? null,
     });
     const seen = runner.lockGeneration;
     try {
@@ -685,6 +706,7 @@ export class GroupChat {
       await this.publish(guildId, "group.delivery.finished", {
         agent_id: delivery.agentId,
         through_seq: delivery.throughSeq,
+        run_id: delivery.runId ?? null,
       });
     } catch (error) {
       await this._delivery_error(guildId, delivery, { error, seen });
@@ -692,9 +714,9 @@ export class GroupChat {
   }
 
   /**
-   * A busy agent waits for a lock to come free. A disabled agent's delivery is put off: its cursor
-   * stays, so the chat delivers to it once its blocking issue is resolved. Any other failure is
-   * recorded and moves on.
+   * A busy agent waits for a release other than its delivery's own. A disabled agent's delivery is
+   * put off: its cursor stays, so the chat delivers to it once its blocking issue is resolved. Any
+   * other failure is recorded and moves on.
    */
   async _delivery_error(
     guildId: string,
@@ -703,7 +725,7 @@ export class GroupChat {
   ): Promise<void> {
     const { error, seen } = failure;
     if (error instanceof DeliveryBusyError) {
-      await this._runner?.waitForLockRelease(seen);
+      await this._runner?.waitForLockRelease(releaseToWaitPast(seen, error));
       return;
     }
     if (error instanceof DeliveryDisabledError) {
@@ -756,7 +778,7 @@ export class GroupChat {
       agent_message_limit: limit,
       dispatching: this.isDispatching(guildId),
       pending_agent_count: row.pending_agent_count,
-      active_agents: active.map((delivery) => ({ id: delivery.id, name: delivery.name })),
+      active_agents: active.map((delivery) => ({ id: delivery.id, name: delivery.name, run_id: delivery.runId })),
       limit_reached: count >= limit,
       errors: row.errors,
       last_recipient_decision:

@@ -8,7 +8,7 @@ import {
   fastifyRequestIdOptions,
   registerHttpObservability,
 } from "../../src/observability/http.js";
-import { LOG_KEYS, logWriter } from "../../src/observability/log.js";
+import { LOG_KEYS, logWriter, writeLog } from "../../src/observability/log.js";
 import { sentryCapture } from "../../src/observability/sentry.js";
 import { McpDisconnectedError } from "../../src/mcp/errors.js";
 import { McpPool, OPERATOR_CALLER } from "../../src/mcp/pool.js";
@@ -220,4 +220,16 @@ test("MCP disconnected calls log at warn and rethrow", async () => {
   assert.equal(line.source, "backend");
   assert.equal(line.error_type, "McpDisconnectedError");
   assert.equal(captured.sentry.length, 0);
+});
+
+test("a line about one instance names it after its machine, and leaves it out when unset", async () => {
+  const { lines } = await captureStdout(() => {
+    writeLog("info", "instance detached", { agent_id: "a_1", machine_id: "mach_1", instance_id: "inst_2", operation: "instance.remove" });
+    writeLog("info", "agent line", { agent_id: "a_1", machine_id: "mach_1" });
+  });
+  const [named, plain] = lines;
+  assert.equal(named?.instance_id, "inst_2");
+  const keys = Object.keys(named ?? {});
+  assert.equal(keys.indexOf("instance_id"), keys.indexOf("machine_id") + 1);
+  assert.equal("instance_id" in (plain ?? {}), false);
 });

@@ -213,7 +213,7 @@ export class ModelCompletion {
       return { rows, payloads: projectedPayloads };
     }
     // A message with images names, after its text, where each is in the agent's home.
-    const home = agent ? agentHome(agentSeat(agent).agentId) : null;
+    const home = agent ? agentHome(agentSeat(agent).instanceId) : null;
     const rows = listed.map((row, index) => {
       const payload = projectedPayloads[index] ?? row.payload;
       if (home === null || payload.role !== "user" || !row.metadata.attachments?.length) {

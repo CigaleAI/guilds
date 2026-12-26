@@ -23,6 +23,7 @@ import {
 import { wakeUserMessage } from "../wakes/message.js";
 import { wakeUpsLeft, WakeCancelled } from "../wakes/rules.js";
 import type { Wakes } from "../wakes/service.js";
+import { primaryInstanceId } from "../lib/instance-ids.js";
 import type { ActiveGenerations } from "./active-generations.js";
 import { terminalCapOf } from "./caps.js";
 import { AgentDisabledError, ConflictError, logOperationFailure, type OperationFailure } from "./errors.js";
@@ -66,7 +67,7 @@ export type RunWakesServices = {
   db: RunWakesDatabase;
   events: RunEventBus;
   generations: ActiveGenerations;
-  starter: GenerationStarter;
+  starter: Pick<GenerationStarter, "beginGeneration" | "endGeneration" | "generateInBackground">;
   /** Where a run's pending wake-up is cancelled and announced fired. */
   wakes: Pick<Wakes, "cancel" | "announceFired">;
 };
@@ -87,7 +88,7 @@ export class RunWakes {
   async fireDueWakes(now?: Date): Promise<void> {
     const { db, generations } = this.services;
     for (const due of await db.listDueRunWakes(now ?? new Date())) {
-      if (generations.isAgentBusy(due.agent_id)) {
+      if (generations.isInstanceBusy({ agentId: due.agent_id, instanceId: due.instance_id ?? primaryInstanceId(due.agent_id) })) {
         continue;
       }
       logOperationFailure(await this.fireOrFailure(due));
@@ -141,7 +142,7 @@ export class RunWakes {
       return;
     }
     try {
-      await starter.beginGeneration(run.id, run.agent_id);
+      await starter.beginGeneration(run.id, run.agent_id, run.instance_id ?? undefined);
     } catch (error) {
       if (error instanceof ConflictError || error instanceof AgentDisabledError || error instanceof PolicyError) {
         return;

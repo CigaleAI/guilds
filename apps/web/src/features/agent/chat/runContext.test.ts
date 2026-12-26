@@ -29,6 +29,8 @@ function runOffering(tools: Run["config_snapshot"]["tools"]): Run {
     created_at: "2026-10-01T00:00:00Z",
     updated_at: "2026-10-01T00:00:00Z",
     group_chat_through_seq: null,
+    instance_id: "a_1",
+    instance_ordinal: 1,
   };
 }
 

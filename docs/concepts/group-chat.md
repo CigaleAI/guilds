@@ -80,6 +80,13 @@ agent, the agent gets **one** run that shows the whole recent chat. If
 none does, the cursor just moves forward. So an agent that is behind by
 five messages gets one run, not five.
 
+Only the dispatcher moves a cursor, to the snapshot a delivery was
+given. An agent's own post leaves its cursor where it was: the post
+says who wrote it, not that the agent read what came before. So a tag
+sent while another instance of the agent posts from a routine still
+reaches a delivery. An agent whose only unseen messages are its own
+is not woken; its cursor just moves forward.
+
 An agent has at most one group run at a time. Whether it may run beside
 other agents depends on how it was woken:
 
@@ -165,10 +172,12 @@ again with the new message in view.
 
 ### Busy agents
 
-An agent runs one thing at a time, whatever started it.
+Each [instance](agents.md#instances) of an agent runs one thing at a
+time, whatever started it. An agent is busy when none of its instances
+is free.
 
-- A group delivery to a busy agent waits until it is free. The message
-  is not lost.
+- A group delivery to a busy agent waits until one of its instances is
+  free. The message is not lost.
 - A routine that comes due while the agent is busy waits for a later
   tick ([Routines](routines.md)).
 - A new direct message to a busy agent is refused.
@@ -205,6 +214,14 @@ started after the clear post as usual.
 Clearing removes only the chat. Agents keep their
 [Memory](memory.md) and notes, and past runs keep the messages their
 prompts were built from.
+
+### Instances
+
+An agent with several [instances](agents.md#instances) still has one
+group-chat cursor and at most one live delivery. The delivery starts at
+once on the first eligible free instance, whatever the others are
+running. When none is free it waits, and the first one released takes
+one run that covers every unseen message.
 
 ## In the app
 
@@ -331,8 +348,8 @@ that has a tag there ([Inbox and issues](inbox.md)).
   (`delivery.ts`), and the message a woken run reads (`wake.ts`)
 - `apps/orchestrator/src/typesafe/`: the Jev recipient Choice and
   history filter
-- `apps/orchestrator/src/generation/`: `deliverGroupRun`, the busy
-  lock
+- `apps/orchestrator/src/generation/`: `deliverGroupRun`, and
+  the claims that say which instances are available
 - `apps/orchestrator/src/toolbox/group.ts`: `group_post`
 - `apps/orchestrator/src/groupchat/operator.ts`: what an operator
   reads and posts
@@ -438,31 +455,43 @@ One in-process dispatcher runs per guild. Each pass:
    snapshot;
 4. keeps members selected by any message in that range and
    skip-advances the rest;
-5. leaves out recipients in a group run or holding the per-agent lock;
+5. leaves out recipients in a group run, and those with no available
+   instance: one that is `ready`, unclaimed, and not held by
+   maintenance on it, its agent, or its guild
+   (`canTakeGroupDelivery`);
 6. starts a group-triggered run through the snapshot for every
    remaining recipient tagged in that range;
 7. when nothing started and no group run is under way, starts one run
    for the furthest-behind recipient selected without a tag (tie:
    oldest agent);
-8. waits for a new post, a run ending, or, when a recipient was busy,
-   a lock release (`waitForLockRelease`).
+8. waits for a new post, a run ending, or, when a recipient had no
+   available instance, a release (`waitForLockRelease`).
 
 When a run ends, that agent's cursor advances through its snapshot.
 The dispatcher stops when nobody is pending and no group run is under
 way.
 
 A direct run may run alongside dispatch when it uses a different
-agent. Starting a direct generation for an agent already in a group
-run is a conflict. A message committed during a run leaves that run's
+instance. Starting a direct generation on an instance already in a
+group run is a conflict. A message committed during a run leaves that run's
 snapshot unchanged: the agent stays pending and later gets a fresh run
 with the newer history.
 
-When a selected recipient is busy, including with a routine, it waits
-for the lock. The cursor does not advance until delivery succeeds or
-fails.
+When every instance of a selected recipient is busy, including with a
+routine, its delivery waits for a release. An instance taken between
+that check and the delivery's own claim makes the delivery wait the
+same way. A delivery refused at admission, because the plan's
+concurrent runs are taken, waits for a later release than that of its
+own claim. The cursor does not advance until delivery succeeds or fails.
 
-An interrupting post commits first, then cancels the targeted runs
-through `cancelAgentRuns`. Each cancelled run ends like any other: the
+Each delivery's run id is chosen by the dispatcher when the delivery
+starts, kept from preparation to completion, and published on
+`group.delivery.started` and `group.delivery.finished`. An interrupting
+post commits first, then cancels those run ids: the targeted agents'
+deliveries, or every delivery when untagged. A delivery interrupted
+before its run is admitted is dropped; one interrupted while its run is
+being created is cancelled as soon as it is admitted; one already
+finished is left alone. Each cancelled run ends like any other: the
 agent's cursor moves through that run's snapshot, and the agent is
 pending again for the new message.
 
@@ -639,8 +668,8 @@ identified.
 
 The chat state carries `guild_id`, `chat_seq`, `agent_message_count`,
 `agent_message_limit`, `limit_reached`, `dispatching`,
-`pending_agent_count`, `active_agents` (`[{id, name}]`, the agents in
-a group run), `errors`, and `last_recipient_decision` (with its
+`pending_agent_count`, `active_agents` (`[{id, name, run_id}]`, the
+agents in a group run and the run each responds in), `errors`, and `last_recipient_decision` (with its
 `through_seq`).
 
 ### Events
@@ -652,7 +681,7 @@ The guild's stream sends:
 | `group.message.committed` | a message is posted; carries the message |
 | `group.limit_reached` | a post leaves the chat at the agent message limit; carries the chat state |
 | `group.idle` | no agent is pending; carries the chat state |
-| `group.delivery.started` | a group run starts for an agent (`agent_id`, `agent_name`, `through_seq`) |
-| `group.delivery.finished` | that run ends (`agent_id`, `through_seq`) |
+| `group.delivery.started` | a group run starts for an agent (`agent_id`, `agent_name`, `through_seq`, `run_id`) |
+| `group.delivery.finished` | that run ends (`agent_id`, `through_seq`, `run_id`) |
 | `group.delivery.failed` | a delivery fails; carries the error entry |
 | `group.cleared` | an admin clears the chat; carries the chat state |

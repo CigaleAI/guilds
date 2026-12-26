@@ -205,7 +205,7 @@ function TurnErrorBanner({ state, agentById }: TurnErrorBannerProps) {
 type RespondingAgentsProps = {
   agents: readonly Agent[];
   state: GroupChatState | undefined;
-  onOpenAgent: (agentId: string) => void;
+  onOpenAgent: (agentId: string, runId?: string) => void;
 };
 
 /** The agents taking their turn now, the last one saying how many more wait for theirs. */
@@ -213,15 +213,15 @@ function RespondingAgents({ agents, state, onOpenAgent }: RespondingAgentsProps)
   const agentByName = useMemo(() => new Map(agents.map((agent) => [agent.name, agent])), [agents]);
   const responding = (state?.active_agents ?? []).flatMap((active) => {
     const agent = agentByName.get(active.name);
-    return agent ? [agent] : [];
+    return agent ? [{ agent, runId: active.run_id }] : [];
   });
   const waiting = Math.max(0, (state?.pending_agent_count ?? 0) - responding.length);
-  return responding.map((agent, index) => (
+  return responding.map(({ agent, runId }, index) => (
     <button
       key={agent.id}
       type="button"
       title={`Open ${agent.name}`}
-      onClick={() => onOpenAgent(agent.id)}
+      onClick={() => onOpenAgent(agent.id, runId)}
       className="cursor-pointer self-start rounded-2xl text-left"
     >
       <TypingIndicator

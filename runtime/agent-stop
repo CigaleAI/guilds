@@ -2,10 +2,29 @@
 # Usage: agent-stop <agent id> browser|all|purge
 #
 # Stops one agent's processes on its machine. `browser` stops its display, Chrome, and noVNC;
-# `all` its terminal too; `purge` also removes its runtime files under
-# /run/guilds once all of them have stopped. The agent's home, with its Chrome profile and
-# logins, stays. Other agents on the machine are untouched. Exits 1 when a process group it
-# stopped is still alive.
+# `all` its terminal too; `purge` every process of the agent, then removes its runtime files under
+# /run/guilds. The agent's home, with its Chrome profile and logins, stays. Other agents on the
+# machine are untouched.
+#
+# It holds the agent's browser lock, then its terminal lock, for the whole stop, so no start runs
+# in between; the locks are in /run/guilds/.locks, which a purge keeps. The pid files name the
+# process groups the starts made, and one is removed only while it still names the group stopped.
+# A named group is signalled only when proven the agent's (a member started with its home, or an
+# earlier runtime's terminal or browser supervisor of the agent), checked again before KILL;
+# another agent's or no one's is left alone, and one that may be the agent's fails the stop.
+# A failure names processes by pid, marks, and command name only.
+# A process is the agent's when the environment it was started with holds exactly
+# GUILDS_AGENT_HOME=/home/<agent id>, and its browser's when it also holds exactly
+# GUILDS_BROWSER_SUPERVISE=1: that finds the ones no pid file names, as a supervisor whose pid file
+# a race removed. A process whose environment cannot be read (non-dumpable without SYS_PTRACE) is
+# the agent's when it descends from, or shares a process group or session with, one of the agent's;
+# another agent's, or no one's, is never signalled, and one related to both fails the stop.
+# `browser` and `all` end every browser process of the agent, `purge` every process.
+#
+# Prints `verified <mode> <agent id>` as its last line, and nothing else on stdout, once none of
+# those processes is alive; the orchestrator takes that line as the proof. Exits 1 without it when
+# a lock is not free within 60 seconds, when one is still alive, or when /proc does not tell; a
+# purge then keeps the runtime files.
 set -uo pipefail
 source "${BASH_SOURCE[0]%/*}/../lib/guilds/agent-lib.sh"
 
@@ -16,15 +35,31 @@ if ! valid_agent "$AGENT" || [[ ! "$MODE" =~ ^(browser|all|purge)$ ]]; then
   exit 2
 fi
 
-RUN_DIR="/run/guilds/${AGENT}"
+HOME_DIR="${HOME_ROOT}/${AGENT}"
+RUN_DIR="${RUN_ROOT}/${AGENT}"
+# Always the browser's first: a start takes one lock only, so two stops never hold one each.
+deadline=$((SECONDS + 60))
+if ! browser_lock="$(agent_lock "$AGENT" browser)" || ! exec 8>"$browser_lock" \
+  || ! flock -w 60 8 \
+  || ! cli_lock="$(agent_lock "$AGENT" cli)" || ! exec 9>"$cli_lock" \
+  || ! flock -w "$(( deadline > SECONDS ? deadline - SECONDS : 0 ))" 9; then
+  echo "agent-stop: the locks of $AGENT were not free within 60 seconds" >&2
+  exit 1
+fi
 failed=0
 
-stop_group_file "${RUN_DIR}/browser.pid" || failed=1
-pkill -f -- "--user-data-dir=/home/${AGENT}/.browser" 2>/dev/null || true
+stop_group_file "${RUN_DIR}/browser.pid" "$HOME_DIR" || failed=1
 if [ "$MODE" != "browser" ]; then
-  stop_group_file "${RUN_DIR}/cli.pid" || failed=1
+  stop_group_file "${RUN_DIR}/cli.pid" "$HOME_DIR" || failed=1
+fi
+stop_agent_processes "$HOME_DIR" browser || failed=1
+if [ "$MODE" = "purge" ]; then
+  stop_agent_processes "$HOME_DIR" any || failed=1
 fi
 if [ "$MODE" = "purge" ] && [ "$failed" = 0 ]; then
-  rm -rf "$RUN_DIR"
+  rm -rf "$RUN_DIR" || failed=1
+fi
+if [ "$failed" = 0 ]; then
+  echo "verified $MODE $AGENT"
 fi
 exit "$failed"

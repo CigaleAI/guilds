@@ -17,7 +17,7 @@ export type RunOperatorServices = {
 };
 
 /** A run an operator opens: its first message, absent or null for a run that waits for one, and its images. */
-export type RunStart = { message?: string | null | undefined; attachmentIds: string[] };
+export type RunStart = { message?: string | null | undefined; attachmentIds: string[]; instanceId?: string | undefined };
 
 /** A message an operator adds to a run, its text absent or null when it carries only images, and its images. */
 export type RunMessage = { content?: string | null | undefined; attachmentIds: string[] };
@@ -84,7 +84,10 @@ export async function startRun(
     throw new RunRequestError(422, "message must not be empty");
   }
   const attachments = await resolveAttachments(services, agent, ids);
-  const run = await generationLoopOf(services).runs.createRun(agent.id, message, attachments, userId);
+  const run = await generationLoopOf(services).runs.createRun(agent.id, message, attachments, {
+    startedByUserId: userId,
+    ...(start.instanceId === undefined ? {} : { instanceId: start.instanceId }),
+  });
   return { run, withMessage: message !== null };
 }
 

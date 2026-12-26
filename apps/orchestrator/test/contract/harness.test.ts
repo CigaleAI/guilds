@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asAgentId, primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Harness } from "../../src/db/schema/index.js";
@@ -48,7 +49,7 @@ function liveSecrets(credential: string): Record<string, string> {
 async function writeLogin(machine: Awaited<ReturnType<RunSandboxes["ensure"]>>, agentId: string, credential: string): Promise<void> {
   const file = LOGIN_FILES[credential];
   if (file !== undefined) {
-    await machine.files!.writeFiles([{ path: `${agentHome(agentId)}/${file}`, data: readFileSync(String(process.env[credential]), "utf8") }]);
+    await machine.files!.writeFiles([{ path: `${agentHome(primaryInstanceId(agentId))}/${file}`, data: readFileSync(String(process.env[credential]), "utf8") }]);
   }
 }
 
@@ -95,7 +96,7 @@ async function liveSubscriptionTurn(
   const sandboxes = new RunSandboxes({ url: server.url, apiKey: server.apiKey, image: IMAGE, workspaceRoot: server.workspaceRoot });
   await sandboxes.start();
   const agentId = "a_live_subscription";
-  const seat: AgentSeat = { agentId, machineId: MACHINE.id, slot: 0, browserLanguage: "en-US" };
+  const seat: AgentSeat = { agentId: asAgentId(agentId), instanceId: primaryInstanceId(agentId), machineId: MACHINE.id, slot: 0, browserLanguage: "en-US" };
   const reach = sandboxReach();
   const rows: Row[] = [
     { seq: 0, payload: { role: "system", content: system }, metadata: {} },
@@ -105,10 +106,10 @@ async function liveSubscriptionTurn(
   const errors: unknown[] = [];
   const listening: Array<{ close(): Promise<void> }> = [];
   try {
-    prepareWorkspace(server.workspaceRoot, MACHINE.id, agentId);
+    prepareWorkspace(server.workspaceRoot, MACHINE.id, primaryInstanceId(agentId));
     const machine = await sandboxes.ensure(MACHINE);
     const secrets = liveSecrets(CREDENTIALS[harness]);
-    const sandbox = agentSandbox(machine, agentHome(agentId), { ...secrets, ...seatEnvironment(seat) });
+    const sandbox = agentSandbox(machine, agentHome(primaryInstanceId(agentId)), { ...secrets, ...seatEnvironment(seat) });
     await writeLogin(machine, agentId, CREDENTIALS[harness]);
     // A harness that keeps its own system prompt is for code work; its turn starts in a repository.
     const repositories = harnessKeepsOwnPrompt(harness) ? ["live"] : [];

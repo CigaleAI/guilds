@@ -1,5 +1,6 @@
 import { DEFAULT_MAX_WORKSPACE_MIB } from "../agents/config.js";
-import { setAgentWorkspaceMib, type AgentRow } from "../db/agents.js";
+import type { AgentRow } from "../db/agents.js";
+import { setInstanceWorkspaceMib } from "../db/instances.js";
 import { setMachineWorkspaceMib } from "../db/machines.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { DEFAULT_MACHINE_MAX_WORKSPACE_MIB, type AgentConfig } from "../db/schema/index.js";
@@ -9,6 +10,7 @@ import { agentSandbox, seatEnvironment } from "../sandbox/index.js";
 import type { SandboxHandle } from "../sandbox/sdk.js";
 import { measureMachine, measureWorkspace } from "../toolbox/code.js";
 import { createToolHooks, createToolRun, type ToolRun } from "../toolbox/index.js";
+import type { ActiveGenerations } from "./active-generations.js";
 import type { OperationFailure } from "./errors.js";
 import type { RunEventBus, RunGeneration } from "./events.js";
 import { agentSeat } from "./machines.js";
@@ -36,21 +38,21 @@ export function maintenanceRun(runId: string, agent: AgentRow, sandbox: SandboxH
     run_id: runId,
     agent_id: agent.id,
     guild_id: agent.guild_id,
-    sandbox: agentSandbox(sandbox, agentHome(seat.agentId), seatEnvironment(seat)),
+    sandbox: agentSandbox(sandbox, agentHome(seat.instanceId), seatEnvironment(seat)),
     secrets: {},
   });
 }
 
 /** The db/ functions the workspace sizes are kept through. */
 export type WorkspaceLimitsDatabase = {
-  setAgentWorkspaceMib: BoundQuery<typeof setAgentWorkspaceMib>;
+  setInstanceWorkspaceMib: BoundQuery<typeof setInstanceWorkspaceMib>;
   setMachineWorkspaceMib: BoundQuery<typeof setMachineWorkspaceMib>;
 };
 
 /** The db/ functions the workspace sizes are kept through, on `db`. */
 export function workspaceLimitsDatabase(db: Queryable): WorkspaceLimitsDatabase {
   return {
-    setAgentWorkspaceMib: bindQuery(db, setAgentWorkspaceMib),
+    setInstanceWorkspaceMib: bindQuery(db, setInstanceWorkspaceMib),
     setMachineWorkspaceMib: bindQuery(db, setMachineWorkspaceMib),
   };
 }
@@ -72,6 +74,8 @@ export class WorkspaceLimits {
   constructor(
     private readonly db: WorkspaceLimitsDatabase,
     private readonly events: RunEventBus,
+    /** The agents' lifecycle locks: a measure takes its agent's shared, so it never reads a home being replaced. */
+    private readonly lifecycle: Pick<ActiveGenerations, "withLifecycle">,
   ) {}
 
   /**
@@ -108,8 +112,10 @@ export class WorkspaceLimits {
   async recordSize(runId: string, agent: AgentRow, sandbox: SandboxHandle): Promise<OperationFailure | null> {
     const run = maintenanceRun(runId, agent, sandbox);
     try {
-      await this.db.setAgentWorkspaceMib(agent.id, await measureWorkspace(run, createToolHooks()));
-      await this.db.setMachineWorkspaceMib(agent.machine_id, await measureMachine(run, createToolHooks()));
+      await this.lifecycle.withLifecycle(agent.id, "shared", async () => {
+        await this.db.setInstanceWorkspaceMib(agent.instance_id, await measureWorkspace(run, createToolHooks()));
+        await this.db.setMachineWorkspaceMib(agent.machine_id, await measureMachine(run, createToolHooks()));
+      });
       return null;
     } catch (error) {
       return {
@@ -124,9 +130,9 @@ export class WorkspaceLimits {
     return [
       {
         limit: agentWorkspaceMaxMib(agent.config),
-        stored: agent.workspace_mib,
+        stored: agent.instance_workspace_mib,
         measure: () => measureWorkspace(run, createToolHooks()),
-        store: (mib) => this.db.setAgentWorkspaceMib(agent.id, mib),
+        store: (mib) => this.db.setInstanceWorkspaceMib(agent.instance_id, mib),
         what: "the agent's home",
       },
       {

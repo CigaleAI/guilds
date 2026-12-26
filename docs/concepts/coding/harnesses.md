@@ -192,6 +192,14 @@ The harness's permission prompts are off. Nobody is there to approve,
 and the container is the boundary
 ([SEC-28](../../architecture/security-register.md#sec-28--a-coding-harness-runs-with-its-permission-prompts-off)).
 
+### Instances
+
+Each [instance](../agents.md#instances) signs in to the harness on its
+own: logins live in its home and are recorded per instance. New work
+passes over an instance whose last check found no login while another
+one has it. Copying logins between instances copies the browser
+profile only; a harness login copy is refused with 422.
+
 ## In the app
 
 ### Picking a harness

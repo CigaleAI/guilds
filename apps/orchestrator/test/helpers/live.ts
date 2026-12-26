@@ -5,7 +5,7 @@ import path from "node:path";
 import WebSocket, { WebSocketServer } from "ws";
 import { AsyncEvent } from "../../src/lib/event.js";
 import type { Completion, ModelEvent } from "../../src/llm/completion.js";
-import type { AgentSeat, MachineSpec } from "../../src/sandbox/index.js";
+import type { AgentSeat, MachineSpec, StopProof } from "../../src/sandbox/index.js";
 
 /** A sandbox provider for HTTP tests: machines that run, agents' browsers and terminals, nothing real. */
 export class ExportSandboxes {
@@ -66,8 +66,9 @@ export class ExportSandboxes {
     this.stopped.push({ agentId: seat.agentId, what: "browser" });
   }
 
-  async purgeAgent(_sandbox: unknown, seat: AgentSeat): Promise<void> {
+  async purgeAgent(_sandbox: unknown, seat: AgentSeat): Promise<StopProof> {
     this.stopped.push({ agentId: seat.agentId, what: "purge" });
+    return "verified";
   }
 
   async novncTarget(_sandbox: unknown, _seat: AgentSeat): Promise<[string, Record<string, string>]> {

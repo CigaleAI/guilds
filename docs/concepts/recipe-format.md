@@ -140,7 +140,8 @@ The document is stored in PostgreSQL and downloads as JSON.
     task: { body, embeds[], author },
     scripts, schedules,
     native_tools,
-    browser: { required, instructions, author }
+    browser: { required, instructions, author },
+    instances?
   }],
   collections: [{ name, purpose, columns, scope?: "guild" | "org", guild?: "read" | "write", writers?: [role] }],
   notes: [{ id, key, body, kind: "seed", author, org?: "read" | "write", guild?: "read" | "write", writers?: [role] }],
@@ -203,6 +204,7 @@ text looks like a credential (see
 | `schedules` | `[{ key, cron or window, description, instruction, author }]`, at most 50 |
 | `native_tools` | `{ [tool]: boolean }`. Each entry overlays a catalog where every native tool is on, so a tool the map leaves out stays on |
 | `browser` | `{ required, instructions, author }`. `required` defaults to `config.browser` and must match it. `instructions` is at most 8 KiB |
+| `instances` | Optional. How many [instances](agents.md#instances) the role's agent works from: a whole number from 1 to 8, one when absent. Capture writes it when an agent has more than one. Apply creates them with the agent, each in a slot of the machine, and the machine check counts the role once per instance |
 
 A role's `config` holds only [agent configuration keys](agents.md).
 Validation errors with `config.unknown` on any other key, `coding`
@@ -457,6 +459,7 @@ findings `collection.conflict` and `machine.*`
 
 | Code | Severity | When |
 |---|---|---|
+| `capacity.instances` | error | A role's `instances` is above the plan's instances per agent (one unless `MAX_INSTANCES_PER_AGENT` or an extension's policy allows more) |
 | `capacity.agents`, `capacity.browser`, `capacity.subscription` | error | The roles, the browser roles, or the subscription roles exceed what the organisation may still create under its limits. A limit that is not set never fires. Core sets none |
 | `config.unknown` | error | A role's `config` has a key that is not an agent configuration key |
 | `repositories.unused` | warning | At `repositories.<name>`: no role lists the repository in `config.repositories` |

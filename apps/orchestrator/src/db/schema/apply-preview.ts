@@ -49,6 +49,8 @@ export type MachineChoice = {
   planned_cpu: number;
   planned_mib: number;
   agents: number;
+  /** The slots its agents' instances take: what the cap on agents per machine counts. */
+  slots: number;
   fits: boolean;
 };
 

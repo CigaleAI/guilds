@@ -177,20 +177,25 @@ export function DiskMeter({ usedMib, maxMib, label }: DiskMeterProps) {
 type DiskBudgetProps = {
   othersMib: number;
   addsMib: number;
-  unreservedMib: number;
+  /** The agent's instances, each home with its cap. */
+  instances: number;
+  /** The largest cap whose homes fit the unreserved room. */
+  safeCapMib: number;
   machineMib: number;
   /** The machine's cap less its homes as last measured; null before a measure. */
   freeMib: number | null;
 };
 
 /**
- * A machine's disk as its agents' own caps reserve it, plus the cap of the agent being placed: the
- * room left unreserved, and the disk free as last measured. Past the unreserved room it warns.
+ * A machine's disk as its agents' own caps reserve it, plus the cap of the agent being placed once
+ * per instance: the room left unreserved, and the disk free as last measured. Past the unreserved
+ * room it warns.
  */
 export function DiskBudget({
   othersMib,
   addsMib,
-  unreservedMib,
+  instances,
+  safeCapMib,
   machineMib,
   freeMib,
 }: DiskBudgetProps) {
@@ -200,9 +205,10 @@ export function DiskBudget({
       <Meter used={othersMib} adds={addsMib} max={machineMib} label="Reserved disk" />
       <p className="text-xs text-muted">
         {formatMib(total)} of {formatMib(machineMib)} reserved by agents&apos; disk caps (
-        {percent(total, machineMib)}), {formatMib(addsMib)} of it for this agent.{" "}
-        {unreservedMib > 0
-          ? `Up to ${formatMib(unreservedMib)} is safe: the other agents' caps leave it unreserved.`
+        {percent(total, machineMib)}), {formatMib(addsMib)} of it for{" "}
+        {instances > 1 ? `this agent's ${instances} instances` : "this agent"}.{" "}
+        {safeCapMib > 0
+          ? `Up to ${formatMib(safeCapMib)}${instances > 1 ? " per instance" : ""} is safe: the other agents' caps leave it unreserved.`
           : "The other agents' caps reserve all of it."}{" "}
         {freeMib === null
           ? "Free disk is measured after a generation."
@@ -212,8 +218,8 @@ export function DiskBudget({
         <Banner
           tone="warning"
           title={
-            unreservedMib > 0
-              ? `The machine's disk may fill before this agent reaches its own cap; set Max disk to ${formatMib(unreservedMib)} or less, or pick another machine.`
+            safeCapMib > 0
+              ? `The machine's disk may fill before this agent reaches its own cap; set Max disk to ${formatMib(safeCapMib)} or less, or pick another machine.`
               : "The machine's disk may fill before this agent reaches its own cap; pick another machine, or raise this machine's disk cap."
           }
         />

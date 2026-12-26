@@ -85,6 +85,8 @@ function captureDeps(options: {
   scripts?: Array<Record<string, unknown>>;
   schedules?: Array<Record<string, unknown>>;
   repositories?: Array<Record<string, unknown>>;
+  /** How many instances each agent works from, by agent id; one when absent. */
+  instances?: Record<string, number>;
 } = {}): CaptureDeps {
   const agents = options.agents ?? [
     {
@@ -149,6 +151,8 @@ function captureDeps(options: {
             ),
         ),
       listGuildRepositories: async () => options.repositories ?? [],
+      listInstances: async (agentId: string) =>
+        Array.from({ length: options.instances?.[agentId] ?? 1 }, (_, index) => ({ id: `${agentId}_${index + 1}`, ordinal: index + 1 })),
       listMcpCatalogTools: async () => options.tools ?? [],
     } as never,
     artifacts: {
@@ -647,4 +651,11 @@ test("captureGuild records an enabled GitHub login as a connection like any othe
     [["github", "org"]],
   );
   assert.equal(JSON.stringify(recipe.connections).includes("conn_gh"), false);
+});
+
+test("a capture writes how many instances an agent works from, and leaves one unsaid", async () => {
+  const one = await captureGuild(captureDeps(), ACTOR, GUILD, []);
+  assert.equal("instances" in one.roles[0]!, false);
+  const three = await captureGuild(captureDeps({ instances: { a_scout: 3 } }), ACTOR, GUILD, []);
+  assert.equal(three.roles[0]!.instances, 3);
 });

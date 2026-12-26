@@ -1,5 +1,6 @@
 import { writeBinding } from "../access/bindings.js";
 import { addAgent } from "../agents/service.js";
+import { addInstance, setInstanceState } from "../db/instances.js";
 import { writeAgentTask } from "../artifacts/task.js";
 import { validateAgentConfig } from "../agents/validation.js";
 import { operatorActor } from "../artifacts/actors.js";
@@ -35,7 +36,7 @@ import type { ApplyChoices, RecipeApply } from "./apply.js";
 import { checklistFromPlan, grantReusedSecrets, writeOverlays } from "./checklist.js";
 import { ApplyUndoError, RecipeConflictError, RecipeError } from "./errors.js";
 import { plannedAgents, previewApply, roleHarnessMap, roleModelMap } from "./plan.js";
-import { clippedInstruction, prepareRecipeForApply, roleBrowses, roleRunsOnSubscription, roleTaskText, schedulesForRole, withTrailingNewline } from "./prepare.js";
+import { clippedInstruction, prepareRecipeForApply, roleBrowses, roleInstances, roleRunsOnSubscription, roleTaskText, schedulesForRole, withTrailingNewline } from "./prepare.js";
 import { recipeNotePath, rewriteRecipePathsToDisplayPaths, rewriteRolesToNames } from "./rewrite.js";
 import { undoApply } from "./undo.js";
 
@@ -50,6 +51,7 @@ export type SkeletonSource = { org: OrgMembershipRow; user: UserRow; recipeRow: 
 type Skeleton = {
   apply: RecipeApply;
   source: SkeletonSource;
+  orgId: string;
   guildId: string;
   guildName: string;
   executionTarget: string | undefined;
@@ -218,6 +220,30 @@ async function createAgent(skeleton: Skeleton, role: RecipeRole, recipe: RecipeD
   );
   skeleton.created.agents.push(agentId);
   skeleton.roleToAgent.set(role.role, agentId);
+  await addRoleInstances(skeleton, agentId, roleInstances(role));
+}
+
+/**
+ * Gives a new agent the instances its role asks for beyond the first, each `ready` in a slot of
+ * the agent's machine. A new agent has no runs: each home is made when its first run starts.
+ * Undoing the apply deletes the agent, and its instances with it.
+ */
+async function addRoleInstances(skeleton: Skeleton, agentId: string, count: number): Promise<void> {
+  if (count < 2) {
+    return;
+  }
+  const { limits } = await skeleton.apply.policy.standing(skeleton.orgId);
+  const caps = {
+    maxInstancesPerAgent: limits.maxInstancesPerAgent ?? 1,
+    maxPerMachine: skeleton.maxAgentsPerMachine ?? undefined,
+  };
+  for (let ordinal = 2; ordinal <= count; ordinal += 1) {
+    const result = await addInstance(skeleton.apply.db, { agentId, ordinal, caps }, skeleton.now);
+    if ("refused" in result) {
+      throw new RecipeError(`instance #${ordinal} could not be added: ${result.refused.replace("_", " ")}`, 409);
+    }
+    await setInstanceState(skeleton.apply.db, result.instance.id, "ready");
+  }
 }
 
 /** Writes the recipe's notes once its agents exist, each with its access list. */
@@ -435,6 +461,7 @@ export async function createSkeleton(
   const skeleton: Skeleton = {
     apply,
     source,
+    orgId: org.id,
     guildId,
     guildName: preview.guild_name,
     executionTarget: preview.execution_target,

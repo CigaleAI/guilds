@@ -5,7 +5,7 @@ import type { OrgModels } from "../../api/types/models";
 import { Banner, Button, DialogClose, DialogFooter } from "@guildsrun/ui";
 import { DiskBudget } from "../machines/MachineMeters";
 import { MachinePicker } from "../machines/MachinePicker";
-import { diskBudget, seededDiskMib } from "../machines/machines";
+import { agentInstanceCount, diskBudget, seededDiskMib } from "../machines/machines";
 import { ConnectProviderGuide } from "../models/ConnectProviderGuide";
 import { CapabilitiesFields } from "./settings/CapabilitiesFields";
 import {
@@ -57,9 +57,9 @@ type MachineGroupProps = StepProps & {
 };
 
 /**
- * The machine the agent goes on, with what it adds to that machine's memory, then its disk cap
- * against the disk the machine's other agents reserve. An existing agent's own saved cap is not
- * counted among the others on its current machine.
+ * The machine the agent goes on, with what its instances add to that machine's memory, then its disk
+ * cap, once per instance, against the disk the machine's other agents reserve. An existing agent's
+ * own saved cap is not counted among the others on its current machine.
  */
 export function MachineGroup({
   form,
@@ -71,8 +71,11 @@ export function MachineGroup({
   placed,
   onDiskTyped,
 }: MachineGroupProps) {
+  const instances = agentInstanceCount(machines.data ?? [], placed?.id);
   const ownMib = placed && machine?.id === placed.machineId ? placed.diskMib : 0;
-  const disk = machine ? diskBudget(machine, Number(form.max_workspace_mib) || 0, ownMib) : null;
+  const disk = machine
+    ? diskBudget(machine, { capMib: Number(form.max_workspace_mib) || 0, ownMib, instances })
+    : null;
   return (
     <>
       <Group title="Machine">
@@ -85,6 +88,7 @@ export function MachineGroup({
             onChange={(machineId) => setConfig({ ...form, machine_id: machineId })}
             agent={{
               id: placed?.id,
+              instances,
               browser: form.browser,
               model_source: form.model_source,
             }}

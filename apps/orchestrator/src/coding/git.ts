@@ -1,4 +1,5 @@
 import { Type, type Static } from "typebox";
+import type { InstanceId } from "../lib/instance-ids.js";
 import { parseGithubUrl } from "../github/index.js";
 import { TOKEN_REFRESH_MS } from "../github/tokens.js";
 import type { Queryable } from "../db/pg.js";
@@ -11,8 +12,8 @@ import { githubProvider } from "./github-provider.js";
 import type { CodingRepository, PickedRepository } from "./repositories.js";
 
 /** Where an agent's repository tokens are kept in its machine, outside every home. */
-export function gitTokensPath(agentId: string): string {
-  return `/run/guilds/${agentId}/git-tokens.json`;
+export function gitTokensPath(instanceId: InstanceId): string {
+  return `/run/guilds/${instanceId}/git-tokens.json`;
 }
 
 /** The author and committer an agent's git commits are made under. */
@@ -137,14 +138,14 @@ export class RepositoryTokens {
   }
 
   /** Writes the agent's tokens under /run/guilds/<agent id> through the sandbox file API, outside every home. */
-  async write(files: SandboxFiles, agentId: string): Promise<void> {
-    await files.writeFiles([{ path: gitTokensPath(agentId), data: JSON.stringify({ repositories: this.entries }) }]);
+  async write(files: SandboxFiles, instanceId: InstanceId): Promise<void> {
+    await files.writeFiles([{ path: gitTokensPath(instanceId), data: JSON.stringify({ repositories: this.entries }) }]);
   }
 }
 
 /** Empties the agent's tokens file, so the credential helper answers for no repository until a run writes it again. */
-export async function eraseRepositoryTokens(files: SandboxFiles, agentId: string): Promise<void> {
-  await files.writeFiles([{ path: gitTokensPath(agentId), data: JSON.stringify({ repositories: {} }) }]);
+export async function eraseRepositoryTokens(files: SandboxFiles, instanceId: InstanceId): Promise<void> {
+  await files.writeFiles([{ path: gitTokensPath(instanceId), data: JSON.stringify({ repositories: {} }) }]);
 }
 
 /** The tokens of a generation's `repositories`, minted and recorded on `db` through each one's git provider. */

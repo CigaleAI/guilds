@@ -21,6 +21,14 @@ export type Schedule = {
   instruction: string;
   instruction_hash: string;
   paused: boolean;
+  /** The instance the routine runs on; null runs it on any. */
+  instance_id: string | null;
+  /** That instance's ordinal; null for any. */
+  instance_ordinal: number | null;
+  /** Set while the routine is paused because its instance was removed. */
+  paused_reason: "instance_removed" | null;
+  /** The instance whose removal last paused the routine. */
+  paused_instance_id: string | null;
   /** False while the guild holds automatic wake-ups. */
   guild_routines_enabled?: boolean;
   next_run_at: string | null;
@@ -29,16 +37,21 @@ export type Schedule = {
   updated_at: string;
 };
 
+/** A routine's text and the instance it runs on (null for any). */
+type ScheduleInputFields = { description: string; instruction: string; instance_id: string | null };
+
 /** A new routine: exactly one of `cron` (UTC) or `window`. */
 export type ScheduleInput =
-  | { cron: string; description: string; instruction: string }
-  | { window: WakeWindow; description: string; instruction: string };
+  ({ cron: string } & ScheduleInputFields) | ({ window: WakeWindow } & ScheduleInputFields);
 
-/** A routine's new timing, description and instruction. */
+/** A routine's new timing, description, instruction and instance. */
 export type ScheduleUpdate = { scheduleId: string; input: ScheduleInput };
 
-/** A routine paused or resumed. */
-export type SchedulePause = { scheduleId: string; paused: boolean };
+/**
+ * A routine paused or resumed; `instanceId`, when given, is the instance it resumes on (null for
+ * any), which a routine paused by its instance's removal needs.
+ */
+export type SchedulePause = { scheduleId: string; paused: boolean; instanceId?: string | null };
 
 /** A routine paused or resumed, with the agent it wakes. */
 export type GuildSchedulePause = SchedulePause & { agentId: string };

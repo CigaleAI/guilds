@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { after, describe, test } from "node:test";
 import { generationLive } from "../../src/generation/completion.js";
-import { logOperationFailure } from "../../src/generation/errors.js";
+import { logOperationFailure, RunRequestError } from "../../src/generation/errors.js";
 import { DeliveryBusyError, DeliveryCreateError } from "../../src/groupchat/delivery.js";
 import { sleep } from "../../src/lib/event.js";
 import { McpPool } from "../../src/mcp/pool.js";
@@ -24,6 +24,7 @@ import {
   makeLoop,
   scheduleRow,
   seededLoop,
+  QUIET_LIFECYCLE,
 } from "../helpers/generation.js";
 import { MemoryMcpDatabase } from "../helpers/mcp-database.js";
 import { connectionRow, serverRow } from "../helpers/servers.js";
@@ -157,7 +158,7 @@ describe("generation failures carried on past", { concurrency: 1 }, () => {
   test("a_workspace_measure_that_fails_is_logged_as_a_warning_and_the_run_keeps_no_error", async () => {
     restoreLive();
     const { loop, db } = await seededLoop();
-    db.setAgentWorkspaceMib = async () => {
+    db.setInstanceWorkspaceMib = async () => {
       throw new Error("workspace size store unavailable");
     };
     live.streamCompletion = async function* reply() {
@@ -322,15 +323,16 @@ describe("generation failures carried on past", { concurrency: 1 }, () => {
     assert.equal(lineFor(lines, "browser.stop").agent_id, "a_1");
   });
 
-  test("deleting_an_agent_whose_processes_do_not_stop_logs_it_and_still_removes_its_home_and_rows", async () => {
+  test("deleting_an_agent_whose_processes_do_not_stop_logs_it_and_keeps_its_home_and_rows", async () => {
     const root = tempDir("guilds-gen-");
     const workspace = path.join(root, "mach_1", "a_1");
     mkdirSync(workspace, { recursive: true });
     const purged: string[] = [];
     const db = {
+      ...QUIET_LIFECYCLE,
       async getAgent(agentId: string) {
         return agentId === "a_1"
-          ? { id: "a_1", name: "researcher", guild_name: "research", org_slug: "acme", config: AGENT_CONFIG, ...AGENT_MACHINE }
+          ? { id: "a_1", instance_id: "a_1", name: "researcher", guild_name: "research", org_slug: "acme", config: AGENT_CONFIG, ...AGENT_MACHINE }
           : null;
       },
       async deleteAgent(agentId: string) {
@@ -344,9 +346,11 @@ describe("generation failures carried on past", { concurrency: 1 }, () => {
       throw new SandboxError("agent-stop failed");
     };
     const loop = makeLoop(db, notes, root, sandboxes);
-    const lines = await loggedLines(() => loop.deleteAgent("a_1"));
-    assert.deepEqual(purged, ["a_1"]);
-    assert.ok(!existsSync(workspace));
+    const lines = await loggedLines(() =>
+      assert.rejects(loop.deleteAgent("a_1"), (error: unknown) => error instanceof RunRequestError && error.status === 503),
+    );
+    assert.deepEqual(purged, []);
+    assert.ok(existsSync(workspace));
     const line = lineFor(lines, "agent.stop");
     assert.equal(line.agent_id, "a_1");
     assert.equal(line.machine_id, "mach_1");

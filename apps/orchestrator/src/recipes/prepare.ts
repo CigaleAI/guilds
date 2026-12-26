@@ -176,3 +176,8 @@ export function prepareRecipeForApply(document: RecipeDocument, choices: RoleCho
   }
   return recipe;
 }
+
+/** How many instances the role's agent is created with. */
+export function roleInstances(role: Pick<RecipeRole, "instances">): number {
+  return role.instances ?? 1;
+}

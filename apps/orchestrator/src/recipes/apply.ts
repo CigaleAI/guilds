@@ -1,4 +1,5 @@
 import { Type, type Static } from "typebox";
+import { MAX_INSTANCES_PER_AGENT } from "../db/instances.js";
 import type { ArtifactStore } from "../artifacts/store.js";
 import { listServers } from "../connectors/servers.js";
 import { countOrgAgents, countOrgBrowserAgents, countOrgSubscriptionAgents } from "../db/orgs.js";
@@ -154,6 +155,7 @@ export async function validationContext(
     remainingAgents: remaining(limits.maxAgents, agents),
     remainingBrowserAgents: remaining(limits.maxBrowserAgents, browsers),
     remainingSubscriptionAgents: remaining(limits.maxSubscriptionAgents, coders),
+    maxInstancesPerAgent: Math.min(limits.maxInstancesPerAgent ?? 1, MAX_INSTANCES_PER_AGENT),
     groupLimit: 20,
     connectedProviders: await apply.models.connectedProviders(orgId),
   };

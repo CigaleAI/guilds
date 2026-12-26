@@ -61,6 +61,8 @@ variable, and boot stops.
   `OPERATOR_EMAIL`, each required in that mode, and
   `TRUSTED_HEADER_EMAIL` (`X-Forwarded-Email` by default)
 - `MAX_CONCURRENT_GENERATIONS` (default 0, no ceiling)
+- `MAX_INSTANCES_PER_AGENT` (default 1, at most 8: instances one agent
+  may have under core's policy)
 - `TOOL_RESULT_MAX_BYTES` (default 65536)
 - `HARNESSES_OFF` (coding harnesses this box does not offer,
   separated by commas or spaces; an unknown name stops boot)
@@ -316,14 +318,20 @@ refusal of the store with 404, but an invalid path with 422
 
 ### Work queuing
 
-An agent runs at most one generation at a time (`ActiveGenerations` in
-`generation/active-generations.ts`). Direct, group, and schedule work
-all take that same lock. Work waits in that registry, in group
-dispatch, and in the schedule's `next_run_at`, never in a job table.
+Each instance of an agent runs at most one generation at a time
+(`ActiveGenerations` in `generation/active-generations.ts`): a caller
+claims an instance, revalidates it, and begins or releases the claim.
+New work picks its instance first (`generation/dispatch.ts`): the first
+ready, unclaimed instance that is eligible (for a subscription agent,
+its home has a recorded harness login), else the first unclaimed one.
+Direct, group, and schedule work all take the same claims. Work waits
+in that registry, in group dispatch, and in the schedule's
+`next_run_at`, never in a job table.
 
-| Incoming work | If the agent is already generating |
+| Incoming work | If no instance of the agent is free |
 | --- | --- |
 | Direct chat (message) | HTTP **409**; the operator retries |
+| Message to a run | HTTP **409** while the run's instance generates |
 | Group delivery | **Wait** for lock release, then retry |
 | Due schedule | **Skip** this tick; `next_run_at` stays due |
 
@@ -426,7 +434,11 @@ tree.
   every actionable agent is busy. Schedule retry does **not** wait:
   a busy agent is skipped and the 30-second ticker retries.
 - Guild deletion sets a deleting-guild guard, refuses new runs and
-  group actions with 409, and releases the guard in `finally`.
+  group actions with 409, and releases the guard in `finally`. Every
+  agent stops before any home goes. A home that fails to be removed
+  is 503 with the guild's rows, slots and notes kept, but homes
+  removed before it stay gone: the operator must retry the deletion,
+  which finishes them (removing a missing home is a no-op).
 - Secret changes re-resolve the active-run secret snapshots of the
   agents they reach and replace no container: secrets travel on
   each command, and a generation resolves them at its start.
@@ -439,12 +451,33 @@ tree.
   while any of its agents generates. Its idle timer starts when the
   last generation on it ends, and a machine whose tier or size
   changed while busy is destroyed then instead.
-- Each browser agent's Chrome has its own idle timer, restarted by
-  the agent's browser calls and Browser pane input.
-- Agent deletion, guild deletion, and a move between machines stop
-  the agent's processes on its machine through `agent-stop`; a
-  deletion removes its home, a move renames it on the host. They are
-  refused while the agent generates.
+- Each browser instance's Chrome has its own idle timer, restarted by
+  the instance's browser calls and input on its Browser or CLI view.
+  Its idle stop, and the stop after a change of browser settings, run
+  under the agent's exclusive lifecycle lock; an idle stop armed again
+  while it waited, or whose instance generates, stops nothing.
+- Agent deletion, guild deletion, instance removal, and a move between
+  machines stop the processes on the machine through `agent-stop`; a
+  deletion removes the homes, a move renames them on the host. They
+  are refused while the agent generates.
+- `agent-stop <id> purge` proves its stop: it exits 0 and its last
+  line of output is `verified purge <id>` once no process started with
+  `GUILDS_AGENT_HOME=/home/<id>` is left. Only a proven stop frees a
+  slot or a home. A non-zero exit or a missing exit code is a failed
+  stop: 503, the row, slot and home kept. An exit 0 without the line
+  comes from a runtime image older than the orchestrator, and only the
+  end of the machine's container proves the stop. When nothing on the
+  machine generates, the container is recycled at once and the
+  operation completes in the same call. Else the call is 503 and the
+  container is recycled when the last generation on it ends. The
+  runtime image is updated with the orchestrator, so removals do not
+  wait on container restarts. A browser stop needs no proof; it frees
+  nothing.
+- After a 503 for a stop, an instance removal or an agent deletion
+  stays recorded (`removing`, deleting), and a repeat or the next
+  startup retries it. A move or a guild deletion records nothing: the
+  operator must retry it, after an unproven stop once the container is
+  gone. The container's end alone finishes none of them.
 
 Admission is per organisation. Ordinary runs, Studio, and Builder
 share one slot count under the organisation policy's
@@ -1063,6 +1096,11 @@ when the agent is refused.
 ttyd reconnects at once on any code but 1000, so a stopped machine
 leaves the terminal waiting for the operator's restart, which goes
 through `POST /api/agents/:id/cli`.
+Removing an instance, or deleting its agent, closes that instance's open
+terminal and browser sockets with 4404 `instance removed`
+(`INSTANCE_REMOVED_CLOSE_CODE`). The web opens ttyd and noVNC with their
+own reconnect off: the CLI and Browser tabs reconnect only to the
+instance they were on, and show a removed one as removed.
 
 Client frames on either socket count as activity and restart the
 machine's idle timer, and the agent's Chrome timer, at most once

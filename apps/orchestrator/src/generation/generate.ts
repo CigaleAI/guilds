@@ -207,7 +207,7 @@ export class RunGenerator {
     if (run === null) {
       return null;
     }
-    const agent = await db.getAgent(run.agent_id);
+    const agent = await db.getAgent(run.agent_id, run.instance_id);
     if (agent === null) {
       await events.recordError(turn, "generation", new Error("agent not found"));
       return null;
@@ -400,7 +400,7 @@ export class RunGenerator {
     try {
       const machine = await machines.sandboxForGeneration(gen.agent);
       const seat = agentSeat(gen.agent);
-      const home = agentHome(seat.agentId);
+      const home = agentHome(seat.instanceId);
       const agent = agentSandbox(machine, home, { ...env, ...seatEnvironment(seat) });
       if (gen.agent.config.scripting) {
         const pinned = gen.snapshot.scripts ?? (await scripts.snapshot(gen.agent.id));
@@ -515,7 +515,8 @@ export class RunGenerator {
       agent_name: agent.name,
       org_slug: agent.org_slug,
       cancel_event: generations.cancelEvent(runId),
-      agent_home: agentHome(seat.agentId),
+      agent_home: agentHome(seat.instanceId),
+      instance_id: seat.instanceId,
       cdp_port: snapshot.browser ? slotPorts(seat.slot).cdp : null,
       run_kind: gen.run.kind,
       secret_names: secrets.refs.map((ref) => ref.name),
@@ -544,7 +545,7 @@ export class RunGenerator {
     return {
       track_command: (executionId) => generations.trackCommand(runId, sandboxes.agent, executionId),
       ensure_browser: snapshot.browser ? () => machines.ensureRunBrowser(agent, sandboxes.machine) : null,
-      touch_browser: snapshot.browser ? () => machines.touchSandbox(agent.id) : null,
+      touch_browser: snapshot.browser ? () => machines.touchSandbox(agent.id, agent.instance_id) : null,
       cdp_target: snapshot.browser ? () => machines.sandboxes.cdpTarget(sandboxes.machine, agentSeat(agent)) : null,
       before_command: null,
       secret_store: secrets.secretStore(agent),
@@ -619,7 +620,7 @@ export class RunGenerator {
   private async modelStep(gen: KeyGeneration, tools: GenerationTools): Promise<ToolCall[]> {
     const { db, completion, events, toolCalls } = this.services;
     const maxInputTokens = gen.snapshot.max_input_tokens;
-    const agent = await db.getAgent(gen.run.agent_id);
+    const agent = await db.getAgent(gen.run.agent_id, gen.run.instance_id);
     const history = await completion.modelHistory(gen, agent, gen.snapshot, tools.schemas);
     const tokens = await historyTokens(gen.snapshot, history, tools.schemas, this.services.generations.cancelEvent(gen.runId));
     if (tokens > maxInputTokens) {

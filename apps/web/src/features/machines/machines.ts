@@ -1,5 +1,11 @@
 import type { OrgRole } from "../../api/types/org";
-import type { Machine, MachineBox, MachineInput, ModelSource } from "../../api/types/agents";
+import type {
+  Machine,
+  MachineAgent,
+  MachineBox,
+  MachineInput,
+  ModelSource,
+} from "../../api/types/agents";
 import type { AgentToPlace } from "./types";
 
 /**
@@ -107,6 +113,30 @@ export function machineAgentCount(machine: Pick<Machine, "agents" | "hidden_agen
   return machine.agents.length + machine.hidden_agents;
 }
 
+/** The slots a machine's agents take, one per instance, hidden agents' included. */
+export function machineSlotCount(machine: Pick<Machine, "agents" | "hidden_slots">): number {
+  return machine.agents.reduce(
+    (total, agent) => total + Math.max(1, agent.slots.length),
+    machine.hidden_slots,
+  );
+}
+
+/** How many instances an agent seats: the slots it takes on whichever machine holds it; 1 when none does. */
+export function agentInstanceCount(
+  machines: readonly Pick<Machine, "agents">[],
+  agentId: string | undefined,
+): number {
+  const placed = machines
+    .flatMap((machine) => machine.agents)
+    .find((agent) => agent.id === agentId);
+  return placed ? Math.max(1, placed.slots.length) : 1;
+}
+
+/** `×3` beside an agent with several instances on the machine; null with one. */
+export function machineAgentInstancesLabel(agent: Pick<MachineAgent, "slots">): string | null {
+  return agent.slots.length > 1 ? `×${agent.slots.length}` : null;
+}
+
 /** A memory size in MiB, in GiB from 1 GiB up. */
 export function formatMib(mib: number): string {
   if (mib < 1024) return `${mib} MiB`;
@@ -168,7 +198,7 @@ export function loadShares(
 
 /**
  * What an agent placed on a machine does to it: whether the machine meets the agent's minimum, the
- * machine's planned load without the agent, and what the agent adds to it.
+ * machine's planned load without the agent, and what the agent's instances add to it.
  */
 export type PlacementBudget = {
   fits: boolean;
@@ -177,16 +207,23 @@ export type PlacementBudget = {
   adds: MachineSize;
 };
 
+function scaledSize(size: MachineSize, factor: number): MachineSize {
+  return { cpu: size.cpu * factor, memory_mib: size.memory_mib * factor };
+}
+
 /**
- * The placement budget of an agent on a machine. An agent already on the machine counts once, with
- * the needs it is given here.
+ * The placement budget of an agent on a machine. An agent already on the machine leaves its
+ * minimum out once per slot it takes there, and adds the minimum of the needs it is given here once
+ * per instance.
  */
 export function placementBudget(
   machine: Pick<Machine, "cpu" | "memory_mib" | "planned_cpu" | "planned_mib" | "agents">,
   agent: AgentToPlace,
 ): PlacementBudget {
   const current = machine.agents.find((item) => item.id === agent.id);
-  const own = current ? agentMinimum(current) : { cpu: 0, memory_mib: 0 };
+  const own = current
+    ? scaledSize(agentMinimum(current), Math.max(1, current.slots.length))
+    : { cpu: 0, memory_mib: 0 };
   const minimum = agentMinimum(agent);
   return {
     fits: sizeMeets(machine, minimum),
@@ -195,7 +232,7 @@ export function placementBudget(
       cpu: machine.planned_cpu - own.cpu,
       memory_mib: machine.planned_mib - own.memory_mib,
     },
-    adds: minimum,
+    adds: scaledSize(minimum, agent.instances),
   };
 }
 
@@ -204,39 +241,50 @@ export const minSeededDiskMib = 1024;
 
 /**
  * What an agent's own disk cap does to its machine's disk: the free disk as last measured (null
- * before a measure), what the other agents' caps reserve, the room they leave unreserved, the cap
- * the agent adds, the machine's cap, and whether the agent's cap passes the unreserved room, so the
- * machine's cap could stop the agent before its own does.
+ * before a measure), what the other agents' caps reserve, the room they leave unreserved, what the
+ * agent's instances add (its cap once per instance home), the largest cap that fits the unreserved
+ * room, the machine's cap, and whether the agent's homes pass the unreserved room, so the machine's
+ * cap could stop the agent before its own does.
  */
 export type DiskBudget = {
   freeMib: number | null;
   othersMib: number;
   unreservedMib: number;
   addsMib: number;
+  instances: number;
+  safeCapMib: number;
   machineMib: number;
   over: boolean;
 };
 
 /**
+ * An agent's disk cap as a machine weighs it: the cap each instance's home gets, the cap it has
+ * saved when it is already on the machine (else 0), and how many instances it has.
+ */
+export type AgentDiskCap = { capMib: number; ownMib: number; instances: number };
+
+/**
  * The disk budget of an agent's cap on a machine. An agent already on the machine gives its saved
- * cap as `ownMib`, which the reserve then leaves out.
+ * cap as `ownMib`, which the reserve then leaves out once per instance.
  */
 export function diskBudget(
   machine: Pick<Machine, "max_workspace_mib" | "workspace_mib" | "allocated_workspace_mib">,
-  capMib: number,
-  ownMib = 0,
+  agent: AgentDiskCap,
 ): DiskBudget {
   const machineMib = machine.max_workspace_mib;
-  const othersMib = Math.max(0, machine.allocated_workspace_mib - ownMib);
+  const othersMib = Math.max(0, machine.allocated_workspace_mib - agent.ownMib * agent.instances);
   const unreservedMib = Math.max(0, machineMib - othersMib);
+  const addsMib = agent.capMib * agent.instances;
   return {
     freeMib:
       machine.workspace_mib === null ? null : Math.max(0, machineMib - machine.workspace_mib),
     othersMib,
     unreservedMib,
-    addsMib: capMib,
+    addsMib,
+    instances: agent.instances,
+    safeCapMib: Math.floor(unreservedMib / agent.instances),
     machineMib,
-    over: capMib > unreservedMib,
+    over: addsMib > unreservedMib,
   };
 }
 

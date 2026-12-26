@@ -46,6 +46,40 @@ export const Running: Story = {
   },
 };
 
+/** An agent with one instance shows only its state. */
+export const OneInstance: Story = {
+  args: {
+    name: "skyzo",
+    tone: "signal",
+    state: "running",
+    instances: null,
+    focus: "One scout. Terminally online. Hunts metas, projects and mints.",
+  },
+};
+
+/** An agent with several instances counts the ones generating. */
+export const SeveralInstances: Story = {
+  args: {
+    name: "skyzo",
+    tone: "signal",
+    state: "running",
+    instances: "2 of 3 running",
+    focus: "One scout. Terminally online. Hunts metas, projects and mints.",
+  },
+};
+
+/** The most instances a plan allows, below the md breakpoint. */
+export const ManyInstancesCompact: Story = {
+  args: {
+    name: "skyzo",
+    tone: "signal",
+    state: "running",
+    instances: "5 of 8 running",
+    compact: true,
+    focus: "One scout. Terminally online. Hunts metas, projects and mints.",
+  },
+};
+
 /** While the inspector loads the agent's live state. */
 export const Connecting: Story = {
   args: {

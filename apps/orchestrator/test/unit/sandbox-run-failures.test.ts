@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asAgentId, primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -10,7 +11,7 @@ import { SandboxError, wrapOpenSandbox } from "../../src/sandbox/sdk.js";
 // What a manager does when the sandbox cannot run one of its commands.
 
 const STANDARD: MachineSpec = { id: "mach_1", orgId: "org_1", box: "standard", cpu: 1, memoryMib: 2048 };
-const SEAT: AgentSeat = { agentId: "a_1", machineId: "mach_1", slot: 2, browserLanguage: "fr-FR" };
+const SEAT: AgentSeat = { agentId: asAgentId("a_1"), instanceId: primaryInstanceId("a_1"), machineId: "mach_1", slot: 2, browserLanguage: "fr-FR" };
 
 /** A manager on a fake SDK whose containers answer each command with `run`. */
 function sandboxesRunning(run: (command: string) => Promise<unknown>): RunSandboxes {

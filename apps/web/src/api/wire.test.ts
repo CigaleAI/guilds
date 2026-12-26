@@ -19,6 +19,7 @@ import {
   parseStudioConnection,
   parseStudioEdit,
   isStudioFocusRequest,
+  isWebSocketClass,
 } from "./wire";
 
 test("the scalar checks admit their own kind only", () => {
@@ -183,4 +184,12 @@ test("noVNC's UI holds an RFB connection once it connects, and none before", () 
   assert.equal(isNovncUi({ rfb: null }), true);
   assert.equal(isNovncUi({ rfb: { focus: call } }), false);
   assert.equal(isNovncUi(undefined), false);
+  assert.equal(isNovncUi({ rfb, connected: true }), true);
+  assert.equal(isNovncUi({ connected: "yes" }), false);
+});
+
+test("a window's WebSocket class is a function with the socket states as statics", () => {
+  assert.equal(isWebSocketClass(Object.assign(() => undefined, { CLOSED: 3 })), true);
+  assert.equal(isWebSocketClass(() => undefined), false);
+  assert.equal(isWebSocketClass({ CLOSED: 3 }), false);
 });

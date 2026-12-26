@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { addAgent } from "../../src/agents/service.js";
@@ -120,6 +121,7 @@ test("studio's State lists the guild's items with who changed and read each one"
         {
           runId: id,
           agentId,
+          instanceId: primaryInstanceId(agentId),
           configSnapshot: runSnapshot(CONFIG),
           systemContent: "system",
           taskContent: "task",

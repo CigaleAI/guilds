@@ -9,6 +9,9 @@ import { incrementUsage } from "./usage.js";
 
 export type VideoJobRow = InferSelectModel<typeof videoJobs>;
 
+/** A settled job, with the instance its run generates on (null for a run written before instances). */
+export type SettledVideoJob = VideoJobRow & { instance_id: string | null };
+
 /** A video job a run's tool call started at its provider. */
 export type NewVideoJob = {
   jobId: string;
@@ -93,9 +96,10 @@ export async function countVideoDownloadFailure(db: Queryable, jobId: string): P
 }
 
 /** The settled jobs whose run is still to be told, of agents no blocking issue disables, the oldest first. */
-export async function listSettledVideoJobs(db: Queryable): Promise<VideoJobRow[]> {
-  const result = await db.query<VideoJobRow>(
-    `SELECT ${VIDEO_JOB_COLUMNS} FROM video_jobs
+export async function listSettledVideoJobs(db: Queryable): Promise<SettledVideoJob[]> {
+  const result = await db.query<SettledVideoJob>(
+    `SELECT ${VIDEO_JOB_COLUMNS}, (SELECT runs.instance_id FROM runs WHERE runs.id = video_jobs.run_id) AS instance_id
+     FROM video_jobs
      WHERE state = 'settled' AND ${withoutOpenBlockingIssue("video_jobs.agent_id")}
      ORDER BY settled_at, id`,
   );

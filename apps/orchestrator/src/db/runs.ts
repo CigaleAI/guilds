@@ -1,7 +1,9 @@
 import type { InferSelectModel } from "drizzle-orm";
-import { RowMissing } from "./errors.js";
+import { InstanceNotReady, RowMissing, ScheduleOccurrenceTaken } from "./errors.js";
+import type { InstanceId } from "../lib/instance-ids.js";
 import { formatJsonb } from "./codecs.js";
-import { type Queryable, stamp, withTransaction } from "./pg.js";
+import { isUniqueViolation, type Queryable, stamp, withTransaction } from "./pg.js";
+import { markScheduleFired, type PlannedWake } from "./schedules.js";
 import { messages, runs, type MessageMetadata, type MessagePayload, type RunError, type RunMetadata, type RunScriptSnapshot, type SecretRef } from "./schema/index.js";
 import { incrementUsage, messageCostUsd } from "./usage.js";
 
@@ -32,6 +34,8 @@ export type RunBaseRow = Pick<
   | "metadata"
   | "kind"
   | "group_chat_through_seq"
+  | "instance_id"
+  | "instance_ordinal"
 >;
 
 export type ActiveRunRow = RunBaseRow & Pick<Run, "config_snapshot">;
@@ -48,6 +52,8 @@ export type RunMessage = [MessagePayload, MessageMetadata];
 export type NewDirectRun = {
   runId: string;
   agentId: string;
+  /** The instance the run belongs to: a `ready` instance of `agentId`. */
+  instanceId: InstanceId;
   configSnapshot: Run["config_snapshot"];
   systemContent: string;
   taskContent: string;
@@ -63,6 +69,8 @@ export type NewDirectRun = {
 export type NewGroupRun = {
   runId: string;
   agentId: string;
+  /** The instance the run belongs to: a `ready` instance of `agentId`. */
+  instanceId: InstanceId;
   configSnapshot: Run["config_snapshot"];
   systemContent: string;
   taskContent: string;
@@ -83,6 +91,8 @@ export type GroupDelivery = Pick<Run, "id" | "agent_id"> & {
 export type NewScheduleRun = {
   runId: string;
   agentId: string;
+  /** The instance the run belongs to: a `ready` instance of `agentId`. */
+  instanceId: InstanceId;
   configSnapshot: Run["config_snapshot"];
   systemContent: string;
   taskContent: string;
@@ -92,12 +102,22 @@ export type NewScheduleRun = {
   memoryPromptHash: string;
   scheduleId?: string | null | undefined;
   runMetadata?: Run["metadata"] | undefined;
+  /** The occurrence a scheduler's run is for, and the schedule's next wake-up; a manual trigger has none. */
+  occurrence?: ScheduleOccurrence | undefined;
 };
+
+/**
+ * The occurrence of a routine a run is for: the due time it was planned at, when it fired, and
+ * the wake-up after it. The run's insert and the schedule's advance commit together.
+ */
+export type ScheduleOccurrence = { scheduledFor: Date; firedAt: Date; next: PlannedWake };
 
 /** A run of any kind and the messages it opens with. */
 export type NewRun = {
   runId: string;
   agentId: string;
+  /** The instance the run belongs to: a `ready` instance of `agentId`. */
+  instanceId: InstanceId;
   kind: string;
   configSnapshot: Run["config_snapshot"];
   systemContent: string;
@@ -108,6 +128,8 @@ export type NewRun = {
   memoryPromptHash: string;
   groupChatThroughSeq?: number | null | undefined;
   scheduleId?: string | null | undefined;
+  /** The routine occurrence the run is for, unique per schedule. */
+  scheduledFor?: Date | null | undefined;
   runMetadata?: Run["metadata"] | undefined;
   wakeGroupMessageId?: number | null | undefined;
   startedByUserId?: string | null | undefined;
@@ -128,6 +150,7 @@ type RoutineRunStatsQueryRow = RunHeaderRow & {
 // The columns a run header reads: no config snapshot, and only the metadata keys a header shows.
 const RUN_HEADER_COLUMNS = `id, agent_id, kind, status, errors, created_at, updated_at,
        system_prompt_hash, task_prompt_hash, memory_prompt_hash, group_chat_through_seq, schedule_id,
+       instance_id, instance_ordinal,
        jsonb_strip_nulls(jsonb_build_object('instruction_hash', metadata->'instruction_hash', 'task_source', metadata->'task_source')) AS metadata`;
 
 const RUN_HEADER_EQUALS: Array<[keyof RunHeaderFilter, string]> = [
@@ -151,6 +174,18 @@ function runHeaderConditions(filter: RunHeaderFilter, values: unknown[]): string
   return conditions;
 }
 
+/** How many active runs each instance of the agent has, by instance id; an instance with none is absent. */
+export async function countActiveRunsByInstance(pool: Queryable, agentId: string): Promise<Map<string, number>> {
+  const result = await pool.query<{ instance_id: string; count: number }>(
+    `SELECT instance_id, count(*)::int AS count
+     FROM runs
+     WHERE agent_id = $1 AND status = 'active' AND instance_id IS NOT NULL
+     GROUP BY instance_id`,
+    [agentId],
+  );
+  return new Map(result.rows.map((row) => [row.instance_id, row.count]));
+}
+
 export async function listActiveRuns(pool: Queryable): Promise<ActiveRunRow[]> {
   const result = await pool.query<ActiveRunRow>(
     `SELECT id, agent_id, status, config_snapshot, errors,
@@ -169,7 +204,7 @@ export async function listRuns(pool: Queryable, agentId: string): Promise<RunRow
     `SELECT id, agent_id, status, config_snapshot, errors,
             created_at, updated_at,
             system_prompt_hash, task_prompt_hash, memory_prompt_hash,
-            metadata, kind, group_chat_through_seq, schedule_id
+            metadata, kind, group_chat_through_seq, schedule_id, instance_id, instance_ordinal
      FROM runs WHERE agent_id = $1 ORDER BY updated_at DESC`,
     [agentId],
   );
@@ -220,7 +255,7 @@ export async function getRun(pool: Queryable, runId: string): Promise<RunRow | n
     `SELECT id, agent_id, status, config_snapshot, errors,
             created_at, updated_at,
             system_prompt_hash, task_prompt_hash, memory_prompt_hash,
-            metadata, kind, group_chat_through_seq, schedule_id
+            metadata, kind, group_chat_through_seq, schedule_id, instance_id, instance_ordinal
      FROM runs WHERE id = $1`,
     [runId],
   );
@@ -237,17 +272,26 @@ export async function insertRun(pool: Queryable, run: NewRun, now: Date): Promis
     ...run.opening,
   ];
   await withTransaction(pool, async (client) => {
+    // The instance is locked against a removal until the run is in: only a ready one takes a run.
+    const instance = await client.query<{ ordinal: number }>(
+      `SELECT ordinal FROM agent_instances WHERE agent_id = $1 AND id = $2 AND state = 'ready' FOR SHARE`,
+      [run.agentId, run.instanceId],
+    );
+    const ordinal = instance.rows[0]?.ordinal;
+    if (ordinal === undefined) {
+      throw new InstanceNotReady(run.instanceId);
+    }
     await client.query(
       `INSERT INTO runs (
          id, agent_id, org_id, status, config_snapshot, created_at, updated_at,
          system_prompt_hash, task_prompt_hash, memory_prompt_hash,
          kind, group_chat_through_seq, metadata, schedule_id,
-         wake_group_message_id, started_by_user_id
+         wake_group_message_id, started_by_user_id, instance_id, instance_ordinal, scheduled_for
        )
        VALUES (
          $1, $2,
          (SELECT p.org_id FROM agents a JOIN guilds p ON p.id = a.guild_id WHERE a.id = $2),
-         'active', $3::jsonb, $4, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13
+         'active', $3::jsonb, $4, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15, $16
        )`,
       [
         run.runId,
@@ -263,6 +307,9 @@ export async function insertRun(pool: Queryable, run: NewRun, now: Date): Promis
         run.scheduleId ?? null,
         run.wakeGroupMessageId ?? null,
         run.startedByUserId ?? null,
+        run.instanceId,
+        ordinal,
+        run.scheduledFor ? stamp(run.scheduledFor) : null,
       ],
     );
     for (const [seq, [payload, metadata]] of rows.entries()) {
@@ -295,6 +342,7 @@ export async function createRun(pool: Queryable, run: NewDirectRun, now: Date): 
     {
       runId: run.runId,
       agentId: run.agentId,
+      instanceId: run.instanceId,
       kind: "direct",
       configSnapshot: run.configSnapshot,
       systemContent: run.systemContent,
@@ -316,6 +364,7 @@ export async function createGroupRun(pool: Queryable, run: NewGroupRun, now: Dat
     {
       runId: run.runId,
       agentId: run.agentId,
+      instanceId: run.instanceId,
       kind: "group",
       configSnapshot: run.configSnapshot,
       systemContent: run.systemContent,
@@ -337,11 +386,35 @@ export async function createScheduleRun(
   run: NewScheduleRun,
   now: Date,
 ): Promise<void> {
+  const { occurrence } = run;
+  if (!occurrence) {
+    await insertScheduleRun(pool, run, now);
+    return;
+  }
+  // The occurrence's run and the schedule's advance commit together, so a restart between them
+  // cannot fire the occurrence again, and a second insert for it is refused by the unique index.
+  try {
+    await withTransaction(pool, async (client) => {
+      await insertScheduleRun(client, run, now);
+      if (run.scheduleId) {
+        await markScheduleFired(client, run.scheduleId, occurrence.firedAt, occurrence.next);
+      }
+    });
+  } catch (error) {
+    if (isUniqueViolation(error) && error.constraint === "runs_schedule_occurrence") {
+      throw new ScheduleOccurrenceTaken(run.scheduleId ?? "");
+    }
+    throw error;
+  }
+}
+
+async function insertScheduleRun(pool: Queryable, run: NewScheduleRun, now: Date): Promise<void> {
   await insertRun(
     pool,
     {
       runId: run.runId,
       agentId: run.agentId,
+      instanceId: run.instanceId,
       kind: "schedule",
       configSnapshot: run.configSnapshot,
       systemContent: run.systemContent,
@@ -351,6 +424,7 @@ export async function createScheduleRun(
       taskPromptHash: run.taskPromptHash,
       memoryPromptHash: run.memoryPromptHash,
       scheduleId: run.scheduleId,
+      scheduledFor: run.occurrence?.scheduledFor ?? null,
       runMetadata: run.runMetadata,
     },
     now,
@@ -435,6 +509,15 @@ export async function appendRunError(
   return result.rows[0]?.errors ?? [];
 }
 
+/** The Memory versions a run keeps in `metadata.memory`; none for a run that keeps none or is gone. */
+export async function getRunMemoryState(pool: Queryable, runId: string): Promise<NonNullable<RunMetadata["memory"]>> {
+  const result = await pool.query<{ memory: RunMetadata["memory"] | null }>(
+    "SELECT metadata->'memory' AS memory FROM runs WHERE id = $1",
+    [runId],
+  );
+  return result.rows[0]?.memory ?? {};
+}
+
 export async function mergeRunMetadata(
   pool: Queryable,
   runId: string,
@@ -462,7 +545,7 @@ export async function reopenRun(pool: Queryable, runId: string, now: Date): Prom
      SET status = 'active',
          metadata = COALESCE(metadata, '{}'::jsonb) || $2::jsonb,
          updated_at = $3
-     WHERE id = $1 AND status = 'completed'`,
+     WHERE id = $1 AND status = 'completed' AND instance_id IS NOT NULL`,
     [runId, formatJsonb({ resumed_at: now.toISOString() }), stamp(now)],
   );
 }
@@ -481,7 +564,7 @@ export async function reopenForWake(
   const result = await pool.query(
     `UPDATE runs
      SET status = 'active', metadata = metadata || $2::jsonb, updated_at = $3
-     WHERE id = $1 AND status = 'completed'`,
+     WHERE id = $1 AND status = 'completed' AND instance_id IS NOT NULL`,
     [runId, formatJsonb({ wake_reopened_generation: generation }), stamp(now)],
   );
   return Boolean(result.rowCount);

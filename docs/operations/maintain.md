@@ -127,14 +127,81 @@ Stop the stack. Put the copy of `STATE_ROOT` back in place, with the
 docker compose up --detach --wait
 ```
 
-To load a dump instead, stop the orchestrator, restore into the
-running database, then start the orchestrator again:
+To load a dump instead, restore it into a new, empty database next to
+the current one, and switch over only when the restore succeeded. The
+current database stays as it is until then, so a missing, unreadable,
+or broken dump changes nothing. Run the block as one script: `set -e`
+stops it at the first failing step, before the switch and before the
+orchestrator starts again.
 
 ```text
+set -eu
 docker compose stop orchestrator
-docker compose exec -T postgres pg_restore -U agent_platform -d agent_platform --clean --if-exists < guilds.dump
+# Fails on a missing or unreadable file, before any database changes.
+docker compose exec -T postgres pg_restore --list < guilds.dump > /dev/null
+docker compose exec -T postgres dropdb -U agent_platform --if-exists agent_platform_restore
+docker compose exec -T postgres createdb -U agent_platform agent_platform_restore
+docker compose exec -T postgres pg_restore -U agent_platform -d agent_platform_restore \
+  --exit-on-error --single-transaction --no-owner < guilds.dump
+# Check the restored data before the switch.
+docker compose exec -T postgres psql -U agent_platform -d agent_platform_restore \
+  -v ON_ERROR_STOP=1 -c 'select count(*) as agents from agents'
+# Switch in one transaction: both renames happen, or neither.
+docker compose exec -T postgres psql -U agent_platform -d postgres -v ON_ERROR_STOP=1 \
+  -c 'begin; alter database agent_platform rename to agent_platform_before_restore; alter database agent_platform_restore rename to agent_platform; commit;'
 docker compose start orchestrator
 ```
+
+If a step before the switch fails, including the switch itself, the
+script stops with the orchestrator stopped and `agent_platform`
+untouched. Fix the dump, or start the orchestrator again on the current
+database with `docker compose start orchestrator`. Any partial
+`agent_platform_restore` is dropped by the next attempt. The switch
+fails, and changes nothing, while an `agent_platform_before_restore`
+from an earlier restore still exists: drop that one first.
+
+Once the switch has committed, `agent_platform` holds the restored data
+and the original is already `agent_platform_before_restore`. If the
+last step fails then, the orchestrator does not start on either
+database: start it on the restored data again with
+`docker compose start orchestrator`, or go back to the original with
+the swap below.
+
+The database from before the restore stays as
+`agent_platform_before_restore`. Once the orchestrator runs well on the
+restored data, drop it:
+
+```text
+docker compose exec -T postgres dropdb -U agent_platform agent_platform_before_restore
+```
+
+To go back to it instead, stop the orchestrator and swap the names.
+Run this block as one script too: `set -e` stops it before the
+orchestrator starts if the swap fails.
+
+```text
+set -eu
+docker compose stop orchestrator
+docker compose exec -T postgres psql -U agent_platform -d postgres -v ON_ERROR_STOP=1 \
+  -c 'begin; alter database agent_platform rename to agent_platform_failed_restore; alter database agent_platform_before_restore rename to agent_platform; commit;'
+docker compose start orchestrator
+```
+
+The swap fails, and changes nothing, while an
+`agent_platform_failed_restore` from an earlier swap still exists. The
+script then stops with the orchestrator stopped and both databases as
+they were. Drop the old one, or rename it, and run the block again:
+
+```text
+docker compose exec -T postgres dropdb -U agent_platform agent_platform_failed_restore
+```
+
+Restore into an empty database. A dump taken before an upgrade does not
+hold the tables later migrations added, and `pg_restore --clean` cannot
+drop a table those tables still point at, so a restore over the upgraded
+database fails and leaves a mix the next start cannot migrate. To go back
+to the version before an upgrade, run that version with the dump made
+before it.
 
 ## Run setup.sh again
 
@@ -168,6 +235,10 @@ docker compose exec orchestrator pnpm sweep:workspaces --age-days 7
 ```
 
 It prints each path it would remove. Add `--apply` to remove them.
+With `--apply`, each removal first checks the owners again under a
+database lock that every new instance or move also takes, so a
+directory that gained an owner after the list was made is kept and
+printed as kept.
 
 An agent's home is also bounded by its `max_workspace_mib`, and a
 machine's directory by the machine's cap

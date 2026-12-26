@@ -1,3 +1,4 @@
+import { type InstanceId } from "../lib/instance-ids.js";
 import path from "node:path";
 import { Type, type Static } from "typebox";
 import { NAME_RE } from "../lib/names.js";
@@ -166,6 +167,11 @@ export function belowMinimumMessage(what: string, needs: AgentNeeds, machine: Pi
   return `${what} needs a machine with at least ${sizeLabel(agentMinimum(needs))}; ${machine.name} has ${sizeLabel(machineSize(machine))}`;
 }
 
+/** Each agent once per slot its instances take: what a machine's load and room count. */
+export function agentsBySlot<T extends Pick<MachineAgent, "slots">>(agents: readonly T[]): T[] {
+  return agents.flatMap((agent) => Array.from({ length: Math.max(1, agent.slots.length) }, () => agent));
+}
+
 /** A machine's planned load: the sum of its agents' minimums. */
 export function plannedLoad(agents: readonly AgentNeeds[]): MachineSize {
   return agents.reduce(
@@ -182,9 +188,9 @@ export function machineCapacity(size: MachineSize): MachineSize {
   return { cpu: size.cpu * OVERCOMMIT.cpu, memory_mib: size.memory_mib * OVERCOMMIT.memory };
 }
 
-/** The disk a machine's agents reserve: the sum of their own disk caps. */
-export function allocatedWorkspaceMib(agents: Array<{ max_workspace_mib: number }>): number {
-  return agents.reduce((sum, agent) => sum + agent.max_workspace_mib, 0);
+/** The disk a machine's agents reserve: their own disk cap once per slot, each instance's home having one. */
+export function allocatedWorkspaceMib(agents: readonly Pick<MachineAgent, "max_workspace_mib" | "slots">[]): number {
+  return agentsBySlot(agents).reduce((sum, agent) => sum + agent.max_workspace_mib, 0);
 }
 
 /** What an agent's slot sets inside its machine. */
@@ -397,7 +403,7 @@ export function machineDirectory(workspaceRoot: string, machineId: string): stri
   return path.join(workspaceRoot, machineId);
 }
 
-/** An agent's home on the host: its folder in its machine's directory. */
-export function agentDirectory(workspaceRoot: string, machineId: string, agentId: string): string {
-  return path.join(workspaceRoot, machineId, agentId);
+/** An instance's home on the host: its folder, named after the instance, in its machine's directory. */
+export function agentDirectory(workspaceRoot: string, machineId: string, instanceId: InstanceId): string {
+  return path.join(workspaceRoot, machineId, instanceId);
 }

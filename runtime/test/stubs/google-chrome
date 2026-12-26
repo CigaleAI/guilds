@@ -1,0 +1,8 @@
+#!/bin/bash
+# Stub Chrome: serves --remote-debugging-port, its arguments kept on its command line, and takes
+# a while to exit on TERM.
+port=""
+for arg in "$@"; do
+  [[ "$arg" != --remote-debugging-port=* ]] || port="${arg#*=}"
+done
+STUB_TERM_SECONDS=0.3 exec python3 "${BASH_SOURCE[0]%/*}/serve.py" "$port" "$@"

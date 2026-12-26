@@ -12,7 +12,7 @@ import {
   type RunTaskSource,
   type RunTypesafe,
 } from "../db/schema/index.js";
-import { promptHash } from "../prompts/index.js";
+import { promptHash, standingForHash } from "../prompts/index.js";
 import { schemasFor } from "../toolbox/index.js";
 import { offeredToolNames } from "../toolbox/offered.js";
 import { firstClassScriptSchemas } from "../toolbox/script.js";
@@ -94,6 +94,8 @@ export type PreparedRun = {
   system: string;
   task: string;
   memory: string;
+  /** The version of the Memory the prompt shows; null when the notes folder holds it. */
+  memoryVersion?: number | null;
   scripts: RunScriptSnapshot[];
   taskSource: RunTaskSource | null;
   typesafe: RunTypesafe | null;
@@ -104,7 +106,7 @@ export function preparedPromptHashes(
   prepared: PreparedRun,
 ): Pick<NewRun, "systemPromptHash" | "taskPromptHash" | "memoryPromptHash"> {
   return {
-    systemPromptHash: promptHash(prepared.standing),
+    systemPromptHash: promptHash(standingForHash(prepared.standing, prepared.agent.id, prepared.agent.instance_id)),
     taskPromptHash: promptHash(prepared.task),
     memoryPromptHash: promptHash(prepared.memory),
   };
@@ -123,6 +125,9 @@ export function preparedRunMetadata(prepared: PreparedRun, extra?: RunTypesafe |
   }
   if (prepared.typesafe || extra) {
     metadata.typesafe = { ...prepared.typesafe, ...extra };
+  }
+  if (prepared.memoryVersion !== undefined && prepared.memoryVersion !== null) {
+    metadata.memory = { tracked: true, seen_version: prepared.memoryVersion };
   }
   return Object.keys(metadata).length ? metadata : undefined;
 }

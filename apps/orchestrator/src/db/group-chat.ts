@@ -439,12 +439,8 @@ export async function postAgentGroupMessage(
         formatJsonb(message.taggedUserIds),
       ],
     );
-    await client.query(
-      `UPDATE agents
-       SET group_chat_delivered_through = GREATEST(group_chat_delivered_through, $2)
-       WHERE id = $1`,
-      [message.agentId, seq],
-    );
+    // The post does not move its author's cursor: only the dispatcher does, to the snapshot a
+    // delivery was given. Another instance of the author may still owe a reply to what came before.
     return inserted.rows[0] ?? null;
   });
 }
