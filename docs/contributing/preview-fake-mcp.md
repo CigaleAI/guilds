@@ -53,7 +53,7 @@ same way. A call sent twice shows as an extra entry in the log.
 
 | Mode | The answer |
 | --- | --- |
-| `failure` (default) | An error, HTTP 500. A token lies across the 200 characters the orchestrator keeps of it |
+| `failure` (default) | An error, HTTP 500. A token lies across its character 200. The orchestrator redacts the whole body, then keeps at most 200 characters of it |
 | `result` | A successful result over 64 KiB. A token lies across the place it is cut |
 
 The model answers each message with one call: in mode `result` when

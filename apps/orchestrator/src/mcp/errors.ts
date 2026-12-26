@@ -34,6 +34,34 @@ export class McpDisconnectedError extends McpError {
   }
 }
 
+const BODY_START_CHARS = 200;
+
+/** The start of a reply's text, ended at a space when it is cut, so that no word and no redaction mark is split. */
+function clipBodyStart(text: string): string {
+  const said = text.trim();
+  return said.length > BODY_START_CHARS ? said.slice(0, BODY_START_CHARS).replace(/\S+$/, "").trimEnd() : said;
+}
+
+/**
+ * A reply whose body is not JSON. Its message has no text of the body, which may echo a credential,
+ * and the body is a private field, so nothing that prints or serialises the error shows it: only
+ * `withRedactedBody` tells what the server said. It is named and reported as an `McpError`.
+ */
+export class McpReplyBodyError extends McpError {
+  readonly #body: string;
+
+  constructor(status: number, body: string) {
+    super(`mcp ${status}: a body that is not JSON`, status);
+    this.#body = body;
+  }
+
+  /** The `McpError` that tells the start of the body. The whole body is redacted before it is cut, as part of a credential is not recognised. */
+  withRedactedBody(redactions: RedactionForms): McpError {
+    const said = clipBodyStart(redact(this.#body, redactions));
+    return new McpError(said ? `mcp ${this.status}: ${said}` : this.message, this.status);
+  }
+}
+
 /** The classes a failure is told by, each with what it is reported as; a subclass comes before the class it extends. */
 const ERROR_CLASSES = [
   [McpSessionGoneError, "McpSessionGoneError"],
@@ -105,6 +133,9 @@ export function parseCallFailure(cause: unknown): CallFailure {
 export function redactedCallError(cause: unknown, redactions: RedactionForms): McpError | McpCallError {
   if (cause instanceof SyntaxError) {
     return new McpCallError("SyntaxError", "a reply could not be parsed");
+  }
+  if (cause instanceof McpReplyBodyError) {
+    return cause.withRedactedBody(redactions);
   }
   const message = redact(errorMessage(cause), redactions);
   if (cause instanceof McpDisconnectedError) {

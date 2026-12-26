@@ -328,8 +328,10 @@ server inside a sandbox. The pool is keyed by login id.
 A server that no longer knows a session answers its next request
 with a 404, or a 400 with no JSON-RPC body. The session then starts
 over and sends that request once more. A reply that is not JSON is an
-error with its status and the start of what the server said, up to 200
-characters and never cut within a word.
+error with its status. A tool call's error also has the start of what
+the server said: the whole body is redacted, then cut to at most 200
+characters and never within a word. Any other request's error, such as
+a listing's, has no text of the body.
 
 The pool knows no connector by name. It asks the connector lookup
 (`src/connectors/registry.ts`) for the server's entry and dispatches

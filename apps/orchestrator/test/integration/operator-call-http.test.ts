@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { OPERATOR_TOOL_RESULT_MAX_BYTES } from "../../src/mcp/operator-call.js";
+import { parseJsonObjectOrFail } from "../helpers/json.js";
 import { callWithRenewedLogin, tokenFragmentsIn, type RenewedOperatorCall } from "../helpers/operator-call-http.js";
 
-/** The characters of a failed reply's body that its error keeps. */
+/** The characters of a failed reply's redacted body that its error keeps. */
 const FAILURE_KEPT_CHARS = 200;
 
 /** Neither the body nor the headers hold any part of a token, and the login was renewed for one repeat of the call. */
@@ -21,13 +22,17 @@ test("an operator's failed call answers 502 with a readable error and no part of
   const call = await callWithRenewedLogin("failure");
   const { tokens, answered, body } = call;
   const across = answered.indexOf(tokens.refreshB);
-  assert.ok(across < FAILURE_KEPT_CHARS && across + tokens.refreshB.length > FAILURE_KEPT_CHARS, "a token lies across the cut");
+  assert.ok(across < FAILURE_KEPT_CHARS && across + tokens.refreshB.length > FAILURE_KEPT_CHARS, "a token lies across character 200");
 
   assert.equal(call.status, 502);
   assertRenewedOnceWithoutTokens(call, 500);
-  const { detail } = JSON.parse(body) as { detail: string };
-  assert.match(detail, /^test_rotating call failed: mcp 500: The test server refused this call\. Old \[REDACTED:/);
-  assert.equal(detail.match(/\[REDACTED:/g)?.length, 3);
+  const { detail } = parseJsonObjectOrFail(body);
+  assert.ok(typeof detail === "string");
+  assert.match(
+    detail,
+    /^test_rotating call failed: mcp 500: The test server refused this call\. Old \[REDACTED:\w+\], renewed \[REDACTED:\w+\], refresh$/,
+    "every mark is whole",
+  );
 });
 
 test("an operator's long result answers 200, truncated, with no part of a token", { timeout: 60_000 }, async () => {
@@ -41,8 +46,9 @@ test("an operator's long result answers 200, truncated, with no part of a token"
 
   assert.equal(call.status, 200);
   assertRenewedOnceWithoutTokens(call, 200);
-  const { content, truncated } = JSON.parse(body) as { content: string; truncated: boolean };
+  const { content, truncated } = parseJsonObjectOrFail(body);
   assert.equal(truncated, true);
+  assert.ok(typeof content === "string");
   assert.match(content, /^The test server answered this call\. Old \[REDACTED:/);
   assert.ok(content.endsWith("\n[truncated]"));
 });

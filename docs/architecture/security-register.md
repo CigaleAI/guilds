@@ -208,7 +208,11 @@ login's own, each renewed one, the instance key of a platform login,
 and the one a pooled session or a GitHub App installation token sends.
 When the call ends it adds those the login then stores, and redacts the
 result, or the message of a new error of the same class and status,
-before any caller cuts it. Each credential is matched as it is and as
+before any caller cuts it. A failed reply that is not JSON is redacted
+whole before the error keeps the start of it, so a credential across
+the cut, or one with whitespace inside it, leaves no part. Outside a
+tool call, such as in a listing or a check of a login, its error has no
+text of the body. Each credential is matched as it is and as
 JSON text escapes it, up to JSON text inside JSON text. A login that
 cannot be decrypted is refused before anything is sent. When the
 stored login cannot be read after the call, the outcome is withheld

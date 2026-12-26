@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MissingSecretError, redact, redactJson, resolveSecrets, withJsonEscapes } from "../../src/secrets/index.js";
+import { parseJsonObjectOrFail } from "../helpers/json.js";
 
 test("resolveSecrets reads selected names", () => {
   const env = { BRAVE_API_KEY: "brave-secret", OTHER: "ignored" };
@@ -45,7 +46,7 @@ test("redactJson numbers redacted keys that collide, in order, and never renames
 });
 
 test("redactJson keeps a field named __proto__ as a field", () => {
-  const value = JSON.parse('{"__proto__":"key"}') as Record<string, string>;
+  const value = parseJsonObjectOrFail('{"__proto__":"key"}');
   assert.equal(JSON.stringify(redactJson(value, { NAME: "key" })), '{"__proto__":"[REDACTED:NAME]"}');
 });
 

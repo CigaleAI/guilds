@@ -42,7 +42,7 @@ function generationLabel(index) {
   return `${String.fromCharCode(65 + (index % 26))}${round || ""}`;
 }
 
-/** A refused call's body. The orchestrator keeps 200 characters of it, a cut inside the last token. */
+/** A refused call's body. Its last token lies across character 200, the length the orchestrator keeps of it once redacted. */
 export function failureText(old, renewed) {
   return `The test server refused this call. Old ${old.access}, renewed ${renewed.access}, refresh ${old.refresh}. Next ${renewed.refresh}. Try again later.`;
 }

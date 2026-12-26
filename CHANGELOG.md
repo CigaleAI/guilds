@@ -35,7 +35,10 @@ withheld without repeating the call. A failed State hook reads
 connector calls name the error's class, from a fixed list, its status,
 and its login, and leave out its message and the name it gives itself. A
 credential that JSON escapes, such as one with a quote or a line break,
-is redacted from results, State, and the Builder's search too
+is redacted from results, State, and the Builder's search too. A
+connector's error that is not JSON is redacted before it is shortened,
+and is shown only for tool calls: connecting, checking, or listing a
+login gives its status alone
 ([SEC-98](docs/architecture/security-register.md#sec-98--a-credential-renewed-during-a-connector-call-was-not-redacted-from-its-outcome),
 [SEC-99](docs/architecture/security-register.md#sec-99--a-failed-connector-calls-raw-exception-was-logged),
 [SEC-100](docs/architecture/security-register.md#sec-100--a-state-hooks-failure-text-entered-state-and-the-logs-and-its-value-kept-a-renewed-credential),

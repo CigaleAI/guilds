@@ -1048,7 +1048,10 @@ text and errors already redacted:
    each secret matched as it is and as JSON text escapes it
    (`withJsonEscapes`, `src/secrets/index.ts`). A failure is a new error
    of the same class and status with its message redacted, without the
-   thrown error's name, stack, or causes. Its class is one of a fixed
+   thrown error's name, stack, or causes. A reply that is not JSON is
+   kept whole and out of the error's message (`McpReplyBodyError`,
+   `src/mcp/errors.ts`) until its body is redacted, and only then cut to
+   200 characters. A failure's class is one of a fixed
    list (`mcpErrorClass`, `src/mcp/errors.ts`), `Error` when it is none
    of the others.
 

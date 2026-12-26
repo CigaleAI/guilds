@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import { parseJsonObjectOrFail } from "./json.js";
 
 export type McpPingFixture = {
   url: string;
@@ -142,7 +143,7 @@ export async function startRenewingMcpFixture(): Promise<RenewingMcpFixture> {
         reply(status, issued ? { access_token: issued, expires_in: 3600, ...renewed } : { error: "invalid_grant" });
         return;
       }
-      const message = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { id?: number; method: string };
+      const message = parseJsonObjectOrFail(Buffer.concat(chunks).toString("utf8"));
       if (message.method !== "tools/call") {
         reply(200, { jsonrpc: "2.0", id: message.id, result: {} });
         return;

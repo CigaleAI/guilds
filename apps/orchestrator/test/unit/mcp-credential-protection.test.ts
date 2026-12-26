@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
+import { inspect } from "node:util";
 import { searchConnectedWorkspace } from "../../src/builder/connected.js";
 import { CONNECTORS } from "../../src/connectors/index.js";
 import type { LoadedConnector } from "../../src/connectors/servers.js";
@@ -9,6 +10,7 @@ import type { McpConnectionRow } from "../../src/db/mcp.js";
 import { generationLive } from "../../src/generation/completion.js";
 import { GithubError } from "../../src/github/index.js";
 import { AgentFileError } from "../../src/lib/agent-file.js";
+import { isJsonObject, type JsonObject } from "../../src/lib/json.js";
 import { McpCallError, McpDisconnectedError, McpError, McpSessionGoneError } from "../../src/mcp/errors.js";
 import { callOwnedConnectionTool, OPERATOR_TOOL_RESULT_MAX_BYTES, OperatorCallError } from "../../src/mcp/operator-call.js";
 import { McpPool, OPERATOR_CALLER, STATE_MAX_BYTES } from "../../src/mcp/pool.js";
@@ -22,6 +24,7 @@ import { withRemainingToolCalls } from "../../src/toolbox/index.js";
 import { HEX_MASTER_KEY, tempDir } from "../helpers/env.js";
 import { FakeDB, FakeSandboxes, fakeStream, makeLoop } from "../helpers/generation.js";
 import { restoreConnectorsAfterEach, runConnectors } from "../helpers/installed.js";
+import { parseJsonObjectOrFail } from "../helpers/json.js";
 import { MemoryMcpDatabase, storedTool } from "../helpers/mcp-database.js";
 import { startRenewingMcpFixture, type RenewingMcpFixture } from "../helpers/mcp-fixture.js";
 import { WITH_QUOTES } from "../helpers/quotes.js";
@@ -81,7 +84,7 @@ function operatorCall(connection: McpConnectionRow, server: LoadedConnector) {
 }
 
 /** Everything written to the log or sent to Sentry while `work` runs, as text, and the lines among it. */
-async function logged(work: () => Promise<unknown>): Promise<{ text: string; lines: Array<Record<string, unknown>> }> {
+async function logged(work: () => Promise<unknown>): Promise<{ text: string; lines: JsonObject[] }> {
   const chunks: string[] = [];
   const reported: string[] = [];
   const { write } = logWriter;
@@ -104,7 +107,7 @@ async function logged(work: () => Promise<unknown>): Promise<{ text: string; lin
   }
   return {
     text: [...chunks, ...reported].join("\n"),
-    lines: chunks.map((chunk) => JSON.parse(chunk) as Record<string, unknown>),
+    lines: chunks.map(parseJsonObjectOrFail),
   };
 }
 
@@ -207,6 +210,53 @@ for (const renewal of RENEWALS) {
   });
 }
 
+/** A credential with whitespace inside it, so the clip of an error's text can end between its words. */
+const SPACED = "synthetic-first-part second-part";
+
+const CLIPPED_BODIES = [
+  { name: "a credential the clip would split", body: `${"safe ".repeat(35)}${SPACED}`, said: "safe ".repeat(35).trimEnd() },
+  {
+    name: "a credential across character 200 whose mark fits",
+    body: `${"safe ".repeat(34)}${SPACED}`,
+    said: `${"safe ".repeat(34)}[REDACTED:mcp_conn_1_used_1]`,
+  },
+  { name: "whitespace before its text", body: `\n \t${"safe ".repeat(35)}${SPACED}\n`, said: "safe ".repeat(35).trimEnd() },
+  { name: "a word across character 200", body: `${"safe ".repeat(38)}uninterrupted again`, said: "safe ".repeat(38).trimEnd() },
+  { name: "only whitespace", body: " \n ", said: "a body that is not JSON" },
+];
+
+for (const { name, body, said } of CLIPPED_BODIES) {
+  test(`a failed call whose body is not JSON and holds ${name} is redacted before it is clipped`, async () => {
+    const server = storedServer();
+    const login = storedLogin(SPACED);
+    fixture.answer = () => ({ status: 500, text: body });
+    const error = await rejection(pool.call(login, server, SEARCH));
+    assert.ok(error instanceof McpError && error.status === 500);
+    assert.doesNotMatch(inspect(error, { showHidden: true }), /synthetic|first-part|second-part/);
+    assert.equal(error.message, `mcp 500: ${said}`);
+
+    const shown = await rejection(operatorCall(login, server));
+    assert.ok(shown instanceof OperatorCallError && shown.status === 502);
+    assert.equal(shown.message, `notion call failed: mcp 500: ${said}`);
+  });
+}
+
+test("a reply that is not JSON to a check, a description or a listing fails with its status and none of its body", async () => {
+  const server = storedServer();
+  const login = storedLogin(A);
+  pool.endpointFetch = async () => new Response(`upstream down for ${A}`, { status: 500 });
+  for (const work of [
+    () => pool.validate(server, { access_token: A }),
+    () => pool.describeEndpoint(login, server),
+    () => pool.syncTools(login, server, { force: true }),
+  ]) {
+    const error = await rejection(work());
+    assert.ok(error instanceof McpError && error.status === 500);
+    assert.equal(error.message, "mcp 500: a body that is not JSON");
+    assert.doesNotMatch(inspect(error, { showHidden: true }), /test-cred|upstream/);
+  }
+});
+
 test("an operator's error is redacted of the login's stored credentials whatever the pool answers", async () => {
   const server = storedServer();
   const login = storedLogin(A);
@@ -244,7 +294,7 @@ async function agentCall(login: McpConnectionRow) {
   ]);
   try {
     const { text, lines } = await logged(() => loop.generator.generate("r_1", 1));
-    const record = db.messages.find((row) => (row.payload as Record<string, unknown>).role === "tool");
+    const record = db.messages.find((row) => isJsonObject(row.payload) && row.payload.role === "tool");
     return {
       record,
       published: JSON.stringify(published),
@@ -263,9 +313,10 @@ test("an agent's failed call whose login was renewed keeps no credential in its 
   fixture.refused = new Set([A]);
   fixture.answer = () => ({ status: 500, text: `upstream down for ${B}` });
   const { record, published, everything, line } = await agentCall(login);
-  const error = (record?.metadata as Record<string, unknown>).error;
+  assert.ok(record && isJsonObject(record.metadata) && isJsonObject(record.payload));
+  const { error } = record.metadata;
   assert.match(String(error), /^mcp 500: upstream down for \[REDACTED:mcp_conn_1_used_\d\]$/);
-  assert.equal((record?.payload as Record<string, unknown>).content, withRemainingToolCalls(`ERROR: ${String(error)}`, 49));
+  assert.equal(record.payload.content, withRemainingToolCalls(`ERROR: ${String(error)}`, 49));
   assert.ok(published.includes("upstream down for"));
   assertNoCredential(everything);
   assert.equal(line?.message, "a connection's tool call failed");
@@ -557,10 +608,11 @@ for (const { name, write } of JSON_WRITERS) {
     runRenewedNotionCall(ESCAPED_A, ESCAPED_B, () => write({ ...page, inner: write(page) }));
     const result = await pool.call(storedLogin(ESCAPED_A), server, SEARCH);
     assertNoEscapedCredential(result);
-    const parsed = JSON.parse(result) as { title: string; inner: string };
+    const parsed = parseJsonObjectOrFail(result);
     assert.equal(parsed.title, "Roadmap");
     assertNoEscapedCredential(stringsIn(parsed).join("\n"));
-    const inner = JSON.parse(parsed.inner) as { title: string };
+    assert.ok(typeof parsed.inner === "string");
+    const inner = parseJsonObjectOrFail(parsed.inner);
     assert.equal(inner.title, "Roadmap");
     assertNoEscapedCredential(stringsIn(inner).join("\n"));
 

@@ -398,22 +398,14 @@ test("a listing with a tool that names none fails", async () => {
   );
 });
 
-test("rpc payload that is not JSON is an McpError with its status and what it said", () => {
+test("rpc payload that is not JSON is an McpError with its status and none of its body", () => {
   assert.throws(
     () => rpcPayload({ status: 502, headers: { "content-type": "text/plain" }, body: "upstream down\n" }),
-    (error: unknown) => error instanceof McpError && error.status === 502 && error.message === "mcp 502: upstream down",
+    (error: unknown) => error instanceof McpError && error.status === 502 && error.message === "mcp 502: a body that is not JSON",
   );
   assert.throws(
     () => rpcPayload({ status: 200, headers: { "content-type": "application/json" }, body: "<html>" }),
     (error: unknown) => error instanceof McpError && error.status === 200,
-  );
-});
-
-test("the start of a body that is not JSON is cut before a word it would split", () => {
-  const body = `${"down ".repeat(38)}test-cred-A-0123456789 again`;
-  assert.throws(
-    () => rpcPayload({ status: 502, body }),
-    (error: unknown) => error instanceof McpError && error.message === `mcp 502: ${"down ".repeat(38).trimEnd()}`,
   );
 });
 

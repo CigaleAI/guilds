@@ -5,7 +5,7 @@ import { keepMatching } from "../lib/decode.js";
 import { isJsonObject, isObjectNode, type JsonObject, type JsonValue } from "../lib/json.js";
 import { assertPublicHost, EndpointError, type HostLookup } from "../net/endpoints.js";
 import { proxyFetch, type FetchFn } from "../net/http.js";
-import { McpError, McpSessionGoneError } from "./errors.js";
+import { McpError, McpReplyBodyError, McpSessionGoneError } from "./errors.js";
 
 export const PROTOCOL_VERSION = "2025-03-26";
 export const LIST_TOOLS_TIMEOUT_MS = 15_000;
@@ -90,20 +90,12 @@ function jsonObjectOf(text: string): JsonObject | null {
   return isJsonObject(parsed) ? parsed : null;
 }
 
-const BODY_START_CHARS = 200;
-
-/** The start of a reply's body, ended at a space when it is cut: part of a credential could not be recognised and redacted. */
-function bodyStart(body: string): string {
-  const said = body.trim();
-  return said.length > BODY_START_CHARS ? said.slice(0, BODY_START_CHARS).replace(/\S+$/, "").trimEnd() : said;
-}
-
-/** The body as a JSON-RPC message, or an `McpError` with the status and the start of the body when it is not JSON. */
+/** The body as a JSON-RPC message, or an `McpReplyBodyError` when it is not JSON. */
 function parsedPayload(contentType: string, response: RpcResponse): JsonRpcMessage | null {
   try {
     return parseMessage(contentType, response.body);
   } catch {
-    throw new McpError(`mcp ${response.status}: ${bodyStart(response.body) || "a body that is not JSON"}`, response.status);
+    throw new McpReplyBodyError(response.status, response.body);
   }
 }
 
