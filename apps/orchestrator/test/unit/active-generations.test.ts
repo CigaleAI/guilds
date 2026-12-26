@@ -8,10 +8,10 @@ import {
   type ActiveGenerationsDatabase,
   type InstanceRef,
 } from "../../src/generation/active-generations.js";
-import { DeliveryBusyError, releaseToWaitPast } from "../../src/groupchat/delivery.js";
-import { AgentDisabledError, ConflictError } from "../../src/generation/errors.js";
+import { AgentDisabledError, CapacityConflictError, ConflictError } from "../../src/generation/errors.js";
 import { asInstanceId } from "../../src/lib/instance-ids.js";
 import { UNLIMITED, type OrgPolicy } from "../../src/policy/index.js";
+import { endsNow } from "../helpers/event.js";
 import { agentRow } from "../helpers/generation.js";
 
 // Phase 2 of agent instances: the claim protocol, holds, and the lifecycle lock that generations
@@ -308,50 +308,59 @@ test("lifecycle locks: exclusive operations on one agent run one after the other
   assert.deepEqual(order.slice(2), ["rename+", "rename-"]);
 });
 
-/** Whether the wait ends within a turn of the event loop. */
-async function endsNow(wait: Promise<void>): Promise<boolean> {
-  const turn = new Promise<false>((resolve) => setImmediate(() => resolve(false)));
-  return Promise.race([wait.then(() => true), turn]);
+/** The refusal of `runId` on the seat by a full plan. */
+async function capacityRefusal(active: ActiveGenerations, runId: string, seat: InstanceRef): Promise<CapacityConflictError> {
+  const claim = active.claim([seat], runId);
+  assert.ok(claim);
+  try {
+    await active.revalidate(claim);
+  } catch (error) {
+    assert.ok(error instanceof CapacityConflictError);
+    return error;
+  }
+  assert.fail("the full plan admitted the generation");
 }
 
-test("a refused claim records its release: waiting past it ends at the next release, not at its own", async () => {
-  const { active } = generations({ max: 1 });
+test("claims a full plan refuses do not end each other's wait for a slot; the slot's release ends both", async () => {
+  const { active, admission } = generations({ max: 1 });
   await active.start("r_1", "a_1", "a_1");
-  const seen = active.lockGeneration;
-  const claim = active.claim([SECOND], "r_2");
-  assert.ok(claim);
-  assert.equal(claim.releasedAt, null);
-  await assert.rejects(active.revalidate(claim), ConflictError);
-  assert.equal(claim.releasedAt, active.lockGeneration);
-  active.release(claim);
-  assert.equal(claim.releasedAt, active.lockGeneration, "a second release changes nothing");
-
-  const waiting = active.waitForLockRelease(releaseToWaitPast(seen, new DeliveryBusyError(claim.releasedAt)));
-  assert.equal(await endsNow(waiting), false, "its own release does not end the wait");
+  const first = await capacityRefusal(active, "r_2", SECOND);
+  const second = await capacityRefusal(active, "r_3", OTHER);
+  assert.ok(first instanceof ConflictError);
+  assert.equal(second.slotReleases, first.slotReleases, "a refused claim's release gives no slot back");
+  const waits = [first, second].map((refusal) => admission.waitForSlotRelease(refusal.slotReleases));
+  assert.deepEqual(await Promise.all(waits.map(endsNow)), [false, false]);
   active.end("r_1");
-  assert.equal(await endsNow(waiting), true, "a later release does");
-});
-
-test("a release between a refused delivery's start and its own release ends its wait at once", async () => {
-  const { active } = generations({ max: 1 });
-  await active.start("r_1", "a_1", "a_1");
-  const seen = active.lockGeneration;
-  const claim = active.claim([SECOND], "r_2");
-  assert.ok(claim);
-  active.end("r_1");
-  active.release(claim);
-  assert.equal(await endsNow(active.waitForLockRelease(releaseToWaitPast(seen, new DeliveryBusyError(claim.releasedAt)))), true);
+  assert.deepEqual(await Promise.all(waits.map(endsNow)), [true, true]);
 });
 
 test("a slot a conversation gives back ends the wait of a generation the plan refused", async () => {
   const { active, admission } = generations({ max: 1 });
   await admission.acquire("studio", "s_1", "org_1", 1);
-  const claim = active.claim([PRIMARY], "r_1");
-  assert.ok(claim);
-  await assert.rejects(active.revalidate(claim), ConflictError);
-  assert.ok(claim.releasedAt);
-  const waiting = active.waitForLockRelease(claim.releasedAt);
+  const refusal = await capacityRefusal(active, "r_1", PRIMARY);
+  const waiting = admission.waitForSlotRelease(refusal.slotReleases);
   assert.equal(await endsNow(waiting), false);
   admission.release("studio", "s_1");
+  assert.equal(await endsNow(waiting), true);
+});
+
+test("an instance slot already held refuses the generation as a conflict that is not one of capacity", async () => {
+  const { active, admission } = generations({ max: 2 });
+  await admission.acquire("agent", "a_1", "org_1", 2);
+  await assert.rejects(
+    active.start("r_1", "a_1", "a_1"),
+    (error) => error instanceof ConflictError && !(error instanceof CapacityConflictError),
+  );
+});
+
+test("releasing a claimed instance wakes whoever waits for a lock release", async () => {
+  const { active } = generations();
+  const claim = active.claim([PRIMARY], "r_1");
+  assert.ok(claim);
+  const seen = active.lockGeneration;
+  const waiting = active.waitForLockRelease(seen);
+  assert.equal(await endsNow(waiting), false);
+  active.release(claim);
+  assert.equal(active.lockGeneration, seen + 1);
   assert.equal(await endsNow(waiting), true);
 });

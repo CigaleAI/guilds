@@ -421,6 +421,10 @@ class FakeRunner implements GroupRunner {
     }
   }
 
+  async waitForSlotRelease(): Promise<void> {
+    throw new Error("this runner refuses no delivery for capacity");
+  }
+
   release(): void {
     this.lockGeneration += 1;
     this.lockEvent.set();

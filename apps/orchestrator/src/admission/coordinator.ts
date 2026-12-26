@@ -1,3 +1,5 @@
+import { AsyncEvent } from "../lib/event.js";
+
 /** What takes a generation slot: an agent's run, a Studio session, or a Builder session. */
 export type WorkloadKind = "agent" | "studio" | "builder";
 
@@ -6,6 +8,20 @@ export class AdmissionConflictError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "AdmissionConflictError";
+  }
+}
+
+/**
+ * A generation refused because the box or its organisation is at its limit, which only a slot
+ * release can lift. `slotReleases` counts the releases up to the refusal, for `waitForSlotRelease`.
+ */
+export class AdmissionCapacityError extends AdmissionConflictError {
+  constructor(
+    message: string,
+    readonly slotReleases: number,
+  ) {
+    super(message);
+    this.name = "AdmissionCapacityError";
   }
 }
 
@@ -23,11 +39,17 @@ function slotKey(kind: WorkloadKind, id: string): string {
 export class AdmissionCoordinator {
   private slots = new Map<string, Slot>();
   private mutex: Promise<void> = Promise.resolve();
-  private readonly releaseListeners: Array<() => void> = [];
+  /** How many slots were given back so far. */
+  private slotReleases = 0;
+  private readonly slotReleased = new AsyncEvent();
 
   /** `maxTotal` caps generations across every organisation; 0 or undefined leaves only the per-plan caps. */
   constructor(private readonly maxTotal = 0) {}
 
+  /**
+   * Takes the workload's slot. A workload that already holds it is refused with
+   * `AdmissionConflictError`; a full box or organisation refuses with `AdmissionCapacityError`.
+   */
   async acquire(
     kind: WorkloadKind,
     id: string,
@@ -50,8 +72,9 @@ export class AdmissionCoordinator {
         );
       }
       if (this.maxTotal > 0 && this.slots.size >= this.maxTotal) {
-        throw new AdmissionConflictError(
+        throw new AdmissionCapacityError(
           "the server is at its generation limit; try again shortly",
+          this.slotReleases,
         );
       }
       if (
@@ -59,7 +82,7 @@ export class AdmissionCoordinator {
         Number.isFinite(maxConcurrent) &&
         this.orgCount(orgId) >= Number(maxConcurrent)
       ) {
-        throw new AdmissionConflictError("plan limit reached: concurrent generations");
+        throw new AdmissionCapacityError("plan limit reached: concurrent generations", this.slotReleases);
       }
       this.slots.set(key, { kind, id, orgId });
     } finally {
@@ -67,15 +90,20 @@ export class AdmissionCoordinator {
     }
   }
 
+  /** Gives the workload's slot back and wakes whoever waits for one; without a slot it does nothing. */
   release(kind: WorkloadKind, id: string): void {
     if (this.slots.delete(slotKey(kind, id))) {
-      for (const listener of this.releaseListeners) listener();
+      this.slotReleases += 1;
+      this.slotReleased.set();
     }
   }
 
-  /** Runs `listener`, synchronously, each time a workload of any kind gives its slot back. */
-  onSlotRelease(listener: () => void): void {
-    this.releaseListeners.push(listener);
+  /** Resolves once a slot of any workload is given back after the release numbered `seen`. */
+  async waitForSlotRelease(seen: number): Promise<void> {
+    while (this.slotReleases <= seen) {
+      this.slotReleased.clear();
+      await this.slotReleased.wait();
+    }
   }
 
   isBusy(kind: WorkloadKind, id: string): boolean {

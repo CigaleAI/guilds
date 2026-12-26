@@ -63,6 +63,8 @@ const previousStream = generationLive.streamCompletion;
 let calls: Hold[] = [];
 /** The agents whose `group.delivery.started` was published in the test under way, in order. */
 let startedEvents: string[] = [];
+/** The agents whose `group.delivery.finished` was published in the test under way, in order. */
+let finishedEvents: string[] = [];
 /** The plan's caps in the test under way; none by default. */
 const caps: Partial<OrgLimits> = {};
 
@@ -96,6 +98,7 @@ before(async () => {
   });
   loop.groupChat.observe(async (_guildId, ...[event, data]) => {
     if (event === "group.delivery.started") startedEvents.push(data.agent_id);
+    if (event === "group.delivery.finished") finishedEvents.push(data.agent_id);
   });
   app = await buildApp(database, {
     db: database.pool,
@@ -119,6 +122,7 @@ afterEach(async () => {
   });
   calls = [];
   startedEvents = [];
+  finishedEvents = [];
 });
 
 after(async () => {
@@ -141,7 +145,11 @@ async function waitUntil(what: string, holds: () => boolean | Promise<boolean>):
 async function newMember(name: string): Promise<Member> {
   const guild = await app.inject({ method: "POST", url: "/api/guilds", headers: OWNER, payload: { name: `${name}-desk` } });
   assert.equal(guild.statusCode, 201, guild.body);
-  const guildId = String(guild.json().id);
+  return addMember(String(guild.json().id), name);
+}
+
+/** A new agent in the guild, created over HTTP. */
+async function addMember(guildId: string, name: string): Promise<Member> {
   const agent = await app.inject({
     method: "POST",
     url: `/api/guilds/${guildId}/agents`,
@@ -204,14 +212,19 @@ function takeInstanceBeforeNextClaim(instanceId: string): Promise<Claim> {
 
 /** Posts a message tagging the agent in its guild's chat; returns the message's seq. */
 async function mention(member: Member, text: string): Promise<number> {
+  return mentionAll(member.guildId, [member], text);
+}
+
+/** Posts one message tagging each of the guild's `members` in its chat; returns the message's seq. */
+async function mentionAll(guildId: string, members: Member[], text: string): Promise<number> {
   const posted = await app.inject({
     method: "POST",
-    url: `/api/guilds/${member.guildId}/group-chat/messages`,
+    url: `/api/guilds/${guildId}/group-chat/messages`,
     headers: OWNER,
-    payload: { content: `@${member.name} ${text}` },
+    payload: { content: `${members.map((member) => `@${member.name}`).join(" ")} ${text}` },
   });
   assert.equal(posted.statusCode, 202, posted.body);
-  assert.deepEqual(posted.json().tagged_agent_ids, [member.agentId]);
+  assert.deepEqual(new Set(posted.json().tagged_agent_ids), new Set(members.map((member) => member.agentId)));
   return Number(posted.json().seq);
 }
 
@@ -340,7 +353,7 @@ test("a delivery that loses its free instance before its claim waits for a relea
   assert.equal((await groupRuns(member.agentId)).length, 1);
 });
 
-test("a delivery the plan's concurrent runs refuse waits for a release instead of retrying", { timeout: 60_000 }, async () => {
+test("a delivery the plan's concurrent runs refuse waits for a slot release instead of retrying", { timeout: 60_000 }, async () => {
   const member = await newMember("capped");
   await addSecondInstance(member.agentId);
   const direct = await holdDirectRun(member.agentId, member.agentId);
@@ -350,8 +363,7 @@ test("a delivery the plan's concurrent runs refuse waits for a release instead o
   const seq = await mention(member, "when the plan has room");
   await waitUntil("the delivery is attempted", () => startedEvents.length > 0);
   await sleep(RETRY_WATCH_MS);
-  const attempts = startedEvents.length;
-  assert.ok(attempts <= 2, `${attempts} deliveries were announced in ${RETRY_WATCH_MS} ms`);
+  assert.deepEqual(startedEvents, [member.agentId], "one delivery is attempted");
   assert.deepEqual(await groupRuns(member.agentId), [], "no group run is created");
   assert.equal(await cursorOf(member.agentId), cursor, "the cursor stays");
 
@@ -363,7 +375,48 @@ test("a delivery the plan's concurrent runs refuse waits for a release instead o
     (await groupRuns(member.agentId)).map((run) => [run.status, run.through_seq]),
     [["completed", seq]],
   );
-  assert.equal(startedEvents.length, attempts + 1, "the release starts one delivery");
+  assert.deepEqual(startedEvents, [member.agentId, member.agentId], "the release starts one delivery");
+});
+
+test("two deliveries the plan refuses together do not wake each other, and each slot release admits one", { timeout: 60_000 }, async () => {
+  const holder = await newMember("holder");
+  const left = await newMember("left");
+  const right = await addMember(left.guildId, "right");
+  const members = [left, right];
+  const direct = await holdDirectRun(holder.agentId, holder.agentId);
+  const cursors = await Promise.all(members.map((member) => cursorOf(member.agentId)));
+  caps.maxConcurrentRuns = 1;
+
+  const seq = await mentionAll(left.guildId, members, "when the plan has room");
+  await waitUntil("both deliveries are attempted", () => members.every((member) => startedEvents.includes(member.agentId)));
+  await sleep(RETRY_WATCH_MS);
+  assert.equal(startedEvents.length, 2, "each delivery is attempted once");
+  assert.deepEqual(await Promise.all(members.map((member) => groupRuns(member.agentId))), [[], []], "no group run is created");
+  assert.deepEqual(await Promise.all(members.map((member) => cursorOf(member.agentId))), cursors, "the cursors stay");
+
+  direct.hold.resolve();
+  const firstCall = await callAfter(1);
+  await sleep(RETRY_WATCH_MS);
+  const runs = await Promise.all(members.map((member) => groupRuns(member.agentId)));
+  const admitted = members.filter((_, index) => runs[index]?.length === 1);
+  const refused = members.filter((_, index) => runs[index]?.length === 0);
+  assert.deepEqual([admitted.length, refused.length], [1, 1], "the slot admits one delivery");
+  assert.equal(startedEvents.length, 4, "the release has each delivery attempted once more");
+  assert.deepEqual(finishedEvents, []);
+
+  firstCall.resolve();
+  (await callAfter(2)).resolve();
+  await waitUntil("both deliveries finish", () => finishedEvents.length >= 2);
+  await sleep(SETTLE_MS);
+  assert.deepEqual(finishedEvents, [...admitted, ...refused].map((member) => member.agentId), "each is delivered once, in turn");
+  assert.equal(startedEvents.length, 5, "the second release starts the delivery still waiting");
+  for (const member of members) {
+    assert.deepEqual(
+      (await groupRuns(member.agentId)).map((run) => [run.status, run.through_seq]),
+      [["completed", seq]],
+    );
+    assert.equal(await cursorOf(member.agentId), seq);
+  }
 });
 
 test("a mention waits while a move holds the agent, and a move is refused while any instance generates", { timeout: 60_000 }, async () => {

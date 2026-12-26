@@ -124,6 +124,7 @@ export class GenerationLoop implements GroupRunner {
   attachments: AttachmentService | null;
   policy: OrgPolicy;
   credentials: ModelCredentialsProvider;
+  private readonly admission: AdmissionCoordinator;
   generations: ActiveGenerations;
   events: RunEventBus;
   machines: AgentMachines;
@@ -152,7 +153,8 @@ export class GenerationLoop implements GroupRunner {
     this.files = services.files ?? null;
     this.attachments = services.attachments ?? null;
     this.policy = services.policy ?? OPEN_POLICY;
-    this.generations = new ActiveGenerations(db, services.admission ?? new AdmissionCoordinator(), this.policy);
+    this.admission = services.admission ?? new AdmissionCoordinator();
+    this.generations = new ActiveGenerations(db, this.admission, this.policy);
     this.events = services.events;
     this.credentials = services.credentials;
     this.machines = new AgentMachines({ db, sandboxes, workspaceRoot, generations: this.generations }, timings.idleTimeoutMs);
@@ -352,6 +354,10 @@ export class GenerationLoop implements GroupRunner {
 
   async waitForLockRelease(seen: number): Promise<void> {
     return this.generations.waitForLockRelease(seen);
+  }
+
+  async waitForSlotRelease(seen: number): Promise<void> {
+    return this.admission.waitForSlotRelease(seen);
   }
 
   /**

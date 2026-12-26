@@ -478,11 +478,14 @@ snapshot unchanged: the agent stays pending and later gets a fresh run
 with the newer history.
 
 When every instance of a selected recipient is busy, including with a
-routine, its delivery waits for a release. An instance taken between
-that check and the delivery's own claim makes the delivery wait the
-same way. A delivery refused at admission, because the plan's
-concurrent runs are taken, waits for a later release than that of its
-own claim. The cursor does not advance until delivery succeeds or fails.
+routine, its delivery waits for an instance release: a run ending, or
+maintenance letting go. An instance taken between that check and the
+delivery's own claim makes the delivery wait the same way. A delivery
+refused at admission, because the plan's concurrent runs or the
+server's generation limit are taken, waits for an admission slot
+release (`waitForSlotRelease`): a run, a Studio turn, or a Builder turn
+ending. Each slot release has every such delivery try once more. The
+cursor does not advance until delivery succeeds or fails.
 
 Each delivery's run id is chosen by the dispatcher when the delivery
 starts, kept from preparation to completion, and published on

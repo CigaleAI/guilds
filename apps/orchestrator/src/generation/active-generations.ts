@@ -1,5 +1,5 @@
 import { writeLog } from "../observability/log.js";
-import { AdmissionConflictError, type AdmissionCoordinator } from "../admission/coordinator.js";
+import { AdmissionCapacityError, AdmissionConflictError, type AdmissionCoordinator } from "../admission/coordinator.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import { getOpenBlockingIssue } from "../db/blocking-issues.js";
 import { listInstances, type InstanceRow } from "../db/instances.js";
@@ -11,7 +11,7 @@ import { executionLimits, type OrgPolicy } from "../policy/index.js";
 import type { SandboxHandle } from "../sandbox/sdk.js";
 import { CancelEvent } from "../toolbox/index.js";
 import { dispatchOrder, firstEligible, leastLoaded, type DispatchInstance } from "./dispatch.js";
-import { AgentDisabledError, ConflictError, RunRequestError } from "./errors.js";
+import { AgentDisabledError, CapacityConflictError, ConflictError, RunRequestError } from "./errors.js";
 
 /** The refusal of a routine run while another run of the same routine generates. */
 export const ROUTINE_RUNNING = "the routine is already running";
@@ -59,8 +59,6 @@ export type Claim = InstanceRef & {
   /** The organisation whose admission slot revalidation took, keyed by instance id. */
   admittedOrg: string | null;
   state: "claimed" | "begun" | "released";
-  /** `lockGeneration` right after the claim was released without beginning; null until then. */
-  releasedAt: number | null;
 };
 
 /** A run that generates: its claim, how it is cancelled, and the work in flight for it. */
@@ -84,8 +82,8 @@ type LifecycleLock = { exclusive: boolean; shared: number };
  * or gives it back (`release`). A hold on an instance, an agent, or a guild makes those seats
  * unavailable to claims, and is refused while one of them is claimed. Each agent's lifecycle
  * lock, shared or exclusive, keeps maintenance operations on it one at a time. Every decision is
- * made synchronously on in-memory state, so a claim and a hold never both succeed. Each release,
- * an admission slot's included, bumps `lockGeneration` and wakes whoever waits for one.
+ * made synchronously on in-memory state, so a claim and a hold never both succeed. Each release
+ * bumps `lockGeneration` and wakes whoever waits for one.
  */
 export class ActiveGenerations {
   lockGeneration = 0;
@@ -104,9 +102,7 @@ export class ActiveGenerations {
     private readonly db: ActiveGenerationsDatabase,
     private readonly admission: AdmissionCoordinator,
     private readonly policy: OrgPolicy,
-  ) {
-    admission.onSlotRelease(() => this.notifyRelease());
-  }
+  ) {}
 
   isGenerating(runId: string): boolean {
     return this.runs.has(runId);
@@ -187,7 +183,7 @@ export class ActiveGenerations {
     if (seat === undefined) {
       return null;
     }
-    const claim: Claim = { ...seat, runId, scheduleId, admittedOrg: null, state: "claimed", releasedAt: null };
+    const claim: Claim = { ...seat, runId, scheduleId, admittedOrg: null, state: "claimed" };
     this.claims.set(seat.instanceId, claim);
     if (scheduleId !== null) {
       this.schedules.set(scheduleId, runId);
@@ -199,7 +195,8 @@ export class ActiveGenerations {
    * Revalidates a claim outside the protocol: the instance is still `ready` on the same machine,
    * the agent has no open blocking issue, and its organisation's concurrent-generation limit
    * admits it, keyed by instance id. Any refusal releases the claim and throws: `ConflictError`
-   * when the instance changed or was removed or the plan is full, 404 for a missing agent, `AgentDisabledError` for a blocking issue.
+   * when the instance changed or was removed, `CapacityConflictError` when the plan or the box is
+   * full, 404 for a missing agent, `AgentDisabledError` for a blocking issue.
    */
   async revalidate(claim: Claim): Promise<void> {
     try {
@@ -259,15 +256,13 @@ export class ActiveGenerations {
 
   /**
    * Gives back a claim that did not begin: the instance, its schedule, and the admission slot
-   * revalidation took. Its `releasedAt` is recorded in the same step, so every later release is
-   * numbered above it. Releasing twice, or after `begin`, does nothing.
+   * revalidation took. Releasing twice, or after `begin`, does nothing.
    */
   release(claim: Claim): void {
     if (claim.state !== "claimed") {
       return;
     }
     this.free(claim);
-    claim.releasedAt = this.lockGeneration;
   }
 
   /**
@@ -496,7 +491,11 @@ export class ActiveGenerations {
     return run.settling;
   }
 
-  /** Takes the claim's admission slot, keyed by instance id, under its organisation's limit on concurrent runs. */
+  /**
+   * Takes the claim's admission slot, keyed by instance id, under its organisation's limit on
+   * concurrent runs. A full plan or box refuses with `CapacityConflictError`, a slot already held
+   * for the instance with `ConflictError`.
+   */
   private async admit(claim: Claim, orgId: string): Promise<void> {
     const max = (await executionLimits(this.policy, orgId)).maxConcurrentRuns ?? undefined;
     try {
@@ -509,7 +508,9 @@ export class ActiveGenerations {
           run_id: claim.runId,
           operation: "generation.admit",
         });
-        throw new ConflictError(error.message);
+        throw error instanceof AdmissionCapacityError
+          ? new CapacityConflictError(error.message, error.slotReleases)
+          : new ConflictError(error.message);
       }
       throw error;
     }

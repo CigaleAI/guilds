@@ -240,7 +240,7 @@ describe("generation failures carried on past", { concurrency: 1 }, () => {
     const { loop, db } = await seededLoop();
     db.due_schedules = [scheduleRow()];
     loop.runs.deliverScheduleRun = async () => {
-      throw new DeliveryBusyError();
+      throw new DeliveryBusyError({ release: "instance" });
     };
     const lines = await loggedLines(() => loop.runs.fireDueSchedules(new Date()));
     assert.deepEqual(db.fired, []);

@@ -8,21 +8,18 @@ export class DeliveryCreateError extends Error {
   }
 }
 
-/** The delivery found no instance it may start on. `releasedAt` numbers the release of the claim it gave back, if it had one. */
+/**
+ * The release that may let a refused delivery start: an admission slot's, after the one numbered
+ * `seen`, when the plan or the box is full; otherwise an instance's.
+ */
+export type AwaitedRelease = { release: "slot"; seen: number } | { release: "instance" };
+
+/** The delivery may not start until the release it awaits. */
 export class DeliveryBusyError extends Error {
-  constructor(readonly releasedAt: number | null = null) {
+  constructor(readonly awaited: AwaitedRelease) {
     super("busy");
     this.name = "DeliveryBusyError";
   }
-}
-
-/**
- * The release a refused delivery waits past, given the last one `seen` before its attempt: its
- * own when that is the only one since, so it does not wake itself. Any other release since may
- * have come after the refusal was decided, so the wait then ends at once.
- */
-export function releaseToWaitPast(seen: number, error: DeliveryBusyError): number {
-  return error.releasedAt === seen + 1 ? error.releasedAt : seen;
 }
 
 /** The delivery's agent is disabled by an open blocking issue: the delivery is put off until the issue is resolved. */
@@ -48,7 +45,10 @@ export type GroupDelivery = {
 export type GroupRunner = {
   /** Whether a group run of the agent would find an instance available now. */
   canTakeGroupDelivery(agentId: string): Promise<boolean>;
+  /** Resolves once an instance, or a hold on it, is released after the release numbered `seen`. */
   waitForLockRelease(seen: number): Promise<void>;
+  /** Resolves once an admission slot is released after the release numbered `seen`. */
+  waitForSlotRelease(seen: number): Promise<void>;
   deliverGroupRun(delivery: GroupDelivery): Promise<void>;
   /** Stops the run, if it is still generating; a run not yet created or already ended is left alone. */
   cancelRun(runId: string): Promise<void>;

@@ -34,6 +34,7 @@ import { planAfterFire, rowTiming } from "../schedules/timing.js";
 import { ROUTINE_RUNNING, type ActiveGenerations, type Claim } from "./active-generations.js";
 import {
   AgentDisabledError,
+  CapacityConflictError,
   ConflictError,
   isAdmissionRefusal,
   logOperationFailure,
@@ -459,16 +460,20 @@ export class Runs {
 
   /**
    * Claims the seat's instance and starts the delivered run on it, through `prepareRun`; returns
-   * whether the run started. A delivery to a busy agent or instance, or one that became busy
-   * before admission, waits for it to be free; one a blocking issue disabled puts the delivery off.
+   * whether the run started. A delivery refused at the plan's or the box's limit waits for a slot
+   * release; one to a busy agent or instance, or one that became busy before admission, waits for
+   * an instance release; one a blocking issue disabled puts the delivery off.
    */
   private async startDelivery(seat: DeliverySeat, prepareRun: ClaimedRunPreparation): Promise<boolean> {
     const claim = await this.claimDelivery(seat);
     try {
       return await this.generateClaimed(claim, prepareRun);
     } catch (error) {
+      if (error instanceof CapacityConflictError) {
+        throw new DeliveryBusyError({ release: "slot", seen: error.slotReleases });
+      }
       if (error instanceof ConflictError) {
-        throw new DeliveryBusyError(claim.releasedAt);
+        throw new DeliveryBusyError({ release: "instance" });
       }
       if (error instanceof AgentDisabledError || error instanceof PolicyError) {
         throw new DeliveryDisabledError(error.message);
@@ -489,7 +494,7 @@ export class Runs {
       throw error;
     }
     if (claim === null) {
-      throw new DeliveryBusyError();
+      throw new DeliveryBusyError({ release: "instance" });
     }
     return claim;
   }

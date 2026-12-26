@@ -11,7 +11,6 @@ import {
   DeliveryCreateError,
   deliveriesToStart,
   interruptTargets,
-  releaseToWaitPast,
   withActiveCursors,
   type ActiveDelivery,
   type DeliveryStart,
@@ -714,9 +713,9 @@ export class GroupChat {
   }
 
   /**
-   * A busy agent waits for a release other than its delivery's own. A disabled agent's delivery is
-   * put off: its cursor stays, so the chat delivers to it once its blocking issue is resolved. Any
-   * other failure is recorded and moves on.
+   * A busy delivery waits for the release it awaits, its cursor kept. A disabled agent's delivery
+   * is put off: its cursor stays, so the chat delivers to it once its blocking issue is resolved.
+   * Any other failure is recorded and moves on.
    */
   async _delivery_error(
     guildId: string,
@@ -725,7 +724,8 @@ export class GroupChat {
   ): Promise<void> {
     const { error, seen } = failure;
     if (error instanceof DeliveryBusyError) {
-      await this._runner?.waitForLockRelease(releaseToWaitPast(seen, error));
+      const { awaited } = error;
+      await (awaited.release === "slot" ? this._runner?.waitForSlotRelease(awaited.seen) : this._runner?.waitForLockRelease(seen));
       return;
     }
     if (error instanceof DeliveryDisabledError) {
