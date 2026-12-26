@@ -1,0 +1,55 @@
+# The rotating connector and scripted model of a preview (docs/contributing/preview-fake-mcp.md),
+# merged after docker-compose.preview.yml when PREVIEW_FAKE_MCP is 1. The sidecar publishes no port
+# and has no route out: the orchestrator reaches it on their own network, and a reviewer reaches its
+# call log through Caddy's password.
+services:
+  fake-mcp:
+    # The orchestrator image's Node (apps/orchestrator/Dockerfile).
+    image: node:24.21.0-bookworm-slim@sha256:2fe369e969550cde8e867afc3fe370b260140cab4a23d467074295b42163d553
+    command: ["node", "/srv/fake-mcp/server.mjs"]
+    init: true
+    user: node
+    environment:
+      FAKE_MCP_ACCESS_TOKEN: "${FAKE_MCP_ACCESS_TOKEN:?scripts/preview-stack.sh up generates it}"
+      FAKE_MCP_REFRESH_TOKEN: "${FAKE_MCP_REFRESH_TOKEN:?scripts/preview-stack.sh up generates it}"
+    volumes:
+      - ./scripts/preview/fake-mcp:/srv/fake-mcp:ro
+    networks:
+      fake-mcp:
+        aliases:
+          - test-rotating.invalid
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8082/calls').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    restart: "no"
+
+  orchestrator:
+    networks:
+      - default
+      - fake-mcp
+    depends_on:
+      fake-mcp:
+        condition: service_healthy
+
+  caddy:
+    networks:
+      - default
+      - fake-mcp
+    volumes:
+      - ./scripts/preview/Caddyfile.fake-mcp:/etc/caddy/Caddyfile:ro
+
+networks:
+  # The orchestrator refuses an MCP endpoint at a private address and looks up its OAuth endpoints
+  # itself, so the fake's address is in a range kept for documentation (RFC 5737), which is not
+  # private and which no host on the internet has.
+  fake-mcp:
+    internal: true
+    ipam:
+      config:
+        - subnet: 203.0.113.0/29

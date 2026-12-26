@@ -1,0 +1,12 @@
+# scripts/preview/Caddyfile for a preview with the rotating connector
+# (docker-compose.preview-fake-mcp.yml): the same site and password, and under /__fake-mcp/ the
+# sidecar's call log and tokens.
+:80 {
+	basic_auth {
+		preview {$PREVIEW_PASSWORD_HASH}
+	}
+	handle_path /__fake-mcp/* {
+		reverse_proxy fake-mcp:8082
+	}
+	reverse_proxy orchestrator:8080
+}

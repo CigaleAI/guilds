@@ -214,6 +214,8 @@ For the people who change the code.
   versions, pull requests
 - [Development](contributing/development.md) — the development
   stack, Make targets, tests, the check, CI
+- [Preview with a rotating connector](contributing/preview-fake-mcp.md)
+  — a fake connector and a scripted model for checking redaction
 - [Code guidelines](contributing/code-guidelines.md) — names,
   functions, boundaries, docs
 - [The rules in brief](contributing/rules-in-brief.md) — the code

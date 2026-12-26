@@ -253,6 +253,11 @@ without the model and the agent. `scripts/preview-stack.sh down`
 (`make preview-down`) removes the containers, the built image, and
 the state directory.
 
+With the label `preview-fake-mcp`, a preview also carries a fake
+connector whose credential is renewed during a call, and a scripted
+model that calls it
+([Preview with a rotating connector](preview-fake-mcp.md)).
+
 ## Tests
 
 The orchestrator's tests run on Node's test runner through `tsx`
