@@ -15,7 +15,9 @@ import { parseStudioWidget } from "../../api/wire";
  * note's title, "degen · about", "leads · table".
  */
 export function editTargetLabel(edit: EditWidget["edit"]): string {
-  return editTargetLabels[edit.kind ?? "guild"](edit.target ?? {}, edit);
+  return edit.kind
+    ? editTargetLabels[edit.kind](edit.target ?? {}, edit)
+    : "a change this app does not recognise";
 }
 
 /** The agent an edit names, by name, else by id. */
@@ -28,7 +30,7 @@ function fileName(target: EditTarget): string {
   return target.title || target.display_path?.split("/").pop() || "note";
 }
 
-/** What each kind of edit changes, in words; an edit without a kind changes the guild. */
+/** What each kind of edit changes, in words. */
 const editTargetLabels: Record<EditKind, (target: EditTarget, edit: EditWidget["edit"]) => string> =
   {
     memory: (target) => `${editAgentName(target)} · Memory`,

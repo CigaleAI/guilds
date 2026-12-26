@@ -24,7 +24,8 @@ import {
   type EditScope,
   type StudioEditView,
 } from "./edits.js";
-import { StudioConflictError, StudioUnprocessableError } from "./errors.js";
+import { StudioConflictError, StudioError, StudioUnprocessableError } from "./errors.js";
+import { clearLostFocus } from "./guild-focus.js";
 import { withLockedSession } from "./session-lock.js";
 import { assertLive, listSessionMessages, sourceGuildSnapshot, type LiveStudioSession } from "./session.js";
 
@@ -153,6 +154,28 @@ async function applyLocked(
   return applied;
 }
 
+/**
+ * What `work` on an edit request gives. When it is refused, a guild focus whose guild `user` no
+ * longer sees is cleared before the refusal is thrown. `work` holds its own transaction, so the
+ * clear outlives the rollback.
+ */
+async function clearLostFocusOnRefusal<T>(
+  db: Queryable,
+  session: StudioSessionRow,
+  user: UserRow,
+  work: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    // Any refusal can come from a guild lost midway, such as a guild not found after the focus was checked.
+    if (error instanceof StudioError) {
+      await clearLostFocus(db, { orgId: session.org_id, user }, session.id);
+    }
+    throw error;
+  }
+}
+
 /** The edit request at `seq` of the session's log as `user` reviews it; StudioUnprocessableError when its source guild is gone. */
 export async function viewEditRequest(
   deps: EditDeps,
@@ -166,7 +189,7 @@ export async function viewEditRequest(
   }
   const record = await loadEditRecord(deps.db, session.id, seq);
   const scope = await editScope(deps.db, { ...session, source_guild_id: sourceGuildId }, user);
-  return viewEdit(deps, scope, record);
+  return clearLostFocusOnRefusal(deps.db, session, user, () => viewEdit(deps, scope, record));
 }
 
 /** Applies the pending edit request at `seq` of a live session's log as `user`, and announces it; the request as it stands after. */
@@ -178,10 +201,12 @@ export async function applyEditRequest(
 ): Promise<StudioEditView> {
   assertLive(session);
   const scope = await editScope(deps.db, session, user);
-  const outcome = await withLockedSession(deps.db, session.id, async (client) => {
-    const record = await loadPendingEdit(client, session.id, seq);
-    return { record, applied: await applyLocked(deps, client, { session, user, scope }, record) };
-  });
+  const outcome = await clearLostFocusOnRefusal(deps.db, session, user, () =>
+    withLockedSession(deps.db, session.id, async (client) => {
+      const record = await loadPendingEdit(client, session.id, seq);
+      return { record, applied: await applyLocked(deps, client, { session, user, scope }, record) };
+    }),
+  );
   if (outcome.applied.renamedAgent) {
     await moveRenamedAgentNotes(deps, scope, seq, outcome.applied.renamedAgent);
   }
@@ -198,9 +223,9 @@ export async function declineEditRequest(
 ): Promise<StudioEditView> {
   assertLive(session);
   const scope = await editScope(deps.db, session, user);
-  await withLockedSession(deps.db, session.id, async () => {
-    const record = await loadPendingEdit(deps.db, session.id, seq);
-    await markEdit(deps.db, session.id, record, { status: "declined", version: null, userId: user.id });
+  await withLockedSession(deps.db, session.id, async (client) => {
+    const record = await loadPendingEdit(client, session.id, seq);
+    await markEdit(client, session.id, record, { status: "declined", version: null, userId: user.id });
   });
   return viewEdit(deps, scope, await loadEditRecord(deps.db, session.id, seq));
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { FastifyInstance } from "fastify";
+import type pg from "pg";
 import { buildApp } from "../../src/app.js";
 import { addAgent } from "../../src/agents/service.js";
 import { listAccess } from "../../src/artifacts/access-lists.js";
@@ -12,9 +13,17 @@ import { artifactStore, homedActor, type ArtifactStore } from "../../src/artifac
 import { getAgent } from "../../src/db/agents.js";
 import type { Database } from "../../src/db/client.js";
 import { listConfigChanges } from "../../src/db/config-changes.js";
-import { insertConversationMessage, nextConversationSeq } from "../../src/db/conversations.js";
-import { hiddenGuildsFor, insertGuild, setGuildOperator } from "../../src/db/guilds.js";
+import {
+  getConversationMessage,
+  insertConversationMessage,
+  listConversationMessages,
+  nextConversationSeq,
+  updateConversationMessage,
+  type ConversationMessageRow,
+} from "../../src/db/conversations.js";
+import { getGuild, hiddenGuildsFor, insertGuild, setGuildOperator } from "../../src/db/guilds.js";
 import { insertMember, insertOrg } from "../../src/db/orgs.js";
+import { withTransaction } from "../../src/db/pg.js";
 import { getStudioSession } from "../../src/db/studio.js";
 import { insertUser } from "../../src/db/users.js";
 import { MemoryBlobStore } from "../../src/lib/blob-store.js";
@@ -24,6 +33,8 @@ import { NotesStore } from "../../src/notes/store.js";
 import { agentSchedules } from "../../src/schedules/service.js";
 import { agentScripts } from "../../src/scripts/catalog.js";
 import { connect } from "../../src/seed/connect.js";
+import { viewEditRequest } from "../../src/studio/edit-answers.js";
+import { findEditRecord, markEdit } from "../../src/studio/edits.js";
 import { StudioService } from "../../src/studio/index.js";
 import { studioToolMap, type StudioToolCall, type StudioToolDeps } from "../../src/studio/tools.js";
 import { systemActor } from "../helpers/agents.js";
@@ -48,6 +59,7 @@ const dbName = uniqueDbName("agent_platform_studio_cross_guild");
 let database: Database;
 let app: FastifyInstance;
 let artifacts: ArtifactStore;
+let studio: StudioService;
 let toolDeps: StudioToolDeps;
 let notes: NotesStore;
 /** How Studio moves a renamed agent's notes folder; a test that fails the move replaces it. */
@@ -65,7 +77,7 @@ before(async () => {
   artifacts = artifactStore(db, templatesRoot());
   const scripts = agentScripts(db);
   const schedules = agentSchedules(db);
-  const studio = new StudioService({
+  studio = new StudioService({
     db,
     artifacts,
     scripts,
@@ -233,6 +245,22 @@ class Coach {
     });
     return { status: response.statusCode, body: response.body };
   }
+
+  /** Opens the session as the app does, which clears a lost focus. */
+  async reopen(): Promise<void> {
+    const response = await app.inject({ method: "GET", url: `/api/studio/sessions/${this.sessionId}`, headers: AUTH });
+    assert.equal(response.statusCode, 200, response.body);
+  }
+
+  async message(seq: number): Promise<ConversationMessageRow> {
+    const message = await getConversationMessage(database.pool, "studio", this.sessionId, seq);
+    assert.ok(message);
+    return message;
+  }
+
+  async lastMessage(): Promise<ConversationMessageRow> {
+    return this.message((await nextConversationSeq(database.pool, "studio", this.sessionId)) - 1);
+  }
 }
 
 /** A note homed in `guild_src` that it writes, and its display path and id. */
@@ -387,6 +415,250 @@ test("a focus lost with its guild stays cleared once the guild is seen again, an
     assert.deepEqual(await grantsOf(note.id), ["guild:guild_src:write"], observer);
   }
   assert.equal((await getAgent(database.pool, "a_c"))?.focus, "Focus of a_c");
+});
+
+/** Hides `guild_c` from the operator in the transaction `client` runs. */
+async function hideGuildC(client: pg.PoolClient): Promise<void> {
+  await setGuildOperator(client, { guild_id: "guild_c", user_id: OTHER, role: "admin" }, new Date());
+  await setGuildOperator(client, { guild_id: "guild_c", user_id: "user_operator", role: null }, new Date());
+  await client.query("UPDATE guilds SET visibility = 'private' WHERE id = 'guild_c'");
+}
+
+async function showGuildC(): Promise<void> {
+  await setVisibility("guild_c", "org");
+  await setGuildOperator(database.pool, { guild_id: "guild_c", user_id: "user_operator", role: "admin" }, new Date());
+}
+
+/** What `act` gives when it runs into the rows `change` holds, and goes on once `change` commits. */
+async function actAcrossCommit<T>(change: (client: pg.PoolClient) => Promise<void>, act: () => Promise<T>): Promise<T> {
+  const acting = await withTransaction(database.pool, async (client) => {
+    await change(client);
+    const result = act();
+    const waiting = "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
+    for (const deadline = Date.now() + 10_000; !(await database.pool.query(waiting)).rows.length; ) {
+      assert.ok(Date.now() < deadline, "nothing waited on the change");
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    return { result };
+  });
+  return acting.result;
+}
+
+test("a guild lost while its proposal is applied clears the focus for good, and the proposal stays refused", async () => {
+  const losses: Array<[string, number, (client: pg.PoolClient, sessionId: string) => Promise<void>]> = [
+    [
+      "before the focus is checked",
+      409,
+      async (client, sessionId) => {
+        await client.query("SELECT 1 FROM studio_sessions WHERE id = $1 FOR UPDATE", [sessionId]);
+        await hideGuildC(client);
+      },
+    ],
+    ["after the focus is checked", 404, hideGuildC],
+  ];
+  for (const [when, status, lose] of losses) {
+    const coach = await Coach.open();
+    await coach.focus("guild_c");
+    const seq = await coach.proposeProfile("guild_c", "a_c", { focus: "Changed" });
+    try {
+      const refused = await actAcrossCommit((client) => lose(client, coach.sessionId), () => coach.answer(seq, "apply"));
+      assert.equal(refused.status, status, `${when}: ${refused.body}`);
+    } finally {
+      await showGuildC();
+    }
+    const again = await coach.answer(seq, "apply");
+    assert.equal(again.status, 409, `${when}: ${again.body}`);
+    assert.match(again.body, /the guild focus changed/, when);
+    assert.equal((await coach.message(seq)).metadata.guild_focus_cleared, true, when);
+    await assert.rejects(coach.read("studio_list_focused_agents"), /no guild is focused/, when);
+    assert.equal((await coach.view(seq)).status, "pending", when);
+    assert.equal((await getAgent(database.pool, "a_c"))?.focus, "Focus of a_c", when);
+  }
+});
+
+test("a guild lost as its proposal is reviewed clears the focus for good", async () => {
+  const coach = await Coach.open();
+  await coach.focus("guild_c");
+  const seq = await coach.proposeProfile("guild_c", "a_c", { focus: "Changed" });
+  const session = await getStudioSession(database.pool, coach.sessionId);
+  assert.ok(session);
+  await withHiddenGuildC(() =>
+    assert.rejects(viewEditRequest(studio.deps, session, userRow({ id: "user_operator", name: "operator" }), seq), {
+      name: "LostGuildFocusError",
+      status: 409,
+    }),
+  );
+  assert.equal((await coach.message(seq)).metadata.guild_focus_cleared, true);
+  assert.match((await coach.view(seq)).error ?? "", /the guild focus changed/);
+  assert.equal((await coach.answer(seq, "apply")).status, 409);
+  assert.equal((await getAgent(database.pool, "a_c"))?.focus, "Focus of a_c");
+});
+
+test("clearing a lost focus adds its marker alone to the last message", async () => {
+  const coach = await Coach.open();
+  await coach.focus("guild_c");
+  const before = await coach.lastMessage();
+  await withHiddenGuildC(() => coach.reopen());
+  assert.deepEqual(await coach.lastMessage(), { ...before, metadata: { ...before.metadata, guild_focus_cleared: true } });
+});
+
+test("clearing a lost focus keeps a change of the last message committed meanwhile", async () => {
+  const coach = await Coach.open();
+  await coach.focus("guild_c");
+  const last = await coach.lastMessage();
+  const payload = { role: "tool" as const, tool_call_id: "call_rewritten", content: JSON.stringify({ focused_guild_id: "guild_c" }) };
+  const metadata = { ...last.metadata, detail: "written meanwhile" };
+  await withHiddenGuildC(() =>
+    actAcrossCommit(
+      async (client) => {
+        await updateConversationMessage(client, "studio", { session_id: coach.sessionId, seq: last.seq, payload, metadata });
+      },
+      () => coach.reopen(),
+    ),
+  );
+  const marked = await coach.lastMessage();
+  assert.deepEqual(marked.payload, payload);
+  assert.deepEqual(marked.metadata, { ...metadata, guild_focus_cleared: true });
+});
+
+/** The seq of a proposal to give the source guild the description `description`. */
+async function proposeDescription(coach: Coach, description: string): Promise<number> {
+  return (await coach.call("studio_edit_guild", { description, reason: "It names no outcome." })).seq;
+}
+
+test("a marker on a proposal's message survives its apply and its decline", async () => {
+  for (const [decision, status] of [["apply", "applied"], ["decline", "declined"]] as const) {
+    const coach = await Coach.open();
+    await coach.focus("guild_c");
+    const seq = await proposeDescription(coach, `Marked, then ${status}.`);
+    await withHiddenGuildC(() => coach.reopen());
+    const answered = await coach.answer(seq, decision);
+    assert.equal(answered.status, 200, answered.body);
+    const { metadata } = await coach.message(seq);
+    assert.deepEqual([metadata.edit_status, metadata.guild_focus_cleared, metadata.tool_name], [status, true, "studio_edit_guild"]);
+  }
+});
+
+test("a marker written after a proposal was read survives its answer", async () => {
+  const coach = await Coach.open();
+  await coach.focus("guild_c");
+  const seq = await proposeDescription(coach, "Never written.");
+  const record = findEditRecord(await listConversationMessages(database.pool, "studio", coach.sessionId), seq);
+  await withHiddenGuildC(() => coach.reopen());
+  await markEdit(database.pool, coach.sessionId, record, { status: "declined", version: null, userId: "user_operator" });
+  const { metadata } = await coach.message(seq);
+  assert.deepEqual([metadata.edit_status, metadata.guild_focus_cleared], ["declined", true]);
+});
+
+test("a marker written while a rename moves its notes survives the request waiting again", async () => {
+  const coach = await Coach.open();
+  await coach.focus("guild_c");
+  const seq = await coach.proposeProfile("guild_c", "a_c", { name: "renamed" });
+  const working = moveNotes;
+  moveNotes = async () => {
+    await withHiddenGuildC(() => coach.reopen());
+    throw new NotesError("agent folder already exists: renamed");
+  };
+  try {
+    assert.equal((await coach.answer(seq, "apply")).status, 409);
+  } finally {
+    moveNotes = working;
+  }
+  assert.deepEqual((await coach.message(seq)).metadata, {
+    generation: 1,
+    tool_name: PROFILE,
+    guild_focus_cleared: true,
+  });
+  assert.equal((await getAgent(database.pool, "a_c"))?.name, "scout-c");
+  assert.match((await coach.answer(seq, "apply")).body, /the guild focus changed/);
+});
+
+test("a session that never focused a guild opens, lists its messages, and applies an edit of its source guild", async () => {
+  const coach = await Coach.open();
+  const seq = await proposeDescription(coach, "Coordinate the digest.");
+  const stored = await listConversationMessages(database.pool, "studio", coach.sessionId);
+  await coach.reopen();
+  const listed = await app.inject({ method: "GET", url: `/api/studio/sessions/${coach.sessionId}/messages`, headers: AUTH });
+  assert.equal(listed.statusCode, 200, listed.body);
+  assert.deepEqual(listed.json(), JSON.parse(JSON.stringify(stored)));
+  assert.doesNotMatch(listed.body, /guild_focus_cleared|studio_focus_guild"/);
+
+  const applied = await coach.answer(seq, "apply");
+  assert.equal(applied.status, 200, applied.body);
+  assert.equal((await getGuild(database.pool, "guild_src"))?.description, "Coordinate the digest.");
+  const { metadata } = await coach.message(seq);
+  assert.deepEqual([metadata.edit_status, metadata.guild_focus_cleared], ["applied", undefined]);
+});
+
+test("a stored proposal Studio cannot read is not found, and nothing is written", async () => {
+  const coach = await Coach.open();
+  const note = await sourceNote("unreadable.md");
+  await coach.focus("guild_c");
+  const share = await coach.proposeShare(note.path, [{ guild_id: "guild_c" }]);
+  const profile = await coach.proposeProfile("guild_c", "a_c", { focus: "Changed" });
+  const rewriteResult = async (seq: number, rewrite: (content: string) => string) => {
+    const { payload, metadata } = await coach.message(seq);
+    assert.ok(payload.role === "tool");
+    const content = rewrite(payload.content);
+    await updateConversationMessage(database.pool, "studio", { session_id: coach.sessionId, seq, payload: { ...payload, content }, metadata });
+  };
+  const rewriteEdit = (seq: number, rewrite: (edit: JsonObject) => JsonObject) =>
+    rewriteResult(seq, (content) => {
+      const body = JSON.parse(content);
+      return JSON.stringify({ ...body, edit: rewrite(body.edit) });
+    });
+  const breaks: Array<[string, (seq: number) => Promise<void>]> = [
+    [
+      "an unknown edit tool",
+      async (seq) => {
+        const { payload, metadata } = await coach.message(seq - 1);
+        assert.ok(payload.role === "assistant");
+        const calls = payload.tool_calls?.map((call) => ({ ...call, function: { ...call.function, name: "studio_edit_future" } })) ?? [];
+        const session_id = coach.sessionId;
+        await updateConversationMessage(database.pool, "studio", { session_id, seq: seq - 1, payload: { ...payload, tool_calls: calls }, metadata });
+        const result = await coach.message(seq);
+        await updateConversationMessage(database.pool, "studio", { ...result, metadata: { ...result.metadata, tool_name: "studio_edit_future" } });
+      },
+    ],
+    ["content that is not JSON", (seq) => rewriteResult(seq, (content) => content.slice(0, -1))],
+    ["an unknown kind", (seq) => rewriteEdit(seq, (edit) => ({ ...edit, kind: "future" }))],
+    ["no focus_seq", (seq) => rewriteEdit(seq, ({ focus_seq: _, ...edit }) => edit)],
+    ["a focus_seq that is no seq", (seq) => rewriteEdit(seq, (edit) => ({ ...edit, focus_seq: String(edit.focus_seq) }))],
+  ];
+  for (const seq of [share, profile]) {
+    assert.equal((await coach.view(seq)).error, undefined);
+    const [call, result] = [await coach.message(seq - 1), await coach.message(seq)];
+    for (const [broken, breakProposal] of breaks) {
+      await breakProposal(seq);
+      const stored = await coach.message(seq);
+      const viewed = await app.inject({ method: "GET", url: `/api/studio/sessions/${coach.sessionId}/edits/${seq}`, headers: AUTH });
+      assert.equal(viewed.statusCode, 404, `${broken}: ${viewed.body}`);
+      const refused = await coach.answer(seq, "apply");
+      assert.equal(refused.status, 404, `${broken}: ${refused.body}`);
+      assert.deepEqual(await coach.message(seq), stored, broken);
+      await updateConversationMessage(database.pool, "studio", call);
+      await updateConversationMessage(database.pool, "studio", result);
+    }
+  }
+  assert.deepEqual(await grantsOf(note.id), ["guild:guild_src:write"]);
+  assert.equal((await getAgent(database.pool, "a_c"))?.focus, "Focus of a_c");
+});
+
+test("a proposal applied twice, in turn or at once, writes once", async () => {
+  const coach = await Coach.open();
+  const applyTwice: Array<[string, (seq: number) => Promise<Array<{ status: number; body: string }>>]> = [
+    ["in turn", async (seq) => [await coach.answer(seq, "apply"), await coach.answer(seq, "apply")]],
+    ["at once", (seq) => Promise.all([coach.answer(seq, "apply"), coach.answer(seq, "apply")])],
+  ];
+  for (const [how, apply] of applyTwice) {
+    const note = await sourceNote(`replayed-${how.replace(" ", "-")}.md`);
+    const seq = await coach.proposeShare(note.path, [{ guild_id: "guild_b" }]);
+    const [first, second] = (await apply(seq)).sort((a, b) => a.status - b.status);
+    assert.deepEqual([first?.status, second?.status], [200, 409], how);
+    assert.match(second?.body ?? "", /edit request is already applied/, how);
+    assert.deepEqual(await grantsOf(note.id), ["guild:guild_b:read", "guild:guild_src:write"], how);
+    assert.equal((await listConfigChanges(database.pool, "org_home", { kind: "note", id: note.id })).length, 1, how);
+  }
 });
 
 test("a guild the operator only sees is read, and no edit of it is offered", async () => {

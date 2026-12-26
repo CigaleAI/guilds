@@ -3,7 +3,7 @@
 // reads or changes anything in it.
 
 import { Type } from "typebox";
-import { updateConversationMessage, type ConversationMessageRow } from "../db/conversations.js";
+import { mergeConversationMessageMetadata, type ConversationMessageRow } from "../db/conversations.js";
 import { hiddenGuildsFor, type GuildRow } from "../db/guilds.js";
 import type { Queryable } from "../db/pg.js";
 import { requireVisibleGuild } from "../guilds/access.js";
@@ -12,7 +12,13 @@ import { guildRole } from "../guilds/operators.js";
 import { keepMatching } from "../lib/decode.js";
 import { isJsonObject } from "../lib/json.js";
 import type { StudioOperator } from "./actor.js";
-import { StudioConflictError, StudioError, StudioNotFoundError, StudioUnprocessableError } from "./errors.js";
+import {
+  LostGuildFocusError,
+  StudioConflictError,
+  StudioError,
+  StudioNotFoundError,
+  StudioUnprocessableError,
+} from "./errors.js";
 import { withLockedSession } from "./session-lock.js";
 import { listSessionMessages } from "./session.js";
 
@@ -113,8 +119,8 @@ export async function clearLostFocus(db: Queryable, operator: GuildViewer, sessi
     const { state } = await loadGuildFocus(client, operator, sessionId);
     const last = (await listSessionMessages(client, sessionId)).at(-1);
     if (state === "lost" && last) {
-      const metadata = { ...last.metadata, guild_focus_cleared: true };
-      await updateConversationMessage(client, "studio", { session_id: sessionId, seq: last.seq, payload: last.payload, metadata });
+      const metadata = { guild_focus_cleared: true };
+      await mergeConversationMessageMetadata(client, "studio", { session_id: sessionId, seq: last.seq, metadata });
     }
   });
 }
@@ -128,7 +134,7 @@ export async function requireStandingFocus(
   const focus = await loadGuildFocus(db, operator, sessionId);
   if (focus.state === "lost") {
     await clearLostFocus(db, operator, sessionId);
-    throw new StudioConflictError(
+    throw new LostGuildFocusError(
       "the focused guild is no longer visible to the operator, so the focus is cleared; call studio_focus_guild with a guild from studio_list_guilds, or with null",
     );
   }
@@ -152,7 +158,10 @@ export async function requireFocusedGuild(
   return { guild: focus.guild, operator: { ...operator, sourceGuildId: focus.guild.id, hidden } };
 }
 
-/** Refuses an edit proposed under the focus moved at `focusSeq` once the session's focus is another. */
+/**
+ * Refuses an edit proposed under the focus moved at `focusSeq` once the session's focus is another,
+ * or its guild is lost: a LostGuildFocusError, which leaves clearing the focus to the caller.
+ */
 export async function assertFocusUnchanged(
   db: Queryable,
   operator: StudioOperator,
@@ -160,7 +169,10 @@ export async function assertFocusUnchanged(
   focusSeq: number | null,
 ): Promise<void> {
   const focus = await loadGuildFocus(db, operator, sessionId);
-  if (focus.state === "lost" || focus.seq !== focusSeq) {
+  if (focus.state === "lost") {
+    throw new LostGuildFocusError("the guild focus changed since this edit was proposed: its guild is no longer visible; ask the coach again");
+  }
+  if (focus.seq !== focusSeq) {
     throw new StudioConflictError("the guild focus changed since this edit was proposed; ask the coach again");
   }
 }

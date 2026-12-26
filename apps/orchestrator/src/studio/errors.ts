@@ -17,6 +17,14 @@ export class StudioConflictError extends StudioError {
   }
 }
 
+/** Refuses work under a guild focus whose guild the operator no longer sees. */
+export class LostGuildFocusError extends StudioConflictError {
+  constructor(message: string) {
+    super(message);
+    this.name = "LostGuildFocusError";
+  }
+}
+
 export class StudioNotFoundError extends StudioError {
   constructor(message: string) {
     super(404, message);

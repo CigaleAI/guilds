@@ -86,9 +86,9 @@ in four places, and deciding it in any of them clears it from all:
 **Apply all** never grants a login and never applies a change that
 widens what an agent can do or gives a guild access to a file: each of
 those needs its own apply. It also leaves a proposal that no longer
-applies because the guild focus changed,
-and **Apply all** says how many it left. **Decline all** declines
-every open request. When the last request is decided in the open
+applies because the guild focus changed, and one of a kind the app
+does not recognise, and **Apply all** says how many it left.
+**Decline all** declines every open request. When the last request is decided in the open
 page, the coach's reply goes out by itself. If it fails to send, or
 the turn was settled before the page opened, **Continue** sends it.
 
@@ -105,7 +105,8 @@ description and description). Its apply button and **Decline** each
 resolve that one request. A card whose target changed since shows as
 stale, and can only be declined. A card made under another guild focus
 says so, and has **Decline** alone, as does a card the operator no
-longer has the rights to apply.
+longer has the rights to apply, or one of a kind the app does not
+recognise.
 
 While more than one card of a turn is open, a line under the cards
 counts what is left, with **Apply all** and **Decline all**. They
@@ -385,6 +386,11 @@ they were made under, or null for none. A request whose `focus_seq` is
 not the session's current one is refused with 409. The app compares the
 same two values to show the card as no longer applicable.
 
+When a review or an apply is refused and the operator no longer sees
+the focused guild, the focus is cleared before the refusal is
+answered, in a transaction of its own. So the request stays refused
+once the guild is seen again.
+
 Apply runs in the transaction that holds the session's lock. It locks
 the guilds, the operator's roles on them, and the target. Then it
 checks the focus, the operator's rights, and the hash again, writes,
@@ -475,6 +481,30 @@ and applying read the target, hashes, and action from the parsed
 request. A login request is read back the same way: its content is a
 `studio_connection_access` widget whose `connection` carries a string
 `id`, or the row is not a login request (404).
+
+### Rollback
+
+Releases without these requests ignore `guild_focus_cleared`. They do
+not know `studio_edit_file_access` and `studio_edit_agent_profile`, and
+answer 404 for such a request, so none can be applied there.
+
+Before rolling a box back to one, archive each Studio session that used
+a guild focus or made one of these requests. This read-only query lists
+them:
+
+```sql
+SELECT DISTINCT s.id, s.created_by_user_id
+  FROM studio_sessions s
+  JOIN studio_messages m ON m.session_id = s.id
+ WHERE s.status <> 'archived'
+   AND m.metadata->>'tool_name' IN
+       ('studio_focus_guild', 'studio_edit_file_access', 'studio_edit_agent_profile');
+```
+
+The user who created a session archives it with **Archive** in its
+header, or `POST /api/studio/sessions/:id/archive`. Its `status` is
+then `archived`: it stays readable, and takes no message and no answer.
+Do not resume these sessions on the older release; start a new one.
 
 ### Code paths
 

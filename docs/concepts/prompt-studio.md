@@ -738,10 +738,13 @@ The guild focus is read from the session's log. A `studio_focus_guild`
 result holds `focused_guild_id`, and the last result that changed it
 says which guild is focused. That result's `seq` identifies the focus.
 Focusing the guild already focused keeps the `seq`. The guild's
-visibility is checked when the session is opened and each time the
-focus is read. When the operator no longer sees the guild, the
-session's last message gets `metadata.guild_focus_cleared`: the focus
-is then none, and that message's `seq` identifies it
+visibility is checked when the session is opened, each time the focus
+is read, and when a request made under it is reviewed or applied. When
+the operator no longer sees the guild, the check is made again under
+the session's lock and the session's last message gets
+`metadata.guild_focus_cleared`, with its payload and its other metadata
+kept: the focus is then none, even once the guild is seen again, and
+that message's `seq` identifies it
 (`clearLostFocus` in `apps/orchestrator/src/studio/guild-focus.ts`).
 
 A focus pin is a `studio_messages` user row with

@@ -19,6 +19,18 @@ test("a_session_without_a_focus_result_is_unfocused", () => {
   assert.deepEqual(latestGuildFocus([focus(2, null)]), { seq: null, guildId: null });
 });
 
+test("a_transcript_without_focus_results_or_markers_is_unfocused", () => {
+  const messages = [
+    { seq: 0, payload: { role: "system", content: "You coach." }, metadata: { source: "studio_system" } },
+    { seq: 1, payload: { role: "user", content: "Tidy it." }, metadata: { generation: 1, source: "ui" } },
+    { seq: 2, payload: { role: "assistant", content: "" }, metadata: { generation: 1 } },
+    toolResult(3, "studio_edit_memory", JSON.stringify({ widget: "studio_edit_request" })),
+    toolResult(4, "studio_get_run", "not json"),
+    { seq: 5, payload: { role: "tool", tool_call_id: "call_5", content: "{}" }, metadata: {} },
+  ] as ConversationMessageRow[];
+  assert.deepEqual(latestGuildFocus(messages), { seq: null, guildId: null });
+});
+
 test("the_focus_stands_at_the_result_that_last_moved_it", () => {
   assert.deepEqual(latestGuildFocus([focus(2, "guild_b"), focus(4, "guild_b")]), { seq: 2, guildId: "guild_b" });
   assert.deepEqual(latestGuildFocus([focus(2, "guild_b"), focus(4, "guild_c")]), { seq: 4, guildId: "guild_c" });

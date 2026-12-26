@@ -130,7 +130,7 @@ const agentPlace = (agent: string | undefined, search: Omit<StudioSearch, "secti
 
 const guildPlace: Placed = { place: "guild", agentId: null, location: { section: "guild" } };
 
-/** Where each kind of edit is decided; an edit without a kind changes the guild. */
+/** Where each kind of edit is decided; one of a kind the app does not know is shown with the guild. */
 const editPlaces: Record<EditKind, (edit: EditWidget["edit"]) => Placed> = {
   memory: (edit) => agentPlace(edit.target?.agent_id, { tab: "memory" }),
   routine: (edit) =>
@@ -285,9 +285,19 @@ export function turnReply(proposals: readonly Proposal[]): string | null {
   return batchReply(answered.map((proposal) => proposal.decision));
 }
 
-/** Whether **Apply all** takes a proposal: one that need not be decided alone and still applies. */
+/** Whether a request is an edit of a kind the app does not know, so nobody can say what applying it does. */
+export function isUnrecognisedEdit(widget: StudioWidget): boolean {
+  return widget.kind === "edit" && widget.edit.kind === undefined;
+}
+
+/** Whether the operator may accept a proposal; one that lapsed, or that the app does not know, can only be declined. */
+export function canAccept(proposal: Proposal): boolean {
+  return !proposal.lapsed && !isUnrecognisedEdit(proposal.widget);
+}
+
+/** Whether **Apply all** takes a proposal: one that need not be decided alone and can be accepted. */
 export function appliesTogether(proposal: Proposal): boolean {
-  return !proposal.alone && !proposal.lapsed;
+  return !proposal.alone && canAccept(proposal);
 }
 
 /** How many open proposals each key holds, such as each section or each agent. */

@@ -7,6 +7,7 @@ import type {
 } from "../../api/types/studio";
 import {
   appliesTogether,
+  canAccept,
   countOpen,
   draftHead,
   latestGuildFocus,
@@ -369,4 +370,27 @@ test("a sharing change is decided in State and another guild's agent in Guild", 
       ["guild", null, false],
     ],
   );
+});
+
+test("an edit of an unknown or missing kind waits, and can only be declined", () => {
+  const proposals = turnProposals(
+    [
+      edit(4, { kind: "future", target: { guild_name: "degen" } }),
+      edit(5, {}),
+      edit(6, { kind: "guild" }),
+      login(7),
+    ],
+    [],
+    [],
+  );
+  assert.deepEqual(
+    proposals.map((proposal) => [proposal.state, canAccept(proposal), appliesTogether(proposal)]),
+    [
+      ["open", false, false],
+      ["open", false, false],
+      ["open", true, true],
+      ["open", true, false],
+    ],
+  );
+  assert.equal(proposals[0]?.label, "a change this app does not recognise");
 });

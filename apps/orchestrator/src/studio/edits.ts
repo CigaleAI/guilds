@@ -4,7 +4,7 @@ import { updateGuildText } from "../guilds/service.js";
 import type { Schedules } from "../schedules/service.js";
 import { validateGuildTextPatch, type GuildTextPatch } from "../guilds/validation.js";
 import { STUDIO_ACCESS_TOOLS, applyAccess, reviewAccess, reviewAccessRequest } from "./access.js";
-import { StudioConflictError, StudioError, StudioNotFoundError, StudioUnprocessableError, artifactRefusal } from "./errors.js";
+import { LostGuildFocusError, StudioConflictError, StudioError, StudioNotFoundError, StudioUnprocessableError, artifactRefusal } from "./errors.js";
 import type { StudioOrigin } from "../lib/change-actor.js";
 import { studioActor, type StudioOperator } from "./actor.js";
 import { decodeStudioArguments } from "./arguments.js";
@@ -570,7 +570,10 @@ export type LiveEditReview =
   | { state: "refused"; error: string }
   | { state: "resolved" };
 
-/** The edit `record` reviewed by `review` while it is pending; a resolved request is not reviewed again. */
+/**
+ * The edit `record` reviewed by `review` while it is pending; a resolved request is not reviewed
+ * again. A lost guild focus is thrown, for the caller to clear.
+ */
 async function reviewPendingEdit(record: EditRecord, review: () => Promise<ReviewedEdit>): Promise<LiveEditReview> {
   if (editStatus(record) !== "pending") {
     return { state: "resolved" };
@@ -578,7 +581,7 @@ async function reviewPendingEdit(record: EditRecord, review: () => Promise<Revie
   try {
     return { state: "reviewed", review: await review() };
   } catch (caught) {
-    if (!(caught instanceof StudioError)) throw caught;
+    if (!(caught instanceof StudioError) || caught instanceof LostGuildFocusError) throw caught;
     return { state: "refused", error: caught.message };
   }
 }
@@ -785,7 +788,7 @@ export async function markEdit(
     seq: record.seq,
     payload: message.payload,
     metadata: {
-      ...record.metadata,
+      ...message.metadata,
       edit_status: resolution.status,
       edit_resolved_at: new Date().toISOString(),
       resolved_by_user_id: resolution.userId,

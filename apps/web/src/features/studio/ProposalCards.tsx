@@ -11,7 +11,7 @@ import type {
 } from "../../api/types/studio";
 import { Button, DiffView, diffLines, Icon, Tag, cn, toast } from "@guildsrun/ui";
 import { applyLabel, connectionLabel, editTargetLabel } from "./chatModel";
-import { appliesTogether, type Proposal } from "./pendingModel";
+import { appliesTogether, canAccept, isUnrecognisedEdit, type Proposal } from "./pendingModel";
 import { useStudio } from "./StudioContext";
 
 type CardProps = {
@@ -48,7 +48,7 @@ type SettleAllProps = { open: readonly Proposal[]; disabled: boolean };
 
 /**
  * Apply all and Decline all over the open requests. Apply all leaves a login grant, a change that
- * widens access, or an edit the guild focus moved away from, and says how many it left.
+ * widens access, or an edit that can only be declined, and says how many it left.
  */
 export function SettleAll({ open, disabled }: SettleAllProps) {
   const { approvals } = useStudio();
@@ -60,7 +60,7 @@ export function SettleAll({ open, disabled }: SettleAllProps) {
         kind: "info",
         title: `Left ${left} to decide on ${left === 1 ? "its" : "their"} own`,
         description:
-          "A login grant or a change that widens access needs its own Apply; an edit proposed under another guild focus can only be declined.",
+          "A login grant or a change that widens access needs its own Apply; an edit proposed under another guild focus, or one this app does not recognise, can only be declined.",
       });
     }
   };
@@ -190,7 +190,7 @@ function PendingEdit({ proposal, actionable, edit, view }: PendingEditProps) {
         <EditAnswers
           edit={edit}
           disabled={disabled}
-          applicable={!proposal.lapsed && !view?.error}
+          applicable={canAccept(proposal) && !view?.error}
           stale={Boolean(view?.stale)}
           onAnswer={answer}
         />
@@ -252,7 +252,7 @@ function EditSummary({ edit, target }: EditSummaryProps) {
 
 type EditStatusProps = { proposal: Proposal; view: StudioEdit | undefined };
 
-/** How an edit was answered, or, while it waits, that the guild focus or the live content changed under it. */
+/** How an edit was answered, or, while it waits, why it cannot be applied: its kind, the guild focus, or the live content. */
 function EditStatus({ proposal, view }: EditStatusProps) {
   if (proposal.decision) {
     return (
@@ -261,6 +261,14 @@ function EditStatus({ proposal, view }: EditStatusProps) {
           ? `Applied${view?.applied_version ? ` as v${view.applied_version}` : ""}`
           : "Declined"}
       </Outcome>
+    );
+  }
+  if (isUnrecognisedEdit(proposal.widget)) {
+    return (
+      <p className="text-sm text-plum-t">
+        This app does not recognise this kind of change, so it cannot be applied; ask the coach
+        again.
+      </p>
     );
   }
   if (proposal.lapsed) {

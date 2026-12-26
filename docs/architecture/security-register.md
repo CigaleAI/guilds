@@ -101,20 +101,41 @@ its date (the code that held the issue is removed).
 guild.
 
 **Where:** `apps/orchestrator/src/studio/edit-answers.ts`,
-`cross-guild-edits.ts`, `file-access.ts`, and `agent-profiles.ts`.
+`guild-focus.ts`, `cross-guild-edits.ts`, `file-access.ts`, and
+`agent-profiles.ts`.
 
 **Exposure:** A proposal waits for the operator. Meanwhile the target,
 the operator's rights, or the guild focus can change. An approval that
 trusted the earlier state could overwrite someone's change or write
 with a right the operator has lost. A change to an access list could
-also leave a file with no one able to manage it.
+also leave a file with no one able to manage it. A request refused
+because its guild was out of sight could become applicable again once
+the guild was seen again.
 
 **Fix:** Each request binds a hash of the target it read and the `seq`
 of the guild focus it was made under. Apply locks the session, the
 guilds, the operator's roles, and the target. It then checks the focus,
 the rights, and the hash again, and writes in the same transaction. Any
 mismatch refuses the apply and writes nothing. A change that lowers the
-home guild's row or removes the last row with `write` is refused.
+home guild's row or removes the last row with `write` is refused. A
+request is answered once, under the session's lock. A stored request
+Studio cannot read, of an unknown tool or kind or without its focus
+`seq`, is not found, and the app offers no apply for a kind it does not
+know.
+
+When the operator no longer sees the focused guild, `clearLostFocus`
+checks again under the session's lock and sets `guild_focus_cleared` on
+the session's last message. The marker overrides the focus before it,
+even once the guild is seen again. A refused review or apply does this
+too, after its own transaction has rolled back. The write merges that
+one key into the row's metadata, so it loses no concurrent change of
+the row, and answering a request keeps the marker. A session without
+the marker reads as before.
+
+A release without these requests ignores the marker and answers 404 for
+them. Before a rollback to one, the sessions that used a focus or made
+such a request are archived
+([Rollback](../concepts/studio-proposals.md#rollback)).
 
 **Remaining:**
 
@@ -127,10 +148,12 @@ home guild's row or removes the last row with `write` is refused.
   apply answers with the failure. If the process stops between the
   commit and the move, the agent keeps the new name and the folder the
   old one.
-- A lost guild is noticed when the session is opened or its focus is
-  read. If the operator loses sight of a guild and regains it with
-  neither in between, the focus and its proposals stand. The rights are
-  still checked at apply.
+- A lost guild is noticed when the session is opened, its focus is
+  read, or a request is reviewed or applied. If the operator loses
+  sight of a guild and regains it with none of these in between, the
+  focus and its proposals stand. The rights are still checked at apply.
+- Nothing archives the sessions before a rollback but the operators. A
+  session left active goes on in the older release without its focus.
 
 ## SEC-96 — A coach proposal could write to a guild the operator does not administer
 

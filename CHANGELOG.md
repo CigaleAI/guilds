@@ -19,7 +19,10 @@ focus grants no right
 another guild, revoking a guild's access to one, and changing the name,
 focus, or Task of an agent of the focused guild. The operator must
 administer the guilds concerned. The card shows who gains and loses
-access, and changing the focus ends the proposal
+access, and changing the focus, or losing sight of the focused guild,
+ends the proposal. Before rolling back to an earlier version, archive
+the Studio sessions that used these tools
+([Rollback](docs/concepts/studio-proposals.md#rollback))
 ([Studio proposals](docs/concepts/studio-proposals.md#sharing-requests),
 [SEC-95](docs/architecture/security-register.md#sec-95--the-studio-coachs-guild-lookup-could-reveal-guilds-the-operator-cannot-see),
 [SEC-96](docs/architecture/security-register.md#sec-96--a-coach-proposal-could-write-to-a-guild-the-operator-does-not-administer),
