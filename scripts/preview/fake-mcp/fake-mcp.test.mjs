@@ -5,10 +5,14 @@
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { FAKE_MODEL, TOOL_NAME } from "./fixture.mjs";
+import { parseToolDelayMs, TOOL_DELAY_DEFAULT_MS, TOOL_DELAY_MAX_MS } from "./model.mjs";
 import { createFakeMcpServer } from "./server.mjs";
 
+const TOOL_DELAY_MS = 200;
 const TOOL = { type: "function", function: { name: `testrotating_${TOOL_NAME}`, parameters: {} } };
 
 function fakeToken() {
@@ -16,9 +20,9 @@ function fakeToken() {
 }
 
 /** A listening sidecar, closed when the test ends, with the requests the orchestrator makes of it. */
-async function startSidecar(t) {
+async function startSidecar(t, toolDelayMs = 0) {
   const tokens = { accessToken: fakeToken(), refreshToken: fakeToken() };
-  const server = createFakeMcpServer(tokens);
+  const server = createFakeMcpServer(tokens, toolDelayMs);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => {
     server.closeAllConnections();
@@ -29,6 +33,7 @@ async function startSidecar(t) {
   return {
     ...tokens,
     base,
+    server,
     readJson,
     rpc: (token, method, params = {}) =>
       fetch(`${base}/mcp`, {
@@ -41,9 +46,10 @@ async function startSidecar(t) {
         method: "POST",
         body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken }),
       }),
-    complete: (messages, options = {}) =>
+    complete: (messages, options = {}, signal = undefined) =>
       fetch(`${base}/v1/chat/completions`, {
         method: "POST",
+        signal,
         body: JSON.stringify({ model: FAKE_MODEL, messages, tools: [TOOL], ...options }),
       }),
   };
@@ -144,4 +150,48 @@ test("the model makes one call for a message and quotes its result", async (t) =
   assert.deepEqual((await readJson("/calls")).model, { requests: 4, tokens_seen: [] });
   await complete([{ role: "user", content: `cut ${accessToken.slice(0, 20)}` }]);
   assert.deepEqual((await readJson("/calls")).model.tokens_seen, ["access A"]);
+});
+
+test("the model waits before its tool call and not before its answer to a result", async (t) => {
+  const { complete } = await startSidecar(t, TOOL_DELAY_MS);
+  const asked = [{ role: "user", content: "fixture" }];
+  // `fetch` settles on the response's headers, so this times its first bytes.
+  const timed = async (messages, options) => {
+    const started = performance.now();
+    const response = await complete(messages, options);
+    const waited = performance.now() - started;
+    return { waited, body: await response.text() };
+  };
+  for (const stream of [false, true]) {
+    const call = await timed(asked, { stream });
+    assert.match(call.body, /"tool_calls"/);
+    // A timer may fire up to a millisecond early.
+    assert.ok(call.waited >= TOOL_DELAY_MS - 1, `the call came after ${call.waited} ms`);
+    const reply = await timed([...asked, { role: "tool", tool_call_id: "call_1", content: "done" }], { stream });
+    assert.match(reply.body, /the tool returned: done/);
+    assert.ok(reply.waited < TOOL_DELAY_MS, `the reply came after ${reply.waited} ms`);
+  }
+});
+
+test("a client that leaves during the wait is sent nothing", async (t) => {
+  const { server, complete } = await startSidecar(t, TOOL_DELAY_MS);
+  const client = new AbortController();
+  const requested = once(server, "request");
+  const answer = assert.rejects(complete([{ role: "user", content: "fixture" }], {}, client.signal), { name: "AbortError" });
+  const [, res] = await requested;
+  const closed = once(res, "close");
+  await sleep(TOOL_DELAY_MS / 4);
+  client.abort();
+  await Promise.all([answer, closed]);
+  await sleep(TOOL_DELAY_MS * 1.5);
+  assert.equal(res.headersSent, false);
+});
+
+test("the wait is a whole number of milliseconds up to its cap", () => {
+  assert.equal(parseToolDelayMs(undefined), TOOL_DELAY_DEFAULT_MS);
+  assert.equal(parseToolDelayMs("0"), 0);
+  assert.equal(parseToolDelayMs("30000"), TOOL_DELAY_MAX_MS);
+  for (const value of ["-1", "30001", "abc", "1.5", ""]) {
+    assert.throws(() => parseToolDelayMs(value), /FAKE_MODEL_TOOL_DELAY_MS must be a whole number/);
+  }
 });

@@ -12,6 +12,7 @@ services:
     environment:
       FAKE_MCP_ACCESS_TOKEN: "${FAKE_MCP_ACCESS_TOKEN:?scripts/preview-stack.sh up generates it}"
       FAKE_MCP_REFRESH_TOKEN: "${FAKE_MCP_REFRESH_TOKEN:?scripts/preview-stack.sh up generates it}"
+      FAKE_MODEL_TOOL_DELAY_MS: "${FAKE_MODEL_TOOL_DELAY_MS:-8000}"
     volumes:
       - ./scripts/preview/fake-mcp:/srv/fake-mcp:ro
     networks:

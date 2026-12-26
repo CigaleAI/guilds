@@ -1,10 +1,45 @@
 // The scripted model: an OpenAI-compatible model whose every answer follows from the request alone.
 // It answers a user's message with one call of the rotating connector's tool, and that call's result
-// with text that quotes its start.
+// with text that quotes its start. The call waits, so that a reader can open the run while it goes.
 
+import { setTimeout as sleep } from "node:timers/promises";
 import { FAKE_MODEL, TOOL_NAME } from "./fixture.mjs";
 
 const QUOTE_MAX_CHARS = 300;
+
+/** How long the model waits before it answers with a tool call, unless FAKE_MODEL_TOOL_DELAY_MS says. */
+export const TOOL_DELAY_DEFAULT_MS = 8_000;
+/** The longest such wait, well inside the 120 seconds the orchestrator gives a model's answer to start. */
+export const TOOL_DELAY_MAX_MS = 30_000;
+
+/** The wait FAKE_MODEL_TOOL_DELAY_MS holds as `value`, the default when it is unset. */
+export function parseToolDelayMs(value) {
+  if (value === undefined) {
+    return TOOL_DELAY_DEFAULT_MS;
+  }
+  const delayMs = /^\d+$/.test(value) ? Number(value) : NaN;
+  if (!(delayMs <= TOOL_DELAY_MAX_MS)) {
+    throw new Error(
+      `FAKE_MODEL_TOOL_DELAY_MS must be a whole number of milliseconds from 0 to ${TOOL_DELAY_MAX_MS}, not "${value}"`,
+    );
+  }
+  return delayMs;
+}
+
+/** Waits `delayMs`, or until the client of `res` disconnects; whether the client is still there. */
+async function waitWhileConnected(res, delayMs) {
+  const disconnected = new AbortController();
+  const abort = () => disconnected.abort();
+  res.once("close", abort);
+  try {
+    await sleep(delayMs, undefined, { signal: disconnected.signal });
+  } catch {
+    // The wait fails only when it is aborted.
+  } finally {
+    res.off("close", abort);
+  }
+  return !res.destroyed;
+}
 
 function textOf(content) {
   return Array.isArray(content) ? content.map((part) => part.text ?? "").join("\n") : (content ?? "");
@@ -35,9 +70,15 @@ function assistantMessage({ messages, tools = [] }) {
   };
 }
 
-/** Answers a Chat Completions `request` on `res`, streamed when it asks for a stream. */
-export function answerCompletion(request, res) {
+/**
+ * Answers a Chat Completions `request` on `res`, streamed when it asks for a stream. An answer that
+ * is a tool call is sent after `toolDelayMs`, and not at all to a client that left meanwhile.
+ */
+export async function answerCompletion(request, res, toolDelayMs) {
   const message = assistantMessage(request);
+  if (message.tool_calls && !(await waitWhileConnected(res, toolDelayMs))) {
+    return;
+  }
   const finish_reason = message.tool_calls ? "tool_calls" : "stop";
   const prompt_tokens = Math.ceil(JSON.stringify(request.messages).length / 4);
   const completion_tokens = Math.ceil(JSON.stringify(message).length / 4);

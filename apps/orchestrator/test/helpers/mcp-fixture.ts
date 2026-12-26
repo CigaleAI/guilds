@@ -98,14 +98,17 @@ export type FixtureAnswer = { status: number; text: string };
 
 /**
  * An OAuth MCP server on loopback with its own authorization server: `issues` holds the access tokens
- * a refresh gets, in order, `refused` those a tool call gets a 401 for, and `called` the token each
- * `tools/call` carried.
+ * a refresh gets, in order, each with `issuedRefresh` as its refresh token when that is set, `refused`
+ * those a tool call gets a 401 for, and `called` the token each `tools/call` carried. `log` holds each
+ * tool call and token exchange in the order they came, with the token it presented and its status.
  */
 export type RenewingMcpFixture = {
   url: string;
   issues: string[];
+  issuedRefresh: string | null;
   refused: Set<string>;
   called: string[];
+  log: Array<{ request: "tools/call" | "token"; presented: string; status: number }>;
   answer: () => FixtureAnswer;
   close(): Promise<void>;
 };
@@ -132,7 +135,11 @@ export async function startRenewingMcpFixture(): Promise<RenewingMcpFixture> {
       }
       if (path === "/token") {
         const issued = state.issues.shift();
-        reply(issued ? 200 : 400, issued ? { access_token: issued, expires_in: 3600 } : { error: "invalid_grant" });
+        const presented = new URLSearchParams(Buffer.concat(chunks).toString("utf8")).get("refresh_token") ?? "";
+        const status = issued ? 200 : 400;
+        state.log.push({ request: "token", presented, status });
+        const renewed = state.issuedRefresh === null ? {} : { refresh_token: state.issuedRefresh };
+        reply(status, issued ? { access_token: issued, expires_in: 3600, ...renewed } : { error: "invalid_grant" });
         return;
       }
       const message = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { id?: number; method: string };
@@ -143,18 +150,22 @@ export async function startRenewingMcpFixture(): Promise<RenewingMcpFixture> {
       const token = String(request.headers.authorization).replace("Bearer ", "");
       state.called.push(token);
       if (state.refused.has(token)) {
+        state.log.push({ request: "tools/call", presented: token, status: 401 });
         reply(401, "");
         return;
       }
       const { status, text } = state.answer();
+      state.log.push({ request: "tools/call", presented: token, status });
       reply(status, status < 400 ? { jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text }] } } : text);
     });
   });
   const state: RenewingMcpFixture = {
     url: "",
     issues: [],
+    issuedRefresh: null,
     refused: new Set(),
     called: [],
+    log: [],
     answer: () => ({ status: 200, text: "pong" }),
     async close() {
       server.closeAllConnections();

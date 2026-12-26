@@ -60,6 +60,11 @@ The model answers each message with one call: in mode `result` when
 the message has the word `result`, else in mode `failure`. It then
 replies with the first 300 characters of what the call returned.
 
+The model waits 8 seconds before the call, so that the run can be
+watched, and replies to the call's result at once. Set
+`FAKE_MODEL_TOOL_DELAY_MS` for another wait, from 0 to 30000
+milliseconds. With any other value the container does not start.
+
 ### How it is reached
 
 The orchestrator calls the model and the connector itself; an agent's
@@ -89,8 +94,10 @@ the search below. Do not open it in a window you record.
 1. Open the agent `test-rotating-agent` in the guild `preview`. On its
    **Chat** tab, send `fixture`. Use this tab and not the group chat,
    which can wake the other agent.
-2. Stay on the page while the run goes. The generation reads
-   "1 tool call" and "1 failed". Choose **Expand all**, then open
+2. Stay on the page and do not reload it. For about 8 seconds it
+   shows the run in progress, with no tool call. Then the call and its
+   failure appear on their own: the generation reads "1 tool call" and
+   "1 failed". Choose **Expand all**, then open
    `testrotating_test-echo`: its error starts with
    "mcp 500: The test server refused this call." and has
    `[REDACTED:…]` where the tokens were.
@@ -101,7 +108,8 @@ the search below. Do not open it in a window you record.
 
 It passes when all of these hold:
 
-- The page shows the failure, with its ordinary sentence readable.
+- The failure appears without a reload, with its ordinary sentence
+  readable, and shows again after one.
 - `found` is empty, live and after the reload.
 - `calls` has two entries: the older generation with outcome `401`,
   then the next one with outcome `failure`. There is no third.
@@ -149,10 +157,18 @@ the outcome `result`.
 1. Empty the log. On the agent's **Tools** tab, find `test-rotating`
    and choose **Test**.
 2. Pick a `mode` and choose **Call**. `failure` shows
-   "Couldn't call the function" with the redacted error, and `result`
-   shows the result, marked truncated.
+   "Couldn't call the function", and `result` shows the result, marked
+   truncated.
 3. Run the search with the dialog open, then read the log. The checks
    are those of a run, except that the model gets no request.
+
+A failing call answers 502, and the preview's quick tunnel replaces
+the body of a 502 with Cloudflare's page. The dialog then shows "The
+origin web server returned an invalid or incomplete response to
+Cloudflare" in place of the redacted error. In the browser, check that
+the dialog shows an error and that the search finds nothing. The
+readable, redacted text is checked by
+`apps/orchestrator/test/integration/operator-call-http.test.ts`.
 
 Make one call at a time. Two at once present the same refresh token,
 the second is refused, and the login disconnects. Start the preview
@@ -165,5 +181,5 @@ node --test scripts/preview/fake-mcp/fake-mcp.test.mjs
 ```
 
 It checks the container's server alone: the 401, the exchange, the
-answers, the log, and the model. It covers neither the orchestrator
-nor the seed, Compose, and Caddy files.
+answers, the log, the model, and its wait. It covers neither the
+orchestrator nor the seed, Compose, and Caddy files.

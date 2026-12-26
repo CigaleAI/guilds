@@ -2,22 +2,26 @@
 // (docs/contributing/preview-fake-mcp.md), on one port: the MCP server with its OAuth endpoints, the
 // model endpoint, the call log, and the tokens.
 //
-//   FAKE_MCP_ACCESS_TOKEN   required; the access token the seeded login starts with
-//   FAKE_MCP_REFRESH_TOKEN  required; its refresh token
+//   FAKE_MCP_ACCESS_TOKEN     required; the access token the seeded login starts with
+//   FAKE_MCP_REFRESH_TOKEN    required; its refresh token
+//   FAKE_MODEL_TOOL_DELAY_MS  how long the model waits before its tool call: 0 to 30000, 8000 by default
 
 import http from "node:http";
 import { text } from "node:stream/consumers";
 import { rotatingConnector } from "./connector.mjs";
 import { FAKE_MCP_PORT, FAKE_MODEL } from "./fixture.mjs";
-import { answerCompletion } from "./model.mjs";
+import { answerCompletion, parseToolDelayMs } from "./model.mjs";
 
 function sendJson(res, body) {
   res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(body, null, 2));
 }
 
-/** The sidecar's HTTP server, not yet listening, for a login that starts with the given tokens. */
-export function createFakeMcpServer(tokens) {
+/**
+ * The sidecar's HTTP server, not yet listening, for a login that starts with the given tokens. Its
+ * model waits `toolDelayMs` before it answers with a tool call.
+ */
+export function createFakeMcpServer(tokens, toolDelayMs) {
   const connector = rotatingConnector(tokens);
   let model = { requests: 0, tokens_seen: [] };
   const readCalls = () => ({ ...connector.readLog(), model });
@@ -44,7 +48,7 @@ export function createFakeMcpServer(tokens) {
         requests: model.requests + 1,
         tokens_seen: [...new Set([...model.tokens_seen, ...connector.tokensIn(body)])],
       };
-      answerCompletion(JSON.parse(body), res);
+      await answerCompletion(JSON.parse(body), res, toolDelayMs);
     },
     "GET /calls": (_req, res) => sendJson(res, readCalls()),
     "POST /calls/reset": (_req, res) => {
@@ -81,5 +85,12 @@ if (import.meta.main) {
     console.error("fake-mcp: FAKE_MCP_ACCESS_TOKEN and FAKE_MCP_REFRESH_TOKEN are required");
     process.exit(1);
   }
-  createFakeMcpServer({ accessToken, refreshToken }).listen(FAKE_MCP_PORT);
+  let toolDelayMs;
+  try {
+    toolDelayMs = parseToolDelayMs(process.env.FAKE_MODEL_TOOL_DELAY_MS);
+  } catch (error) {
+    console.error(`fake-mcp: ${error.message}`);
+    process.exit(1);
+  }
+  createFakeMcpServer({ accessToken, refreshToken }, toolDelayMs).listen(FAKE_MCP_PORT);
 }
