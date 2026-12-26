@@ -172,10 +172,12 @@ again with the new message in view.
 
 ### Busy agents
 
-An agent runs one thing at a time, whatever started it.
+Each [instance](agents.md#instances) of an agent runs one thing at a
+time, whatever started it. An agent is busy when none of its instances
+is free.
 
-- A group delivery to a busy agent waits until it is free. The message
-  is not lost.
+- A group delivery to a busy agent waits until one of its instances is
+  free. The message is not lost.
 - A routine that comes due while the agent is busy waits for a later
   tick ([Routines](routines.md)).
 - A new direct message to a busy agent is refused.
@@ -216,8 +218,10 @@ prompts were built from.
 ### Instances
 
 An agent with several [instances](agents.md#instances) still has one
-group-chat cursor and at most one live delivery, on whichever instance
-is free first.
+group-chat cursor and at most one live delivery. The delivery starts at
+once on the first eligible free instance, whatever the others are
+running. When none is free it waits, and the first one released takes
+one run that covers every unseen message.
 
 ## In the app
 
@@ -344,8 +348,8 @@ that has a tag there ([Inbox and issues](inbox.md)).
   (`delivery.ts`), and the message a woken run reads (`wake.ts`)
 - `apps/orchestrator/src/typesafe/`: the Jev recipient Choice and
   history filter
-- `apps/orchestrator/src/generation/`: `deliverGroupRun`, the busy
-  lock
+- `apps/orchestrator/src/generation/`: `deliverGroupRun`, and
+  the claims that say which instances are available
 - `apps/orchestrator/src/toolbox/group.ts`: `group_post`
 - `apps/orchestrator/src/groupchat/operator.ts`: what an operator
   reads and posts
@@ -451,28 +455,34 @@ One in-process dispatcher runs per guild. Each pass:
    snapshot;
 4. keeps members selected by any message in that range and
    skip-advances the rest;
-5. leaves out recipients in a group run or holding the per-agent lock;
+5. leaves out recipients in a group run, and those with no available
+   instance: one that is `ready`, unclaimed, and not held by
+   maintenance on it, its agent, or its guild
+   (`canTakeGroupDelivery`);
 6. starts a group-triggered run through the snapshot for every
    remaining recipient tagged in that range;
 7. when nothing started and no group run is under way, starts one run
    for the furthest-behind recipient selected without a tag (tie:
    oldest agent);
-8. waits for a new post, a run ending, or, when a recipient was busy,
-   a lock release (`waitForLockRelease`).
+8. waits for a new post, a run ending, or, when a recipient had no
+   available instance, a release (`waitForLockRelease`).
 
 When a run ends, that agent's cursor advances through its snapshot.
 The dispatcher stops when nobody is pending and no group run is under
 way.
 
 A direct run may run alongside dispatch when it uses a different
-agent. Starting a direct generation for an agent already in a group
-run is a conflict. A message committed during a run leaves that run's
+instance. Starting a direct generation on an instance already in a
+group run is a conflict. A message committed during a run leaves that run's
 snapshot unchanged: the agent stays pending and later gets a fresh run
 with the newer history.
 
-When a selected recipient is busy, including with a routine, it waits
-for the lock. The cursor does not advance until delivery succeeds or
-fails.
+When every instance of a selected recipient is busy, including with a
+routine, its delivery waits for a release. An instance taken between
+that check and the delivery's own claim makes the delivery wait the
+same way. A delivery refused at admission, because the plan's
+concurrent runs are taken, waits for a later release than that of its
+own claim. The cursor does not advance until delivery succeeds or fails.
 
 Each delivery's run id is chosen by the dispatcher when the delivery
 starts, kept from preparation to completion, and published on

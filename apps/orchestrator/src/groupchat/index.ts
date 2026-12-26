@@ -11,6 +11,7 @@ import {
   DeliveryCreateError,
   deliveriesToStart,
   interruptTargets,
+  releaseToWaitPast,
   withActiveCursors,
   type ActiveDelivery,
   type DeliveryStart,
@@ -576,7 +577,8 @@ export class GroupChat {
 
   /**
    * Starts a run for every pending agent that may start now, and waits until something changes:
-   * a post, a run ending, or a busy agent coming free. Each agent has at most one group run.
+   * a post, a run ending, or a busy agent's instance coming free. Each agent has at most one
+   * group run.
    */
   async _dispatch(guildId: string): Promise<void> {
     const current = this._dispatch_tasks.get(guildId);
@@ -646,11 +648,13 @@ export class GroupChat {
         await this.db.advanceGroupCursor(agent.id, snapshot);
       }
     }
+    const canTake = await Promise.all(actionable.map((agent) => runner.canTakeGroupDelivery(agent.id)));
+    const available = new Set(actionable.filter((_, index) => canTake[index]).map((agent) => agent.id));
     const plan = deliveriesToStart({
       actionable,
       tagged: pick.tagged,
       active: this._active_for(guildId),
-      isBusy: (agentId) => runner.isAgentBusy(agentId),
+      available,
     });
     return { ...plan, pick };
   }
@@ -710,9 +714,9 @@ export class GroupChat {
   }
 
   /**
-   * A busy agent waits for a lock to come free. A disabled agent's delivery is put off: its cursor
-   * stays, so the chat delivers to it once its blocking issue is resolved. Any other failure is
-   * recorded and moves on.
+   * A busy agent waits for a release other than its delivery's own. A disabled agent's delivery is
+   * put off: its cursor stays, so the chat delivers to it once its blocking issue is resolved. Any
+   * other failure is recorded and moves on.
    */
   async _delivery_error(
     guildId: string,
@@ -721,7 +725,7 @@ export class GroupChat {
   ): Promise<void> {
     const { error, seen } = failure;
     if (error instanceof DeliveryBusyError) {
-      await this._runner?.waitForLockRelease(seen);
+      await this._runner?.waitForLockRelease(releaseToWaitPast(seen, error));
       return;
     }
     if (error instanceof DeliveryDisabledError) {

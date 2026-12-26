@@ -468,7 +468,7 @@ export class Runs {
       return await this.generateClaimed(claim, prepareRun);
     } catch (error) {
       if (error instanceof ConflictError) {
-        throw new DeliveryBusyError();
+        throw new DeliveryBusyError(claim.releasedAt);
       }
       if (error instanceof AgentDisabledError || error instanceof PolicyError) {
         throw new DeliveryDisabledError(error.message);

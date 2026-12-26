@@ -322,6 +322,10 @@ export class GenerationLoop implements GroupRunner {
     return this.generations.isAgentBusy(agentId);
   }
 
+  async canTakeGroupDelivery(agentId: string): Promise<boolean> {
+    return this.generations.hasAvailableInstance(agentId);
+  }
+
   async cancelRun(runId: string): Promise<void> {
     try {
       await this.cancel(runId);

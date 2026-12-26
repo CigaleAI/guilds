@@ -21,7 +21,10 @@ under the agent's one path. A group interrupt cancels its deliveries by
 run id, which `group.delivery.started` and `group.delivery.finished`
 now carry as `run_id`. An agent's group post no longer moves its own
 cursor; only the dispatcher does, so a tag sent while the agent posts
-is still delivered. `sweep:workspaces --apply` rechecks each folder's
+is still delivered. A group delivery starts on the first eligible free
+instance while the agent's others generate, and waits only when none is
+free. One the plan's concurrent runs refuse is no longer retried by
+its own release; it waits for a later one. `sweep:workspaces --apply` rechecks each folder's
 owners under a database lock that new instances and moves also take,
 and keeps a folder that gained an owner after the plan. A run's
 `memory_write` is refused over a Memory that changed since the run read

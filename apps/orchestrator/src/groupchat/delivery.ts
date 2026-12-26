@@ -8,11 +8,21 @@ export class DeliveryCreateError extends Error {
   }
 }
 
+/** The delivery found no instance it may start on. `releasedAt` numbers the release of the claim it gave back, if it had one. */
 export class DeliveryBusyError extends Error {
-  constructor(message = "busy") {
-    super(message);
+  constructor(readonly releasedAt: number | null = null) {
+    super("busy");
     this.name = "DeliveryBusyError";
   }
+}
+
+/**
+ * The release a refused delivery waits past, given the last one `seen` before its attempt: its
+ * own when that is the only one since, so it does not wake itself. Any other release since may
+ * have come after the refusal was decided, so the wait then ends at once.
+ */
+export function releaseToWaitPast(seen: number, error: DeliveryBusyError): number {
+  return error.releasedAt === seen + 1 ? error.releasedAt : seen;
 }
 
 /** The delivery's agent is disabled by an open blocking issue: the delivery is put off until the issue is resolved. */
@@ -36,7 +46,8 @@ export type GroupDelivery = {
 };
 
 export type GroupRunner = {
-  isAgentBusy(agentId: string): boolean;
+  /** Whether a group run of the agent would find an instance available now. */
+  canTakeGroupDelivery(agentId: string): Promise<boolean>;
   waitForLockRelease(seen: number): Promise<void>;
   deliverGroupRun(delivery: GroupDelivery): Promise<void>;
   /** Stops the run, if it is still generating; a run not yet created or already ended is left alone. */
@@ -79,22 +90,22 @@ export function withActiveCursors<T extends PendingAgent>(
     .filter((agent) => agent.group_chat_delivered_through < snapshot);
 }
 
-/** The picked agents that start a run now, and whether one of them waits for a lock to come free. */
+/** The picked agents that start a run now, and whether one of them waits for an instance to come free. */
 export type DeliveryStart<T> = { start: T[]; waitsForRelease: boolean };
 
 /**
- * Which picked agents start a run now. A tagged agent starts as soon as it is free, alongside
- * other group runs. An agent picked without a tag runs alone: it starts only when no other group
- * run is under way or starting.
+ * Which picked agents start a run now, of those `available` to take one. A tagged agent starts as
+ * soon as it is available, alongside other group runs. An agent picked without a tag runs alone:
+ * it starts only when no other group run is under way or starting.
  */
 export function deliveriesToStart<T extends Pick<PendingAgent, "id" | "name">>(args: {
   actionable: T[];
   tagged: ReadonlySet<string>;
   active: ReadonlyMap<string, ActiveDelivery>;
-  isBusy: (agentId: string) => boolean;
+  available: ReadonlySet<string>;
 }): DeliveryStart<T> {
   const waiting = args.actionable.filter((agent) => !args.active.has(agent.id));
-  const idle = waiting.filter((agent) => !args.isBusy(agent.id));
+  const idle = waiting.filter((agent) => args.available.has(agent.id));
   const start = idle.filter((agent) => args.tagged.has(agent.name));
   const untagged = idle.find((agent) => !args.tagged.has(agent.name));
   if (untagged && args.active.size + start.length === 0) {

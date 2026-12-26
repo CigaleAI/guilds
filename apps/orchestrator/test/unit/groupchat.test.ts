@@ -407,8 +407,8 @@ class FakeRunner implements GroupRunner {
   started: string[] = [];
   cancelled: string[] = [];
 
-  isAgentBusy(agentId: string): boolean {
-    return this.busy.has(agentId);
+  async canTakeGroupDelivery(agentId: string): Promise<boolean> {
+    return !this.busy.has(agentId);
   }
 
   async waitForLockRelease(seen: number): Promise<void> {
@@ -1445,7 +1445,7 @@ describe("groupchat", { concurrency: 1 }, () => {
       actionable,
       tagged: new Set(["researcher", "writer"]),
       active: new Map([["a_3", activeDelivery("a_3", 1)]]),
-      isBusy: () => false,
+      available: new Set(["a_1", "a_2"]),
     });
     assert.deepEqual(
       plan.start.map((agent) => agent.id),
@@ -1463,7 +1463,7 @@ describe("groupchat", { concurrency: 1 }, () => {
       actionable,
       tagged: new Set(),
       active: new Map(),
-      isBusy: () => false,
+      available: new Set(["a_1", "a_2"]),
     });
     assert.deepEqual(
       free.start.map((agent) => agent.id),
@@ -1473,14 +1473,14 @@ describe("groupchat", { concurrency: 1 }, () => {
       actionable,
       tagged: new Set(),
       active: new Map([["a_3", activeDelivery("a_3", 1)]]),
-      isBusy: () => false,
+      available: new Set(["a_1", "a_2"]),
     });
     assert.deepEqual(underWay.start, []);
     const besideTagged = deliveriesToStart({
       actionable,
       tagged: new Set(["writer"]),
       active: new Map(),
-      isBusy: () => false,
+      available: new Set(["a_1", "a_2"]),
     });
     assert.deepEqual(
       besideTagged.start.map((agent) => agent.id),
@@ -1493,7 +1493,7 @@ describe("groupchat", { concurrency: 1 }, () => {
       actionable: [{ id: "a_1", name: "researcher" }],
       tagged: new Set(["researcher"]),
       active: new Map(),
-      isBusy: () => true,
+      available: new Set(),
     });
     assert.deepEqual(plan.start, []);
     assert.equal(plan.waitsForRelease, true);
@@ -1501,7 +1501,7 @@ describe("groupchat", { concurrency: 1 }, () => {
       actionable: [{ id: "a_1", name: "researcher" }],
       tagged: new Set(["researcher"]),
       active: new Map([["a_1", activeDelivery("a_1", 1)]]),
-      isBusy: () => true,
+      available: new Set(),
     });
     assert.equal(inRun.waitsForRelease, false);
   });

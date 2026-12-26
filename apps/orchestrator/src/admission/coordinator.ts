@@ -23,6 +23,7 @@ function slotKey(kind: WorkloadKind, id: string): string {
 export class AdmissionCoordinator {
   private slots = new Map<string, Slot>();
   private mutex: Promise<void> = Promise.resolve();
+  private readonly releaseListeners: Array<() => void> = [];
 
   /** `maxTotal` caps generations across every organisation; 0 or undefined leaves only the per-plan caps. */
   constructor(private readonly maxTotal = 0) {}
@@ -67,7 +68,14 @@ export class AdmissionCoordinator {
   }
 
   release(kind: WorkloadKind, id: string): void {
-    this.slots.delete(slotKey(kind, id));
+    if (this.slots.delete(slotKey(kind, id))) {
+      for (const listener of this.releaseListeners) listener();
+    }
+  }
+
+  /** Runs `listener`, synchronously, each time a workload of any kind gives its slot back. */
+  onSlotRelease(listener: () => void): void {
+    this.releaseListeners.push(listener);
   }
 
   isBusy(kind: WorkloadKind, id: string): boolean {

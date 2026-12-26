@@ -59,6 +59,8 @@ export type Claim = InstanceRef & {
   /** The organisation whose admission slot revalidation took, keyed by instance id. */
   admittedOrg: string | null;
   state: "claimed" | "begun" | "released";
+  /** `lockGeneration` right after the claim was released without beginning; null until then. */
+  releasedAt: number | null;
 };
 
 /** A run that generates: its claim, how it is cancelled, and the work in flight for it. */
@@ -82,8 +84,8 @@ type LifecycleLock = { exclusive: boolean; shared: number };
  * or gives it back (`release`). A hold on an instance, an agent, or a guild makes those seats
  * unavailable to claims, and is refused while one of them is claimed. Each agent's lifecycle
  * lock, shared or exclusive, keeps maintenance operations on it one at a time. Every decision is
- * made synchronously on in-memory state, so a claim and a hold never both succeed. Each release
- * bumps `lockGeneration` and wakes whoever waits for one.
+ * made synchronously on in-memory state, so a claim and a hold never both succeed. Each release,
+ * an admission slot's included, bumps `lockGeneration` and wakes whoever waits for one.
  */
 export class ActiveGenerations {
   lockGeneration = 0;
@@ -102,7 +104,9 @@ export class ActiveGenerations {
     private readonly db: ActiveGenerationsDatabase,
     private readonly admission: AdmissionCoordinator,
     private readonly policy: OrgPolicy,
-  ) {}
+  ) {
+    admission.onSlotRelease(() => this.notifyRelease());
+  }
 
   isGenerating(runId: string): boolean {
     return this.runs.has(runId);
@@ -183,7 +187,7 @@ export class ActiveGenerations {
     if (seat === undefined) {
       return null;
     }
-    const claim: Claim = { ...seat, runId, scheduleId, admittedOrg: null, state: "claimed" };
+    const claim: Claim = { ...seat, runId, scheduleId, admittedOrg: null, state: "claimed", releasedAt: null };
     this.claims.set(seat.instanceId, claim);
     if (scheduleId !== null) {
       this.schedules.set(scheduleId, runId);
@@ -255,13 +259,15 @@ export class ActiveGenerations {
 
   /**
    * Gives back a claim that did not begin: the instance, its schedule, and the admission slot
-   * revalidation took. Releasing twice, or after `begin`, does nothing.
+   * revalidation took. Its `releasedAt` is recorded in the same step, so every later release is
+   * numbered above it. Releasing twice, or after `begin`, does nothing.
    */
   release(claim: Claim): void {
     if (claim.state !== "claimed") {
       return;
     }
     this.free(claim);
+    claim.releasedAt = this.lockGeneration;
   }
 
   /**
