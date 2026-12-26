@@ -8,6 +8,10 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Fixed.** An agent's **Chat** shows the final reply, or the failed tool
+call, of a run that finishes quickly or whose live stream falls silent,
+and stops showing it as running, without reloading the page.
+
 **Changed.** The platform Guidelines describe what an agent can do in
 its writable repositories, and leave branch naming, pushes, pull
 requests, review, and delivery to its Task. **Breaking for a guild that

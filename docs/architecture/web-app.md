@@ -212,6 +212,16 @@ and Builder streams do the same for the coach. While a run or a coach
 generates, its data is also re-read every 2.5 s, in case the stream
 falls silent.
 
+Re-reading a run (`reconcileRun` in `src/api/queries/runs.ts`) reads the
+run, its messages, its agent, and the agent's runs once each, and drops
+any of those reads already under way, since its answer may be older. It
+happens when the run's stream connects, when a generation ends, whether
+the stream or the 2.5 s read reports it, and when the server answers a
+message, start, resume, or stop. Such an answer never replaces a cached
+run, because the stream may have reported later changes. A row, a
+generation start, or a wake-up change that arrives during a read of the
+same data restarts that read. An idle run is not polled.
+
 A group message the operator sends while the agents it targets are
 generating waits in a queue in the tab (`features/guild/messageQueue.ts`)
 and posts when they finish. The queue lives in memory and is lost on

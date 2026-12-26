@@ -828,7 +828,9 @@ Committed assistant and tool rows, and a fired wake-up's message, are
 published over SSE after the database transaction. Reasoning and token deltas may stream first, and
 a running `browse` call streams each of its steps as `tool.progress`.
 History is the committed row. On reconnect the UI reloads ordered
-history, then consumes new events.
+history, then consumes new events. When a generation ends, the UI
+reloads the history once, even if the stream delivered nothing
+([Web app](../architecture/web-app.md#state-and-events)).
 
 ### Cancellation and restart
 
