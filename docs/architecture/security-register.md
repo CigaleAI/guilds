@@ -10,6 +10,7 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-102](#sec-102--a-grant-made-between-a-studio-review-and-its-apply-could-be-overwritten) | A grant made between a Studio review and its apply could be overwritten | Fixed 2026-12-26 |
 | [SEC-97](#sec-97--a-stale-studio-approval-could-overwrite-a-change-or-lock-a-file) | A stale Studio approval could overwrite a change or lock a file | Fixed 2026-12-26 |
 | [SEC-96](#sec-96--a-coach-proposal-could-write-to-a-guild-the-operator-does-not-administer) | A coach proposal could write to a guild the operator does not administer | Fixed 2026-12-26 |
 | [SEC-95](#sec-95--the-studio-coachs-guild-lookup-could-reveal-guilds-the-operator-cannot-see) | The Studio coach's guild lookup could reveal guilds the operator cannot see | Fixed 2026-12-26 |
@@ -94,6 +95,34 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-102 — A grant made between a Studio review and its apply could be overwritten
+
+**Status:** fixed 2026-12-26.
+
+**Where:** `lockItemAccess` in
+`apps/orchestrator/src/db/artifact-access.ts`, and the writers of an
+access list in `apps/orchestrator/src/artifacts/` (`grants.ts`,
+`access-lists.ts`, `collections.ts`).
+
+**Exposure:** Applying a sharing request locked the rows the file's
+access list had. A guild with no row had nothing to lock, and the other
+writers of the list took no lock. A grant to that guild committed after
+the apply had checked the list was replaced by the mode the request
+named, with no stale refusal: an update of an access grant was lost.
+Two operators changing one list at once could lose a change the same
+way, and the change log could record a change of a row as a new row.
+
+**Fix:** Every writer of one item's access list takes a lock on the
+item, held to the end of its transaction, before it reads the list it
+compares with. The lock is keyed on the item, so it covers rows that do
+not exist yet. An apply either sees the other change and refuses as
+stale, writing nothing, or the other writer waits and makes its change
+on top. `test/integration/studio-cross-guild-acl-race.test.ts` pins it.
+
+**Remaining:** Removing a guild or an agent deletes its rows from every
+list without this lock. A replaced list is the full list its operator
+sent, so it still removes a grant made after they loaded it.
 
 ## SEC-97 — A stale Studio approval could overwrite a change or lock a file
 

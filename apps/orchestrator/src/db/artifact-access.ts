@@ -137,8 +137,18 @@ export async function listAccessEntries(db: Queryable, target: AccessTargetRef):
   return result.rows;
 }
 
-/** Locks a note or a file and the rows of its access list for the rest of the transaction `db` runs. */
+/**
+ * Locks an item's access list, the rows it does not have included, for the rest of the transaction
+ * `db` runs. Every writer of one item's list calls it in its transaction before it reads the list
+ * it compares with, so writers of the same list run one after the other. Two items whose keys hash
+ * alike only wait for each other. It also locks the row of a note or a file, so its version stays,
+ * and the rows the list has, so a removal of a guild's or an agent's rows from every list waits.
+ */
 export async function lockItemAccess(db: Queryable, target: AccessTargetRef): Promise<void> {
+  await db.query(`SELECT pg_advisory_xact_lock(hashtextextended('artifact_access:' || $1::text || ':' || $2::text, 0))`, [
+    target.kind,
+    target.id,
+  ]);
   await db.query(`SELECT id FROM artifacts WHERE id = $1 AND kind = $2 FOR UPDATE`, [target.id, target.kind]);
   await db.query(
     `SELECT id FROM artifact_access WHERE target_kind = $1 AND target_id = $2 ORDER BY id FOR UPDATE`,

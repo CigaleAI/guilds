@@ -396,6 +396,12 @@ the guilds, the operator's roles on them, and the target. Then it
 checks the focus, the operator's rights, and the hash again, writes,
 and marks the request applied. A refusal at any step writes nothing.
 
+For a sharing request, the target's lock is the one every writer of
+the item's access list takes before it reads the list
+([Access](access.md#access-lists)). So a change committed before the
+apply gets the lock makes the request stale and the apply a 409, and a
+change that comes later waits and is made on top of the applied one.
+
 A renamed agent's notes folder moves after that transaction commits.
 When the folder cannot move, the agent's name, focus, and Task are put
 back, the request is pending again, and the apply answers with the
