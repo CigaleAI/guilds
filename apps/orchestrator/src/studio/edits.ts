@@ -10,18 +10,26 @@ import { studioActor, type StudioOperator } from "./actor.js";
 import { decodeStudioArguments } from "./arguments.js";
 import {
   EditAccessArguments,
+  EditAgentProfileArguments,
   EditCollectionArguments,
+  EditFileAccessArguments,
   EditGuildArguments,
   EditMemoryArguments,
   EditNoteArguments,
   EditRoutineArguments,
 } from "./edit-arguments.js";
+import { STUDIO_CROSS_GUILD_EDIT_TOOLS, applyCrossGuildEdit, reviewCrossGuildEdit } from "./cross-guild-edits.js";
+import type { AgentProfileChange } from "../agents/service.js";
+import type { NotesStore } from "../notes/store.js";
+import type { ItemAccessChange } from "../artifacts/access-lists.js";
 import {
+  assertBound,
   assertContent,
   awaitOperator,
   lineDelta,
   parseEditWidget,
   requireReason,
+  type RecordedEdit,
   type StudioEdit,
   type StudioEditWidget,
 } from "./edit-request.js";
@@ -45,6 +53,7 @@ export const STUDIO_EDIT_TOOLS = [
   STUDIO_TABLE_TOOL,
   ...STUDIO_ACCESS_TOOLS,
   STUDIO_ROUTINE_TOOL,
+  ...STUDIO_CROSS_GUILD_EDIT_TOOLS,
 ] as const;
 export type StudioEditTool = (typeof STUDIO_EDIT_TOOLS)[number];
 
@@ -70,6 +79,10 @@ export type EditDeps = {
   db: Queryable;
   artifacts: ArtifactStore;
   schedules: Schedules;
+  /** Moves a renamed agent's notes folder; absent where agents have none. */
+  notes?: Pick<NotesStore, "renameAgent"> | undefined;
+  isAgentBusy?: ((agentId: string) => boolean) | undefined;
+  isDeletingGuild?: ((guildId: string) => boolean) | undefined;
 };
 
 /** The Studio session an edit belongs to, and the operator who proposes or applies it. */
@@ -305,21 +318,6 @@ export async function accessEditRequest(
 // ---------------------------------------------------------------------------
 // Operator side: read and resolve one edit request by its tool message seq.
 
-/** The arguments of the tool that proposes each kind of edit, decoded against its parameters. */
-type EditArgumentsOf = {
-  memory: EditMemoryArguments;
-  note: EditNoteArguments;
-  guild: EditGuildArguments;
-  collection: EditCollectionArguments;
-  routine: EditRoutineArguments;
-  access: EditAccessArguments;
-};
-
-/** An edit as its widget recorded it, beside the call that proposed it, both keyed on the edit's kind. */
-export type RecordedEdit = {
-  [K in StudioEdit["kind"]]: { kind: K; edit: Extract<StudioEdit, { kind: K }>; args: EditArgumentsOf[K] };
-}[StudioEdit["kind"]];
-
 export type EditRecord = RecordedEdit & {
   seq: number;
   toolName: StudioEditTool;
@@ -343,6 +341,10 @@ function recordedEdit(edit: StudioEdit, args: JsonObject): RecordedEdit {
       return { kind: edit.kind, edit, args: decodeStudioArguments(EditRoutineArguments, args) };
     case "access":
       return { kind: edit.kind, edit, args: decodeStudioArguments(EditAccessArguments, args) };
+    case "file_access":
+      return { kind: edit.kind, edit, args: decodeStudioArguments(EditFileAccessArguments, args) };
+    case "agent_profile":
+      return { kind: edit.kind, edit, args: decodeStudioArguments(EditAgentProfileArguments, args) };
   }
 }
 
@@ -457,6 +459,9 @@ function reviewerOf(deps: EditDeps, scope: EditScope, recorded: RecordedEdit): (
       const { edit, args } = recorded;
       return () => reviewAccess(deps, scope, edit.target.agent_id, args);
     }
+    case "file_access":
+    case "agent_profile":
+      return () => reviewCrossGuildEdit(deps, scope, recorded);
     case "note": {
       const { edit, args } = recorded;
       return "action" in edit ? () => reviewRecordedNote(deps, scope, edit.action, args, edit.target) : null;
@@ -615,20 +620,19 @@ export function formatReviewedEditView(record: EditRecord, found: LiveEditReview
   }
 }
 
-/** A review's hashes: of the live target it read, and of the proposal. */
-type ReviewHashes = { baseHash: string; proposedHash: string };
+/** An agent an edit renamed, as it was, and the profile fields the edit wrote with its new name. */
+export type AgentRename = { agent: AgentRow; change: AgentProfileChange & { name: string } };
 
-function assertBound(review: ReviewHashes, edit: StudioEdit, what: string): void {
-  if (review.baseHash !== edit.base_hash) {
-    throw new StudioConflictError(`the live ${what} changed since this edit was proposed`);
-  }
-  if (review.proposedHash !== edit.proposed_hash) {
-    throw new StudioConflictError("the proposal no longer matches its request");
-  }
-}
-
-/** What applying an edit wrote: the new version of a Memory or note, the guild it changed, or the routine. */
-export type AppliedEdit = { version: number | null; guild?: GuildRow; routine?: RoutineChange };
+/** What applying an edit wrote: the new version of a Memory or note, or what it changed and whom that is announced to. */
+export type AppliedEdit = {
+  version: number | null;
+  guild?: GuildRow;
+  routine?: RoutineChange;
+  itemAccess?: { guildIds: string[]; change: ItemAccessChange };
+  /** The guild of the agent whose profile changed. */
+  agentGuildId?: string;
+  renamedAgent?: AgentRename;
+};
 
 /** Applies a table, routine, access, or note create or delete edit; null for an edit that replaces content. */
 async function applyReviewed(deps: EditDeps, scope: EditScope, recorded: RecordedEdit): Promise<AppliedEdit | null> {
@@ -660,6 +664,9 @@ async function applyReviewed(deps: EditDeps, scope: EditScope, recorded: Recorde
       assertBound(review, edit, "note");
       return { version: await applyNote(deps, scope, review.plan) };
     }
+    case "file_access":
+    case "agent_profile":
+      return applyCrossGuildEdit(deps, scope, recorded);
     default:
       return null;
   }

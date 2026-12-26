@@ -11,8 +11,16 @@ import { studioEditAccess, studioGetAgentAccess, studioGetScript } from "./acces
 import { studioEditCollection, studioGetCollection, studioListCollections } from "./collection-tools.js";
 import { studioCallConnectionTool, studioRequestConnectionAccess } from "./connection-tools.js";
 import type { StudioMcpClient } from "./connections.js";
+import { studioEditAgentProfile, studioEditFileAccess, studioGetFileAccess } from "./cross-guild-tools.js";
 import type { StudioDraftService } from "./drafts.js";
 import { studioEditNote, studioFindArtifacts, studioGetArtifact, studioListFileChanges } from "./file-tools.js";
+import {
+  studioFindFocusedFiles,
+  studioFocusGuild,
+  studioGetFocusedAgent,
+  studioGetFocusedFile,
+  studioListFocusedAgents,
+} from "./focus-tools.js";
 import { studioEditGuild, studioGetGuild, studioListGroupMessages, studioListGuilds } from "./guild-tools.js";
 import { studioEditMemory, studioGetMemoryVersion, studioListMemoryRevisions } from "./memory-tools.js";
 import type { PreviewDeps } from "./preview.js";
@@ -73,6 +81,12 @@ export const STUDIO_TOOLS: StudioTool[] = [
   studioCreateTaskDraft,
   studioGetGuild,
   studioListGuilds,
+  studioFocusGuild,
+  studioListFocusedAgents,
+  studioGetFocusedAgent,
+  studioFindFocusedFiles,
+  studioGetFocusedFile,
+  studioGetFileAccess,
   studioListCollections,
   studioGetCollection,
   studioEditMemory,
@@ -81,6 +95,8 @@ export const STUDIO_TOOLS: StudioTool[] = [
   studioEditAccess,
   studioEditCollection,
   studioEditRoutine,
+  studioEditFileAccess,
+  studioEditAgentProfile,
 ];
 
 export function studioToolSchemas(): FunctionTool[] {

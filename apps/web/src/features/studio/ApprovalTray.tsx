@@ -93,9 +93,13 @@ function TrayRow({ proposal }: TrayRowProps) {
           Show
         </Button>
       ) : null}
-      <Button size="xs" disabled={disabled} onClick={() => answer(true)}>
-        {acceptLabel(proposal)}
-      </Button>
+      {proposal.lapsed ? (
+        <span className="text-xs text-plum-t">Focus changed</span>
+      ) : (
+        <Button size="xs" disabled={disabled} onClick={() => answer(true)}>
+          {acceptLabel(proposal)}
+        </Button>
+      )}
       <Button variant="ghost" size="xs" disabled={disabled} onClick={() => answer(false)}>
         {proposal.widget.kind === "draft" ? "Discard" : "Decline"}
       </Button>

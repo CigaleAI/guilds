@@ -23,6 +23,11 @@ function editAgentName(target: EditTarget): string {
   return target.agent_name || target.agent_id || "agent";
 }
 
+/** The note or file an edit names, by title, else by file name. */
+function fileName(target: EditTarget): string {
+  return target.title || target.display_path?.split("/").pop() || "note";
+}
+
 /** What each kind of edit changes, in words; an edit without a kind changes the guild. */
 const editTargetLabels: Record<EditKind, (target: EditTarget, edit: EditWidget["edit"]) => string> =
   {
@@ -30,7 +35,10 @@ const editTargetLabels: Record<EditKind, (target: EditTarget, edit: EditWidget["
     access: (target) => `${editAgentName(target)} · access`,
     collection: (target) => `${target.name || "table"} · table`,
     routine: (target) => `${editAgentName(target)} · ${target.description || "routine"}`,
-    note: (target) => target.title || target.display_path?.split("/").pop() || "note",
+    file_access: (target) => `${fileName(target)} · sharing`,
+    agent_profile: (target, edit) =>
+      `${editAgentName(target)} of ${target.guild_name || "another guild"} · ${edit.fields?.join(" + ") || "profile"}`,
+    note: fileName,
     guild: (target, edit) =>
       `${target.guild_name || "guild"} · ${edit.fields?.join(" + ") || "description"}`,
   };

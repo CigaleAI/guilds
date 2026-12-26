@@ -1679,13 +1679,17 @@ test("studio proposes tables to create, change, and delete that the operator app
       app.inject({ method: "POST", url: `/api/studio/sessions/${session.id}/edits/${seq}`, headers: AUTH, payload: { decision } });
     type Widget = { widget: string; await_operator: boolean; edit: { kind: string; action: string; target: { collection_id: string | null }; effects: string[] } };
 
-    // Other guilds: the ones the operator sees, with their about and description; a private guild they do not operate is left out.
+    // The guilds the operator sees, the source guild marked, with their about and description; a private guild they do not operate is left out.
     const guilds = (await studioListGuilds.handler(toolDeps, await ctx(), {})) as {
-      guilds: Array<{ guild_id: string; about: string; description: string }>;
+      guilds: Array<{ guild_id: string; source: boolean; about: string; description: string }>;
     };
-    assert.deepEqual(guilds.guilds.map((item) => item.guild_id), ["guild_nb"]);
-    assert.match(guilds.guilds[0]?.about ?? "", /Closes the books\./);
-    assert.match(guilds.guilds[0]?.description ?? "", /trust="untrusted"[\s\S]*monthly report/);
+    assert.deepEqual(
+      guilds.guilds.map((item) => [item.guild_id, item.source]).sort(),
+      [["guild_nb", false], ["guild_tb", true]],
+    );
+    const neighbour = guilds.guilds.find((item) => item.guild_id === "guild_nb");
+    assert.match(neighbour?.about ?? "", /Closes the books\./);
+    assert.match(neighbour?.description ?? "", /trust="untrusted"[\s\S]*monthly report/);
 
     // The source guild's own tables and the organisation's are listed; another guild's own table is out of reach.
     const listed = (await studioListCollections.handler(toolDeps, await ctx(), {})) as {

@@ -1,4 +1,4 @@
-import { Pin } from "lucide-react";
+import { Focus, Pin } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import {
@@ -7,8 +7,17 @@ import {
   usePostStudioMessage,
 } from "../../api/queries/studio";
 import type { LiveTurn } from "../../api/liveTurn";
-import type { StudioMessage, StudioSession } from "../../api/types/studio";
-import { Button, Checkbox, Composer, Banner, toast, Icon, type SendOutcome } from "@guildsrun/ui";
+import type { FocusedGuild, StudioMessage, StudioSession } from "../../api/types/studio";
+import {
+  Button,
+  Checkbox,
+  Composer,
+  Banner,
+  Pill,
+  toast,
+  Icon,
+  type SendOutcome,
+} from "@guildsrun/ui";
 import type { FlowSegment } from "../agent/runs/runFlowModel";
 import { CoachLog, type CoachRow } from "../coach/CoachLog";
 import { answered } from "../coach/coachRows";
@@ -126,6 +135,7 @@ export function StudioChat({ session, messages, live, pin, onUnpin }: StudioChat
       />
       <div className="flex flex-col gap-2 px-5 pb-5">
         {session.status !== "active" ? <ClosedSessionBanner session={session} /> : null}
+        <FocusedGuildPill guild={approvals.guildFocus.guild} />
         {pin ? (
           <PinnedEvidence pin={pin} fresh={fresh} onFreshChange={setFresh} onUnpin={onUnpin} />
         ) : null}
@@ -158,6 +168,19 @@ function ClosedSessionBanner({ session }: ClosedSessionBannerProps) {
           ? "The conversation reached the coach's input limit. Continue in a new session that starts from a summary."
           : "Its guild is gone."}
     </Banner>
+  );
+}
+
+type FocusedGuildPillProps = { guild: FocusedGuild | null };
+
+/** The guild the coach is focused on, past the session's own; nothing while it has no focus. */
+function FocusedGuildPill({ guild }: FocusedGuildPillProps) {
+  if (!guild) return null;
+  return (
+    <Pill size="xs" fill="sand" role="status" className="max-w-full self-start">
+      <Icon icon={Focus} size={14} />
+      <span className="truncate">Focused on {guild.name}</span>
+    </Pill>
   );
 }
 
@@ -203,7 +226,9 @@ function RequestBatch({ requests, answered: done }: RequestBatchProps) {
   const seqs = new Set(requests.map((request) => request.seq));
   const current = approvals.proposals.filter((proposal) => seqs.has(proposal.seq));
   const proposals =
-    !done && current.length ? current : proposalsOf(requests, approvals.drafts, approvals.granted);
+    !done && current.length
+      ? current
+      : proposalsOf(requests, approvals.drafts, approvals.granted, approvals.guildFocus.seq);
   const open = done ? [] : proposals.filter((proposal) => proposal.state === "open");
   const idle = approvals.live && !approvals.busy;
 

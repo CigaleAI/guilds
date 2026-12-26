@@ -148,6 +148,7 @@ test("only changes to tracked state are mutations", () => {
     "memory_write",
     "record_add",
     "studio_edit_collection",
+    "studio_edit_agent_profile",
     "script_create",
   ];
   for (const name of tracked) assert.equal(mutates(name), true, name);

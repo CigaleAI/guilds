@@ -112,7 +112,8 @@ switches say:
 
 The coach in [Prompt Studio](prompt-studio.md) can propose changes to
 one agent's own settings: its native tool switches, its connectors,
-and their tools. The operator applies or declines each proposal
+and their tools. It can also propose which guilds a note or a file is
+shared with. The operator applies or declines each proposal
 ([Studio proposals](studio-proposals.md)).
 
 ### Logins

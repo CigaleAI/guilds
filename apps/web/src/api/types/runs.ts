@@ -214,6 +214,7 @@ export type StudioToolArguments = {
   key?: string;
   name?: string;
   collection?: string;
+  guild_id?: string;
   /** The connection tool `studio_call_connection_tool` calls. */
   tool?: string;
 };

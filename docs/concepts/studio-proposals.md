@@ -4,8 +4,10 @@ A proposal is a change the [Prompt Studio](prompt-studio.md) coach
 asks the operator to make to a live guild, outside a Task. The coach
 can propose a change to an agent's [Memory](memory.md), a
 [note](notes.md), the guild's short description and description, a
-[collection](collections.md), a [routine](routines.md), or what one
-agent is offered ([access](access.md)). It can also ask for read
+[collection](collections.md), a [routine](routines.md), what one
+agent is offered ([access](access.md)), who a note or a file is shared
+with, or the name, focus, and Task of an agent of the
+[focused guild](prompt-studio.md#guild-focus). It can also ask for read
 access to one login. Task changes are drafts: the operator publishes
 them from the agent's **Draft** tab, and a turn waits on them like on
 a proposal.
@@ -77,10 +79,14 @@ in four places, and deciding it in any of them clears it from all:
 | Note or table create, edit, delete | State | The item in the list |
 | Access change | Tools | **Tools** |
 | Guild text | Guild | The overview |
+| Sharing change | State | **State** |
+| Agent of the focused guild | Guild | The overview |
 | Login request | Logins | The **Logins** popover |
 
-**Apply all** never grants a login and never applies an access change
-that widens what an agent can do: each of those needs its own apply,
+**Apply all** never grants a login and never applies a change that
+widens what an agent can do or gives a guild access to a file: each of
+those needs its own apply. It also leaves a proposal that no longer
+applies because the guild focus changed,
 and **Apply all** says how many it left. **Decline all** declines
 every open request. When the last request is decided in the open
 page, the coach's reply goes out by itself. If it fails to send, or
@@ -90,13 +96,16 @@ the turn was settled before the page opened, **Continue** sends it.
 
 A card is titled by its target: `<agent> · Memory`,
 `<agent> · access`, `<name> · table`, `<agent> · <routine>`, the
-note's title, or `<guild> · <fields>` for the guild's text. It shows
+note's title, `<guild> · <fields>` for the guild's text,
+`<file> · sharing`, or `<agent> of <guild> · <fields>`. It shows
 the coach's reason, the added and removed line counts, and the base
 version. While it is pending, it shows the live text beside the
 proposal as a diff (one per changed field for the guild's short
 description and description). Its apply button and **Decline** each
 resolve that one request. A card whose target changed since shows as
-stale, and can only be declined.
+stale, and can only be declined. A card made under another guild focus
+says so, and has **Decline** alone, as does a card the operator no
+longer has the rights to apply.
 
 While more than one card of a turn is open, a line under the cards
 counts what is left, with **Apply all** and **Decline all**. They
@@ -113,9 +122,12 @@ version, and outcome; its diff and **Publish**, **Edit**, and
 | Collection | The collection before and after as text: a header with the owner, the purpose, one line per column, then its access: the organisation's row when it has one, the source guild's row, one line per member row, and the rows outside the guild | **Create table**, **Delete table**, or **Apply edit** |
 | Routine | The routine before and after as text: the agent, the description, the timing in words, whether it is paused, and the instruction | **Create routine**, **Delete routine**, or **Apply edit** |
 | Access | The agent's access before and after as text: one line per native tool, and one per connection with a line per connection tool. A change that widens access says it is decided on its own | **Apply edit** |
+| Sharing | The file's access list before and after as text, one line per organisation, guild, or agent. A change that gives a guild access says it is decided on its own | **Apply edit** |
+| Agent of the focused guild | The agent's name, focus, and Task before and after as text | **Apply edit** |
 | Login | The server, its account, and the scope of the login | **Grant read access** |
 
-Collection, routine, and access cards also list what applying does:
+Collection, routine, access, sharing, and agent cards also list what
+applying does:
 
 - **Collection**: which columns leave or move, in how many records;
   which stored values stay as they are after a retype; a column that
@@ -128,6 +140,10 @@ Collection, routine, and access cards also list what applying does:
   itself, and whether a connection tool changes data. The card says
   from which run the change takes effect, and names each connection
   tool it gives back that can change data.
+- **Sharing**: each guild that gains or loses access, with its agents,
+  and the agents that keep a row of their own.
+- **Agent of the focused guild**: the agent and guild by name and id,
+  what a rename leaves unchanged, and when the change takes effect.
 
 ### Logins popover
 
@@ -140,12 +156,14 @@ or revokes each one for the session.
 | Rule | Behaviour |
 |---|---|
 | Writes by the coach | None; the operator applies each proposal |
-| Targets | Memory, notes (create, change, delete), the guild's short description and description, collections (create, change, delete), routines (create, change, delete), one agent's access |
-| Never a proposal | Tasks (those are drafts), scripts, records, agent configuration |
+| Targets | Memory, notes (create, change, delete), the guild's short description and description, collections (create, change, delete), routines (create, change, delete), one agent's access, the guild rows of a note's or a file's access list, the name, focus, and Task of an agent of the focused guild |
+| Never a proposal | Tasks of the source guild (those are drafts), scripts, records, agent configuration |
 | A changed target | Apply is refused (409); the card shows as stale |
 | A request | Resolves once, and records who resolved it |
 | A turn | Pauses at the end of the step that made a request; continues once every request of the turn is decided |
-| **Apply all** | Skips login grants and access changes that widen |
+| A changed guild focus | Apply of a sharing or agent request is refused (409); the request keeps its target and can only be declined |
+| Rights past the source guild | The operator must administer each guild named, when the request is made and again when it is applied (403) |
+| **Apply all** | Skips login grants, changes that widen access, and requests the guild focus moved away from |
 | Access | Agent-level only; the guild's and the organisation's settings stay as they are |
 | Collections | The source guild's own: create, change, delete. The organisation's: add columns and change the rows of the source guild and its live members. Another guild's own: out of reach |
 | Outside data | Only through a login granted to the session, only its read-only tools; a result is capped at 64 KiB |
@@ -243,10 +261,10 @@ binds a hash of the agent's resolved access
 rendered as text, so a binding moved at any scope since makes the
 request stale and apply a 409 (`apps/orchestrator/src/studio/access.ts`).
 The browser, harness, scripting, and memory switches are agent
-configuration, outside these requests. Access to notes and
+configuration, outside these requests. Access to notes, files, and
 collections is set on each item's access list, outside these
-requests too; a collection request changes the rows of the source
-guild and its members ([Collection requests](#collection-requests)).
+requests too: see [Collection requests](#collection-requests) and
+[Sharing requests](#sharing-requests).
 
 ### Collection requests
 
@@ -322,6 +340,61 @@ schedule service: create, `Schedules.update`, or delete
 (`apps/orchestrator/src/studio/routines.ts`). The apply publishes
 `agent.routines.changed` on the guild's stream.
 
+### Sharing requests
+
+`studio_edit_file_access(kind, file_id, base_revision, changes,
+reason)` returns the same widget with `kind: "file_access"`. It changes
+who one live note or file is shared with.
+
+- `file_id`, `kind`, and `base_revision` come from
+  `studio_get_file_access`. The file must be in the scope of the source
+  guild or the focused guild, and open to the operator. Any other file
+  is 404 `file not found`.
+- `changes` is a list of `{ guild_id, mode }`. `mode` is `read` (the
+  default), `write`, or `none`, which removes the guild's row. The
+  operator must administer each guild.
+- Only the rows of the guilds it names change. Rows of the
+  organisation, of agents, and of other guilds stay. Nothing is copied.
+- These are refused with 422: lowering or removing the home guild's
+  row, removing the last row with `write` that the operator sees, and a
+  request that changes nothing.
+
+The widget binds a hash of the file's version and the access rows the
+operator sees. `edit.widens` is true when a guild gains access. Apply
+writes each row through `grantAccess`, which logs it against the file
+([Access](access.md#access-lists)), and tells each guild concerned.
+
+### Agent profile requests
+
+`studio_edit_agent_profile(guild_id, agent_id, base_revision, name?,
+focus?, task?, reason)` returns the same widget with
+`kind: "agent_profile"`. The guild must be the focused one, and the
+agent is named by id. A field left out stays as it is. Nothing else of
+the agent can be changed.
+
+The widget binds a hash of the agent's name, focus, and Task version.
+Apply writes the name and focus through `changeAgentProfile` with one
+`config_changes` row, and the Task as a new version. A rename follows
+the rules of [Agents](agents.md#rename).
+
+### Requests past the source guild
+
+Sharing and agent profile requests carry `edit.focus_seq`: the `seq` of
+the message that set the [guild focus](prompt-studio.md#storage)
+they were made under, or null for none. A request whose `focus_seq` is
+not the session's current one is refused with 409. The app compares the
+same two values to show the card as no longer applicable.
+
+Apply runs in the transaction that holds the session's lock. It locks
+the guilds, the operator's roles on them, and the target. Then it
+checks the focus, the operator's rights, and the hash again, writes,
+and marks the request applied. A refusal at any step writes nothing.
+
+A renamed agent's notes folder moves after that transaction commits.
+When the folder cannot move, the agent's name, focus, and Task are put
+back, the request is pending again, and the apply answers with the
+failure. A field changed again since that commit keeps its new value.
+
 ### Connection grants
 
 The coach asks with
@@ -394,7 +467,8 @@ resolution is in its metadata.
 
 Reading an edit request back checks the row's content once against
 the widget's schema: one shape per `edit.kind` (`memory`, `note`,
-`guild`, `collection`, `routine`, `access`), and for `note` one for a
+`guild`, `collection`, `routine`, `access`, `file_access`,
+`agent_profile`), and for `note` one for a
 body edit and one for a create or delete, which carries `action`. A
 row whose content does not match is not an edit request (404). Viewing
 and applying read the target, hashes, and action from the parsed
@@ -415,6 +489,9 @@ request. A login request is read back the same way: its content is a
 | `apps/orchestrator/src/artifacts/guild-tables.ts` | `planGuildTableChange`: the rules a collection request follows and what it writes; `guildTableEditEffects`: what a collection edit does to its records and readers |
 | `apps/orchestrator/src/artifacts/access-lists.ts` | `planGuildAccess`: the access rows a collection request changes |
 | `apps/orchestrator/src/studio/routines.ts` | Routine requests |
+| `apps/orchestrator/src/studio/cross-guild-edits.ts` | Which requests reach past the source guild, and their review and write under an unchanged guild focus |
+| `apps/orchestrator/src/studio/file-access.ts` | Sharing requests, and the notes and files they reach |
+| `apps/orchestrator/src/studio/agent-profiles.ts` | Agent profile requests |
 | `apps/orchestrator/src/studio/connections.ts` | Connection grants, the answers to login requests, and the read-only proxy |
 | `apps/orchestrator/src/connectors/servers.ts` | `isReadOnlyRemote` |
 | `apps/web/src/api/types/studio.ts`, `apps/web/src/api/wire.ts` | Each request as the app reads it from its tool result, and `parseStudioWidget`, which reads it from the result's text |

@@ -137,6 +137,15 @@ export async function listAccessEntries(db: Queryable, target: AccessTargetRef):
   return result.rows;
 }
 
+/** Locks a note or a file and the rows of its access list for the rest of the transaction `db` runs. */
+export async function lockItemAccess(db: Queryable, target: AccessTargetRef): Promise<void> {
+  await db.query(`SELECT id FROM artifacts WHERE id = $1 AND kind = $2 FOR UPDATE`, [target.id, target.kind]);
+  await db.query(
+    `SELECT id FROM artifact_access WHERE target_kind = $1 AND target_id = $2 ORDER BY id FOR UPDATE`,
+    [target.kind, target.id],
+  );
+}
+
 /** Writes one subject's row on an item's access list, replacing the mode a row of it already gives. */
 export async function upsertAccessRow(
   db: Queryable,

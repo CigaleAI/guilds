@@ -10,6 +10,9 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-97](#sec-97--a-stale-studio-approval-could-overwrite-a-change-or-lock-a-file) | A stale Studio approval could overwrite a change or lock a file | Fixed 2026-12-26 |
+| [SEC-96](#sec-96--a-coach-proposal-could-write-to-a-guild-the-operator-does-not-administer) | A coach proposal could write to a guild the operator does not administer | Fixed 2026-12-26 |
+| [SEC-95](#sec-95--the-studio-coachs-guild-lookup-could-reveal-guilds-the-operator-cannot-see) | The Studio coach's guild lookup could reveal guilds the operator cannot see | Fixed 2026-12-26 |
 | [SEC-86](#sec-86--studios-effective-prompt-shows-every-repository-variant-instead-of-the-agents) | Studio's effective prompt shows every repository variant instead of the agent's | Fixed 2026-12-25 |
 | [SEC-85](#sec-85--guilds-that-relied-on-the-platforms-branch-and-pull-request-convention-lose-it) | Guilds that relied on the platform's branch and pull request convention lose it | Open, accepted |
 | [SEC-79](#sec-79--sandbox-http-forwarded-platform-credentials) | Sandbox HTTP forwarded platform credentials | Fixed 2026-12-17 |
@@ -91,6 +94,96 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-97 — A stale Studio approval could overwrite a change or lock a file
+
+**Status:** fixed 2026-12-26, with the tools that reach past the source
+guild.
+
+**Where:** `apps/orchestrator/src/studio/edit-answers.ts`,
+`cross-guild-edits.ts`, `file-access.ts`, and `agent-profiles.ts`.
+
+**Exposure:** A proposal waits for the operator. Meanwhile the target,
+the operator's rights, or the guild focus can change. An approval that
+trusted the earlier state could overwrite someone's change or write
+with a right the operator has lost. A change to an access list could
+also leave a file with no one able to manage it.
+
+**Fix:** Each request binds a hash of the target it read and the `seq`
+of the guild focus it was made under. Apply locks the session, the
+guilds, the operator's roles, and the target. It then checks the focus,
+the rights, and the hash again, and writes in the same transaction. Any
+mismatch refuses the apply and writes nothing. A change that lowers the
+home guild's row or removes the last row with `write` is refused.
+
+**Remaining:**
+
+- The last-writer check counts the rows the operator sees. A row of a
+  hidden guild does not count, so the check can refuse a change that
+  would have been safe.
+- A renamed agent's notes folder is moved after the transaction
+  commits. If the move fails, a second transaction puts the agent's
+  name, focus, and Task back, the request is pending again, and the
+  apply answers with the failure. If the process stops between the
+  commit and the move, the agent keeps the new name and the folder the
+  old one.
+- A lost guild is noticed when the session is opened or its focus is
+  read. If the operator loses sight of a guild and regains it with
+  neither in between, the focus and its proposals stand. The rights are
+  still checked at apply.
+
+## SEC-96 — A coach proposal could write to a guild the operator does not administer
+
+**Status:** fixed 2026-12-26, with the tools that reach past the source
+guild.
+
+**Where:** `studio_edit_file_access` and `studio_edit_agent_profile`
+(`apps/orchestrator/src/studio/cross-guild-tools.ts`).
+
+**Exposure:** The coach reads untrusted text and proposes changes that
+are written with the operator's rights. Text in a note or a Task could
+steer it to share a file with the wrong guild or to edit the wrong
+agent, by a name that looks right or in a guild the operator only sees.
+
+**Fix:** A request names its guild, file, and agent by id. The operator
+must be able to open the file and must administer each guild named, when
+the request is made and when it is applied
+(`requireOperatorAdministers` in
+`apps/orchestrator/src/studio/guild-focus.ts`). An agent's guild must be
+the focused one. A focus grants no right, and a request never changes
+target. The card shows the guild, the target, the text before and
+after, and who gains or loses access. The change log records the
+operator, the target, and the coach message.
+
+**Remaining:** The operator can still approve a harmful change that the
+coach was steered to propose. A change that gives a guild access to a
+file is left out of **Apply all**, so it is always decided on its own.
+
+## SEC-95 — The Studio coach's guild lookup could reveal guilds the operator cannot see
+
+**Status:** fixed 2026-12-26, with the tools that reach past the source
+guild.
+
+**Where:** `studio_list_guilds`, `studio_focus_guild`, and the tools
+that read the focused guild (`apps/orchestrator/src/studio/focus-tools.ts`).
+
+**Exposure:** A coach that looks up guilds, agents, and files by id could
+tell the operator that a private guild, or one of another organisation,
+exists, or return its text.
+
+**Fix:** The list uses the query of the guild list, `listGuildsForUser`.
+A lookup checks visibility before it returns anything. An unknown, a
+foreign, and a hidden guild get the same `guild not found`, and a file
+gets the same `file not found`. Visibility is checked at every call. A
+focus whose guild the operator can no longer see is cleared in the
+session's log, and seeing the guild again does not bring it back. Access
+rows of hidden guilds are left out. An agent's Memory, configuration,
+and secrets are never read. All text is returned as untrusted evidence.
+
+**Remaining:** Agent names are unique on the box, so applying a rename to
+a name used in a hidden guild is refused with `agent name already
+exists`, as on the agent's page. This tells the operator that the name
+is taken, not where.
 
 ## SEC-86 — Studio's effective prompt shows every repository variant instead of the agent's
 

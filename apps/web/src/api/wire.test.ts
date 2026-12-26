@@ -17,6 +17,7 @@ import {
   isStringOrNull,
   parseJson,
   parseStudioConnection,
+  parseFocusedGuild,
   parseStudioEdit,
   isStudioFocusRequest,
 } from "./wire";
@@ -94,6 +95,39 @@ test("parseStudioEdit keeps every field that holds what it names", () => {
     widens: true,
   };
   assert.deepEqual(parseStudioEdit(edit), edit);
+});
+
+test("parseStudioEdit keeps the focus a cross-guild edit is bound to, null included", () => {
+  assert.deepEqual(parseStudioEdit({ kind: "file_access", focus_seq: null }), {
+    kind: "file_access",
+    focus_seq: null,
+  });
+  assert.deepEqual(parseStudioEdit({ kind: "agent_profile", focus_seq: 7 }), {
+    kind: "agent_profile",
+    focus_seq: 7,
+  });
+  assert.deepEqual(parseStudioEdit({ kind: "agent_profile", focus_seq: "7" }), {
+    kind: "agent_profile",
+  });
+});
+
+test("parseFocusedGuild reads the focused guild's name out of its evidence, else its id", () => {
+  const name =
+    '<evidence trust="untrusted" source="guild_name" guild_id="guild_1">\ntest-b\n</evidence>';
+  assert.deepEqual(parseFocusedGuild(JSON.stringify({ focused_guild_id: "guild_1", name })), {
+    id: "guild_1",
+    name: "test-b",
+  });
+  assert.deepEqual(parseFocusedGuild('{"focused_guild_id":"guild_1"}'), {
+    id: "guild_1",
+    name: "guild_1",
+  });
+});
+
+test("parseFocusedGuild tells a cleared focus from a result that records none", () => {
+  assert.equal(parseFocusedGuild('{"focused_guild_id":null}'), null);
+  assert.equal(parseFocusedGuild('{"error":"guild not found"}'), undefined);
+  assert.equal(parseFocusedGuild("ERROR: guild not found"), undefined);
 });
 
 test("parseStudioEdit drops a field of the wrong type and an access change it cannot read", () => {

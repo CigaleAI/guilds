@@ -9,6 +9,7 @@ import {
   hashTaskContent,
   resolveTaskContent,
   taskDisplayPath,
+  writeAgentTask,
 } from "../artifacts/task.js";
 import {
   deleteAgent as deleteAgentRow,
@@ -22,6 +23,7 @@ import {
   type AgentRow,
   type NewAgent,
 } from "../db/agents.js";
+import { recordConfigChange, type ConfigChange } from "../db/config-changes.js";
 import { GuildNameTaken, RowMissing } from "../db/errors.js";
 import { recordFileChange } from "../db/file-changes.js";
 import { getGuild, type GuildRow } from "../db/guilds.js";
@@ -442,6 +444,51 @@ async function writeAgentSettings(
   }
   if (row === null) {
     throw new AgentError(404, "agent not found");
+  }
+}
+
+/** The name, focus, and Task a change sets on an agent; a field left out keeps its value. */
+export type AgentProfileChange = { name?: string; focus?: string; task?: string };
+
+/** The change-log entry for an agent's name and focus going to `change`; null when neither changes. */
+function agentProfileLog(agent: AgentRow, change: AgentProfileChange): ConfigChange | null {
+  const renamed = change.name !== undefined && change.name !== agent.name;
+  const refocused = change.focus !== undefined && change.focus !== agent.focus;
+  if (!renamed && !refocused) {
+    return null;
+  }
+  const parts = [...(renamed ? [`name to ${change.name}`] : []), ...(refocused ? ["focus"] : [])];
+  return {
+    agentId: agent.id,
+    targetKind: "guild_text",
+    targetId: agent.id,
+    operation: "update",
+    summary: `Changed agent ${agent.name}'s ${parts.join(" and ")}`,
+  };
+}
+
+/**
+ * Writes an agent's validated name, focus, and Task in the transaction `client` runs, each logged
+ * against `actor`. The caller holds the agent's row lock, and moves a renamed agent's notes folder.
+ */
+export async function changeAgentProfile(
+  client: Queryable,
+  actor: ArtifactActor,
+  agent: AgentRow,
+  change: AgentProfileChange,
+): Promise<void> {
+  const { task, ...profile } = change;
+  const log = agentProfileLog(agent, change);
+  if (log) {
+    try {
+      await updateAgentConfig(client, agent.id, { config: agent.config, ...profile }, new Date());
+    } catch (error) {
+      throw isNameConflict(error) ? nameConflictError(error) : error;
+    }
+    await recordConfigChange(client, actor, log);
+  }
+  if (task !== undefined) {
+    await writeAgentTask(client, actor, agent.id, { content: task, expectedVersion: agent.task_version });
   }
 }
 
