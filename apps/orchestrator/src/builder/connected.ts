@@ -58,7 +58,7 @@ const WorkspaceItem = Type.Object({
 type WorkspaceItem = Static<typeof WorkspaceItem>;
 
 /** The pool the Builder searches a connected workspace through. */
-export type BuilderMcpClient = Pick<McpPool, "call" | "database">;
+export type BuilderMcpClient = Pick<McpPool, "call" | "callOnce" | "database">;
 
 /** The db/ functions the Builder's connected-workspace tools read through. */
 export type ConnectedDatabase = {

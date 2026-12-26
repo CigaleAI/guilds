@@ -58,6 +58,12 @@ export async function getRecipeApply(db: Queryable, applyId: string): Promise<Re
   return result.rows[0] ?? null;
 }
 
+/** Whether the recipe was ever applied, whatever became of the apply. */
+export async function recipeHasApply(db: Queryable, recipeId: string): Promise<boolean> {
+  const result = await db.query("SELECT 1 FROM recipe_applies WHERE recipe_id = $1 LIMIT 1", [recipeId]);
+  return result.rows.length > 0;
+}
+
 /** The guild's most recently updated apply in one of `statuses`. */
 export async function latestGuildApply(
   db: Queryable,

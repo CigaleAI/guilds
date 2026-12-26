@@ -7,8 +7,10 @@ the work into specialised [agents](agents.md), writes their Tasks and
 [routines](routines.md), and names the access each one needs. The
 result is a draft recipe you review, approve, and deploy.
 
-The Builder is a design surface only. The coach never logs into
-anything, never creates a live agent, and never holds a credential.
+The Builder is a design surface only. The coach never creates a live
+agent and never holds a credential. It reads Notion only through a
+login you grant to the session, and writes there only what you allow,
+one write at a time.
 **Deploy guild** hands the recipe to the same
 [apply](applying-recipes.md) flow as the Recipes library.
 [Prompt Studio](prompt-studio.md) is its counterpart for a guild that
@@ -78,8 +80,9 @@ The coach follows a design method:
   for new items keeps the items it has seen in a collection with a
   unique key, not in Memory.
 - **Ask, do not guess.** Interview questions come as option cards. A
-  login comes as a connect card. Both pause the coach until you
-  answer.
+  login comes as a connect card, and reading a Notion login or
+  writing to Notion as a card of its own. Each pauses the coach until
+  you answer.
 
 ### Reviewing what the coach wrote
 
@@ -150,6 +153,18 @@ for them:
   keys**, and Connect stays disabled.
 - A **question card** offers options plus **Other**, and sends every
   answer at once.
+- A **read access card** names a Notion login and why the coach wants
+  to read through it. **Grant read access** lasts for this session
+  only and never includes writes.
+- A **Notion write card** shows one write whole: the login, the
+  operation, the page id, the title and content, and the reason.
+  **Allow once** writes to Notion immediately, outside Guilds;
+  **Decline** sends nothing ([Notion
+  writes](studio-proposals.md#notion-writes)).
+
+Once every read access and Notion write card of a turn is decided, the
+coach continues with one reply. **Continue** sends that reply when it
+did not go out by itself.
 
 Open questions the coach recorded in the design show as a question
 card above the message box. While a card waits for an answer, the
@@ -181,6 +196,8 @@ The coach's spend counts toward the organisation's usage. Settings ›
 | Coach writes | Refused when every role has an empty Task, or when they drop roles from a roster of two or more |
 | Connectors | Only those in the catalog; never invented |
 | Credentials | The coach never holds one |
+| Reading a login | Only the platform's Notion connector, on a login of the organisation or the platform, granted to the session; only its read-only tools |
+| Writing to Notion | One proposal per write, each allowed once by the operator |
 | Logins in chat | An organisation login connects in the chat. A guild or agent login is chosen in the chat and connected on the apply checklist. Browser logins happen on the live agent after apply |
 
 ## Reference
@@ -332,6 +349,9 @@ Approve assigns looks too when a role still lacks one.
 | `builder_search_capabilities` | Search connector copy and canonical tool names |
 | `builder_describe_server` | One published connector's catalog record |
 | `builder_search_connected` | Search an organisation-connected workspace (Notion databases and pages) |
+| `builder_request_connection_access` | Chat widget: read access to one Notion login for this session |
+| `builder_call_connection_tool` | Call one read-only tool on a granted login; the result is redacted, capped at 64 KiB, and wrapped as untrusted evidence |
+| `builder_propose_notion_write` | Chat widget: one Notion write for the operator to allow once ([Notion write proposals](studio-proposals.md#notion-write-proposals)) |
 | `builder_ask_org_connection` | Chat widget: connect one published connector to the organisation now |
 | `builder_ask_connection` | Chat widget: pick a connector and its scope. An organisation login connects now; a guild or agent login is confirmed and created at apply |
 | `builder_ask_question` | Chat widget: option card, plus **Other**, that pauses until the operator submits an answer |
@@ -399,6 +419,21 @@ map note.
 Queues, seen-sets, drafts, playbooks, and Memory stay in local notes at
 organisation, guild, or agent scope, or in collections.
 
+To read what a page holds, the coach asks for read access to one login.
+A Builder session has no source guild, so its reach is its own: a
+connected login of the platform's `notion` connector, owned by the
+session's organisation or by the platform. Any other login (missing,
+another organisation's, a guild's or an agent's, of another connector,
+disconnected) is refused with the same words, `connection is not
+available to this Builder session`, so the refusal tells nothing
+about it.
+
+The logins a session reads through are the granted requests in its own
+messages. Each read and each write checks the login again. Grants stop
+applying when the session is no longer active, or once its recipe is
+applied, even if that apply is aborted. They do not reach the created
+guild, Studio, or another session, and the recipe holds none of them.
+
 ### Stream
 
 The workspace follows the session's stream: `generation.started`,
@@ -406,7 +441,8 @@ The workspace follows the session's stream: `generation.started`,
 `recipe.changed`, `generation.finished`, `session.error`. It shows a
 `session.error`'s detail as a toast. The stream sends a keepalive
 every 15 s. While the coach works, the workspace also re-reads the
-session and its messages every 2.5 s.
+session and its messages every 2.5 s, and the messages once more when
+the session reads idle.
 
 ### Storage
 
@@ -432,6 +468,11 @@ model, temperature, run limits, system prompt hash, and tool schemas;
 the system message shows only the model, temperature, and run limits.
 The first message (`seq` 0) is the system prompt, refreshed each
 generation.
+
+A read access request is a `builder_messages` tool row; its answer is
+in the row's metadata as `access_status` (`granted` | `declined`),
+`access_resolved_at`, and `resolved_by_user_id`. A Notion write is kept
+in the content of its own row ([Storage](studio-proposals.md#storage)).
 
 The schema allows `status=archived` and `archived_at`. No route sets
 them: a Builder session is `active`, or `blocked` at the input limit.
@@ -473,6 +514,8 @@ POST   /api/builder/sessions                    { model, temperature? }
 GET    /api/builder/sessions/:id
 GET    /api/builder/sessions/:id/messages
 POST   /api/builder/sessions/:id/messages
+POST   /api/builder/sessions/:id/logins/:seq         { decision: "grant" | "decline" }
+POST   /api/builder/sessions/:id/notion-writes/:seq  { decision: "allow_once" | "decline" }
 POST   /api/builder/sessions/:id/cancel
 GET    /api/builder/sessions/:id/stream
 PUT    /api/builder/sessions/:id/recipe
@@ -503,6 +546,11 @@ GET    /api/builder/servers/:server_ref
   refused post records nothing (no message, no coach run of the month,
   no entry in the session's `errors`, no stream event) and holds no
   slot.
+- `POST …/logins/:seq` answers the read access request at that message
+  and returns the session. A message that is not one is 404; an answered
+  request is 409; granting a login the session may not use is 422.
+- `POST …/notion-writes/:seq` behaves like
+  [Studio's](studio-proposals.md#http).
 - `review`, `access`, `validate`, and `publish` behave like the recipe
   routes of the same names (see [Recipes](recipes.md#recipe-http)).
   `publish` is 422 with the blocking errors.

@@ -3,8 +3,8 @@
 
 import { createHash } from "node:crypto";
 import { Type, type Static } from "typebox";
-import { Value } from "typebox/value";
 import { WRITE_MAX_BYTES } from "../artifacts/types.js";
+import { matchingJson } from "../lib/decode.js";
 import type { JsonValue } from "../lib/json.js";
 import { CATALOG_KINDS } from "../access/index.js";
 import { studioChoice } from "./arguments.js";
@@ -151,13 +151,7 @@ export type StudioEditWidget = Static<typeof StudioEditWidgetSchema>;
 
 /** The edit request a tool message's content holds, or null when it holds none. */
 export function parseEditWidget(content: string): StudioEditWidget | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    return null;
-  }
-  return Value.Check(StudioEditWidgetSchema, parsed) ? parsed : null;
+  return matchingJson(StudioEditWidgetSchema, content);
 }
 
 /** The hash an edit binds a value by: of its JSON text. */

@@ -205,8 +205,9 @@ docker compose logs --follow orchestrator
 Each line carries `timestamp`, `level`, `run_id`, `guild_id`,
 `agent_id`, `operation`, `error_type`, `message`, and `traceback`. It
 also carries `machine_id`, `source`, `request_id`, `session_id`,
-`path`, `method`, and `status` when they apply. Warnings and errors
-are also written to stderr as one readable line.
+`path`, `method`, `connection_id`, `status`, and `rpc_code` (the code
+of a JSON-RPC error) when they apply. Warnings and errors are also
+written to stderr as one readable line.
 
 Secrets never reach the log. Every value of an environment variable
 whose name ends in `API_KEY`, `SECRET`, `TOKEN`, `PASSWORD`, or

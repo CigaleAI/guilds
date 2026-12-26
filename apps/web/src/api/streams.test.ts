@@ -5,6 +5,7 @@ import { Window } from "happy-dom";
 import type { Root } from "react-dom/client";
 import type { RunStreamState } from "./streams";
 import type { Run } from "./types/runs";
+import type { StudioMessage } from "./types/studio";
 
 const run: Run = {
   id: "r_1",
@@ -230,3 +231,108 @@ test("a_studio_session_error_hands_its_detail_to_on_error", async () => {
     },
   );
 });
+
+/** The first `count` rows of a coach's conversation. */
+function coachRows(count: number): StudioMessage[] {
+  return Array.from({ length: count }, (_, seq) => ({
+    id: seq,
+    session_id: "s_1",
+    seq,
+    generation: 1,
+    payload: { role: "user", content: `row ${seq}` },
+    metadata: null,
+    cost_usd: null,
+    created_at: "2026-01-01T00:00:00.000Z",
+  }));
+}
+
+type Coach = "builder" | "studio";
+
+/**
+ * Mounts a coach session's queries and stream with two rows and a generating session cached,
+ * while the server holds four rows and an idle session, runs `check`, and unmounts it.
+ */
+async function withCoachStream(
+  coach: Coach,
+  check: (mounted: MountedStream<unknown>) => Promise<void>,
+): Promise<void> {
+  const session = { id: "s_1", generation_state: "generating", generation_number: 1 };
+  const nodeFetch = globalThis.fetch;
+  globalThis.fetch = async (input) =>
+    Response.json(
+      String(input).endsWith("/messages") ? coachRows(4) : { ...session, generation_state: "idle" },
+    );
+  try {
+    await withStream(
+      `/api/${coach}/sessions/s_1/stream`,
+      async (client) => {
+        const { useBuilderMessages, useBuilderSession } = await import("./queries/builder");
+        const { useStudioMessages, useStudioSession } = await import("./queries/studio");
+        const { useBuilderStream, useStudioStream } = await import("./streams");
+        client.setDefaultOptions({ queries: { staleTime: Infinity } });
+        client.setQueryData([coach, "s_1"], session);
+        client.setQueryData([coach, "s_1", "messages"], coachRows(2));
+        const ignoreError = () => undefined;
+        const useBuilder = () => {
+          useBuilderSession("s_1");
+          useBuilderMessages("s_1", false);
+          return useBuilderStream("s_1", ignoreError);
+        };
+        const useStudio = () => {
+          useStudioSession("s_1");
+          useStudioMessages("s_1", false);
+          return useStudioStream("s_1", ignoreError);
+        };
+        return coach === "builder" ? useBuilder : useStudio;
+      },
+      check,
+    );
+  } finally {
+    globalThis.fetch = nodeFetch;
+  }
+}
+
+for (const coach of ["builder", "studio"] as const) {
+  const messagesKey = [coach, "s_1", "messages"];
+
+  test(`finished_rereads_the_${coach}_conversation`, async () => {
+    await withCoachStream(coach, async ({ client, source, settle }) => {
+      assert.equal(client.getQueryData<StudioMessage[]>(messagesKey)?.length, 2);
+      await settle(() => source.send("generation.finished", '{"generation": 1}'));
+      await settle(() => undefined);
+      assert.deepEqual(client.getQueryData(messagesKey), coachRows(4));
+    });
+  });
+
+  test(`a_${coach}_session_that_reads_idle_rereads_its_conversation_without_the_stream`, async () => {
+    await withCoachStream(coach, async ({ client, settle }) => {
+      assert.equal(client.getQueryData<StudioMessage[]>(messagesKey)?.length, 2);
+      await settle(() => client.refetchQueries({ queryKey: [coach, "s_1"], exact: true }));
+      await settle(() => undefined);
+      assert.deepEqual(client.getQueryData(messagesKey), coachRows(4));
+    });
+  });
+
+  test(`a_${coach}_generation_that_ends_between_idle_reads_rereads_its_conversation`, async () => {
+    await withCoachStream(coach, async ({ client, settle }) => {
+      const idle = { id: "s_1", generation_state: "idle", generation_number: 1 };
+      await settle(() => client.setQueryData([coach, "s_1"], idle));
+      await settle(() => client.setQueryData(messagesKey, coachRows(2)));
+      await settle(() =>
+        client.setQueryData([coach, "s_1"], { ...idle, generation_number: 2 }),
+      );
+      await settle(() => undefined);
+      assert.deepEqual(client.getQueryData(messagesKey), coachRows(4));
+    });
+  });
+
+  test(`a_committed_${coach}_message_replaces_the_cached_row_of_its_seq`, async () => {
+    await withCoachStream(coach, async ({ client, source, settle }) => {
+      const [first, second] = coachRows(2);
+      assert.ok(first);
+      const changed = { ...first, payload: { role: "user", content: "changed" } };
+      await settle(() => source.send("message.committed", JSON.stringify({ message: changed })));
+      assert.deepEqual(client.getQueryData(messagesKey), [changed, second]);
+    });
+  });
+}

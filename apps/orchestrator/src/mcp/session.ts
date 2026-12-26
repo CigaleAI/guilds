@@ -5,7 +5,7 @@ import { keepMatching } from "../lib/decode.js";
 import { isJsonObject, isObjectNode, type JsonObject, type JsonValue } from "../lib/json.js";
 import { assertPublicHost, EndpointError, type HostLookup } from "../net/endpoints.js";
 import { proxyFetch, type FetchFn } from "../net/http.js";
-import { McpError, McpSessionGoneError } from "./errors.js";
+import { McpError, McpRpcError, McpSessionGoneError } from "./errors.js";
 
 export const PROTOCOL_VERSION = "2025-03-26";
 export const LIST_TOOLS_TIMEOUT_MS = 15_000;
@@ -19,8 +19,11 @@ export type RpcResponse = { status: number; headers?: Headers | Record<string, s
 /** The headers a session sends with each request, by name: the connector's own, and a login's credential. */
 export type SessionHeaders = Record<string, string>;
 
-/** How long a request may take and how large its reply may be; each one left out is unbounded. */
-type RequestLimits = { timeoutMs?: number; maxBytes?: number };
+/**
+ * How long a request may take and how large its reply may be, each unbounded when left out, and
+ * what becomes of a redirect: followed, which may post the request again, unless it is `manual`.
+ */
+type RequestOptions = { timeoutMs?: number; maxBytes?: number; redirect?: "follow" | "manual" };
 
 /** What a server says it is in its `initialize` result (MCP `Implementation`): its name, and the title it is shown by. */
 const Implementation = Type.Object({ name: Type.String(), title: Type.Optional(Type.String()) });
@@ -62,8 +65,17 @@ const TextContent = Type.Object({ text: Type.String() });
  */
 export type JsonRpcMessage = { jsonrpc?: JsonValue; result?: JsonValue; error?: JsonValue };
 
+/** The error of a JSON-RPC 2.0 response: its code and what the server says of it. */
+const JsonRpcError = Type.Object({ code: Type.Optional(Type.Number()), message: Type.Optional(Type.String()) });
+
 /** A server's `tools/call` result (MCP `CallToolResult`): its content, a list of parts, which some servers send as bare text. */
 type CallToolResult = { content?: JsonValue };
+
+/** What a tool answered: its result as text, and whether the server marked that result as an error. */
+export type ToolAnswer = { text: string; isError: boolean };
+
+/** A JSON-RPC message the box sends. */
+type OutgoingMessage = JsonObject & { method: string };
 
 /**
  * The JSON-RPC message a reply body carries: the JSON object of an event stream's last `data:`
@@ -90,13 +102,20 @@ function jsonObjectOf(text: string): JsonObject | null {
   return isJsonObject(parsed) ? parsed : null;
 }
 
+const BODY_START_CHARS = 200;
+
+/** The start of a reply's body, ended at a space when it is cut: part of a credential could not be recognised and redacted. */
+function bodyStart(body: string): string {
+  const said = body.trim();
+  return said.length > BODY_START_CHARS ? said.slice(0, BODY_START_CHARS).replace(/\S+$/, "").trimEnd() : said;
+}
+
 /** The body as a JSON-RPC message, or an `McpError` with the status and the start of the body when it is not JSON. */
 function parsedPayload(contentType: string, response: RpcResponse): JsonRpcMessage | null {
   try {
     return parseMessage(contentType, response.body);
   } catch {
-    const said = response.body.trim().slice(0, 200);
-    throw new McpError(`mcp ${response.status}: ${said || "a body that is not JSON"}`, response.status);
+    throw new McpError(`mcp ${response.status}: ${bodyStart(response.body) || "a body that is not JSON"}`, response.status);
   }
 }
 
@@ -158,6 +177,18 @@ function callText(result: JsonValue | undefined): string {
   return JSON.stringify(result);
 }
 
+/** A tool result with its error status (MCP `CallToolResult.isError`). */
+function toolAnswer(result: JsonValue | undefined): ToolAnswer {
+  const isError = result !== undefined && isObjectNode(result) && result.isError === true;
+  return { text: callText(result), isError };
+}
+
+/** The error a JSON-RPC response carries; one with no message keeps its JSON as the server's words. */
+function rpcError(error: JsonValue): McpRpcError {
+  const { code = null, message } = (isObjectNode(error) ? keepMatching(JsonRpcError, error) : null) ?? {};
+  return new McpRpcError(code, message ?? JSON.stringify(error));
+}
+
 /** What a server's `initialize` result says of it: its title, else its name, and its instructions; each empty when it says none. */
 function remoteInfo(result: JsonValue | undefined): RemoteInfo {
   const body = (result !== undefined && isObjectNode(result) ? keepMatching(InitializeResult, result) : null) ?? {};
@@ -205,6 +236,13 @@ function sessionGone(status: number, contentType: string, body: string): boolean
     return payload === null || payload.jsonrpc === undefined;
   } catch {
     return true;
+  }
+}
+
+/** Throws an `McpError` with the status of a redirect that `options` leave unfollowed. */
+function refuseRedirect(status: number, options: RequestOptions): void {
+  if (options.redirect === "manual" && status >= 300 && status < 400) {
+    throw new McpError(`mcp ${status}: the redirect was not followed`, status);
   }
 }
 
@@ -273,6 +311,18 @@ export class McpSession {
     return callText(await this.onSession(() => this.rpc("tools/call", { name, arguments: arguments_ })));
   }
 
+  /**
+   * Calls one of the server's tools with a single `tools/call`, on a session started first when it
+   * is not. Whatever the server answers, a session it no longer knows or a redirect included, nothing
+   * is sent again.
+   */
+  async callToolOnce(name: string, arguments_: JsonObject): Promise<ToolAnswer> {
+    if (!this.initialized) {
+      await this.initialize();
+    }
+    return toolAnswer(await this.rpc("tools/call", { name, arguments: arguments_ }, { redirect: "manual" }));
+  }
+
   async aclose(): Promise<void> {
     return undefined;
   }
@@ -285,7 +335,7 @@ export class McpSession {
   private async rpc(
     method: string,
     params: JsonObject,
-    options: RequestLimits = {},
+    options: RequestOptions = {},
   ): Promise<JsonValue | undefined> {
     this.rpcId += 1;
     const payload = await this.post({ jsonrpc: "2.0", id: this.rpcId, method, params }, options);
@@ -293,20 +343,20 @@ export class McpSession {
       throw new McpError(`${method} returned a non-object`);
     }
     if (payload.error) {
-      throw new McpError(String(payload.error));
+      throw rpcError(payload.error);
     }
     return payload.result;
   }
 
-  /** Sends `init` to the endpoint, aborted once `timeoutMs` passes, when given; an abort is an `McpError`. */
-  private async send(init: RequestInit, timeoutMs: number | undefined): Promise<Response> {
+  /** Sends `method`'s request to the endpoint, aborted once `timeoutMs` passes, when given; an abort is an `McpError`. */
+  private async send(method: string, init: RequestInit, timeoutMs: number | undefined): Promise<Response> {
     const controller = timeoutMs ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
       return await this.fetchFn(this.url, controller ? { ...init, signal: controller.signal } : init);
     } catch (error) {
       if (controller?.signal.aborted) {
-        throw new McpError("mcp tools/list timed out");
+        throw new McpError(`mcp ${method} timed out`);
       }
       throw error;
     } finally {
@@ -318,8 +368,8 @@ export class McpSession {
 
   /** Posts a JSON-RPC message on the session, and answers the message the reply carries. */
   private async post(
-    body: JsonObject,
-    options: RequestLimits = {},
+    body: OutgoingMessage,
+    options: RequestOptions = {},
   ): Promise<JsonRpcMessage | null> {
     const carried = this.sessionId;
     const headers = {
@@ -328,12 +378,19 @@ export class McpSession {
       ...this.headers,
       ...(carried ? { "Mcp-Session-Id": carried } : {}),
     };
-    const response = await this.send({ method: "POST", headers, body: JSON.stringify(body) }, options.timeoutMs);
+    const init: RequestInit = {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      redirect: options.redirect ?? "follow",
+    };
+    const response = await this.send(body.method, init, options.timeoutMs);
     const session = response.headers.get("mcp-session-id");
     if (session) {
       this.sessionId = session;
     }
     const text = await response.text();
+    refuseRedirect(response.status, options);
     if (options.maxBytes !== undefined && Buffer.byteLength(text, "utf8") > options.maxBytes) {
       throw new McpError("mcp tools/list response exceeded byte limit");
     }

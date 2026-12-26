@@ -1,0 +1,12 @@
+# scripts/preview/Caddyfile for a preview with the fake Notion
+# (docker-compose.preview-fake-notion.yml): the same site and password, and under /__fake-notion/ the
+# fake Notion's call log.
+:80 {
+	basic_auth {
+		preview {$PREVIEW_PASSWORD_HASH}
+	}
+	handle_path /__fake-notion/* {
+		reverse_proxy fake-notion:8082
+	}
+	reverse_proxy orchestrator:8080
+}

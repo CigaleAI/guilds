@@ -262,3 +262,39 @@ test("open requests are counted per key, leaving the decided and keyless out", (
     { a_1: 2 },
   );
 });
+
+const notionWrite = (seq: number, state: string) =>
+  tool(seq, {
+    widget: "notion_write_proposal",
+    version: 1,
+    await_operator: true,
+    surface: "studio",
+    session_id: "stu_1",
+    seq,
+    connection: {
+      id: "conn_1",
+      server: { id: "mcp_notion", slug: "notion", display_name: "Notion" },
+      owner_scope: "org",
+      account_hint: null,
+      status: "connected",
+    },
+    write: { operation: "append", target_id: "11111111222233334444555555555555", content: "More" },
+    reason: "Keep the plan.",
+    state,
+    decided_at: null,
+    outcome: null,
+  });
+
+test("a Notion write is decided on its own, even with read access to its login granted", () => {
+  const [proposal] = turnProposals([notionWrite(5, "pending")], [], ["conn_1"]);
+  assert.equal(proposal?.state, "open");
+  assert.equal(proposal?.alone, true);
+  assert.equal(proposal?.place, "notion");
+});
+
+test("a Notion write being sent is no longer open, and holds the reply until it ends", () => {
+  const sending = turnProposals([notionWrite(5, "approved_sending")], [], []);
+  assert.equal(sending[0]?.state, "sending");
+  assert.equal(turnReply(sending), null);
+  assert.match(turnReply(turnProposals([notionWrite(5, "expired")], [], [])) ?? "", /expired/);
+});

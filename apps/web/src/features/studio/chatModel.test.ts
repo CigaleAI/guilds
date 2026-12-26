@@ -7,8 +7,6 @@ import type {
 } from "../../api/types/studio";
 import {
   applyLabel,
-  batchReply,
-  connectionLabel,
   acceptedDecision,
   declinedDecision,
   draftDecision,
@@ -16,6 +14,7 @@ import {
   focusOf,
   widgetOf,
 } from "./chatModel";
+import { batchReply, connectionLabel } from "../coach/decisions";
 
 function message(
   seq: number,

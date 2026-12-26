@@ -1,5 +1,6 @@
 import type { ConnectorAuthField, ConnectorFacts } from "./access";
 import type { OrgModels } from "./models";
+import type { ConnectionSummary, NotionWriteProposal } from "./notionWrites";
 import type { RecipeRow } from "./recipes";
 
 /**
@@ -117,5 +118,17 @@ export type QuestionWidget = {
   questions: Question[];
 };
 
-/** A widget a Builder tool result carries, which pauses the coach on the operator (builder/widgets.ts). */
-export type BuilderWidget = ConnectWidget | QuestionWidget;
+/** A login the coach asks to read through during design (builder/connections.ts). */
+export type BuilderAccessWidget = {
+  widget: "builder_connection_access";
+  await_operator: true;
+  title: string;
+  reason: string;
+  connection: ConnectionSummary;
+};
+
+/** A widget a Builder tool result carries, which pauses the coach on the operator. */
+export type BuilderWidget = ConnectWidget | QuestionWidget | BuilderAccessWidget | NotionWriteProposal;
+
+/** The operator's answer to a login the coach asked to read through: `POST …/logins/:seq`. */
+export type BuilderLoginDecision = { seq: number; decision: "grant" | "decline" };

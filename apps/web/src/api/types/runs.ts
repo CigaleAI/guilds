@@ -218,8 +218,8 @@ export type StudioToolArguments = {
   tool?: string;
 };
 
-/** A Builder tool's arguments: the capability search it runs, and the connector it describes. */
-export type BuilderToolArguments = { query?: string; server_ref?: string };
+/** A Builder tool's arguments: the capability search it runs, the connector it describes, and the connection tool it calls. */
+export type BuilderToolArguments = { query?: string; server_ref?: string; tool?: string };
 
 /** A bundled search connector's arguments (Tavily, TwitterAPI.io): the query, the account and the post it reads. */
 export type ConnectorToolArguments = { query?: string; user?: string; id?: string };

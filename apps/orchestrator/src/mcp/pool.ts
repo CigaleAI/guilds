@@ -28,13 +28,13 @@ import { newId } from "../lib/ids.js";
 import { isJsonValue, type JsonObject, type JsonValue } from "../lib/json.js";
 import { omitEmptyOptionalStrings } from "../lib/tool-schema.js";
 import { proxyFetch, type FetchFn } from "../net/http.js";
-import { writeLog } from "../observability/log.js";
+import { errorName, writeLog } from "../observability/log.js";
 import type { OrgPolicy } from "../policy/index.js";
 import { redact } from "../secrets/index.js";
-import { McpDisconnectedError, McpError } from "./errors.js";
+import { McpCallNotSentError, McpDisconnectedError, McpError, McpRpcError } from "./errors.js";
 import { listedFromRows, remoteConnectorTool, type ListedTool } from "./tools.js";
-import { CALL_TOOL_TIMEOUT_MS, McpSession, publicOnly } from "./session.js";
-import { mcpDatabase, type McpDatabase } from "./database.js";
+import { CALL_TOOL_TIMEOUT_MS, McpSession, publicOnly, type ToolAnswer } from "./session.js";
+import { mcpDatabase, storedLogin, type McpDatabase } from "./database.js";
 import {
   connectionCredentials,
   credentialToken,
@@ -42,10 +42,12 @@ import {
   isOauth,
   loginSecrets,
   readyLogin,
+  recordLoginSecrets,
   refreshLogin,
   resolveSessionAuth,
   withAuthRetry,
   type Login,
+  type UsedCredentials,
 } from "./login-auth.js";
 
 export const TOOLS_TTL_MS = 10 * 60 * 1000;
@@ -88,6 +90,9 @@ export const OPERATOR_CALLER: McpCaller = { orgId: null, workspaceDir: null };
 /** A call of one of a login's remote tools: its name on the remote, its arguments, and who calls it. */
 export type RemoteCall = { tool: string; arguments: JsonObject; caller: McpCaller };
 
+/** A call of a connection's tool: the connection, the tool's remote name, its arguments, and who calls it. */
+export type McpToolCall = RemoteCall & { connectionId: string };
+
 /**
  * How a login's tools are listed: `force` lists them again however fresh the stored listing is,
  * and `validate` runs the connector's check first, by default when forced.
@@ -97,12 +102,17 @@ export type ToolListing = { force?: boolean; validate?: boolean };
 /** A search for a settings property's values: the property marked `x-lookup`, and the text searched for. */
 export type SettingsLookup = { property: string; q: string };
 
-/** A pooled session and when the credential it sends expires. */
-type PooledSession = { session: McpSession; expiresAt: number | null };
+/** A pooled session, the credential it sends, and when that expires. */
+type PooledSession = { session: McpSession; token: string; expiresAt: number | null };
 
 /** What a failure of adapter code leaves as: `cause`, the value thrown, as an `McpError` when it is a `ConnectorError`. */
 function translateConnectorError(cause: unknown): unknown {
   return isConnectorError(cause) ? new McpError(cause.message, cause.status) : cause;
+}
+
+/** The organisation a call on `connection` counts against: the caller's on a platform login; null for a call that is not counted. */
+function meteredOrg(connection: McpConnectionRow, caller: McpCaller): string | null {
+  return connection.owner_scope === "platform" && caller.orgId ? caller.orgId : null;
 }
 
 const NO_REMOTE: RemoteSession = {
@@ -126,22 +136,21 @@ async function withTimeout<T>(work: Promise<T>, ms: number, message: string): Pr
 }
 
 /**
- * Logs a failed tool call, `cause` being the value thrown: a warning for a login that is not
- * connected or a refusal below 500, an error otherwise.
+ * Logs a failed tool call on a login, `cause` being the value thrown: a warning for a login that is
+ * not connected or a refusal below 500, an error otherwise. What was thrown may hold the server's
+ * words, which may echo a credential, so the line names its class and codes and never its message.
  */
-function logCallFailure(cause: unknown): void {
+function logCallFailure(connectionId: string, cause: unknown): void {
   const status = cause instanceof McpError ? cause.status : null;
   const level = cause instanceof McpDisconnectedError || (status !== null && status < 500) ? "warn" : "error";
-  writeLog(
-    level,
-    cause instanceof Error ? cause.message : String(cause),
-    {
-      source: "backend",
-      operation: "mcp.call",
-      error_type: cause instanceof Error ? cause.name : "Error",
-    },
-    cause,
-  );
+  writeLog(level, "a connector tool call failed", {
+    source: "backend",
+    operation: "mcp.call",
+    error_type: errorName(cause),
+    connection_id: connectionId,
+    status,
+    rpc_code: cause instanceof McpRpcError ? cause.code : null,
+  });
 }
 
 /** Studio's stand-in for `McpPool.state`: each key the connectors of an agent's logins fill, without calling them. */
@@ -168,8 +177,11 @@ export class McpPool {
   /** The db/ functions the pool reads and writes logins, tool listings and call counts through. */
   readonly database: McpDatabase;
 
-  /** The login's pooled session, reopened once the credential it sends is within `TOKEN_REFRESH_MS` of expiry. */
-  session: (connection: McpConnectionRow, server: LoadedConnector) => Promise<McpSession>;
+  /**
+   * The login's pooled session, reopened once the credential it sends is within `TOKEN_REFRESH_MS` of
+   * expiry. That credential, which may be older than the one `connection` holds, is added to `used`.
+   */
+  session: (connection: McpConnectionRow, server: LoadedConnector, used?: UsedCredentials) => Promise<McpSession>;
 
   constructor(database: McpDatabase, toolsTtlMs = TOOLS_TTL_MS, proxyUrl = "") {
     this.database = database;
@@ -177,15 +189,17 @@ export class McpPool {
     this.proxyUrl = proxyUrl;
     this.fetchFn = proxyFetch(this.proxyUrl);
     this.endpointFetch = publicOnly(proxyFetch(this.proxyUrl, CALL_TOOL_TIMEOUT_MS));
-    this.session = async (connection, server) => {
+    this.session = async (connection, server, used) => {
       const connectionId = connection.id;
       const current = this.sessions.get(connectionId);
       if (current && (current.expiresAt === null || current.expiresAt - Date.now() > TOKEN_REFRESH_MS)) {
+        used?.add(current.token);
         return current.session;
       }
       const auth = await resolveSessionAuth(this, connection, server);
       const opened = new McpSession(serverUrl(server), auth.headers, this.endpointFetch);
-      this.sessions.set(connectionId, { session: opened, expiresAt: auth.expiresAt });
+      this.sessions.set(connectionId, { session: opened, token: auth.token, expiresAt: auth.expiresAt });
+      used?.add(auth.token);
       return opened;
     };
   }
@@ -304,12 +318,14 @@ export class McpPool {
     work: (credentials: Credentials, ctx: ConnectorContext) => Promise<T>,
   ): Promise<T> {
     const attempt = () => {
+      recordLoginSecrets(login, server);
       const ctx = this.context(this.remoteFor(login, server), resolved, login.connection.id, login.connection.settings);
       const manifest = serverManifest(server);
       const instance = login.connection.owner_scope === "platform" && manifest.auth.instance;
       return work(instance ? instanceCredentials(manifest) : connectionCredentials(login.connection), ctx);
     };
     try {
+      recordLoginSecrets(login, server);
       if (isOauth(server)) {
         login.connection = await readyLogin(this, login.connection, server);
       }
@@ -463,61 +479,144 @@ export class McpPool {
 
   /**
    * Calls one of a login's remote tools and answers its result as text. A call on a platform
-   * login counts against the caller's organisation, whose cap may refuse it.
+   * login counts against the caller's organisation, whose cap may refuse it. Every secret the call
+   * runs with is added to `used`.
    */
-  async call(connection: McpConnectionRow, server: LoadedConnector, call: RemoteCall): Promise<string> {
-    const metered = connection.owner_scope === "platform" && call.caller.orgId ? call.caller.orgId : null;
-    if (metered !== null) {
-      const refusal = await this.overCap(metered, server);
-      if (refusal !== null) {
-        return refusal;
-      }
+  async call(
+    connection: McpConnectionRow,
+    server: LoadedConnector,
+    call: RemoteCall,
+    used?: UsedCredentials,
+  ): Promise<string> {
+    const metered = meteredOrg(connection, call.caller);
+    const refusal = await this.overCap(metered, server);
+    if (refusal !== null) {
+      return refusal;
     }
     try {
       const listed = listedFromRows(await this.database.listMcpTools(connection.id));
       const tool = listed.find((item) => item.remote_name === call.tool);
       const argumentsForCall = tool === undefined ? call.arguments : omitEmptyOptionalStrings(call.arguments, tool.input_schema);
       try {
-        return await this.invokeCall(connection, server, { ...call, arguments: argumentsForCall });
+        return await this.invokeCall({ connection, used }, server, { ...call, arguments: argumentsForCall });
       } finally {
-        if (metered !== null) {
-          await this.database.recordConnectorCall(
-            { org_id: metered, connector_id: server.id, month: utcMonth() },
-            new Date(),
-          );
-        }
+        await this.recordCall(metered, server);
       }
     } catch (error) {
-      logCallFailure(error);
+      logCallFailure(connection.id, error);
       throw error;
     }
   }
 
   /**
-   * The tool result for a call the organisation's cap on this connector's platform login
-   * refuses this month, or null while it may call.
+   * Calls a connection's tool with a single `tools/call`, and answers its result with its error
+   * status. The login is read again, its cap checked, its credential refreshed and its session
+   * started anew before the call; a failure up to there is an `McpCallNotSentError`. Once the call
+   * is sent, no answer or failure sends it again, and it counts as `call` counts it. Every secret
+   * the call runs with is added to `used`.
    */
-  private async overCap(orgId: string, server: LoadedConnector): Promise<string | null> {
-    if (this.policy === null) {
+  async callOnce(call: McpToolCall, used?: UsedCredentials): Promise<ToolAnswer> {
+    try {
+      const { session, server, metered } = await this.prepareCallOnce(call, used);
+      try {
+        return await session.callToolOnce(call.tool, call.arguments);
+      } finally {
+        await this.recordSentCall(metered, server);
+      }
+    } catch (error) {
+      this.drop(call.connectionId);
+      logCallFailure(call.connectionId, error instanceof McpCallNotSentError ? error.cause : error);
+      throw error;
+    }
+  }
+
+  /** What `callOnce` sends `call` on, and the organisation it counts against. Any failure is an `McpCallNotSentError`. */
+  private async prepareCallOnce(
+    call: McpToolCall,
+    used: UsedCredentials | undefined,
+  ): Promise<{ session: McpSession; server: LoadedConnector; metered: string | null }> {
+    try {
+      const { connection, server } = await storedLogin(this.database, call.connectionId);
+      const metered = meteredOrg(connection, call.caller);
+      const refusal = await this.overCap(metered, server);
+      if (refusal !== null) {
+        throw new McpError(refusal, 429);
+      }
+      return { session: await this.startSession({ connection, used }, server), server, metered };
+    } catch (error) {
+      throw new McpCallNotSentError(error instanceof Error ? error : new Error(String(error)));
+    }
+  }
+
+  /** Counts a call that was sent; one that cannot be counted is logged, as the call's own outcome stands. */
+  private async recordSentCall(metered: string | null, server: LoadedConnector): Promise<void> {
+    const [recorded] = await Promise.allSettled([this.recordCall(metered, server)]);
+    if (recorded.status === "rejected") {
+      const cause: unknown = recorded.reason;
+      writeLog(
+        "error",
+        `a sent ${server.slug} call was not counted`,
+        { source: "backend", operation: "mcp.record_call", error_type: cause instanceof Error ? cause.name : "Error" },
+        cause,
+      );
+    }
+  }
+
+  /**
+   * A session just started on a login's endpoint, which replaces its pooled one. A connector whose
+   * own code runs its calls is refused, as that code may send a request more than once.
+   */
+  private async startSession(login: Login, server: LoadedConnector): Promise<McpSession> {
+    if (login.connection.status !== "connected") {
+      throw new McpDisconnectedError("connection is not connected");
+    }
+    const { adapter, endpoint } = connectorCode(server);
+    if (!endpoint || adapter.call) {
+      throw new McpError(`${server.slug} runs its calls in its own code, which may repeat them`, 422);
+    }
+    recordLoginSecrets(login, server);
+    if (isOauth(server)) {
+      login.connection = await readyLogin(this, login.connection, server);
+    }
+    this.drop(login.connection.id);
+    return withAuthRetry(this, login, server, async (session) => {
+      await session.initialize();
+      return session;
+    });
+  }
+
+  /**
+   * The tool result for a call the organisation's cap on this connector's platform login
+   * refuses this month, or null while it may call. A call that counts against none is never refused.
+   */
+  private async overCap(metered: string | null, server: LoadedConnector): Promise<string | null> {
+    if (metered === null || this.policy === null) {
       return null;
     }
-    const { limits } = await this.policy.standing(orgId);
+    const { limits } = await this.policy.standing(metered);
     const slug = server.slug;
     const cap = limits.monthlyConnectorCalls[slug];
     if (cap === undefined) {
       return null;
     }
-    const calls = await this.database.countConnectorCalls(orgId, server.id, utcMonth());
+    const calls = await this.database.countConnectorCalls(metered, server.id, utcMonth());
     return calls >= cap ? `ERROR: ${limits.source} limit reached: ${slug} calls this month` : null;
   }
 
-  private async invokeCall(connection: McpConnectionRow, server: LoadedConnector, call: RemoteCall): Promise<string> {
-    if (connection.status !== "connected") {
+  /** Counts a call on this connector's platform login against the organisation `metered` names, if any. */
+  private async recordCall(metered: string | null, server: LoadedConnector): Promise<void> {
+    if (metered !== null) {
+      await this.database.recordConnectorCall({ org_id: metered, connector_id: server.id, month: utcMonth() }, new Date());
+    }
+  }
+
+  private async invokeCall(login: Login, server: LoadedConnector, call: RemoteCall): Promise<string> {
+    if (login.connection.status !== "connected") {
       throw new McpDisconnectedError("connection is not connected");
     }
     const resolved = connectorCode(server);
     const workspaceDir = call.caller.workspaceDir;
-    return this.onLogin({ connection }, server, resolved, (credentials, ctx) => {
+    return this.onLogin(login, server, resolved, (credentials, ctx) => {
       const called = workspaceDir ? { ...ctx, workspace_dir: workspaceDir } : ctx;
       return resolved.adapter.call
         ? resolved.adapter.call(call.tool, call.arguments, credentials, called)

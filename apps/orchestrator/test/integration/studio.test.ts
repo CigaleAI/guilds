@@ -537,6 +537,7 @@ test("studio reads agent access, script source, and granted connections", { time
       calls.push({ remote: call.tool, args: call.arguments });
       return JSON.stringify({ remote: call.tool, echo: call.arguments, leaked: "notion-secret-token" });
     },
+    callOnce: () => Promise.reject(new Error("this test sends no write")),
   };
   const studio = new StudioService({
     db,

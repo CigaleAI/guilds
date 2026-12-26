@@ -8,6 +8,21 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** The Studio and Builder coaches can propose one write to
+Notion at a time: a new child page, or text at the end of a page. A
+card shows the whole write. **Allow once** sends it one time, and read
+access to a login never includes writes.
+
+**Added.** The Builder coach can ask to read through a Notion login of
+the organisation or the platform while it designs. The grant lasts for
+that Builder session until its recipe is applied.
+
+**Fixed.** What a login's server answers a Studio or Builder coach, an
+error included, is redacted against every credential the call used, as
+well as the tokens the login holds before and after it. The log line of
+a failed connector call no longer holds the server's words
+([SEC-94](docs/architecture/security-register.md#sec-94--a-coachs-notion-call-could-store-or-show-a-secret-its-redaction-missed)).
+
 **Changed.** The platform Guidelines describe what an agent can do in
 its writable repositories, and leave branch naming, pushes, pull
 requests, review, and delivery to its Task. **Breaking for a guild that
@@ -29,6 +44,10 @@ can no longer use, since that run would not start
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.
 
+**Added.** For developers: a pull request's preview can carry a fake
+Notion and a scripted coach model, with the label
+`preview-fake-notion`.
+
 **Changed.** **Prompt map** is a guild tab after **State**, at
 `/guilds/<id>/prompts`. Links to the old `…/state/prompts` address
 open it.
@@ -36,6 +55,10 @@ open it.
 **Fixed.** Completing a browser sign-in, such as Notion's, updates the
 connector's card in place: it reads connected, or shows the settings
 it still needs, without reloading the page.
+
+**Fixed.** The Studio and Builder chats show the coach's last messages
+when a turn ends while the page's live updates are interrupted,
+without reloading the page.
 
 **Changed.** A guild's **Prompt map** tab connects agents and
 their routines to shared notes and tables. Icons open in **Preview**.

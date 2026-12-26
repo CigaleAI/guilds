@@ -15,21 +15,30 @@ import { McpDisconnectedError, McpError } from "./errors.js";
 import type { McpSession, SessionHeaders } from "./session.js";
 import { markDisconnected, type McpDatabase } from "./database.js";
 
-/** What a login's session sends, and when that stops working; null when it does not expire while the session lives. */
-export type SessionAuth = { headers: SessionHeaders; expiresAt: number | null };
+/**
+ * What a login's session sends: the headers, and the credential one of them carries, empty when none
+ * does. `expiresAt` is when that stops working; null when it does not expire while the session lives.
+ */
+export type SessionAuth = { headers: SessionHeaders; token: string; expiresAt: number | null };
 
-/** The login an operation runs on. A refresh replaces `connection`, so later steps see the new token. */
-export type Login = { connection: McpConnectionRow };
+/** The secret values a call has run with, each added as the call takes it, so its answer can be redacted of them. */
+export type UsedCredentials = Set<string>;
+
+/**
+ * The login an operation runs on. A refresh replaces `connection`, so later steps see the new token.
+ * `used`, when the operation keeps one, gains every secret it runs with.
+ */
+export type Login = { connection: McpConnectionRow; used?: UsedCredentials | undefined };
 
 /**
  * The pool that keeps logins' sessions: the db/ functions it refreshes and disconnects logins
- * through, the fetch it mints GitHub App tokens with, its pooled session for a login, and how it
- * drops one.
+ * through, the fetch it mints GitHub App tokens with, its pooled session for a login, whose
+ * credential it adds to the `used` it is given, and how it drops one.
  */
 export type SessionPool = {
   readonly database: McpDatabase;
   readonly fetchFn: FetchFn;
-  readonly session: (connection: McpConnectionRow, server: LoadedConnector) => Promise<McpSession>;
+  readonly session: (connection: McpConnectionRow, server: LoadedConnector, used?: UsedCredentials) => Promise<McpSession>;
   drop(connectionId: string): void;
 };
 
@@ -81,6 +90,16 @@ export function loginSecrets(connection: McpConnectionRow, manifest: Manifest): 
   return secrets;
 }
 
+/** Adds the secrets `login` holds now to those its operation has used, when it keeps them. */
+export function recordLoginSecrets(login: Login, server: LoadedConnector): void {
+  if (login.used === undefined) {
+    return;
+  }
+  for (const secret of Object.values(loginSecrets(login.connection, serverManifest(server)))) {
+    login.used.add(secret);
+  }
+}
+
 /** What an endpoint session sends: an OAuth access token, else the login's `token`, else its first credential field. */
 export function credentialToken(credentials: Credentials, manifest: Manifest): string {
   if (credentials.access_token) {
@@ -103,13 +122,18 @@ export function headersFor(token: string, manifest: Manifest): SessionHeaders {
   return { ...fixed, [header.name]: `${header.prefix}${token}` };
 }
 
-export function authHeaders(connection: McpConnectionRow, server: LoadedConnector): SessionHeaders {
-  const manifest = serverManifest(server);
+/** The credential a login's session sends when it is not a GitHub App's: the instance key on a platform login, else its own. */
+function storedSessionToken(connection: McpConnectionRow, manifest: Manifest): string {
   const credentials =
     connection.owner_scope === "platform" && manifest.auth.instance
       ? instanceCredentials(manifest)
       : connectionCredentials(connection);
-  return headersFor(credentialToken(credentials, manifest), manifest);
+  return credentialToken(credentials, manifest);
+}
+
+export function authHeaders(connection: McpConnectionRow, server: LoadedConnector): SessionHeaders {
+  const manifest = serverManifest(server);
+  return headersFor(storedSessionToken(connection, manifest), manifest);
 }
 
 /**
@@ -121,11 +145,12 @@ export async function resolveSessionAuth(
   connection: McpConnectionRow,
   server: LoadedConnector,
 ): Promise<SessionAuth> {
+  const manifest = serverManifest(server);
   if (!isGithubApp(server)) {
-    return { headers: authHeaders(connection, server), expiresAt: null };
+    return { headers: authHeaders(connection, server), token: storedSessionToken(connection, manifest), expiresAt: null };
   }
   const minted = await mintGithubAppToken(pool, connection);
-  return { headers: headersFor(minted.token, serverManifest(server)), expiresAt: Date.parse(minted.expiresAt) };
+  return { headers: headersFor(minted.token, manifest), token: minted.token, expiresAt: Date.parse(minted.expiresAt) };
 }
 
 /** A GitHub App login's installation token (`mintLoginToken`). GitHub refusing the installation disconnects the login. */
@@ -188,13 +213,18 @@ async function reauthorizeLogin(pool: SessionPool, connection: McpConnectionRow,
   return refreshLogin(pool, connection, server);
 }
 
+/**
+ * Runs `action` on the login's session, and once more after a 401 to an OAuth login, which gets a new
+ * credential first. An action that must not reach the server twice does not run in it.
+ */
 export async function withAuthRetry<T>(
   pool: SessionPool,
   login: Login,
   server: LoadedConnector,
   action: (session: McpSession) => Promise<T>,
 ): Promise<T> {
-  let session = await pool.session(login.connection, server);
+  recordLoginSecrets(login, server);
+  let session = await pool.session(login.connection, server, login.used);
   try {
     return await action(session);
   } catch (error) {
@@ -202,7 +232,8 @@ export async function withAuthRetry<T>(
       throw error;
     }
     login.connection = await reauthorizeLogin(pool, login.connection, server);
-    session = await pool.session(login.connection, server);
+    recordLoginSecrets(login, server);
+    session = await pool.session(login.connection, server, login.used);
     return await action(session);
   }
 }

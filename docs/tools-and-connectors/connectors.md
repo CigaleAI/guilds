@@ -258,8 +258,9 @@ UTC month in `connector_calls`. `OrgLimits.monthlyConnectorCalls`
 caps them by connector slug. A slug it does not name is uncapped, and
 core's open policy names none. A call past the cap does not reach the
 provider. Its result is `ERROR: <source> limit reached: <slug> calls
-this month`. Calls on an organisation's own login are neither counted
-nor capped.
+this month`; `callOnce` throws it instead. Calls on an organisation's
+own login, and calls no agent makes, such as a coach's, are neither
+counted nor capped.
 
 ## Tools of a login
 
@@ -326,6 +327,14 @@ with a 404, or a 400 with no JSON-RPC body. The session then starts
 over and sends that request once more. A reply that is not JSON is an
 error with its status and the start of what the server said.
 
+A call that must not reach a server twice, such as a
+[Notion write](../concepts/studio-proposals.md#notion-write-proposals),
+goes through `McpPool.callOnce`. It reads the login again by id and
+starts a new session, then sends one `tools/call` that nothing repeats
+and whose redirect is not followed. It refuses a connector whose adapter
+has a `call` of its own. A failure before the `tools/call` is sent is an
+`McpCallNotSentError`.
+
 The pool knows no connector by name. It asks the connector lookup
 (`src/connectors/registry.ts`) for the server's entry and dispatches
 to its adapter (`src/connectors/types.ts`). Where the adapter has no
@@ -388,7 +397,8 @@ with a status, which the pool answers as an `McpError`.
 
 For an OAuth connector, the pool refreshes an expired access token
 before any adapter code runs. A 401 gets one refresh and one retry,
-from an adapter or a remote. A refresh that needs a new authorization
+from an adapter or a remote, except on the `tools/call` of `callOnce`.
+A refresh that needs a new authorization
 marks the login disconnected.
 
 ### State hooks

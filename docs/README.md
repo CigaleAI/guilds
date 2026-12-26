@@ -214,6 +214,8 @@ For the people who change the code.
   versions, pull requests
 - [Development](contributing/development.md) — the development
   stack, Make targets, tests, the check, CI
+- [Preview with a fake Notion](contributing/preview-fake-notion.md) —
+  walking the coaches' Notion flows in a pull request's preview
 - [Code guidelines](contributing/code-guidelines.md) — names,
   functions, boundaries, docs
 - [The rules in brief](contributing/rules-in-brief.md) — the code

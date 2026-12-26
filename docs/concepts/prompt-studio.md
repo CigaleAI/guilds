@@ -116,8 +116,8 @@ Publishing changes new runs only. Past runs stay exactly as they ran.
 
 Outside Tasks, the coach proposes each change as a card in the chat:
 to Memory, a note, the guild's text, a collection, a routine, or one
-agent's access. It may also ask for read access to one login. The
-operator answers each card; [Studio proposals](studio-proposals.md)
+agent's access. It may also ask for read access to one login, and
+propose one write to Notion at a time. The operator answers each card; [Studio proposals](studio-proposals.md)
 describes them.
 
 ### Evidence is untrusted
@@ -458,7 +458,7 @@ Nothing is sent until the operator sends it.
 | Scripts | agent `script` artifacts | inspect source and provenance |
 | File provenance | `file_changes` | who wrote a file and the run step that did it |
 | Access | bindings, secret grants, MCP catalog | what each agent is offered and withheld; propose an agent-level edit |
-| External data | MCP connection tools | read-only, through a login granted to the session |
+| External data | MCP connection tools | read-only, through a login granted to the session; propose a [Notion write](studio-proposals.md#notion-writes) |
 
 Focus is `agents.focus`. The current State preview uses a pure
 PostgreSQL projector: it starts no sandbox, syncs no connector, and
@@ -590,6 +590,7 @@ draft with none has `verified_evidence: false`.
 - `studio_get_agent_access`
 - `studio_request_connection_access`
 - `studio_call_connection_tool`
+- `studio_propose_notion_write`
 - `studio_create_task_draft`
 - `studio_get_guild`
 - `studio_list_guilds`
@@ -773,6 +774,7 @@ PUT    /api/studio/sessions/:id/connections/:connection_id
 GET    /api/studio/sessions/:id/edits/:seq
 POST   /api/studio/sessions/:id/edits/:seq
 POST   /api/studio/sessions/:id/logins/:seq
+POST   /api/studio/sessions/:id/notion-writes/:seq
 GET    /api/studio/guilds/:guild_id/inventory
 GET    /api/studio/sessions/:id/inventory
 GET    /api/studio/sessions/:id/export
@@ -800,7 +802,7 @@ POST   /api/studio/drafts/:id/publish
 POST   /api/studio/drafts/:id/discard
 ```
 
-The connection, edit, and login routes are described in
+The connection, edit, login, and Notion write routes are described in
 [Studio proposals](studio-proposals.md#http), and the activity route
 in [Studio activity](studio-activity.md#http).
 
@@ -992,7 +994,8 @@ SSE events: `generation.started`, `assistant.delta`,
 `assistant.reasoning.delta`, `message.committed`, `draft.changed`,
 `generation.finished`, `session.error`. The view shows a
 `session.error`'s detail as a toast. While the coach works, the web
-app also re-reads the session and its messages every 2.5 s
+app also re-reads the session and its messages every 2.5 s, and the
+messages once more when the session reads idle
 ([Web app](../architecture/web-app.md#state-and-events)).
 
 ### Code paths

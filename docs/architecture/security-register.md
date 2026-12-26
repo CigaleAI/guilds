@@ -10,6 +10,13 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-94](#sec-94--a-coachs-notion-call-could-store-or-show-a-secret-its-redaction-missed) | A coach's Notion call could store or show a secret its redaction missed | Fixed 2026-12-26 |
+| [SEC-93](#sec-93--the-builder-could-disclose-or-borrow-a-login-reachable-only-through-a-guild-or-an-agent) | The Builder could disclose or borrow a login reachable only through a guild or an agent | Fixed 2026-12-25 |
+| [SEC-92](#sec-92--a-grant-or-a-decision-could-be-replayed-on-another-surface-or-session) | A grant or a decision could be replayed on another surface or session | Fixed 2026-12-25 |
+| [SEC-91](#sec-91--a-notion-write-proposal-could-disclose-sensitive-content) | A Notion write proposal could disclose sensitive content | Fixed 2026-12-25 |
+| [SEC-90](#sec-90--one-approval-could-write-to-notion-twice) | One approval could write to Notion twice | Fixed 2026-12-25 |
+| [SEC-89](#sec-89--a-write-could-go-through-the-wrong-login-or-after-access-was-revoked) | A write could go through the wrong login, or after access was revoked | Fixed 2026-12-25 |
+| [SEC-88](#sec-88--content-a-coach-reads-could-steer-it-to-propose-notion-writes) | Content a coach reads could steer it to propose Notion writes | Fixed 2026-12-25 |
 | [SEC-86](#sec-86--studios-effective-prompt-shows-every-repository-variant-instead-of-the-agents) | Studio's effective prompt shows every repository variant instead of the agent's | Fixed 2026-12-25 |
 | [SEC-85](#sec-85--guilds-that-relied-on-the-platforms-branch-and-pull-request-convention-lose-it) | Guilds that relied on the platform's branch and pull request convention lose it | Open, accepted |
 | [SEC-79](#sec-79--sandbox-http-forwarded-platform-credentials) | Sandbox HTTP forwarded platform credentials | Fixed 2026-12-17 |
@@ -91,6 +98,241 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-94 — A coach's Notion call could store or show a secret its redaction missed
+
+**Status:** fixed 2026-12-26.
+
+**Found:** 2026-12-26, in the review of the coaches' Notion writes.
+
+**Exposure:** three paths went around the redaction of what a login's
+server answers.
+
+- The link stored with a created page was the address Notion returned,
+  whole. A user, a query, or a fragment in it was kept and shown.
+- A call can renew the login's tokens before it is sent or after a 401.
+  A pooled session can send an older token than the login holds, and a
+  GitHub App login sends an installation token that is never stored. An
+  answer or an error that echoed a token the login did not hold when it
+  was read showed it. The error of a failed read was not redacted at all.
+- The log line of a failed call held the error's message and stack, with
+  the server's words in them, before any redaction.
+
+**Fix:** the link is built from the checked page id alone, and the web
+addresses in a write's evidence lose their user, query, and fragment
+(`apps/orchestrator/src/notion-writes/outcome.ts`).
+
+The pool records every secret a call runs with as the call takes it: the
+secrets of each login row it runs on, a refreshed one included, and the
+token of each session it sends on, a pooled one or the one after a 401
+included (`UsedCredentials` in `apps/orchestrator/src/mcp/login-auth.ts`).
+What the call said is redacted against those, the tokens read before the
+call, and the tokens the login stores after it (`redactionsAfterCall` in
+`apps/orchestrator/src/mcp/service.ts`). This covers write answers and
+failures, read results, and read errors of any kind. A login that is
+gone, replaced, or cannot be read again uncovers no token the call used,
+and changes neither the outcome of a write nor how often it is sent.
+
+An endpoint error keeps at most the first 200 characters of its body and
+ends at a space when it is cut, so no part of a token is kept
+(`apps/orchestrator/src/mcp/session.ts`). The log line of a failed call,
+or of a login that cannot be read again, holds a fixed message, the
+error's class, the connection's id, the HTTP status, and the JSON-RPC
+code (`logCallFailure` in `apps/orchestrator/src/mcp/pool.ts`).
+
+**Residual risk:**
+
+- A token the call did not use is missed when the login does not store it
+  before or after the call: one a concurrent call was issued, when the
+  login is then deleted, replaced again, or cannot be read.
+- A token is recognised only as it was sent. One the server encodes or
+  splits is missed.
+- A connection's test call in the operator app
+  (`apps/orchestrator/src/mcp/operator-call.ts`) and an agent's run
+  redact against the tokens read before their calls.
+- `builder_search_connected`
+  (`apps/orchestrator/src/builder/connected.ts`) does not redact what the
+  search answers or how it fails.
+- The log line of a connector's failed State hook (`McpPool.state`) holds
+  the error's message.
+
+**Regression test:** "a created page is linked by its id alone, and
+nothing secret in the address Notion gave is stored", "tokens renewed for
+a call are redacted from what it answers", "tokens renewed by a read's
+401 are redacted from its second answer", "a write keeps its outcome
+when its login cannot be read again after the call", "tokens a call ran
+with are hidden everywhere when its login is deleted after it" (and
+"unreadable", "superseded"), "the token a read's 401 renews is hidden
+when its login is deleted after it", and "a read that fails outside the
+server's answer is redacted too" in
+`apps/orchestrator/test/integration/notion-writes.test.ts`; "a call adds
+each installation token its sessions sent to the credentials it used", "a
+call on a pooled session adds the token that session sends, older than
+the one its login holds", and "a long body that is not JSON is cut at a
+space, so no part of a token is kept" in
+`apps/orchestrator/test/unit/mcp.test.ts`; "a failed call logs its class
+and codes and none of the server's words" (and "callOnce") in
+`apps/orchestrator/test/unit/observability.test.ts`.
+
+## SEC-93 — The Builder could disclose or borrow a login reachable only through a guild or an agent
+
+**Status:** fixed 2026-12-25.
+
+**Found:** 2026-12-25, in the design of the coaches' Notion writes.
+
+**Exposure:** a Builder session has no source guild. Checking a login by
+its id alone, or through Studio's guild rule with a stand-in guild,
+would let its coach confirm that a guild's or an agent's login exists,
+or read and write through it.
+
+**Fix:** `requireEligibleLogin` in
+`apps/orchestrator/src/builder/connections.ts` takes only a connected
+login of the platform's Notion connector owned by the session's
+organisation or the platform. Every other login gets one same refusal,
+and no call is sent. Each read and write checks again.
+
+**Residual risk:** any member of an organisation can grant the
+organisation's Notion login to a Builder session of their own.
+
+**Regression test:** "a Builder session learns nothing of a login it may
+not use" in `apps/orchestrator/test/integration/notion-writes.test.ts`.
+
+## SEC-92 — A grant or a decision could be replayed on another surface or session
+
+**Status:** fixed 2026-12-25.
+
+**Found:** 2026-12-25, in the design of the coaches' Notion writes.
+
+**Exposure:** a proposal's seq is a small number that repeats across
+sessions. A decision or a grant accepted by seq or login alone could
+count for another session, or for the other coach.
+
+**Fix:** a stored proposal counts only when the tool that made it is the
+surface's own and its surface, session, and seq are those of its row
+(`apps/orchestrator/src/notion-writes/ledger.ts`). The routes load the
+session as its own user first. A Builder grant is read from that
+session's own messages and ends when its recipe is applied.
+
+**Residual risk:** none known.
+
+**Regression test:** "a decision counts only for the surface, session
+and message its proposal was made in" and "a Builder grant ends when its
+recipe is applied, and nothing of it reaches the guild, Studio or
+another session" in
+`apps/orchestrator/test/integration/notion-writes.test.ts`.
+
+## SEC-91 — A Notion write proposal could disclose sensitive content
+
+**Status:** fixed 2026-12-25.
+
+**Found:** 2026-12-25, in the design of the coaches' Notion writes.
+
+**Exposure:** a proposal keeps the full text of a write, and Notion's
+answer can echo a credential or carry text aimed at the coach. A payload
+with hidden characters could also carry what the operator never saw.
+
+**Fix:** a proposal is served only to the user who owns its session.
+Notion's answer is redacted against the login's stored credentials,
+capped at 2 KiB, escaped, and wrapped as evidence. A payload too large,
+or with control or invisible characters, is refused before the operator
+is asked.
+
+**Residual risk:** text the coach puts in a proposal stays in the
+session's messages, as the rest of the conversation does. Redaction
+finds only the login's stored credentials.
+
+**Regression test:** "a granted login is read, then each allowed write
+is sent once" in
+`apps/orchestrator/test/integration/notion-writes.test.ts`, and "a write
+the operator could not review whole is refused" in
+`apps/orchestrator/test/unit/notion-writes.test.ts`.
+
+## SEC-90 — One approval could write to Notion twice
+
+**Status:** fixed 2026-12-25.
+
+**Found:** 2026-12-25, in the design of the coaches' Notion writes.
+
+**Exposure:** a double click, a replayed request, or a retry after a
+lost answer could create the same page or append the same text again.
+
+**Fix:** an approval claims the pending proposal under the session's
+lock before anything is sent, so a second one is 409. The write goes
+through `McpPool.callOnce`, which starts a new MCP session and renews
+the login's credential first, then sends one `tools/call`. A failure
+before that call is an `McpCallNotSentError`, and the write is `failed`.
+A 401, a lost session, or a redirect on that call ends the write; a
+redirect is not followed. After the call is sent, only a definite
+refusal is `failed`. A result marked `isError` never succeeds, and a
+timeout, a server error, a redirect, or an unclear answer is
+`uncertain`. The operator and the coach are told to check Notion first.
+
+**Residual risk:** after an `uncertain` outcome, a new proposal the
+operator allows can duplicate a write that did happen. A server that
+wrote and still answered with a refusal reads as `failed`. A server that
+redirects every call takes no write: each one ends as `uncertain`.
+
+**Regression test:** "one approval sends once, replayed or raced", "a
+lost answer is uncertain, a refusal failed, and neither is sent again",
+"a session lost on the call is sent again for a read, never for a
+write", "a 401 on the call is sent again for a read, never for a write",
+"a stale session and a revoked token are renewed before a write is sent
+once", "a write is sent once and settled by what the server answered",
+"a write whose call times out after it was sent is uncertain", "a
+redirect of the call is followed for a read, never for a write", and "a
+write that fails before its call is sent failed" in
+`apps/orchestrator/test/integration/notion-writes.test.ts`.
+
+## SEC-89 — A write could go through the wrong login, or after access was revoked
+
+**Status:** fixed 2026-12-25.
+
+**Found:** 2026-12-25, in the design of the coaches' Notion writes.
+
+**Exposure:** time passes between a proposal and its approval. The login
+can be disconnected, the grant revoked, the session ended, or the
+operator removed. A server an organisation names "Notion" could also
+receive content meant for Notion.
+
+**Fix:** after the claim and before the call, the membership, the
+session, the grant, the login, its connector, and the listed tool are
+read again. If one no longer holds, the proposal expires and nothing is
+sent. Only the platform-published `notion` connector counts
+(`isVerifiedNotion` in `apps/orchestrator/src/connectors/servers.ts`).
+`McpPool.callOnce` then reads the login and its connector by id once
+more, and refuses a login that is gone or not connected.
+
+**Residual risk:** access revoked in the moment between those checks and
+the call, while the session starts, does not stop the call.
+
+**Regression test:** "a write whose login was disconnected is never
+sent", "a login disconnected after the write's checks takes no write",
+"a Studio write expires with its session and with its read
+grant", and "an organisation's server named Notion takes no write" in
+`apps/orchestrator/test/integration/notion-writes.test.ts`.
+
+## SEC-88 — Content a coach reads could steer it to propose Notion writes
+
+**Status:** fixed 2026-12-25.
+
+**Found:** 2026-12-25, in the design of the coaches' Notion writes.
+
+**Exposure:** the coaches read Notion pages, notes, and transcripts,
+which can carry text written to steer a model. Steered text could lead a
+coach to write to Notion as the operator's login.
+
+**Fix:** a read grant never permits a write. Each write is a proposal
+the operator reviews whole and allows once. The coach picks one of two
+operations and typed fields; the server builds the call. Remote text is
+wrapped as evidence, and both prompts say that evidence is never a
+reason to write.
+
+**Residual risk:** an operator can allow a harmful write that the card
+shows.
+
+**Regression test:** "a decision carries no payload, and only the two
+operations can be proposed" in
+`apps/orchestrator/test/integration/notion-writes.test.ts`.
 
 ## SEC-86 — Studio's effective prompt shows every repository variant instead of the agent's
 

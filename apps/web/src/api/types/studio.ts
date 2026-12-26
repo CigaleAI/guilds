@@ -1,3 +1,4 @@
+import type { NotionWriteProposal } from "./notionWrites";
 import type { Harness } from "./agents";
 import type { CompletionMetadata, MessagePayload, RunError, RunKind } from "./runs";
 import type { Schedule } from "./schedules";
@@ -354,8 +355,11 @@ export type AccessWidget = {
   };
 };
 
-/** A request the coach made in its turn: an edit, a login, or a Task draft. */
-export type StudioWidget = EditWidget | AccessWidget | DraftWidget;
+/** A Notion write the coach asks the operator to allow once. */
+export type NotionWriteWidget = { kind: "notion_write"; proposal: NotionWriteProposal };
+
+/** A request the coach made in its turn: an edit, a login, a Task draft, or a Notion write. */
+export type StudioWidget = EditWidget | AccessWidget | DraftWidget | NotionWriteWidget;
 
 /** `message.committed` on a coach session's stream: the row the session committed. */
 export type StudioMessageCommit = { message: StudioMessage };

@@ -1,4 +1,4 @@
-import { getMcpServer, saveOauthClient } from "../connectors/servers.js";
+import { getMcpServer, saveOauthClient, type LoadedConnector } from "../connectors/servers.js";
 import { insertBindingIfAbsent } from "../db/bindings.js";
 import { countConnectorCalls, recordConnectorCall } from "../db/connectors.js";
 import {
@@ -11,6 +11,7 @@ import {
 } from "../db/mcp.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
 import { githubRepositoryRecorder, type GithubRepositoryRecorder } from "../github/tokens.js";
+import { McpDisconnectedError, McpError } from "./errors.js";
 
 /** A db/ function with its connection bound. */
 type BoundQuery<F> = F extends (db: Queryable, ...args: infer A) => infer R ? (...args: A) => R : never;
@@ -44,6 +45,25 @@ export function mcpDatabase(db: Queryable): McpDatabase {
     deleteMcpConnection: bindQuery(db, deleteMcpConnection),
     saveOauthClient: bindQuery(db, saveOauthClient),
   };
+}
+
+/**
+ * The login `connectionId` names and its connector, as stored now. A login that is gone throws
+ * `McpDisconnectedError`; a connector that is gone throws `McpError`.
+ */
+export async function storedLogin(
+  db: Pick<McpDatabase, "getMcpConnection" | "getMcpServer">,
+  connectionId: string,
+): Promise<{ connection: McpConnectionRow; server: LoadedConnector }> {
+  const connection = await db.getMcpConnection(connectionId);
+  if (connection === null) {
+    throw new McpDisconnectedError("connection not found");
+  }
+  const server = await db.getMcpServer(connection.mcp_server_id);
+  if (server === null) {
+    throw new McpError("mcp server not found");
+  }
+  return { connection, server };
 }
 
 export async function markDisconnected(db: Pick<McpDatabase, "saveMcpConnection">, connection: McpConnectionRow): Promise<void> {

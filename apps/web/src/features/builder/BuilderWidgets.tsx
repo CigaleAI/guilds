@@ -12,12 +12,17 @@ import {
   type SendOutcome,
 } from "@guildsrun/ui";
 import type {
+  BuilderAccessWidget,
   ConnectScope,
   ConnectServer,
   ConnectWidget,
   QuestionWidget,
 } from "../../api/types/builder";
+import type { NotionWriteProposal } from "../../api/types/notionWrites";
 import { isConnectScope } from "../../api/wire";
+import { connectionLabel, type RequestDecision } from "../coach/decisions";
+import { NotionWriteReview } from "../coach/NotionWriteReview";
+import { notionWriteLabel } from "../coach/notionWriteModel";
 import { useServerConnect } from "../access/ConnectDialogs";
 import {
   answeredAll,
@@ -390,6 +395,77 @@ export function QuestionCard({ widget, answered, live, onReply, kicker }: Questi
           ) : null}
         </div>
       ) : null}
+    </WidgetCard>
+  );
+}
+
+type DecisionCardProps = {
+  /** Whether the operator may still answer: the coach waits on this request. */
+  actionable: boolean;
+  disabled: boolean;
+  /** Grants or allows the request, or declines it. */
+  onAnswer: (accept: boolean) => void;
+};
+
+type AccessCardProps = DecisionCardProps & {
+  widget: BuilderAccessWidget;
+  decision: RequestDecision | null;
+};
+
+/** The coach asks to read through a login while it designs. */
+export function AccessCard({ widget, decision, actionable, disabled, onAnswer }: AccessCardProps) {
+  const settled = decision !== null || !actionable;
+  const status = decision ? (decision.accepted ? "Granted" : "Declined") : "Not decided";
+  return (
+    <WidgetCard kicker="Read access" title={widget.title} settled={settled}>
+      <p className="text-sm text-fg-2">{widget.reason}</p>
+      <span className="font-mono text-xs text-fg-2">
+        {connectionLabel(widget.connection)} · {widget.connection.owner_scope} login
+      </span>
+      {settled ? (
+        <Tag tone={decision?.accepted ? "tide" : "well"} font="sans" className="self-start">
+          {status}
+        </Tag>
+      ) : (
+        <>
+          <p className="text-xs text-muted">
+            This session only, and never writes: each write is a separate request you allow once.
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" disabled={disabled} onClick={() => onAnswer(true)}>
+              Grant read access
+            </Button>
+            <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onAnswer(false)}>
+              Decline
+            </Button>
+          </div>
+        </>
+      )}
+    </WidgetCard>
+  );
+}
+
+type NotionWriteCardProps = DecisionCardProps & { proposal: NotionWriteProposal };
+
+/** One Notion write the coach proposes, shown whole and decided on its own. */
+export function NotionWriteCard({
+  proposal,
+  actionable,
+  disabled,
+  onAnswer,
+}: NotionWriteCardProps) {
+  return (
+    <WidgetCard
+      kicker="Notion write"
+      title={notionWriteLabel(proposal)}
+      settled={!actionable || proposal.state !== "pending"}
+    >
+      <NotionWriteReview
+        proposal={proposal}
+        actionable={actionable}
+        disabled={disabled}
+        onAnswer={onAnswer}
+      />
     </WidgetCard>
   );
 }

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { CONNECTORS } from "../../src/connectors/index.js";
 import { encryptPayload } from "../../src/credentials/crypto.js";
 import { decodeMasterKey } from "../../src/config/index.js";
-import { McpDisconnectedError, McpError } from "../../src/mcp/errors.js";
+import { McpCallNotSentError, McpDisconnectedError, McpError, McpRpcError, McpSessionGoneError } from "../../src/mcp/errors.js";
 import { mcpSchema, remoteConnectorTool } from "../../src/mcp/tools.js";
 import type { ToolSchema } from "../../src/lib/tool-schema.js";
 import { CatalogError, validateInputSchema } from "../../src/mcp/catalog.js";
@@ -20,6 +20,7 @@ import { serverRow, connectionRow } from "../helpers/servers.js";
 import type { RepositorySelection, Manifest } from "../../src/db/schema/index.js";
 import { MemoryMcpDatabase, storedTool } from "../helpers/mcp-database.js";
 import { restoreConnectorsAfterEach, runConnectors } from "../helpers/installed.js";
+import { limitedPolicy } from "../helpers/policy.js";
 
 restoreConnectorsAfterEach();
 
@@ -363,6 +364,108 @@ test("a 404 on a session's request starts it over; a JSON-RPC 400 or a second re
   assert.equal(always.seen.filter((method) => method.startsWith("tools/call")).length, 2);
 });
 
+test("a call made once is not sent again when the server no longer knows its session", async () => {
+  const gone = sessionEndpoint(() => ({ status: 404, body: "" }));
+  await assert.rejects(new McpSession("https://mcp.example.com/mcp", {}, gone.fetchFn).callToolOnce("ping", {}), McpSessionGoneError);
+  assert.deepEqual(gone.seen, ["initialize@-", "notifications/initialized@s1", "tools/call@s1"]);
+});
+
+test("a call made once answers its text and whether the server marked it as an error", async () => {
+  const answerOf = (result: object) => {
+    const endpoint = sessionEndpoint(() => ({ status: 200, body: JSON.stringify({ jsonrpc: "2.0", id: 2, result }) }));
+    return new McpSession("https://mcp.example.com/mcp", {}, endpoint.fetchFn).callToolOnce("ping", {});
+  };
+  const content = [{ type: "text", text: "pong" }];
+  assert.deepEqual(await answerOf({ content }), { text: "pong", isError: false });
+  assert.deepEqual(await answerOf({ content, isError: true }), { text: "pong", isError: true });
+});
+
+test("a JSON-RPC error keeps its code and the server's words apart from its message", async () => {
+  const failureOf = async (error: object | string) => {
+    const endpoint = sessionEndpoint(() => ({ status: 200, body: JSON.stringify({ jsonrpc: "2.0", id: 2, error }) }));
+    try {
+      return await new McpSession("https://mcp.example.com/mcp", {}, endpoint.fetchFn).callTool("ping", {});
+    } catch (failure) {
+      assert.ok(failure instanceof McpRpcError);
+      return [failure.message, failure.code, failure.remoteMessage];
+    }
+  };
+  assert.deepEqual(await failureOf({ code: -32603, message: "it broke" }), ["mcp error -32603", -32603, "it broke"]);
+  assert.deepEqual(await failureOf("it broke"), ["mcp error", null, '"it broke"']);
+});
+
+test("a call made once is refused before anything is sent when it cannot be made once", async () => {
+  runConnectors(CONNECTORS.withAdapter("notion", { call: async () => "ran" }));
+  const db = new MemoryMcpDatabase();
+  db.servers = [serverRow("notion")];
+  const pool = new McpPool(db);
+  let requests = 0;
+  pool.endpointFetch = async () => {
+    requests += 1;
+    return new Response("{}");
+  };
+  const refusalOn = async (connections: McpConnectionRow[]): Promise<Error> => {
+    db.connections = connections;
+    try {
+      await pool.callOnce({ connectionId: "conn_1", tool: "ping", arguments: {}, caller: OPERATOR_CALLER });
+    } catch (error) {
+      assert.ok(error instanceof McpCallNotSentError);
+      return error.cause;
+    }
+    throw new Error("the call was made");
+  };
+  const mcpServerId = serverRow("notion").id;
+  const repeating = await refusalOn([connectionOf("mcp-test", { mcp_server_id: mcpServerId })]);
+  assert.ok(repeating instanceof McpError);
+  assert.equal(repeating.status, 422);
+  assert.ok((await refusalOn([connectionOf("mcp-test", { mcp_server_id: mcpServerId, status: "disconnected" })])) instanceof McpDisconnectedError);
+  assert.ok((await refusalOn([])) instanceof McpDisconnectedError);
+  assert.equal(requests, 0);
+});
+
+/** A pool with a platform login of Notion, whose endpoint answers each call and records each request in `seen`. */
+function platformLoginPool() {
+  const db = new MemoryMcpDatabase();
+  const server = serverRow("notion");
+  db.servers = [server];
+  db.connections = [connectionOf("mcp-test", { mcp_server_id: server.id, owner_scope: "platform", owner_id: null })];
+  const pool = new McpPool(db);
+  const { seen, fetchFn } = sessionEndpoint(() => OK_CALL);
+  pool.endpointFetch = fetchFn;
+  return { db, pool, seen };
+}
+
+const PLATFORM_CALL = { connectionId: "conn_1", tool: "ping", arguments: {} };
+const METERED_CALLER = { orgId: "org_1", workspaceDir: null };
+
+test("a call made once on a platform login counts against its caller's organisation, and none is sent past the cap", async () => {
+  const { db, pool, seen } = platformLoginPool();
+  pool.policy = limitedPolicy({ source: "plan", monthlyConnectorCalls: { notion: 1 } });
+  await pool.callOnce({ ...PLATFORM_CALL, caller: METERED_CALLER });
+  assert.deepEqual([...db.calls.values()], [1]);
+
+  seen.length = 0;
+  await assert.rejects(
+    pool.callOnce({ ...PLATFORM_CALL, caller: METERED_CALLER }),
+    (error: unknown) => error instanceof McpCallNotSentError && /plan limit reached: notion calls this month/.test(error.message),
+  );
+  assert.deepEqual(seen, []);
+  assert.deepEqual([...db.calls.values()], [1]);
+});
+
+test("an operator's call made once on a platform login is neither counted nor capped", async () => {
+  const { db, pool } = platformLoginPool();
+  pool.policy = limitedPolicy({ source: "plan", monthlyConnectorCalls: { notion: 0 } });
+  assert.deepEqual(await pool.callOnce({ ...PLATFORM_CALL, caller: OPERATOR_CALLER }), { text: "ok", isError: false });
+  assert.equal(db.calls.size, 0);
+});
+
+test("a call made once keeps its answer when it cannot be counted", async () => {
+  const { db, pool } = platformLoginPool();
+  db.recordConnectorCall = () => Promise.reject(new Error("connection terminated"));
+  assert.deepEqual(await pool.callOnce({ ...PLATFORM_CALL, caller: METERED_CALLER }), { text: "ok", isError: false });
+});
+
 test("a listed tool whose input schema is not a JSON Schema the box reads is offered taking any object, and its server checks the call", async () => {
   const listing = {
     jsonrpc: "2.0",
@@ -405,6 +508,22 @@ test("rpc payload that is not JSON is an McpError with its status and what it sa
     () => rpcPayload({ status: 200, headers: { "content-type": "application/json" }, body: "<html>" }),
     (error: unknown) => error instanceof McpError && error.status === 200,
   );
+});
+
+test("a long body that is not JSON is cut at a space, so no part of a token is kept", () => {
+  const said = (body: string): string => {
+    try {
+      rpcPayload({ status: 502, body });
+    } catch (error) {
+      assert.ok(error instanceof McpError);
+      return error.message;
+    }
+    throw new Error("the body was read as JSON");
+  };
+  const start = "down ".repeat(38).trim();
+  assert.equal(said(`${start} synthetic-token-cut-here`), `mcp 502: ${start}`);
+  assert.equal(said("x".repeat(201)), "mcp 502: a body that is not JSON");
+  assert.equal(said("x".repeat(200)), `mcp 502: ${"x".repeat(200)}`);
 });
 
 test("rpc payload keeps jsonrpc result on 403", () => {
@@ -710,6 +829,40 @@ test("a GitHub App login whose token the endpoint refuses gets a new one and sta
   } finally {
     setInstanceKeys({});
   }
+});
+
+test("a call adds each installation token its sessions sent to the credentials it used", async () => {
+  const { pool } = githubPool({ expiry: () => Date.now() + 3_600_000, refuse: (token) => token === "ghs_1" });
+  const call = { tool: "list_issues", arguments: {}, caller: OPERATOR_CALLER };
+  try {
+    const renewed = new Set<string>();
+    await pool.call(githubLogin(PICKED), GITHUB_SERVER, call, renewed);
+    assert.deepEqual([...renewed], ["ghs_1", "ghs_2"]);
+    const pooled = new Set<string>();
+    await pool.call(githubLogin(PICKED), GITHUB_SERVER, call, pooled);
+    assert.deepEqual([...pooled], ["ghs_2"]);
+  } finally {
+    setInstanceKeys({});
+  }
+});
+
+test("a call on a pooled session adds the token that session sends, older than the one its login holds", async () => {
+  process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
+  const pool = new McpPool(new MemoryMcpDatabase());
+  pool.endpointFetch = sessionEndpoint(() => OK_CALL).fetchFn;
+  const server = serverRow("notion", { auth: "token" });
+  const call = { tool: "ping", arguments: {}, caller: OPERATOR_CALLER };
+  await pool.call(connectionOf("older-token"), server, call);
+  const used = new Set<string>();
+  await pool.call(connectionOf("stored-token"), server, call, used);
+  assert.deepEqual(used, new Set(["stored-token", "older-token"]));
+});
+
+test("a call made once adds the token its session sends to the credentials it used", async () => {
+  const { pool } = platformLoginPool();
+  const used = new Set<string>();
+  await pool.callOnce({ ...PLATFORM_CALL, caller: OPERATOR_CALLER }, used);
+  assert.deepEqual([...used], ["mcp-test"]);
 });
 
 test("GitHub refusing a GitHub App login's installation disconnects the login", async () => {

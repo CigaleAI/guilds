@@ -3,6 +3,8 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { coachPollMs, endedGeneration } from "./coachPoll";
 import { api } from "../client";
 import { generatingPollMs } from "./runs";
 import { recipeKeys } from "./recipes";
@@ -14,8 +16,10 @@ import type {
   RecipeValidation,
   RecipeFieldReview,
 } from "../types/recipes";
+import type { NotionWriteDecision, NotionWriteProposal } from "../types/notionWrites";
 import type {
   BuilderCapabilities,
+  BuilderLoginDecision,
   BuilderSession,
   BuilderSessionSummary,
   NewBuilderSession,
@@ -78,21 +82,31 @@ export function useStartBuilder() {
   });
 }
 
-/** While the coach works, the session and its conversation are re-read every few seconds, in case the stream falls silent. */
+/**
+ * While the coach works, the session and its conversation are re-read every few seconds, in case
+ * the stream falls silent. Once the session reads idle, its conversation is re-read.
+ */
 export function useBuilderSession(id: string) {
-  return useQuery({
+  const client = useQueryClient();
+  const session = useQuery({
     queryKey: builderKeys.builder(id),
     queryFn: () => api<BuilderSession>(builderPath(id)),
     refetchInterval: (query) =>
       query.state.data && query.state.data.generation_state !== "idle" ? generatingPollMs : false,
   });
+  const ended = endedGeneration(session.data);
+  useEffect(() => {
+    // The last poll of the conversation can precede the generation's last rows.
+    if (ended !== null) void client.invalidateQueries({ queryKey: builderKeys.builderMessages(id) });
+  }, [client, id, ended]);
+  return session;
 }
 
 export function useBuilderMessages(id: string, generating: boolean) {
   return useQuery({
     queryKey: builderKeys.builderMessages(id),
     queryFn: () => api<StudioMessage[]>(`${builderPath(id)}/messages`),
-    refetchInterval: generating ? generatingPollMs : false,
+    refetchInterval: (query) => coachPollMs(query.state.data, generating),
   });
 }
 
@@ -171,5 +185,31 @@ export function usePublishBuilder(id: string) {
   return useMutation({
     mutationFn: () => api<RecipeRow>(`${builderPath(id)}/publish`, { method: "POST" }),
     onSuccess: refresh,
+  });
+}
+
+/** Grants or declines a login the coach asked to read through; the answer is kept on its request. */
+export function useAnswerBuilderLogin(id: string) {
+  const refresh = useBuilderRefresh(id);
+  return useMutation({
+    mutationFn: ({ seq, decision }: BuilderLoginDecision) =>
+      api<BuilderSession>(`${builderPath(id)}/logins/${seq}`, {
+        method: "POST",
+        body: { decision },
+      }),
+    onSettled: refresh,
+  });
+}
+
+/** Allows a Notion write the coach proposed once, or declines it; how it ended is kept on its request. */
+export function useDecideBuilderNotionWrite(id: string) {
+  const refresh = useBuilderRefresh(id);
+  return useMutation({
+    mutationFn: ({ seq, decision }: NotionWriteDecision) =>
+      api<NotionWriteProposal>(`${builderPath(id)}/notion-writes/${seq}`, {
+        method: "POST",
+        body: { decision },
+      }),
+    onSettled: refresh,
   });
 }

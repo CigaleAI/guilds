@@ -12,6 +12,22 @@ export const AgentParams = Type.Object({ agent_id: Type.String() });
 /** The path of a route under one organisation. */
 export const OrgParams = Type.Object({ org_id: Type.String() });
 
+/** The path of a coach session's request, by the sequence of its message. */
+export const SessionSeqParams = Type.Object({
+  session_id: Type.String(),
+  seq: Type.String({ pattern: "^[0-9]{1,9}$" }),
+});
+
+/** The operator's answer to a coach's request to read through a login. */
+export const LoginDecisionSchema = Type.Object({
+  decision: Type.Union([Type.Literal("grant"), Type.Literal("decline")]),
+});
+
+/** The operator's answer to a Notion write a coach proposed: once, or not at all. */
+export const NotionWriteDecisionSchema = Type.Object({
+  decision: Type.Union([Type.Literal("allow_once"), Type.Literal("decline")]),
+});
+
 /** The path a wildcard route matched, as Fastify names it. */
 const WildcardParams = Type.Object({ "*": Type.String() });
 

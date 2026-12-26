@@ -284,11 +284,6 @@
       "count": 1
     }
   },
-  "src/mcp/pool.ts": {
-    "limits/bumpy-road": {
-      "count": 1
-    }
-  },
   "src/memory/history.ts": {
     "limits/inline-parameter-type": {
       "count": 2
@@ -481,11 +476,6 @@
       "count": 2
     },
     "typescript/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "src/studio/connections.ts": {
-    "limits/inline-parameter-type": {
       "count": 1
     }
   },

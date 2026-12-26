@@ -277,7 +277,8 @@ const studioEvents = Object.keys(studioEventGuards);
 
 /**
  * Follows a Studio session: the coach's reply as it is written, committed rows into the cached
- * conversation, and a refresh of drafts and state when the coach finishes or proposes a draft.
+ * conversation, each replacing the row of its seq, and a refresh of the conversation, drafts and
+ * state on every (re)connect and when the coach stops or proposes a draft.
  * Why the coach stopped reaches `onError`.
  */
 export function useStudioStream(
@@ -303,8 +304,10 @@ export function useStudioStream(
       setLive((turn) => applyLiveDelta(turn, "assistant.reasoning.delta", delta)),
     "message.committed": ({ message }) => {
       client.setQueryData<StudioMessage[]>(studioKeys.studioMessages(sessionId), (messages) =>
-        messages && !messages.some((known) => known.seq === message.seq)
-          ? [...messages, message].sort((a, b) => a.seq - b.seq)
+        messages
+          ? [...messages.filter((known) => known.seq !== message.seq), message].sort(
+              (a, b) => a.seq - b.seq,
+            )
           : messages,
       );
       if (message.payload.role === "assistant") setLive(null);
@@ -336,7 +339,8 @@ const builderEvents = Object.keys(builderEventGuards);
 
 /**
  * Follows a Builder session: the coach's reply as it is written, committed rows into the cached
- * conversation, and the session and its recipe re-read when the coach writes the draft or stops.
+ * conversation, each replacing the row of its seq, and the session, its conversation and its
+ * recipe re-read on every (re)connect and when the coach writes the draft or stops.
  * Why the coach stopped reaches `onError`.
  */
 export function useBuilderStream(
@@ -365,8 +369,10 @@ export function useBuilderStream(
       setLive((turn) => applyLiveDelta(turn, "assistant.reasoning.delta", delta)),
     "message.committed": ({ message }) => {
       client.setQueryData<StudioMessage[]>(builderKeys.builderMessages(sessionId), (messages) =>
-        messages && !messages.some((known) => known.seq === message.seq)
-          ? [...messages, message].sort((a, b) => a.seq - b.seq)
+        messages
+          ? [...messages.filter((known) => known.seq !== message.seq), message].sort(
+              (a, b) => a.seq - b.seq,
+            )
           : messages,
       );
       if (message.payload.role === "assistant") setLive(null);
