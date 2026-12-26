@@ -23,6 +23,7 @@ const TEXT_EXTRA_KEYS = [
   "session_id",
   "path",
   "method",
+  "connection_id",
 ] as const satisfies readonly (keyof LogExtras & keyof LogFields)[];
 
 export const LOG_EXTRA_KEYS = [...TEXT_EXTRA_KEYS, "status"] as const satisfies readonly (keyof LogExtras)[];
@@ -43,6 +44,7 @@ export type LogFields = {
   session_id?: string | null;
   path?: string | null;
   method?: string | null;
+  connection_id?: string | null;
   status?: number | null;
 };
 
@@ -54,6 +56,7 @@ type LogExtras = {
   session_id?: string;
   path?: string;
   method?: string;
+  connection_id?: string;
   status?: number;
 };
 

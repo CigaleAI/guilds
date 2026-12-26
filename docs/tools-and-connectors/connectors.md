@@ -314,7 +314,11 @@ from the listed schema, and calls
 prefixed or its remote name, and must be listed on that login (422).
 A login that is not connected is a 409. The answer is
 `{ remote_name, name, content, truncated }`: the result redacted
-against that login's credentials and capped at 64 KiB.
+against that login's credentials, those the call renewed included, and
+capped at 64 KiB. A failure's message is redacted the same way. A
+result whose credentials cannot be verified is withheld with a 502, and
+the call is not repeated
+([Connector calls](../architecture/orchestrator.md#connector-calls)).
 
 ## The pool and adapters
 
@@ -324,7 +328,10 @@ server inside a sandbox. The pool is keyed by login id.
 A server that no longer knows a session answers its next request
 with a 404, or a 400 with no JSON-RPC body. The session then starts
 over and sends that request once more. A reply that is not JSON is an
-error with its status and the start of what the server said.
+error with its status. A tool call's error also has the start of what
+the server said: the whole body is redacted, then cut to at most 200
+characters and never within a word. Any other request's error, such as
+a listing's, has no text of the body.
 
 The pool knows no connector by name. It asks the connector lookup
 (`src/connectors/registry.ts`) for the server's entry and dispatches
@@ -397,9 +404,24 @@ A `state` hook runs at every run start for each connector the agent
 has on with a connected login. The hooks run in parallel under one
 5-second budget. A value over 32,000 serialised bytes, a failure, or a
 timeout puts `{ unavailable: <reason> }` under the key and logs. The
-value is redacted against the login's secrets before it enters
+reason is one of the pool's fixed reasons, and never text from what the
+hook threw:
+
+| Reason | When |
+| --- | --- |
+| `state hook failed` | The hook, or the pool's work around it, threw anything |
+| `timed out after 5000 ms` | The budget passed |
+| `credentials could not be read` | The login's credentials cannot be decrypted, so the hook does not run |
+| `value is not JSON` | The value cannot be written as JSON, such as a BigInt or a cycle |
+| `value exceeds 32000 bytes` | The redacted value is over the size limit |
+
+The value is redacted against the login's
+secrets, those renewed while the hook runs included, before it enters
 State: its token fields, each credential field the manifest does not
 mark `secret: false`, and the instance key serving a platform login.
+Strings, object keys, and numbers whose decimal text holds a secret are
+redacted; such a number becomes a string. Keys that become the same are
+told apart by `#2`, `#3`, and so on.
 A key core uses is dropped. The prompt renders the
 manifest's `state.intro` for each key present.
 

@@ -1,3 +1,11 @@
+import { ConnectorError } from "../connectors/types.js";
+import { GithubError } from "../github/index.js";
+import { AgentFileError } from "../lib/agent-file.js";
+import { OAuthError, OAuthReauthError, OAuthUnsupportedError } from "../oauth/index.js";
+import { errorMessage } from "../observability/log.js";
+import { redact, type RedactionForms } from "../secrets/index.js";
+import { ToolArgumentError } from "../toolbox/errors.js";
+
 export class McpError extends Error {
   status: number | null;
 
@@ -24,4 +32,117 @@ export class McpDisconnectedError extends McpError {
     super(message);
     this.name = "McpDisconnectedError";
   }
+}
+
+const BODY_START_CHARS = 200;
+
+/** The start of a reply's text, ended at a space when it is cut, so that no word and no redaction mark is split. */
+function clipBodyStart(text: string): string {
+  const said = text.trim();
+  return said.length > BODY_START_CHARS ? said.slice(0, BODY_START_CHARS).replace(/\S+$/, "").trimEnd() : said;
+}
+
+/**
+ * A reply whose body is not JSON. Its message has no text of the body, which may echo a credential,
+ * and the body is a private field, so nothing that prints or serialises the error shows it: only
+ * `withRedactedBody` tells what the server said. It is named and reported as an `McpError`.
+ */
+export class McpReplyBodyError extends McpError {
+  readonly #body: string;
+
+  constructor(status: number, body: string) {
+    super(`mcp ${status}: a body that is not JSON`, status);
+    this.#body = body;
+  }
+
+  /** The `McpError` that tells the start of the body. The whole body is redacted before it is cut, as part of a credential is not recognised. */
+  withRedactedBody(redactions: RedactionForms): McpError {
+    const said = clipBodyStart(redact(this.#body, redactions));
+    return new McpError(said ? `mcp ${this.status}: ${said}` : this.message, this.status);
+  }
+}
+
+/** The classes a failure is told by, each with what it is reported as; a subclass comes before the class it extends. */
+const ERROR_CLASSES = [
+  [McpSessionGoneError, "McpSessionGoneError"],
+  [McpDisconnectedError, "McpDisconnectedError"],
+  [McpError, "McpError"],
+  [ConnectorError, "ConnectorError"],
+  [OAuthReauthError, "OAuthReauthError"],
+  [OAuthUnsupportedError, "OAuthUnsupportedError"],
+  [OAuthError, "OAuthError"],
+  [GithubError, "GithubError"],
+  [AgentFileError, "AgentFileError"],
+  [ToolArgumentError, "ToolArgumentError"],
+  [SyntaxError, "SyntaxError"],
+  [TypeError, "TypeError"],
+  [RangeError, "RangeError"],
+] as const;
+
+/** What a connector's failure is reported as, in a log line and as a rethrown error's name; `Error` when it is none of the others. */
+export type McpErrorClass = (typeof ERROR_CLASSES)[number][1] | "AbortError" | "TimeoutError" | "Error";
+
+/**
+ * A tool call's failure that is no `McpError`, such as a refused token request or a file its connector
+ * could not read. It keeps the class of what was thrown, as `mcpErrorClass` tells it.
+ */
+export class McpCallError extends Error {
+  readonly errorClass: McpErrorClass;
+
+  constructor(errorClass: McpErrorClass, message: string) {
+    super(message);
+    this.name = errorClass;
+    this.errorClass = errorClass;
+  }
+}
+
+/**
+ * The class of `cause`, a value thrown in connector work. It is told by identity alone: an error's
+ * name and message are text a connector or its remote can write, and may hold a credential.
+ */
+export function mcpErrorClass(cause: unknown): McpErrorClass {
+  if (cause instanceof McpCallError) {
+    return cause.errorClass;
+  }
+  if (cause instanceof DOMException && cause.code === DOMException.ABORT_ERR) {
+    return "AbortError";
+  }
+  if (cause instanceof DOMException && cause.code === DOMException.TIMEOUT_ERR) {
+    return "TimeoutError";
+  }
+  return ERROR_CLASSES.find(([kind]) => cause instanceof kind)?.[1] ?? "Error";
+}
+
+/** What a tool call's failure may be logged with: its class, its HTTP status, and whether the login was not connected. */
+export type CallFailure = { errorClass: McpErrorClass; status: number | null; disconnected: boolean };
+
+/** The `CallFailure` of `cause`, the value thrown in a tool call; only an `McpError` has a status. */
+export function parseCallFailure(cause: unknown): CallFailure {
+  return {
+    errorClass: mcpErrorClass(cause),
+    status: cause instanceof McpError ? cause.status : null,
+    disconnected: cause instanceof McpDisconnectedError,
+  };
+}
+
+/**
+ * The error a tool call throws for `cause`, the value thrown in it: a new one of its kind and status,
+ * with its message redacted and nothing else of it. A `SyntaxError` quotes a fragment of the text it
+ * could not parse, in which a cut credential is not recognised, so its message is left out.
+ */
+export function redactedCallError(cause: unknown, redactions: RedactionForms): McpError | McpCallError {
+  if (cause instanceof SyntaxError) {
+    return new McpCallError("SyntaxError", "a reply could not be parsed");
+  }
+  if (cause instanceof McpReplyBodyError) {
+    return cause.withRedactedBody(redactions);
+  }
+  const message = redact(errorMessage(cause), redactions);
+  if (cause instanceof McpDisconnectedError) {
+    return new McpDisconnectedError(message);
+  }
+  if (cause instanceof McpSessionGoneError && cause.status !== null) {
+    return new McpSessionGoneError(cause.status);
+  }
+  return cause instanceof McpError ? new McpError(message, cause.status) : new McpCallError(mcpErrorClass(cause), message);
 }

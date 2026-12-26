@@ -25,6 +25,25 @@ next run gets, and none of them when the agent picks a repository it
 can no longer use, since that run would not start
 ([SEC-86](docs/architecture/security-register.md#sec-86--studios-effective-prompt-shows-every-repository-variant-instead-of-the-agents)).
 
+**Fixed.** A connector login's credential that is renewed during a call
+no longer shows in what the call answers. Tool results and errors, for
+operators, agents, and the coaches, are redacted of every credential
+the call ran with, and a result whose credentials cannot be verified is
+withheld without repeating the call. A failed State hook reads
+`state hook failed` and a failed workspace search in the Builder reads
+`search failed`, in place of the provider's message. The logs of failed
+connector calls name the error's class, from a fixed list, its status,
+and its login, and leave out its message and the name it gives itself. A
+credential that JSON escapes, such as one with a quote or a line break,
+is redacted from results, State, and the Builder's search too. A
+connector's error that is not JSON is redacted before it is shortened,
+and is shown only for tool calls: connecting, checking, or listing a
+login gives its status alone
+([SEC-98](docs/architecture/security-register.md#sec-98--a-credential-renewed-during-a-connector-call-was-not-redacted-from-its-outcome),
+[SEC-99](docs/architecture/security-register.md#sec-99--a-failed-connector-calls-raw-exception-was-logged),
+[SEC-100](docs/architecture/security-register.md#sec-100--a-state-hooks-failure-text-entered-state-and-the-logs-and-its-value-kept-a-renewed-credential),
+[SEC-101](docs/architecture/security-register.md#sec-101--the-builders-workspace-search-returned-unredacted-connector-output-and-errors)).
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.

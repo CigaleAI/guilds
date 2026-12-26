@@ -207,7 +207,10 @@ describe("generation failures carried on past", { concurrency: 1 }, () => {
     assert.equal((tool.metadata as Record<string, unknown>).error, "notion is down");
     const line = lineFor(lines, "tool.notion_search");
     assert.equal(line.level, "warn");
-    assert.equal(line.message, "notion is down");
+    assert.equal(line.message, "a connection's tool call failed");
+    assert.equal(line.error_type, "Error");
+    assert.equal(line.connection_id, "conn_u");
+    assert.equal(line.traceback, null);
     restoreLive();
   });
 

@@ -56,13 +56,13 @@ export async function callOwnedConnectionTool(args: {
     });
   } catch (error) {
     if (error instanceof McpDisconnectedError) {
-      throw new OperatorCallError(409, error.message);
+      throw new OperatorCallError(409, redact(error.message, redactions));
     }
     if (error instanceof McpError) {
       const rejected = error.status === 401 || error.status === 403;
       throw new OperatorCallError(
         rejected ? 422 : 502,
-        rejected ? "api key was rejected" : `${server.slug} call failed: ${error.message}`,
+        rejected ? "api key was rejected" : `${server.slug} call failed: ${redact(error.message, redactions)}`,
       );
     }
     throw error;

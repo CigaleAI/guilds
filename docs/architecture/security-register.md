@@ -10,6 +10,10 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-101](#sec-101--the-builders-workspace-search-returned-unredacted-connector-output-and-errors) | The Builder's workspace search returned unredacted connector output and errors | Fixed 2026-12-26 |
+| [SEC-100](#sec-100--a-state-hooks-failure-text-entered-state-and-the-logs-and-its-value-kept-a-renewed-credential) | A State hook's failure text entered State and the logs, and its value kept a renewed credential | Fixed 2026-12-26 |
+| [SEC-99](#sec-99--a-failed-connector-calls-raw-exception-was-logged) | A failed connector call's raw exception was logged | Fixed 2026-12-26 |
+| [SEC-98](#sec-98--a-credential-renewed-during-a-connector-call-was-not-redacted-from-its-outcome) | A credential renewed during a connector call was not redacted from its outcome | Fixed 2026-12-26 |
 | [SEC-86](#sec-86--studios-effective-prompt-shows-every-repository-variant-instead-of-the-agents) | Studio's effective prompt shows every repository variant instead of the agent's | Fixed 2026-12-25 |
 | [SEC-85](#sec-85--guilds-that-relied-on-the-platforms-branch-and-pull-request-convention-lose-it) | Guilds that relied on the platform's branch and pull request convention lose it | Open, accepted |
 | [SEC-79](#sec-79--sandbox-http-forwarded-platform-credentials) | Sandbox HTTP forwarded platform credentials | Fixed 2026-12-17 |
@@ -91,6 +95,141 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-101 — The Builder's workspace search returned unredacted connector output and errors
+
+**Status:** fixed 2026-12-26.
+
+**Found:** 2026-12-26, reviewing where connector output is redacted.
+No exposure is known.
+
+**Where:** `searchConnectedWorkspace` in
+`apps/orchestrator/src/builder/connected.ts`, behind
+`builder_search_connected`.
+
+**Exposure:** the search read hits and an excerpt from the connector's
+raw text, and returned a failure's raw message. A connector that echoed
+the login's credential put it in the coach's context and in the
+Builder's stored messages.
+
+**Fix:** the pool redacts the text and the errors of every call
+(SEC-98). The search also redacts the text of the login's stored
+credentials before it reads hits or cuts the excerpt, and a failure is
+`search failed`. Both passes match a credential as JSON text escapes it
+too, so parsing the result does not restore one.
+
+**Remaining:** Builder messages stored before the fix are unchanged.
+Redaction matches exact values and the JSON forms SEC-98 names.
+
+## SEC-100 — A State hook's failure text entered State and the logs, and its value kept a renewed credential
+
+**Status:** fixed 2026-12-26.
+
+**Found:** 2026-12-26, reviewing where connector output is redacted.
+No exposure is known.
+
+**Where:** `McpPool.state` in `apps/orchestrator/src/mcp/pool.ts`.
+
+**Exposure:** a hook's failure put its message, which can hold the
+provider's words, under the connector's State key and in a warning. A
+hook's value was redacted of the credentials the login held before the
+hook ran, so one renewed while it ran could stay in the value. State is
+part of the prompt.
+
+**Fix:** a value is redacted of the login's credentials from before the
+hook, each one the hook ran with, and those stored once it ends. Every
+string and object key in it is redacted before it is written as JSON, so
+a credential JSON escapes is recognised. A number whose decimal text
+holds a credential becomes that text, redacted; any other stays a
+number. Keys that redact to the same
+text are numbered (`#2`, `#3`), and no field is lost. When the
+credentials cannot be read, the key is unavailable. The reason under the
+key and in the log is one of the pool's fixed reasons
+([State hooks](../tools-and-connectors/connectors.md#state-hooks));
+anything thrown is `state hook failed`, whatever its class or message.
+The log adds the class of what was thrown, from the fixed list SEC-99
+describes, and the login's id.
+
+**Remaining:** State stored with earlier runs is unchanged. A
+number is matched as JavaScript writes it, so a credential made only of
+digits is not recognised in a number that drops its leading zeros or is
+too large to hold every digit.
+
+## SEC-99 — A failed connector call's raw exception was logged
+
+**Status:** fixed 2026-12-26.
+
+**Found:** 2026-12-26, reviewing where connector output is redacted.
+No exposure is known.
+
+**Where:** `logCallFailure` in `apps/orchestrator/src/mcp/pool.ts`, and
+the connection calls of `apps/orchestrator/src/generation/tool-calls.ts`.
+
+**Exposure:** both logged the exception's name, message, stack, and
+causes before any caller could redact them, and a connector can write
+any text in each. Log lines are redacted of the
+process's environment secrets, not of a login's credentials, so one a
+connector echoed in an error reached the logs, and Sentry when it is
+set.
+
+**Fix:** each line has a fixed message, the error's class, the HTTP
+status, and the login's id. The class is one of a fixed list, told by
+what the exception is an instance of (`mcpErrorClass` in
+`apps/orchestrator/src/mcp/errors.ts`) and never by its name; any other
+exception is `Error`. The error a call throws is named the same way. The
+exception is not passed to the log.
+
+**Remaining:** lines written before the fix are unchanged. A provider's
+own explanation of a failure is in the call's result, redacted, and not
+in the logs.
+
+## SEC-98 — A credential renewed during a connector call was not redacted from its outcome
+
+**Status:** fixed 2026-12-26.
+
+**Found:** 2026-12-26, reviewing where connector output is redacted.
+No exposure is known.
+
+**Where:** `callOwnedConnectionTool` in
+`apps/orchestrator/src/mcp/operator-call.ts`, and the connection calls
+of `apps/orchestrator/src/generation/tool-calls.ts`, whose values
+`mcpRedactions` in `generation/run-secrets.ts` reads.
+
+**Exposure:** an operator's call was redacted of the credentials stored
+before it was sent, and an agent's of those stored when its generation
+started. A call that renewed its login, before it was sent or after a
+401, ran with a credential in neither set. A connector that echoed it
+put it in the operator's result, or in the agent's tool result, which
+the model reads and the database stores. An operator's error was not
+redacted at all.
+
+**Fix:** `McpPool.call` records each credential as the call takes it: the
+login's own, each renewed one, the instance key of a platform login,
+and the one a pooled session or a GitHub App installation token sends.
+When the call ends it adds those the login then stores, and redacts the
+result, or the message of a new error of the same class and status,
+before any caller cuts it. A failed reply that is not JSON is redacted
+whole before the error keeps the start of it, so a credential across
+the cut, or one with whitespace inside it, leaves no part. Outside a
+tool call, such as in a listing or a check of a login, its error has no
+text of the body. Each credential is matched as it is and as
+JSON text escapes it, up to JSON text inside JSON text. A login that
+cannot be decrypted is refused before anything is sent. When the
+stored login cannot be read after the call, the outcome is withheld
+and the call is not repeated. The redactions of runs and of operator
+calls still apply after the pool's.
+
+**Remaining:**
+
+- Redaction matches exact values and their usual JSON escapes: quotes,
+  backslashes, and control characters, with or without `\/` for slashes,
+  `\uXXXX` for characters outside ASCII, and the HTML-safe `\uXXXX` for
+  `<`, `>`, `&`, U+2028, and U+2029 together, in lower or upper case. A
+  credential a connector splits or encodes in another way, such as
+  `\u0061` for `a` or `\u003c` for `<` with `&` left as it is, is not
+  recognised.
+- A withheld call may have taken effect at its provider.
+- Results stored before the fix are unchanged.
 
 ## SEC-86 — Studio's effective prompt shows every repository variant instead of the agent's
 

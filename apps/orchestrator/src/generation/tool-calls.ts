@@ -4,8 +4,9 @@ import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { getRun, listMessages, type MessageRow } from "../db/runs.js";
 import type { AssistantMessage, ToolCall, ToolMessage, ToolResultMetadata } from "../db/schema/index.js";
 import type { FunctionTool } from "../lib/tool-schema.js";
+import { McpError, mcpErrorClass } from "../mcp/errors.js";
 import { callTool } from "../mcp/service.js";
-import { errorMessage } from "../observability/log.js";
+import { errorMessage, writeLog, type LogFields } from "../observability/log.js";
 import { redact } from "../secrets/index.js";
 import {
   identityOutput,
@@ -20,7 +21,7 @@ import {
 } from "../toolbox/index.js";
 import type { ToolServices } from "../toolbox/services.js";
 import type { ActiveGenerations } from "./active-generations.js";
-import { GenerationBlocked, GenerationCancelled, logOperationFailure, type OperationFailure } from "./errors.js";
+import { GenerationBlocked, GenerationCancelled } from "./errors.js";
 import type { RunEventBus, RunGeneration } from "./events.js";
 import type { AgentMachines } from "./machines.js";
 import type { ConnectionTarget } from "./offered-tools.js";
@@ -166,8 +167,11 @@ export type GenerationTools = {
   maxToolCalls: number;
 };
 
-/** A connection's answer to a tool call: its text, or the failure the model reads as the call's result. */
-type ConnectionAnswer = { ok: true; text: string } | { ok: false; failure: OperationFailure };
+/**
+ * A connection's answer to a tool call: its text, or the message the model reads as the call's result
+ * and the fields its failure is logged with.
+ */
+type ConnectionAnswer = { ok: true; text: string } | { ok: false; message: string; fields: LogFields };
 
 /** What the next tool calls of a run are kept against: how many calls the run has made, and the agent whose connections they reach. */
 type CallLedger = { executed: number; owner: AgentRow | null };
@@ -305,11 +309,11 @@ export class ToolCalls {
     const started = performance.now();
     const answer = await this.askConnection(call, target, owner);
     if (!answer.ok) {
-      logOperationFailure(answer.failure, "warn");
+      writeLog("warn", "a connection's tool call failed", answer.fields);
     }
-    const raw = answer.ok ? answer.text : `ERROR: ${answer.failure.message}`;
+    const raw = answer.ok ? answer.text : `ERROR: ${answer.message}`;
     const [content, pipeline] = processOutput(raw, identityOutput, secrets, toolResultMaxBytes());
-    const error = pipeline.error || (answer.ok ? null : answer.failure.message);
+    const error = pipeline.error || (answer.ok ? null : redact(answer.message, secrets));
     return [
       { role: "tool", tool_call_id: callId, content },
       {
@@ -343,7 +347,14 @@ export class ToolCalls {
     } catch (error) {
       return {
         ok: false,
-        failure: { message: errorMessage(error), fields: { operation: `tool.${call.function.name}`, run_id: call.id }, error },
+        message: errorMessage(error),
+        fields: {
+          operation: `tool.${call.function.name}`,
+          run_id: call.id,
+          error_type: mcpErrorClass(error),
+          connection_id: connectionId,
+          status: error instanceof McpError ? error.status : null,
+        },
       };
     }
   }

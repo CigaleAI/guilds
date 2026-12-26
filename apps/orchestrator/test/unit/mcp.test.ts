@@ -36,6 +36,7 @@ test("hosted MCP tool calls wait longer than adapter HTTP", () => {
 });
 
 test("hosted MCP calls drop empty optional strings only", async () => {
+  process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
   const seen: Array<Record<string, unknown>> = [];
   const db = new MemoryMcpDatabase();
   const pool = new McpPool(db);
@@ -64,7 +65,7 @@ test("hosted MCP calls drop empty optional strings only", async () => {
     }),
   ];
   const result = await pool.call(
-    connectionRow({ id: "conn_1", status: "connected", ciphertext: Buffer.alloc(0), nonce: Buffer.alloc(0) }),
+    connectionOf("tok"),
     serverRow("cigale", { auth: "token", config: { url: "https://api.cigale.ai/api/v1/public/mcp" } }),
     {
       tool: "generate_reply_options",
@@ -88,6 +89,7 @@ test("hosted MCP calls drop empty optional strings only", async () => {
 });
 
 test("a call whose login's stored listing cannot be read fails and calls nothing", async () => {
+  process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
   const seen: Array<Record<string, unknown>> = [];
   const db = new MemoryMcpDatabase();
   const unreadable = new Error("connection terminated");
@@ -396,10 +398,10 @@ test("a listing with a tool that names none fails", async () => {
   );
 });
 
-test("rpc payload that is not JSON is an McpError with its status and what it said", () => {
+test("rpc payload that is not JSON is an McpError with its status and none of its body", () => {
   assert.throws(
     () => rpcPayload({ status: 502, headers: { "content-type": "text/plain" }, body: "upstream down\n" }),
-    (error: unknown) => error instanceof McpError && error.status === 502 && error.message === "mcp 502: upstream down",
+    (error: unknown) => error instanceof McpError && error.status === 502 && error.message === "mcp 502: a body that is not JSON",
   );
   assert.throws(
     () => rpcPayload({ status: 200, headers: { "content-type": "application/json" }, body: "<html>" }),
@@ -632,13 +634,14 @@ type GithubFakes = {
 
 /**
  * A pool whose GitHub API mints `ghs_<n>` tokens expiring at `expiry(n)`, and whose endpoint
- * lists `tools` and answers every tool call "ok", or 401 for a token `refuse` names.
+ * lists `tools` and answers every tool call `answer`, "ok" by default, or 401 for a token `refuse` names.
  */
 function githubPool(options: {
   expiry: (n: number) => number;
   refuse?: (token: string) => boolean;
   mint?: () => Response;
   tools?: Array<Record<string, unknown>>;
+  answer?: string;
 }): { pool: McpPool; fakes: GithubFakes; db: MemoryMcpDatabase } {
   process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
   setInstanceKeys(storeKeys({ "github-app": GITHUB_APP_KEYS }));
@@ -673,7 +676,7 @@ function githubPool(options: {
       fakes.called.push(authorization);
     }
     const results: Record<string, unknown> = {
-      "tools/call": { content: [{ type: "text", text: "ok" }] },
+      "tools/call": { content: [{ type: "text", text: options.answer ?? "ok" }] },
       "tools/list": { tools: options.tools ?? [] },
     };
     const result = results[body.method] ?? {};
@@ -707,6 +710,26 @@ test("a GitHub App login whose token the endpoint refuses gets a new one and sta
     assert.equal(fakes.minted.length, 2);
     assert.deepEqual(fakes.called, ["Bearer ghs_2"]);
     assert.deepEqual(db.saved, []);
+  } finally {
+    setInstanceKeys({});
+  }
+});
+
+test("a call's result is redacted of each installation token it sent, which no login stores", async () => {
+  const { pool } = githubPool({
+    expiry: () => Date.now() + 3_600_000,
+    refuse: (token) => token === "ghs_1",
+    answer: "issue 7 ghs_1 ghs_2",
+  });
+  try {
+    const call = { tool: "list_issues", arguments: {}, caller: OPERATOR_CALLER };
+    const renewed = "issue 7 [REDACTED:mcp_conn_gh_used_1] [REDACTED:mcp_conn_gh_used_2]";
+    assert.equal(await pool.call(githubLogin(PICKED), GITHUB_SERVER, call), renewed);
+    assert.equal(
+      await pool.call(githubLogin(PICKED), GITHUB_SERVER, call),
+      "issue 7 ghs_1 [REDACTED:mcp_conn_gh_used_1]",
+      "a pooled session's token is recorded by each call that sends it",
+    );
   } finally {
     setInstanceKeys({});
   }

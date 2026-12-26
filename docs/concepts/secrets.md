@@ -132,7 +132,8 @@ redacted before the model reads them or the database stores them.
 The same goes for the credentials of the logins the run uses and a
 subscription turn's repository tokens.
 
-Redaction matches exact strings only. A value that a command
+Redaction matches exact strings only, and in connector calls also the
+way JSON escapes them. A value that a command
 transformed, encoded, or split is not caught. A value the model has
 already seen stays in the earlier history.
 
@@ -459,6 +460,11 @@ Redaction uses:
 - a subscription turn's repository tokens, once minted: GitHub installation
   tokens and access tokens, each as `GIT_TOKEN_<n>`
 - a value `secret_store` saved during the generation
+
+A connector call's result and errors are first redacted of every
+credential the call itself ran with, one it renewed included, as it is
+and as JSON text escapes it
+([Connector calls](../architecture/orchestrator.md#connector-calls)).
 
 Every tool result, log line, and repository diff has those strings
 replaced with `[REDACTED:<name>]`, the longest values first.
