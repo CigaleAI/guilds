@@ -67,18 +67,31 @@ all. It refuses a preview that already has one of these guilds.
 
 ## How the model answers
 
-The answer follows from the last message alone. The model never calls a
-tool.
+The answer follows from the last message. The model calls a tool only
+for a message with `fail`.
 
 | The last message | The answer |
 | --- | --- |
-| Yours, with `slow` and a word that starts with `test-` | After 20 seconds, `scripted-model: finished test-…` |
-| Yours, with such a word and no `slow` | At once, `scripted-model: done test-…` |
+| Yours, with `slow` and a word that starts with `test-`, and no `fail` | After 20 seconds, `scripted-model: finished test-…` |
+| Yours, with `fail` and such a word, and no `slow` | At once, a call of `note_get` that fails |
+| Yours, with `slow`, `fail` and such a word | After 20 seconds, the same call |
+| The result of that call | At once, `scripted-model: failed read test-…`; `scripted-model: read test-…` if the call did not fail |
+| Yours, with such a word and neither `slow` nor `fail` | At once, `scripted-model: done test-…` |
 | A routine's wake-up, with such a word in its instruction | At once, `scripted-model: routine result test-…` |
 | Anything else | Says which words it understands |
 
 The words are in lower case, and the first `test-` word counts. An
-agent's name after an `@` is not one.
+agent's name after an `@` is not one. `slow` and `fail` count only as
+whole words: `failed` and `fail-x` are not `fail`.
+
+`note_get` is the agent's own tool that reads one note. The call names
+the note `org/org_test_missing/test-missing-test-….md`, in an
+organisation that does not exist, so the orchestrator refuses it with
+`artifact is not in this organisation`. It writes nothing, reaches no
+network, and needs no access the agent does not have. When the agent's
+**Notes** tools are off, the model answers
+`scripted-model: this run does not offer the tool note_get` in place of
+the call.
 
 ## Walk
 
@@ -111,6 +124,33 @@ agent's name after an `@` is not one.
    reads `Open`.
 4. **All** is still 14, and the session is listed once.
 5. Reload the page. The list and the reply are the same.
+
+### Fast tool failure
+
+1. In the agent's **Chat**, click the plus, **New session**.
+2. Send `fail test-fast`. Leave the page as it is, without a reload.
+3. The reply `scripted-model: failed read test-fast` appears, and the
+   **Chat** stops showing the run as running. The generation's header
+   reads `1 tool call` and `1 failed`.
+4. Still without a reload, click **Expand all** in the generation's
+   header, then the `note_get` call. It opens onto **The tool failed**,
+   with `artifact is not in this organisation`.
+5. Reload the page. The failed call and the reply are the same, each
+   once.
+
+### Delayed failed tool call
+
+1. In the agent's **Chat**, click the plus, **New session**.
+2. Send `slow fail test-late`. The **Chat** shows the run as running.
+   Leave the page as it is, without a reload.
+3. After about 20 seconds the failed `note_get` call and the reply
+   `scripted-model: failed read test-late` appear, and the **Chat**
+   stops showing the run as running.
+4. Still without a reload, click **Expand all** in the generation's
+   header, then the `note_get` call. It opens onto **The tool failed**,
+   with `artifact is not in this organisation`.
+5. Reload the page. The failed call and the reply are the same, each
+   once.
 
 ## Limits
 

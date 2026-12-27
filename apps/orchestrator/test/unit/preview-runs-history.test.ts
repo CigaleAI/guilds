@@ -11,8 +11,11 @@ import {
   loadHistoryFixtureModule,
   loadHistoryModelModule,
   startHistoryModel,
+  type HistoryChatMessage,
   type HistoryDecision,
   type HistoryModel,
+  type HistoryTool,
+  type HistoryToolCall,
 } from "../helpers/runs-history.js";
 
 const HOUR_MS = 60 * 60_000;
@@ -81,6 +84,94 @@ test("a message without a test word is answered with the words the model underst
     assert.equal(slow, false, content);
   }
   assert.match(decideOnRoutine("Say hello.").text, /I understand/);
+});
+
+/** The tools of a request that offers the one the model reads a note with. */
+const NOTE_TOOLS: HistoryTool[] = ["note_find", "note_get"].map((name) => ({ type: "function", function: { name } }));
+
+/** The model's read of the missing note of a word. */
+function missingRead(word: string): HistoryToolCall["function"] {
+  return { name: "note_get", arguments: JSON.stringify({ path: `org/org_test_missing/test-missing-${word}.md` }) };
+}
+
+function decideWithTools(content: string, tools: HistoryTool[] | null = NOTE_TOOLS): HistoryDecision {
+  return decideReply({ messages: [{ role: "user", content }], tools });
+}
+
+/** What the model decides once `call` has a tool result with this content. */
+function decideOnResult(call: HistoryToolCall["function"], content: HistoryChatMessage["content"]): HistoryDecision {
+  return decideReply({
+    messages: [
+      { role: "user", content: "slow fail test-a" },
+      { role: "assistant", content: "", tool_calls: [{ id: "call_1", type: "function", function: call }] },
+      { role: "tool", tool_call_id: "call_1", content },
+    ],
+    tools: NOTE_TOOLS,
+  });
+}
+
+test("a message with fail and a test word reads a missing note at once", () => {
+  for (const content of ["fail test-a", "test-a must fail."]) {
+    assert.deepEqual(decideWithTools(content), { text: "", call: missingRead("test-a"), slow: false }, content);
+  }
+});
+
+test("a message with slow, fail and a test word reads a missing note after the slow wait", () => {
+  for (const content of ["slow fail test-a", "fail test-a, slow"]) {
+    assert.deepEqual(decideWithTools(content), { text: "", call: missingRead("test-a"), slow: true }, content);
+  }
+});
+
+test("fail inside another word calls no tool", () => {
+  for (const content of ["failed test-a", "fail-x test-a", "non-fail test-a", "test-a-fail", "failure test-a"]) {
+    const { text, call } = decideWithTools(content);
+    assert.match(text, /^scripted-model: done test-a/, content);
+    assert.equal(call, undefined, content);
+  }
+});
+
+test("a failing read whose tool the request does not offer is answered with text that says so", () => {
+  const text = "scripted-model: this run does not offer the tool note_get";
+  for (const tools of [null, [], NOTE_TOOLS.slice(0, 1)]) {
+    assert.deepEqual(decideWithTools("fail test-a", tools), { text, slow: false });
+    assert.deepEqual(decideWithTools("slow fail test-a", tools), { text, slow: true });
+  }
+  assert.deepEqual(decideOn("fail test-a"), { text, slow: false });
+});
+
+test("offered tools change none of the replies without fail", () => {
+  for (const content of ["test-a", "slow test-a", "hello", "fail", "slow fail"]) {
+    assert.deepEqual(decideWithTools(content), decideOn(content), content);
+    assert.equal(decideWithTools(content).call, undefined, content);
+  }
+  assert.equal(decideOnRoutine("Write how test-a can fail.").text, "scripted-model: routine result test-a");
+});
+
+test("the result of the model's own read is answered at once with the word it read", () => {
+  for (const content of ["ERROR: artifact not found", [{ type: "text", text: "ERROR: no" }]]) {
+    assert.deepEqual(decideOnResult(missingRead("test-a-1"), content), {
+      text: "scripted-model: failed read test-a-1",
+      slow: false,
+    });
+  }
+  assert.deepEqual(decideOnResult(missingRead("test-a"), "org/o/a.md\n\ntext"), {
+    text: "scripted-model: read test-a",
+    slow: false,
+  });
+});
+
+test("the result of a call that is not the model's read is answered with the words it understands", () => {
+  const others = [
+    { name: "note_find", arguments: missingRead("test-a").arguments },
+    { name: "note_get", arguments: '{"path":"org/org_1/test-a.md"}' },
+  ];
+  for (const call of others) {
+    assert.match(decideOnResult(call, "ERROR: no").text, /I understand/);
+  }
+  assert.match(
+    decideReply({ messages: [{ role: "tool", tool_call_id: "call_9", content: "ERROR: test-a" }] }).text,
+    /I understand/,
+  );
 });
 
 test("only the last message decides, by the text of its parts", () => {
@@ -164,7 +255,8 @@ async function streamedText(content: string, tester = "dev"): Promise<string> {
 
 /** Posts a completion request for the `dev` tester's model. */
 function postCompletion(content: string, stream: boolean, signal: AbortSignal | null = null): Promise<Response> {
-  const body = JSON.stringify({ model: "test-runs-dev", messages: [{ role: "user", content }], stream });
+  const messages = [{ role: "user", content }];
+  const body = JSON.stringify({ model: "test-runs-dev", messages, tools: NOTE_TOOLS, stream });
   return fetch(`${model.url}/chat/completions`, { method: "POST", body, signal });
 }
 
@@ -187,6 +279,93 @@ test("a request that does not stream is answered with one completion", async () 
   const response = await postCompletion("slow test-plain", false);
   const completion: { choices: Array<{ message: { content: string } }> } = JSON.parse(await response.text());
   assert.equal(completion.choices[0]?.message.content, "scripted-model: finished test-plain");
+});
+
+/** What a completion's one choice holds: its message, or in a stream's chunk its delta. */
+type CompletionChoice = {
+  message?: { role: string; content: string | null; tool_calls?: HistoryToolCall[] };
+  delta?: { role?: string; content?: string | null; tool_calls?: Array<HistoryToolCall & { index: number }> };
+  finish_reason: string | null;
+};
+
+/** The choices of a stream's chunks, in order. */
+async function streamedChoices(response: Response): Promise<CompletionChoice[]> {
+  const lines = (await response.text()).split("\n").filter((line) => line.startsWith("data: "));
+  assert.equal(lines.pop(), "data: [DONE]");
+  return lines.flatMap((line) => {
+    const chunk: { choices: CompletionChoice[] } = JSON.parse(line.slice("data: ".length));
+    return chunk.choices;
+  });
+}
+
+test("a streamed tool call has its index, id, type, name and arguments, and finishes for tool calls", async () => {
+  const [called, finished, ...others] = await streamedChoices(await postCompletion("fail test-a", true));
+  const [call, ...otherCalls] = called?.delta?.tool_calls ?? [];
+  assert.ok(call);
+  assert.match(call.id, /^call_./);
+  assert.deepEqual(called, {
+    index: 0,
+    delta: {
+      role: "assistant",
+      content: null,
+      tool_calls: [{ index: 0, id: call.id, type: "function", function: missingRead("test-a") }],
+    },
+    finish_reason: null,
+  });
+  assert.deepEqual(finished, { index: 0, delta: {}, finish_reason: "tool_calls" });
+  assert.deepEqual([otherCalls, others], [[], []]);
+});
+
+test("a tool call that does not stream is one message that finishes for tool calls", async () => {
+  const response = await postCompletion("fail test-a", false);
+  const completion: { choices: CompletionChoice[] } = JSON.parse(await response.text());
+  const id = completion.choices[0]?.message?.tool_calls?.[0]?.id;
+  assert.match(String(id), /^call_./);
+  assert.deepEqual(completion.choices, [
+    {
+      index: 0,
+      message: {
+        role: "assistant",
+        content: null,
+        tool_calls: [{ id, type: "function", function: missingRead("test-a") }],
+      },
+      finish_reason: "tool_calls",
+    },
+  ]);
+});
+
+test("a slow tool call's stream carries comments until the call", async () => {
+  const started = performance.now();
+  const response = await postCompletion("slow fail test-a", true);
+  const body = await response.text();
+  assert.match(body, /^(: working\n\n){2,}data: /);
+  assert.match(body, /"finish_reason":"tool_calls"/);
+  assert.ok(performance.now() - started >= SLOW_MS - 5, "the call comes after the slow wait");
+});
+
+test("replies of text keep their chunks and finish for stop", async () => {
+  assert.deepEqual(await streamedChoices(await postCompletion("test-a", true)), [
+    { index: 0, delta: { role: "assistant", content: "scripted-model: done test-a" }, finish_reason: null },
+    { index: 0, delta: {}, finish_reason: "stop" },
+  ]);
+});
+
+test("the orchestrator's client reads the streamed tool call whole", async () => {
+  const request = {
+    model: "local/test-runs-dev",
+    messages: [{ role: "user" as const, content: "fail test-a" }],
+    temperature: 0,
+    max_tokens: 1000,
+    tools: NOTE_TOOLS,
+  };
+  const finishReasons: string[] = [];
+  for await (const [kind, value] of streamCompletion(request, { apiKey: "", baseURL: model.url })) {
+    if (kind === "done") {
+      finishReasons.push(value.metadata.finish_reason);
+      assert.deepEqual(value.payload.tool_calls?.map((call) => call.function), [missingRead("test-a")]);
+    }
+  }
+  assert.deepEqual(finishReasons, ["tool_calls"]);
 });
 
 test("a client that goes during the slow wait leaves the server answering", async () => {

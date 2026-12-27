@@ -314,7 +314,9 @@ test("a_run_that_reads_idle_rereads_its_messages_while_the_stream_is_silent", as
       runRow(1, "question of r_1"),
       runRow(2, "the reply"),
     ]);
-    assert.deepEqual(server.reads.slice(1), ["/api/runs/r_1", "/api/runs/r_1/messages"]);
+    const [poll, ...rereads] = server.reads.slice(1);
+    assert.equal(poll, "/api/runs/r_1");
+    assert.deepEqual(rereads, ["/api/runs/r_1", "/api/runs/r_1/messages"]);
   });
 });
 
