@@ -257,6 +257,11 @@ With the label `preview-routines-upgrade`, a preview also holds Studio
 access requests recorded before the routine tools were renamed
 ([Preview the routines rename upgrade](preview-routines-upgrade.md)).
 
+With the label `preview-routines-chat`, a preview also carries a
+scripted model, with an agent for each tester that creates and deletes
+routines in chat without calling a model provider
+([Preview a chat that manages routines](preview-routines-chat.md)).
+
 With the label `preview-stale-mcp`, a preview also carries a test
 connector whose tools changed since they were last listed, with a
 user and an agent for each tester

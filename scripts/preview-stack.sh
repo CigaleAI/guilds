@@ -20,12 +20,14 @@
 #   PREVIEW_PORT           the orchestrator's loopback port; 18090 by default. `down` reads it too
 #   PREVIEW_ROUTINES_UPGRADE  1 adds access requests recorded before the routine tools were renamed
 #                          (docs/contributing/preview-routines-upgrade.md); any other value leaves them out
+#   PREVIEW_ROUTINES_CHAT  1 adds agents on a scripted model that create and delete routines in chat
+#                          (docs/contributing/preview-routines-chat.md); any other value leaves them out
 #   PREVIEW_STALE_MCP      1 adds a connector with stale tool listings to the preview
 #                          (docs/contributing/preview-stale-mcp.md); any other value leaves it out
 #
-# Unset in the preview workflow (.github/workflows/preview.yml), each of the last two is 1 when the
-# pull request whose event started the job carries its label (`preview-routines-upgrade`,
-# `preview-stale-mcp`), read from GITHUB_EVENT_PATH.
+# Unset in the preview workflow (.github/workflows/preview.yml), each of the last three is 1 when
+# the pull request whose event started the job carries its label (`preview-routines-upgrade`,
+# `preview-routines-chat`, `preview-stale-mcp`), read from GITHUB_EVENT_PATH.
 set -euo pipefail
 
 # The stack takes its values from the copy's .env, never from the caller's shell or a Makefile's exports.
@@ -57,7 +59,8 @@ remove_preview() {
   if [[ -f "$tree/.env" ]]; then
     (cd "$tree" && "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1) || true
   fi
-  # `down` reads no optional Compose file, so it leaves the network one of them adds.
+  # `down` reads no optional Compose file, so it leaves the network each of them adds.
+  docker network rm "${project}_routines-chat" >/dev/null 2>&1 || true
   docker network rm "${project}_stale-mcp" >/dev/null 2>&1 || true
   docker image rm "$ORCHESTRATOR_IMAGE" >/dev/null 2>&1 || true
   rm -f "$tree/$hash_file"
@@ -125,6 +128,37 @@ seed_routines_upgrade() {
   fi
 }
 
+# Whether this preview carries the routines chat: PREVIEW_ROUTINES_CHAT when set, else the label on the
+# pull request of the workflow event that started the job.
+wants_routines_chat() {
+  if [[ -n "${PREVIEW_ROUTINES_CHAT+set}" ]]; then
+    [[ "$PREVIEW_ROUTINES_CHAT" == 1 ]]
+    return
+  fi
+  [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] || return 1
+  python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-routines-chat" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
+}
+
+# Adds the scripted model's container to the preview.
+add_routines_chat() {
+  compose+=(-f docker-compose.preview-routines-chat.yml)
+  logged+=(routines-chat)
+}
+
+# Adds to the organisation $1 each tester's guild, agent and routine, on the scripted model. The seed
+# runs in the orchestrator's container, on a copy that is no part of its image.
+seed_routines_chat() {
+  local folder=scripts/preview/routines-chat
+  if ! {
+    "${compose[@]}" exec -T orchestrator mkdir -p "/app/$folder" </dev/null &&
+      "${compose[@]}" cp "$folder/fixture.mjs" "orchestrator:/app/$folder/fixture.mjs" &&
+      "${compose[@]}" cp "$folder/seed.ts" "orchestrator:/app/$folder/seed.ts" &&
+      "${compose[@]}" exec -T orchestrator node --import tsx "/app/$folder/seed.ts" "$1" </dev/null
+  } >&2; then
+    fail "the routines chat could not be seeded"
+  fi
+}
+
 # Whether this preview carries the stale connector: PREVIEW_STALE_MCP when set, else the label on the
 # pull request of the workflow event that started the job.
 wants_stale_mcp() {
@@ -169,6 +203,8 @@ up() {
   local provider="${PREVIEW_MODEL%%/*}"
   [[ -n "$provider" && "$PREVIEW_MODEL" == "$provider"/?* ]] || fail "PREVIEW_MODEL must be a {provider}/{model} id"
   export PREVIEW_MODEL_KEY PREVIEW_MODEL
+  local routines_chat=""
+  if wants_routines_chat; then routines_chat=1; fi
   local stale_mcp=""
   if wants_stale_mcp; then stale_mcp=1; fi
 
@@ -178,6 +214,7 @@ up() {
   # A copy of the checkout as git sees it: tracked files and new ones, nothing ignored.
   (cd "$repo" && git ls-files -co --exclude-standard -z | tar --null -T - -cf - 2>/dev/null) | tar -xf - -C "$tree"
   cd "$tree"
+  if [[ -n "$routines_chat" ]]; then add_routines_chat; fi
   if [[ -n "$stale_mcp" ]]; then add_stale_mcp; fi
 
   [[ -f .env ]] || ./setup.sh --env-only >/dev/null
@@ -242,6 +279,8 @@ up() {
       echo "preview: without a model, the requests recorded before the routines rename are left out" >&2
     fi
   fi
+
+  if [[ -n "$routines_chat" ]]; then seed_routines_chat "$org"; fi
 
   # After every seed over loopback: it adds users, and a request that names no user is then refused.
   if [[ -n "$stale_mcp" ]]; then seed_stale_mcp; fi

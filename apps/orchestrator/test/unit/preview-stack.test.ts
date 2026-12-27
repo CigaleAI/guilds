@@ -6,14 +6,14 @@ import { test } from "node:test";
 import { repoRoot } from "../../src/lib/paths.js";
 import { tempDir } from "../helpers/env.js";
 
-/** `wants_routines_upgrade` as scripts/preview-stack.sh defines it; the script itself starts a preview. */
-function readWantsFunction(): string {
+/** The function `name` as scripts/preview-stack.sh defines it; the script itself starts a preview. */
+function readWantsFunction(name: string): string {
   const script = readFileSync(
     path.join(repoRoot(import.meta.url), "scripts/preview-stack.sh"),
     "utf8",
   );
-  const found = /^wants_routines_upgrade\(\) \{\n[\s\S]*?\n\}$/m.exec(script);
-  assert.ok(found, "scripts/preview-stack.sh defines wants_routines_upgrade");
+  const found = new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}$`, "m").exec(script);
+  assert.ok(found, `scripts/preview-stack.sh defines ${name}`);
   return found[0];
 }
 
@@ -27,9 +27,9 @@ function writeLabelEvent(labels: string[]): string {
   return file;
 }
 
-/** Whether a preview started with `env` seeds the routines upgrade. */
-function wantsRoutinesUpgrade(env: Record<string, string>): boolean {
-  const script = `set -euo pipefail\n${readWantsFunction()}\nif wants_routines_upgrade; then echo yes; else echo no; fi`;
+/** Whether the script's function `name` holds for a preview started with `env`. */
+function wantsFixture(name: string, env: Record<string, string>): boolean {
+  const script = `set -euo pipefail\n${readWantsFunction(name)}\nif ${name}; then echo yes; else echo no; fi`;
   const { status, stdout, stderr } = spawnSync("bash", ["-c", script], {
     encoding: "utf8",
     env: { PATH: process.env.PATH, ...env },
@@ -37,6 +37,16 @@ function wantsRoutinesUpgrade(env: Record<string, string>): boolean {
   assert.equal(status, 0, stderr);
   assert.equal(stderr, "");
   return stdout.trim() === "yes";
+}
+
+/** Whether a preview started with `env` seeds the routines upgrade. */
+function wantsRoutinesUpgrade(env: Record<string, string>): boolean {
+  return wantsFixture("wants_routines_upgrade", env);
+}
+
+/** Whether a preview started with `env` carries the routines chat. */
+function wantsRoutinesChat(env: Record<string, string>): boolean {
+  return wantsFixture("wants_routines_chat", env);
 }
 
 const LABELLED = ["preview", "preview-routines-upgrade"];
@@ -62,4 +72,28 @@ test("PREVIEW_ROUTINES_UPGRADE decides over the label", () => {
     false,
   );
   assert.equal(wantsRoutinesUpgrade({ PREVIEW_ROUTINES_UPGRADE: "1" }), true);
+});
+
+const CHAT_LABELLED = ["preview", "preview-routines-chat"];
+
+test("a preview carries the routines chat when its pull request carries the label", () => {
+  assert.equal(wantsRoutinesChat({ GITHUB_EVENT_PATH: writeLabelEvent(CHAT_LABELLED) }), true);
+});
+
+test("a preview without the label, or without a workflow event, leaves the routines chat out", () => {
+  assert.equal(wantsRoutinesChat({ GITHUB_EVENT_PATH: writeLabelEvent(LABELLED) }), false);
+  assert.equal(wantsRoutinesChat({ GITHUB_EVENT_PATH: writeLabelEvent([]) }), false);
+  assert.equal(wantsRoutinesChat({ GITHUB_EVENT_PATH: "/nonexistent/event.json" }), false);
+  assert.equal(wantsRoutinesChat({}), false);
+});
+
+test("PREVIEW_ROUTINES_CHAT decides over the label", () => {
+  const labelled = writeLabelEvent(CHAT_LABELLED);
+  assert.equal(wantsRoutinesChat({ PREVIEW_ROUTINES_CHAT: "0", GITHUB_EVENT_PATH: labelled }), false);
+  assert.equal(wantsRoutinesChat({ PREVIEW_ROUTINES_CHAT: "", GITHUB_EVENT_PATH: labelled }), false);
+  assert.equal(wantsRoutinesChat({ PREVIEW_ROUTINES_CHAT: "1" }), true);
+});
+
+test("the routines chat label does not seed the routines upgrade", () => {
+  assert.equal(wantsRoutinesUpgrade({ GITHUB_EVENT_PATH: writeLabelEvent(CHAT_LABELLED) }), false);
 });
