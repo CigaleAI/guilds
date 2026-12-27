@@ -176,6 +176,16 @@ when it ends.
   is marked completed.
 - **Resume** reopens a completed run so it takes new messages again.
 
+### Instances
+
+A run belongs to one [instance](agents.md#instances) of its agent, and
+its view carries `instance_id` and `instance_ordinal`. Its messages,
+wake-ups and video jobs go to that instance. `POST
+/api/agents/:agent_id/runs` takes an optional `instance_id`; without
+one, a run with a message goes to the first eligible free instance and
+one without goes to the ready instance with the fewest active runs. A
+run whose instance was removed stays readable and refuses **Resume**.
+
 ## In the app
 
 ### Chat tab

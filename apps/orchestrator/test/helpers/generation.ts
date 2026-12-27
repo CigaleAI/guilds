@@ -1,4 +1,6 @@
 import { mkdirSync } from "node:fs";
+import { asInstanceId, primaryInstanceId } from "../../src/lib/instance-ids.js";
+import type { AgentMove } from "../../src/db/instances.js";
 import path from "node:path";
 import {
   PLATFORM_SEED_TOOLS,
@@ -14,11 +16,11 @@ import { secretPayload } from "../../src/credentials/validate.js";
 import {
   GenerationLoop,
   LOOP_TIMINGS,
-  type GenerationDatabase,
   type GenerationLoopDeps,
   type GenerationLoopServices,
   type GenerationLoopTimings,
 } from "../../src/generation/index.js";
+import type { GenerationDatabase } from "../../src/generation/database.js";
 import { RunEventBus, type RunEventsDatabase } from "../../src/generation/events.js";
 import { type GenerationSandboxes } from "../../src/generation/machines.js";
 import type { ToolboxDatabase, ToolServices } from "../../src/toolbox/services.js";
@@ -26,7 +28,7 @@ import type { Completion } from "../../src/llm/completion.js";
 import { McpPool } from "../../src/mcp/pool.js";
 import { NotesStore } from "../../src/notes/store.js";
 import { MemoryMcpDatabase } from "./mcp-database.js";
-import type { AgentSeat, MachineSpec } from "../../src/sandbox/index.js";
+import type { AgentSeat, MachineSpec, StopProof } from "../../src/sandbox/index.js";
 import { SandboxError } from "../../src/sandbox/sdk.js";
 import { HEX_MASTER_KEY, tempDir } from "./env.js";
 import { templatesRoot } from "./fixtures.js";
@@ -118,6 +120,10 @@ export function scheduleRow(
     cron: "*/30 * * * *",
     wake_window: null,
     window_fires: 0,
+    instance_id: null,
+    paused_reason: null,
+    paused_instance_id: null,
+    instance_ordinal: null,
     description: "",
     instruction: "ping",
     paused: false,
@@ -149,6 +155,10 @@ export function agentRow(overrides: Partial<AgentRow> = {}): AgentRow {
     updated_at: "2026-10-12T09:00:00.000Z",
     workspace_mib: null,
     harness_logins: {},
+    instance_ordinal: 1,
+    instance_state: "ready",
+    deleting_at: null,
+    instance_workspace_mib: null,
     ...AGENT_MACHINE,
     machine_box: "standard",
     machine_harnesses: [],
@@ -159,6 +169,7 @@ export function agentRow(overrides: Partial<AgentRow> = {}): AgentRow {
     org_slug: "org",
     guild_operators: [],
     ...overrides,
+    instance_id: overrides.instance_id ?? primaryInstanceId(overrides.id ?? "a_1"),
   };
 }
 
@@ -278,7 +289,18 @@ export class FakeSandboxes {
   browser_starts: string[] = [];
   /** Agents whose processes stopped, with what stopped. */
   stopped: Array<{ agentId: string; what: "browser" | "purge" }> = [];
+  /** The instances whose processes were purged, in order. */
+  purgedInstances: string[] = [];
+  /** Instances whose Chrome started, and whose Chrome stopped, in order. */
+  browser_instance_starts: string[] = [];
+  browser_instance_stops: string[] = [];
   browser_failure: string | null = null;
+  /** Every view start or target, with the seat it was for. */
+  views: Array<{ what: "browser" | "novnc" | "cli" | "cli_target"; machineId: string; instanceId: string; slot: number }> = [];
+
+  private view(what: "browser" | "novnc" | "cli" | "cli_target", seat: AgentSeat): void {
+    this.views.push({ what, machineId: seat.machineId, instanceId: seat.instanceId, slot: seat.slot });
+  }
 
   async ensure(machine: MachineSpec) {
     this.created.push(machine);
@@ -294,18 +316,27 @@ export class FakeSandboxes {
     if (this.browser_failure !== null) {
       throw new SandboxError(this.browser_failure);
     }
+    this.view("browser", seat);
     this.browser_starts.push(seat.agentId);
+    this.browser_instance_starts.push(seat.instanceId);
   }
 
   async stopBrowser(_sandbox: unknown, seat: AgentSeat): Promise<void> {
     this.stopped.push({ agentId: seat.agentId, what: "browser" });
+    this.browser_instance_stops.push(seat.instanceId);
   }
 
-  async purgeAgent(_sandbox: unknown, seat: AgentSeat): Promise<void> {
+  /** What each purge proves: `verified`, as a current runtime does, until a test sets `unverified`. */
+  purgeProof: StopProof = "verified";
+
+  async purgeAgent(_sandbox: unknown, seat: AgentSeat): Promise<StopProof> {
     this.stopped.push({ agentId: seat.agentId, what: "purge" });
+    this.purgedInstances.push(seat.instanceId);
+    return this.purgeProof;
   }
 
-  async novncTarget(_sandbox: unknown, _seat: AgentSeat): Promise<[string, Record<string, string>]> {
+  async novncTarget(_sandbox: unknown, seat: AgentSeat): Promise<[string, Record<string, string>]> {
+    this.view("novnc", seat);
     return ["http://novnc.test", { "OPEN-SANDBOX-API-KEY": "k" }];
   }
 
@@ -317,7 +348,8 @@ export class FakeSandboxes {
   cli_token = "a".repeat(48);
   cli_failure: string | null = null;
 
-  async startCli(_sandbox: unknown, _seat: AgentSeat): Promise<string> {
+  async startCli(_sandbox: unknown, seat: AgentSeat): Promise<string> {
+    this.view("cli", seat);
     this.cli_starts += 1;
     if (this.cli_failure !== null) {
       throw new SandboxError(this.cli_failure);
@@ -325,7 +357,8 @@ export class FakeSandboxes {
     return this.cli_token;
   }
 
-  async cliTarget(_sandbox: unknown, _seat: AgentSeat, token: string): Promise<[string, Record<string, string>]> {
+  async cliTarget(_sandbox: unknown, seat: AgentSeat, token: string): Promise<[string, Record<string, string>]> {
+    this.view("cli_target", seat);
     return [`http://cli.test/t/${token}`, { "OPEN-SANDBOX-API-KEY": "k" }];
   }
 
@@ -394,7 +427,7 @@ export class FakeDB {
   }
 
   /** Sizes, logins and harness lists a generation stores are dropped until a test records them. */
-  async setAgentWorkspaceMib(_agentId: string, _mib: number): Promise<void> {}
+  async setInstanceWorkspaceMib(_agentId: string, _mib: number): Promise<void> {}
 
   async setMachineWorkspaceMib(_machineId: string, _mib: number): Promise<void> {}
 
@@ -564,6 +597,11 @@ export class FakeDB {
     return this.active_secret_agent_ids;
   }
 
+  async getRunMemoryState(runId: string) {
+    const metadata = this.run?.id === runId ? (this.run.metadata as { memory?: Record<string, number | boolean> } | undefined) : undefined;
+    return metadata?.memory ?? {};
+  }
+
   async mergeRunMetadata(runId: string, extra: Record<string, unknown>, now: Date) {
     if (this.run.id !== runId) {
       return;
@@ -615,7 +653,61 @@ export class FakeDB {
     this.fired.push({ id: scheduleId, now, next_run_at: wake.at, window_fires: wake.windowFires });
   }
 
-  async deleteAgent(_agentId: string) {
+  /** Instances a test adds beside the primary, which `listInstances` always lists first. */
+  extraInstances: Array<{ id: string; ordinal: number; machine_slot: number }> = [];
+  /** The moves under way, as `agent_moves` would hold them. */
+  agentMoves: AgentMove[] = [];
+  /** The agents whose deletion was recorded and not finished. */
+  deletingAgents: string[] = [];
+
+  /** No run waits on any instance. */
+  async countActiveRunsByInstance(_agentId: string): Promise<Map<string, number>> {
+    return new Map();
+  }
+
+  async listInstances(agentId: string) {
+    if (this.agent.id !== agentId) {
+      return [];
+    }
+    const base = {
+      agent_id: agentId,
+      machine_id: String(this.agent.machine_id ?? "mach_1"),
+      state: "ready" as const,
+      workspace_mib: null,
+      harness_logins: {},
+      created_at: new Date(0),
+    };
+    return [
+      { ...base, id: primaryInstanceId(agentId), ordinal: 1, machine_slot: Number(this.agent.machine_slot ?? 0) },
+      ...this.extraInstances.map((instance) => ({ ...base, ...instance, id: asInstanceId(instance.id) })),
+    ];
+  }
+
+  async listAgentMoves() {
+    return [...this.agentMoves];
+  }
+
+  async finishAgentMove(agentId: string) {
+    this.agentMoves = this.agentMoves.filter((move) => move.agentId !== agentId);
+  }
+
+  async markAgentDeleting(agentId: string) {
+    if (!this.deletingAgents.includes(agentId)) {
+      this.deletingAgents.push(agentId);
+    }
+    return true;
+  }
+
+  async listDeletingAgents() {
+    return [...this.deletingAgents];
+  }
+
+  async listUnsettledInstances(): Promise<never[]> {
+    return [];
+  }
+
+  async deleteAgent(agentId: string) {
+    this.deletingAgents = this.deletingAgents.filter((id) => id !== agentId);
     return undefined;
   }
 
@@ -656,7 +748,7 @@ export class RecordingDB {
   }
 
   /** Sizes, logins and harness lists a generation stores are dropped until a test records them. */
-  async setAgentWorkspaceMib(_agentId: string, _mib: number): Promise<void> {}
+  async setInstanceWorkspaceMib(_agentId: string, _mib: number): Promise<void> {}
 
   async setMachineWorkspaceMib(_machineId: string, _mib: number): Promise<void> {}
 
@@ -675,6 +767,34 @@ export class RecordingDB {
 
   async getAgent(agentId: string) {
     return agentId === this.agent.id ? this.agent : null;
+  }
+
+  /** No run waits on any instance. */
+  async countActiveRunsByInstance(_agentId: string): Promise<Map<string, number>> {
+    return new Map();
+  }
+
+  /** No instance beside the primary, no move or deletion under way. */
+  async listInstances(_agentId: string): Promise<never[]> {
+    return [];
+  }
+
+  async listAgentMoves(): Promise<AgentMove[]> {
+    return [];
+  }
+
+  async finishAgentMove(_agentId: string): Promise<void> {}
+
+  async markAgentDeleting(_agentId: string): Promise<boolean> {
+    return true;
+  }
+
+  async listDeletingAgents(): Promise<string[]> {
+    return [];
+  }
+
+  async listUnsettledInstances(): Promise<never[]> {
+    return [];
   }
 
   /** The open blocking issue that disables the agent; null while it has none. */
@@ -942,6 +1062,10 @@ export class RecordingDB {
       memory_prompt_hash: memoryPromptHash,
       metadata: {},
     };
+    // An occurrence's run advances its schedule in the same transaction.
+    if (input.occurrence && input.scheduleId) {
+      await this.markScheduleFired(input.scheduleId, input.occurrence.firedAt, input.occurrence.next);
+    }
   }
 
   async createGroupRun(input: NewGroupRun, now: Date) {
@@ -1007,6 +1131,11 @@ export class RecordingDB {
 
   async markScheduleFired(scheduleId: string, now: Date, wake: PlannedWake) {
     this.fired.push({ id: scheduleId, now, next_run_at: wake.at, window_fires: wake.windowFires });
+  }
+
+  async getRunMemoryState(runId: string) {
+    const metadata = this.run?.id === runId ? (this.run.metadata as { memory?: Record<string, number | boolean> } | undefined) : undefined;
+    return metadata?.memory ?? {};
   }
 
   async mergeRunMetadata(runId: string, extra: Record<string, unknown>, now: Date) {
@@ -1231,6 +1360,29 @@ export function secretReaches(
   return grants.some((grant) => grant.guild_id === target.guildId || grant.agent_id === target.agentId);
 }
 
+/** The lifecycle reads of a database holding only primaries, with no move or deletion under way. */
+export const QUIET_LIFECYCLE = {
+  async listInstances(_agentId: string): Promise<never[]> {
+    return [];
+  },
+  async countActiveRunsByInstance(_agentId: string): Promise<Map<string, number>> {
+    return new Map();
+  },
+  async listAgentMoves(): Promise<AgentMove[]> {
+    return [];
+  },
+  async finishAgentMove(_agentId: string): Promise<void> {},
+  async markAgentDeleting(_agentId: string): Promise<boolean> {
+    return true;
+  },
+  async listDeletingAgents(): Promise<string[]> {
+    return [];
+  },
+  async listUnsettledInstances(): Promise<never[]> {
+    return [];
+  },
+};
+
 export function guildDb(agentIds: string[]) {
   const db: {
     purged: string[];
@@ -1239,7 +1391,8 @@ export function guildDb(agentIds: string[]) {
     deleteGuild: (guildId: string) => Promise<void>;
     getAgent?: (agentId: string) => Promise<AgentRow | null>;
     getOpenBlockingIssue: (agentId: string) => Promise<BlockingIssueRow | null>;
-  } = {
+  } & typeof QUIET_LIFECYCLE = {
+    ...QUIET_LIFECYCLE,
     purged: [],
     async getGuild(guildId: string) {
       if (guildId !== "guild_1") {

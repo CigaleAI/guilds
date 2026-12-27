@@ -49,6 +49,8 @@ export type MachineAgent = {
   guild_name: string;
   browser: boolean;
   model_source: ModelSource;
+  /** The machine slot of each of its instances on this machine, lowest first. */
+  slots: number[];
 };
 
 /** `GET /api/orgs/:id/machines`: one of the organisation's machines, its agents, and what they use. */
@@ -68,6 +70,8 @@ export type Machine = MachineRef & {
   agents: MachineAgent[];
   /** How many of its agents sit in guilds the viewer cannot see; the planned load counts them too. */
   hidden_agents: number;
+  /** The slots the hidden agents' instances take. */
+  hidden_slots: number;
   /** The harness CLIs its image carries; null before it first started. */
   harnesses: Harness[] | null;
 };
@@ -292,12 +296,37 @@ export type RfbConnection = {
   focus: () => void;
   sendKey: (keysym: number, code: string, down: boolean) => void;
   clipboardPasteFrom: (text: string) => void;
-  addEventListener: (
-    type: "clipboard",
-    listener: (event: CustomEvent<{ text?: string }>) => void,
-  ) => void;
+  addEventListener: {
+    (type: "clipboard", listener: (event: CustomEvent<{ text?: string }>) => void): void;
+    (type: "connect" | "disconnect", listener: () => void): void;
+  };
   _clipboardServerCapabilitiesActions?: Record<number, boolean>;
 };
 
-/** noVNC's UI module in the browser desktop's viewer: its RFB connection once it connects. */
-export type NovncUi = { rfb?: RfbConnection | null };
+/**
+ * noVNC's UI module in the browser desktop's viewer: its RFB connection from the time it connects
+ * until it disconnects, and whether it is connected.
+ */
+export type NovncUi = { rfb?: RfbConnection | null; connected?: boolean };
+
+/** Where an instance stands: only a `ready` one takes work. */
+export type InstanceState = "provisioning" | "ready" | "moving" | "removing";
+
+/** When a harness check last found a login in an instance's home, and whose it is. */
+export type InstanceLogin = { seen_at: string | null; account: string | null };
+
+/** One seat an agent works from: its own home, machine slot, and one generation at a time. */
+export type AgentInstance = {
+  id: string;
+  ordinal: number;
+  state: InstanceState;
+  generating: boolean;
+  logins: Partial<Record<Harness, InstanceLogin>>;
+  workspace_mib: number | null;
+};
+
+/** An agent's instances, lowest ordinal first, and how many its plan allows. */
+export type AgentInstances = { instances: AgentInstance[]; max_instances: number };
+
+/** An instance to add: its ordinal, and whether its browser starts with the first instance's profile. */
+export type InstanceAddInput = { ordinal: number; copy_logins: boolean };

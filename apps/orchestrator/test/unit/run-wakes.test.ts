@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { RunWakeRow } from "../../src/db/wakes.js";
+import type { DueRunWake, RunWakeRow } from "../../src/db/wakes.js";
+import type { InstanceSeat } from "../../src/generation/active-generations.js";
 import type { ActiveGenerations } from "../../src/generation/active-generations.js";
 import { AgentDisabledError, ConflictError } from "../../src/generation/errors.js";
 import type { RunEventBus } from "../../src/generation/events.js";
@@ -54,7 +55,7 @@ function runRow(id: string) {
 }
 
 /** A loop's wake-ups over a fake store holding `due`, whose firing transaction `fired` answers. */
-function fakeWakes(due: RunWakeRow[], fired: (wakeId: string) => RunWakeRow | null) {
+function fakeWakes(due: RunWakeRow[], fired: (wakeId: string) => RunWakeRow | null, busyInstances: readonly string[] = []) {
   const calls: string[] = [];
   const inserted: string[] = [];
   let refusal: Error | null = null;
@@ -84,7 +85,7 @@ function fakeWakes(due: RunWakeRow[], fired: (wakeId: string) => RunWakeRow | nu
         calls.push(`published ${row.run_id} ${row.seq}`);
       },
     } as unknown as RunEventBus,
-    generations: { isAgentBusy: () => false } as unknown as ActiveGenerations,
+    generations: { isInstanceBusy: (seat: InstanceSeat) => busyInstances.includes(seat.instanceId) } as unknown as ActiveGenerations,
     wakes: {
       cancel: async () => null,
       announceFired: async (runId: string) => {
@@ -124,6 +125,14 @@ test("a wake-up no longer pending when its transaction marks it appends nothing 
   await fake.wakes.fireDueWakes(new Date(NOW));
   assert.deepEqual(fake.calls, ["begin r_1", "end r_1"]);
   assert.deepEqual(fake.inserted, []);
+});
+
+test("a wake-up waits only for its run's own instance: a busy sibling instance does not hold it back", async () => {
+  const onSecond: DueRunWake = { ...wakeRow({ id: "wake_2", run_id: "r_2" }), instance_id: "a_1_i2" };
+  const onPrimary: DueRunWake = { ...wakeRow({ id: "wake_1", run_id: "r_1" }), instance_id: null };
+  const fake = fakeWakes([onPrimary, onSecond], () => null, ["a_1"]);
+  await fake.wakes.fireDueWakes(new Date(NOW));
+  assert.deepEqual(fake.calls, ["begin r_2", "end r_2"], "the primary is busy, so only the second instance's wake-up is tried");
 });
 
 test("a wake-up whose agent another generation takes first stays due without a transaction", async () => {

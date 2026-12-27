@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { Type } from "typebox";
@@ -921,6 +922,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
     {
       runId: "r_ev_wake",
       agentId: "a_ev",
+      instanceId: primaryInstanceId("a_ev"),
       configSnapshot: runSnapshot(CONFIG),
       systemContent: "system prompt",
       taskContent: "task prompt",
@@ -960,6 +962,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
     {
       runId: "r_ev_direct",
       agentId: "a_ev",
+      instanceId: primaryInstanceId("a_ev"),
       configSnapshot: runSnapshot(CONFIG),
       systemContent: "system prompt",
       taskContent: "task prompt",
@@ -1142,6 +1145,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
       {
         runId: "r_far",
         agentId: "a_far",
+        instanceId: primaryInstanceId("a_far"),
         configSnapshot: runSnapshot(CONFIG),
         systemContent: "system",
         taskContent: "task",
@@ -2498,6 +2502,7 @@ test("studio proposes routines to create, change, and delete that the operator a
       {
         runId: "r_wt",
         agentId: "a_wt",
+        instanceId: primaryInstanceId("a_wt"),
         configSnapshot: runSnapshot(),
         systemContent: "system prompt",
         taskContent: "task prompt",

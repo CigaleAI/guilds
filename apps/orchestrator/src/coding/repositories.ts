@@ -1,4 +1,5 @@
 import { iso } from "../db/views.js";
+import { type InstanceId } from "../lib/instance-ids.js";
 import { parseGithubUrl } from "../github/index.js";
 import { remoteIdOf, githubRepositoriesOf } from "../github/repositories.js";
 import { agentHome } from "../lib/agent-file.js";
@@ -275,10 +276,10 @@ export function githubLoginItem(row: McpConnectionRow): GithubLogin {
 }
 
 /** State's `repositories`: where each of the run's repositories sits in the agent's home, and whether it only reads it. */
-export function stateRepositories(rows: PickedRepository[], agentId: string): StateRepository[] {
+export function stateRepositories(rows: PickedRepository[], instanceId: InstanceId): StateRepository[] {
   return rows.map((row) => ({
     name: row.name,
-    path: `${agentHome(agentId)}/repos/${row.name}`,
+    path: `${agentHome(instanceId)}/repos/${row.name}`,
     default_branch: row.default_branch,
     read_only: row.read_only,
   }));

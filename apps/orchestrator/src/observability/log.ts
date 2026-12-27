@@ -18,6 +18,7 @@ export const LOG_KEYS = [
 /** The extras that are text, redacted before they are written. */
 const TEXT_EXTRA_KEYS = [
   "machine_id",
+  "instance_id",
   "source",
   "request_id",
   "session_id",
@@ -36,6 +37,8 @@ export type LogFields = {
   guild_id?: string | null;
   agent_id?: string | null;
   machine_id?: string | null;
+  /** The instance of the agent the line is about, when it is not the agent as a whole. */
+  instance_id?: string | null;
   operation?: string | null;
   error_type?: string | null;
   source?: LogSource | null;
@@ -49,6 +52,7 @@ export type LogFields = {
 /** The fields a line carries after its `LOG_KEYS` when they are set, redacted, in `LOG_EXTRA_KEYS` order. */
 type LogExtras = {
   machine_id?: string;
+  instance_id?: string;
   source?: string;
   request_id?: string;
   session_id?: string;

@@ -11,11 +11,12 @@ import type { AppDeps, RouteApp } from "./deps.js";
 import { currentUser } from "./identity.js";
 import { AgentParams, GuildParams } from "./params.js";
 
-/** A new routine: what it is for, what the agent is told, and when it runs. */
+/** A new routine: what it is for, what the agent is told, when it runs, and the instance it is pinned to. */
 const RoutineDraftSchema = Type.Object({
   description: Type.String(),
   instruction: Type.String(),
   ...RoutineTimingInput.properties,
+  instance_id: RoutineChangeInput.properties.instance_id,
 });
 
 /** The path of one routine of an agent. */
@@ -56,6 +57,7 @@ export async function registerScheduleRoutes(app: RouteApp, deps: AppDeps): Prom
         when: { cron: body.cron ?? null, window: body.window ?? null },
         description: body.description,
         instruction: body.instruction,
+        instanceId: body.instance_id ?? null,
       });
       return reply.code(201).send(scheduleItem(row));
     },

@@ -27,8 +27,9 @@ network, or seed. When the orchestrator refuses the scripted model, the
 fixture is left out with a line in the log.
 
 Use one label that sets the organisation's **Local endpoint** provider
-per preview. With this label and `preview-runs-history`, the preview
-fails before anything starts.
+per preview. This label cannot be combined with another one that sets
+it: with `preview-instances-hold` or `preview-runs-history`, the
+preview is refused before anything starts.
 
 ## What it holds
 

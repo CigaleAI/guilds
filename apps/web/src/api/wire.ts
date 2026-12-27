@@ -341,11 +341,22 @@ export function isRfbConnection(value: unknown): value is RfbConnection {
   return RFB_METHODS.every((method) => typeof Reflect.get(value, method) === "function");
 }
 
-/** Whether a value is noVNC's UI module: an object whose RFB connection is one, or not there yet. */
+/**
+ * Whether a value is noVNC's UI module: an object whose RFB connection is one, or not there, and
+ * whose connected flag is true or false, or not there.
+ */
 export function isNovncUi(value: unknown): value is NovncUi {
   if (typeof value !== "object" || value === null) return false;
   const rfb: unknown = Reflect.get(value, "rfb");
-  return rfb === undefined || rfb === null || isRfbConnection(rfb);
+  const connected: unknown = Reflect.get(value, "connected");
+  return (
+    (rfb === undefined || rfb === null || isRfbConnection(rfb)) && isOptionalBoolean(connected)
+  );
+}
+
+/** Whether a value is a window's WebSocket class: a function with the socket states as statics. */
+export function isWebSocketClass(value: unknown): value is typeof WebSocket {
+  return typeof value === "function" && Reflect.get(value, "CLOSED") === 3;
 }
 
 /** Whether a value is a connector's item a lookup stores: an object whose id, name and symbol are text. */

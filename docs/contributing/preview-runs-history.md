@@ -27,9 +27,10 @@ network, or seed. When the orchestrator refuses the scripted model, the
 fixture is left out with a line in the log.
 
 Use one label that sets the organisation's **Local endpoint** provider
-per preview. With this label and `preview-routines-chat`, the preview
-fails before anything starts. The seed also fails the preview when it
-finds the provider already set, and leaves the provider as it is.
+per preview. This label cannot be combined with another one that sets
+it: with `preview-routines-chat` or `preview-instances-hold`, the
+preview is refused before anything starts. A seed that finds the
+provider already set leaves it as it is and fails the preview.
 
 A failed seed fails the preview on purpose, because the fixture is
 useless without its history. This includes runs that cannot start

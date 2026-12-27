@@ -52,6 +52,11 @@ function wantsRoutinesChat(env: Record<string, string>): boolean {
   return wantsFixture("wants_routines_chat", env);
 }
 
+/** Whether a preview started with `env` carries the held instances. */
+function wantsInstancesHold(env: Record<string, string>): boolean {
+  return wantsFixture("wants_instances_hold", env);
+}
+
 /** Whether a preview started with `env` carries the run history. */
 function wantsRunsHistory(env: Record<string, string>): boolean {
   return wantsFixture("wants_runs_history", env);
@@ -69,6 +74,7 @@ function startLabelledPreview(labels: string[]) {
     "fail",
     "wants_routines_upgrade",
     "wants_routines_chat",
+    "wants_instances_hold",
     "wants_runs_history",
     "wants_stale_mcp",
     "up",
@@ -124,6 +130,30 @@ test("the routines chat label does not seed the routines upgrade", () => {
   assert.equal(wantsRoutinesUpgrade({ GITHUB_EVENT_PATH: writeLabelEvent(CHAT_LABELLED) }), false);
 });
 
+const HOLD_LABELLED = ["preview", "preview-instances-hold"];
+
+test("a preview carries the held instances when its pull request carries the label", () => {
+  assert.equal(wantsInstancesHold({ GITHUB_EVENT_PATH: writeLabelEvent(HOLD_LABELLED) }), true);
+});
+
+test("a preview without the label, or without a workflow event, leaves the held instances out", () => {
+  assert.equal(wantsInstancesHold({ GITHUB_EVENT_PATH: writeLabelEvent(["preview", "preview-stale-mcp"]) }), false);
+  assert.equal(wantsInstancesHold({ GITHUB_EVENT_PATH: writeLabelEvent([]) }), false);
+  assert.equal(wantsInstancesHold({ GITHUB_EVENT_PATH: "/nonexistent/event.json" }), false);
+  assert.equal(wantsInstancesHold({}), false);
+});
+
+test("PREVIEW_INSTANCES_HOLD decides over the label", () => {
+  const labelled = writeLabelEvent(HOLD_LABELLED);
+  assert.equal(wantsInstancesHold({ PREVIEW_INSTANCES_HOLD: "0", GITHUB_EVENT_PATH: labelled }), false);
+  assert.equal(wantsInstancesHold({ PREVIEW_INSTANCES_HOLD: "", GITHUB_EVENT_PATH: labelled }), false);
+  assert.equal(wantsInstancesHold({ PREVIEW_INSTANCES_HOLD: "1" }), true);
+});
+
+test("the held instances' label does not add the stale connector", () => {
+  assert.equal(wantsFixture("wants_stale_mcp", { GITHUB_EVENT_PATH: writeLabelEvent(HOLD_LABELLED) }), false);
+});
+
 const HISTORY_LABELLED = ["preview", "preview-runs-history"];
 
 test("a preview carries the run history when its pull request carries the label", () => {
@@ -159,23 +189,35 @@ echo "\${compose[*]} | \${logged[*]}"`,
   assert.ok(existsSync(path.join(repoRoot(import.meta.url), "docker-compose.preview-runs-history.yml")));
 });
 
-test("the run history is seeded when the preview carries it, and the stale connector after every other seed", () => {
+test("the held instances are seeded after the routines and before the run history, and the stale connector after every other seed", () => {
   const seeds = readStackFunction("up").match(/^.*\bseed_\w+.*$/gm)?.map((line) => line.trim()) ?? [];
-  assert.ok(seeds.includes('if [[ -n "$runs_history" ]]; then seed_runs_history "$org"; fi'), seeds.join("\n"));
-  assert.equal(seeds.at(-1), 'if [[ -n "$stale_mcp" ]]; then seed_stale_mcp; fi');
+  assert.deepEqual(seeds, [
+    'seed_routines_upgrade "$org"',
+    'if [[ -n "$routines_chat" ]]; then seed_routines_chat "$org"; fi',
+    'if [[ -n "$instances_hold" ]]; then seed_instances_hold "$org"; fi',
+    'if [[ -n "$runs_history" ]]; then seed_runs_history "$org"; fi',
+    'if [[ -n "$stale_mcp" ]]; then seed_stale_mcp; fi',
+  ]);
 });
 
-test("a preview with both scripted-model labels is refused before anything starts", () => {
-  const { status, stdout, stderr } = startLabelledPreview(["preview-routines-chat", "preview-runs-history"]);
-  assert.equal(status, 1);
-  assert.equal(stdout, "");
-  assert.equal(
-    stderr,
-    "preview: preview-routines-chat and preview-runs-history each set the organisation's Local model provider: use one per preview\n",
-  );
-});
+/** The labels that each set the organisation's Local model provider, in the order a refusal names them. */
+const SCRIPTED_LABELS = ["preview-routines-chat", "preview-instances-hold", "preview-runs-history"];
 
-for (const label of ["preview-routines-chat", "preview-runs-history"]) {
+for (const [index, first] of SCRIPTED_LABELS.entries()) {
+  for (const second of SCRIPTED_LABELS.slice(index + 1)) {
+    test(`a preview with ${first} and ${second} is refused before anything starts`, () => {
+      const { status, stdout, stderr } = startLabelledPreview([second, first]);
+      assert.equal(status, 1);
+      assert.equal(stdout, "");
+      assert.equal(
+        stderr,
+        `preview: ${first} ${second}: each sets the organisation's Local model provider, use one per preview\n`,
+      );
+    });
+  }
+}
+
+for (const label of SCRIPTED_LABELS) {
   test(`a preview with ${label} and preview-stale-mcp is accepted`, () => {
     const { status, stdout, stderr } = startLabelledPreview([label, "preview-stale-mcp"]);
     assert.equal(status, 0, stderr);
@@ -196,6 +238,7 @@ remove_preview`,
   );
   const removed = readFileSync(calls, "utf8").split("\n");
   assert.ok(removed.includes("network rm guilds-preview-1_routines-chat"));
+  assert.ok(removed.includes("network rm guilds-preview-1_instances-hold"));
   assert.ok(removed.includes("network rm guilds-preview-1_runs-history"));
   assert.ok(removed.includes("network rm guilds-preview-1_stale-mcp"));
 });

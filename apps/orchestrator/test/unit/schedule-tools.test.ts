@@ -12,6 +12,10 @@ const ROW: ScheduleRow = {
   cron: "0 9 * * 1",
   wake_window: null,
   window_fires: 0,
+  instance_id: null,
+  paused_reason: null,
+  paused_instance_id: null,
+  instance_ordinal: null,
   description: "Weekly sweep",
   instruction: "Sweep the feed.",
   paused: false,
@@ -45,6 +49,7 @@ function chatTools(): { ctx: ToolFixture; inserted: NewSchedule[]; updated: Sche
     setScheduleNextRun: async () => {},
     lockSchedule: async () => ROW,
     recordChangeIfAny: async () => {},
+    lockInstanceShared: async () => null,
   };
   const db: ScheduleDatabase = { ...queries, scheduleTransaction: (work) => work(queries) };
   const ctx = toolFixture({

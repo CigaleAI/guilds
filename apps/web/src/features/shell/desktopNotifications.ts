@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "@guildsrun/ui";
-import { guildKeys } from "../../api/queries/guilds";
+import { guildKeys } from "../../api/queries/guildKeys";
 import type { Guild } from "../../api/types/guilds";
 import type { MessageNotice } from "../../api/types/chat";
 import type { IssueNotice } from "../../api/types/issues";

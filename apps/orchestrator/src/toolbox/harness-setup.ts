@@ -56,12 +56,12 @@ async function assertCredential(
 ): Promise<void> {
   if (meta.credential === "login") {
     await services.db?.markHarnessLogin(
-      run.agent_id,
+      run.instance_id,
       { harness, account: stringOrNull(meta.account) },
       new Date(),
     );
   } else if (meta.credential !== "secret") {
-    await services.db?.clearHarnessLogin(run.agent_id, harness);
+    await services.db?.clearHarnessLogin(run.instance_id, harness);
     throw new HarnessSetupError(
       "harness.credential",
       `${HARNESS_INFO[harness].label} has no credential: ${credentialFix(harness, run.secret_aliases)}`,

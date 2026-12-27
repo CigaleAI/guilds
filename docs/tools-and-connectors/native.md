@@ -199,13 +199,17 @@ A collection the agent does not reach is a 404. A write on `read` is a
 
 ## Memory
 
-`memory_write` takes one required `content` string. It replaces the
-agent's whole Memory ([Memory](../concepts/memory.md)).
+`memory_write` takes one required `content` string and an optional
+`base_version` integer. It replaces the agent's whole Memory
+([Memory](../concepts/memory.md)).
 
 - `content` is at most 12,000 characters.
 - The previous version goes to `memory_revisions`. The newest 50 are
   kept.
 - When the binding is off, the prompt does not name the tool.
+- A write over a Memory that changed since the run read it is refused.
+  The result shows the live text, then its version. Send one merged
+  text with `base_version` set to that version.
 
 ## Browser
 
