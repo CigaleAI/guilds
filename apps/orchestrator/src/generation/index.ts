@@ -15,12 +15,13 @@ import {
   insertMessage,
   listActiveRuns,
   listRuns,
+  listRunSummaries,
   nextGeneration,
   nextSeq,
   reopenRun,
   type RunRow,
 } from "../db/runs.js";
-import { runItem, type RunView } from "../db/views.js";
+import { runItem, runSummaryItem, type RunSummaryView, type RunView } from "../db/views.js";
 import { guildGroupChat, type GroupChat } from "../groupchat/index.js";
 import type { GroupDelivery, GroupRunner } from "../groupchat/delivery.js";
 import type { GroupRouter } from "../groupchat/router.js";
@@ -76,6 +77,7 @@ function loopDatabase(db: Queryable) {
     getGuild: bindQuery(db, getGuild),
     listAgents: bindQuery(db, listAgents),
     listRuns: bindQuery(db, listRuns),
+    listRunSummaries: bindQuery(db, listRunSummaries),
     listActiveRuns: bindQuery(db, listActiveRuns),
     nextGeneration: bindQuery(db, nextGeneration),
     nextSeq: bindQuery(db, nextSeq),
@@ -586,6 +588,12 @@ export class GenerationLoop implements GroupRunner {
 
   async listRunViews(agentId: string): Promise<RunView[]> {
     return (await this.db.listRuns(agentId)).map((item) => this.runView(item));
+  }
+
+  /** The agent's runs as `listRunViews` lists them, without their config snapshots. */
+  async listRunSummaryViews(agentId: string): Promise<RunSummaryView[]> {
+    const rows = await this.db.listRunSummaries(agentId);
+    return rows.map((row) => runSummaryItem(row, this.isGenerating(row.id)));
   }
 
   runView(row: RunRow): RunView {

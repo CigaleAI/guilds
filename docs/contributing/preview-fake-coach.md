@@ -26,9 +26,15 @@ chooses which Studio tool to call.
 With any other value, or none, the preview has no such container,
 network, or seed.
 
+Use one label that sets the organisation's **Local endpoint** provider
+per preview. A preview with this label and
+[`preview-runs-history`](preview-runs-history.md) is refused before it
+starts. [`preview-stale-mcp`](preview-stale-mcp.md) can be added to
+this label.
+
 The scripted model, `local/fake-coach`, is the only model of the
-preview. No other provider is connected, so Studio refuses a session
-on any other model.
+preview's organisation. No other provider is connected to it, so
+Studio refuses a session on any other model.
 
 ## What it holds
 

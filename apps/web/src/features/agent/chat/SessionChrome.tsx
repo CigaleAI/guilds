@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { Clock, Plus, Sparkles } from "lucide-react";
 import { useAgentRuns, useRun } from "../../../api/queries/runs";
 import { useAgentSchedules } from "../../../api/queries/schedules";
-import type { Run } from "../../../api/types/runs";
+import type { RunSummary } from "../../../api/types/runs";
 import type { Schedule } from "../../../api/types/schedules";
 import { messageTime } from "../../../app/format";
 import { IconButton, StatusBadge, Tooltip } from "@guildsrun/ui";
@@ -38,11 +38,11 @@ function nextChatSearch(current: ChatSearch, patch: ChatSearchPatch) {
   };
 }
 
-export function runLabel(run: Run, schedules: readonly Schedule[] | undefined): string {
+export function runLabel(run: RunSummary, schedules: readonly Schedule[] | undefined): string {
   return `${runTitle(run, schedules)} · ${messageTime(run.created_at)}`;
 }
 
-type RunStatusProps = { run: Run; className?: string };
+type RunStatusProps = { run: RunSummary; className?: string };
 
 export function RunStatus({ run, className }: RunStatusProps) {
   const state = runState(run);

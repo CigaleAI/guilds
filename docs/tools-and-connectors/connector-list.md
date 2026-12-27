@@ -264,7 +264,10 @@ have not stopped: at most 30, each with its id, status, region, and
 Koyeb's messages.
 
 `logs` needs `service_id`, `deployment_id`, or `instance_id`. `type`
-is `runtime` (the default) or `build`. `stream` keeps `stdout`,
+is `runtime` (the default) or `build`. Koyeb keeps build logs by
+deployment: a `build` call that names no `deployment_id` reads the
+latest deployment of its `service_id`, and one that names neither is
+refused. `stream` keeps `stdout`,
 `stderr`, or `koyeb`, Koyeb's own system events. `text` keeps the
 lines that contain it. `start` and `end` are ISO timestamps; without
 them Koyeb answers for the last 15 minutes. The call returns the most

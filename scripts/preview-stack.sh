@@ -21,12 +21,15 @@
 #   PREVIEW_FAKE_COACH     1 gives the preview a scripted model in place of PREVIEW_MODEL, and the users
 #                          and guilds of a Studio walk (docs/contributing/preview-fake-coach.md); any
 #                          other value leaves them out
+#   PREVIEW_RUNS_HISTORY   1 adds agents on a scripted model with a history of runs
+#                          (docs/contributing/preview-runs-history.md); any other value leaves them out
 #   PREVIEW_STALE_MCP      1 adds a connector with stale tool listings to the preview
 #                          (docs/contributing/preview-stale-mcp.md); any other value leaves it out
 #
-# Unset in the preview workflow (.github/workflows/preview.yml), PREVIEW_FAKE_COACH and
-# PREVIEW_STALE_MCP are each 1 when the pull request whose event started the job carries the
-# `preview-fake-coach` or `preview-stale-mcp` label respectively, read from GITHUB_EVENT_PATH.
+# Unset in the preview workflow (.github/workflows/preview.yml), each of the last three is 1 when the
+# pull request whose event started the job carries its label (`preview-fake-coach`,
+# `preview-runs-history`, `preview-stale-mcp`), read from GITHUB_EVENT_PATH. PREVIEW_FAKE_COACH and
+# PREVIEW_RUNS_HISTORY each set the organisation's Local model provider, so `up` refuses the two together.
 set -euo pipefail
 
 # The stack takes its values from the copy's .env, never from the caller's shell or a Makefile's exports.
@@ -58,8 +61,9 @@ remove_preview() {
   if [[ -f "$tree/.env" ]]; then
     (cd "$tree" && "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1) || true
   fi
-  # `down` reads no optional Compose file, so it leaves the network one of them adds.
-  if [[ -f "$state/fake-coach" ]]; then docker network rm "${project}_fake-coach" >/dev/null 2>&1 || true; fi
+  # `down` reads no optional Compose file, so it leaves the network each of them adds.
+  docker network rm "${project}_fake-coach" >/dev/null 2>&1 || true
+  docker network rm "${project}_runs-history" >/dev/null 2>&1 || true
   docker network rm "${project}_stale-mcp" >/dev/null 2>&1 || true
   docker image rm "$ORCHESTRATOR_IMAGE" >/dev/null 2>&1 || true
   rm -f "$tree/$hash_file"
@@ -111,7 +115,6 @@ use_fake_coach_model() {
 add_fake_coach() {
   compose+=(-f docker-compose.preview-fake-coach.yml)
   logged+=(fake-coach)
-  touch "$state/fake-coach"
 }
 
 # Gives the organisation $1 the scripted coach's address, which its `local` provider keeps when it is
@@ -145,6 +148,37 @@ wants_fake_coach() {
   fi
   [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] || return 1
   python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-fake-coach" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
+}
+
+# Whether this preview carries the run history: PREVIEW_RUNS_HISTORY when set, else the label on the
+# pull request of the workflow event that started the job.
+wants_runs_history() {
+  if [[ -n "${PREVIEW_RUNS_HISTORY+set}" ]]; then
+    [[ "$PREVIEW_RUNS_HISTORY" == 1 ]]
+    return
+  fi
+  [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] || return 1
+  python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-runs-history" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
+}
+
+# Adds the scripted model's container to the preview.
+add_runs_history() {
+  compose+=(-f docker-compose.preview-runs-history.yml)
+  logged+=(runs-history)
+}
+
+# Adds to the organisation $1 each tester's guild, agent and runs, on the tester's scripted model. The
+# seed runs in the orchestrator's container, on a copy that is no part of its image.
+seed_runs_history() {
+  local folder=scripts/preview/runs-history
+  if ! {
+    "${compose[@]}" exec -T orchestrator mkdir -p "/app/$folder" </dev/null &&
+      "${compose[@]}" cp "$folder/fixture.mjs" "orchestrator:/app/$folder/fixture.mjs" &&
+      "${compose[@]}" cp "$folder/seed.ts" "orchestrator:/app/$folder/seed.ts" &&
+      "${compose[@]}" exec -T orchestrator node --import tsx "/app/$folder/seed.ts" "$1" </dev/null
+  } >&2; then
+    fail "the run history could not be seeded"
+  fi
 }
 
 # Whether this preview carries the stale connector: PREVIEW_STALE_MCP when set, else the label on the
@@ -194,8 +228,13 @@ up() {
   local provider="${PREVIEW_MODEL%%/*}"
   [[ -n "$provider" && "$PREVIEW_MODEL" == "$provider"/?* ]] || fail "PREVIEW_MODEL must be a {provider}/{model} id"
   export PREVIEW_MODEL_KEY PREVIEW_MODEL
+  local runs_history=""
+  if wants_runs_history; then runs_history=1; fi
   local stale_mcp=""
   if wants_stale_mcp; then stale_mcp=1; fi
+  if [[ -n "$fake_coach" && -n "$runs_history" ]]; then
+    fail "preview-fake-coach and preview-runs-history each set the organisation's Local model provider: use one per preview"
+  fi
 
   remove_preview
   trap remove_failed_preview EXIT
@@ -203,6 +242,7 @@ up() {
   # A copy of the checkout as git sees it: tracked files and new ones, nothing ignored.
   (cd "$repo" && git ls-files -co --exclude-standard -z | tar --null -T - -cf - 2>/dev/null) | tar -xf - -C "$tree"
   cd "$tree"
+  if [[ -n "$runs_history" ]]; then add_runs_history; fi
   if [[ -n "$stale_mcp" ]]; then add_stale_mcp; fi
 
   [[ -f .env ]] || ./setup.sh --env-only >/dev/null
@@ -262,6 +302,8 @@ up() {
   fi
 
   if [[ -n "$fake_coach" ]]; then seed_fake_coach "$org"; fi
+  if [[ -n "$runs_history" ]]; then seed_runs_history "$org"; fi
+
   # After every seed over loopback: it adds users, and a request that names no user is then refused.
   if [[ -n "$stale_mcp" ]]; then seed_stale_mcp; fi
 

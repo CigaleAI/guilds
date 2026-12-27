@@ -237,6 +237,23 @@ export function formatLogs(payload: LogsResponse): string {
   return payload.pagination?.has_more ? `earlier lines not shown\n${rows.join("\n")}` : rows.join("\n");
 }
 
+/**
+ * The deployment whose build a `logs` call that names none reads: the latest one of service
+ * `serviceId`. Koyeb keeps build logs by deployment, so a call that names no service is refused.
+ */
+async function builtDeployment(serviceId: string | undefined, options: KoyebOptions): Promise<string> {
+  if (!serviceId) {
+    throw new KoyebError("build logs need service_id or deployment_id");
+  }
+  const pathName = `/v1/services/${idSegment(serviceId, "service_id")}`;
+  const service = (await koyebGet(pathName, ServiceResponse, options)).service;
+  const id = service.latest_deployment_id?.trim() || service.active_deployment_id?.trim();
+  if (!id) {
+    throw new KoyebError("the service has no deployment");
+  }
+  return id;
+}
+
 /** `logs`: the most recent lines of a service, a deployment or an instance over a period, oldest first. */
 export async function logs(query: LogsQuery, options: KoyebOptions): Promise<string> {
   const target = {
@@ -246,6 +263,9 @@ export async function logs(query: LogsQuery, options: KoyebOptions): Promise<str
   };
   if (!target.service_id && !target.deployment_id && !target.instance_ids) {
     throw new KoyebError("service_id, deployment_id, or instance_id is required");
+  }
+  if (query.type === "build" && !target.deployment_id) {
+    target.deployment_id = await builtDeployment(target.service_id, options);
   }
   const payload = await koyebGet("/v1/streams/logs/query", LogsResponse, options, {
     ...target,
