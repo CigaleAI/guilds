@@ -214,6 +214,9 @@ For the people who change the code.
   versions, pull requests
 - [Development](contributing/development.md) — the development
   stack, Make targets, tests, the check, CI
+- [Preview an agent with a run history](contributing/preview-runs-history.md)
+  — agents on a scripted model with finished runs, and a message that
+  keeps a run generating for twenty seconds
 - [Preview with a stale connector](contributing/preview-stale-mcp.md)
   — test users, agents, and a connector whose tools changed since they
   were last listed

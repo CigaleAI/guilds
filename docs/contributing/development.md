@@ -253,6 +253,11 @@ without the model and the agent. `scripts/preview-stack.sh down`
 (`make preview-down`) removes the containers, the built image, and
 the state directory.
 
+With the label `preview-runs-history`, a preview also carries a
+scripted model and, for each tester, an agent with thirteen finished
+runs, one of them a routine's
+([Preview an agent with a run history](preview-runs-history.md)).
+
 With the label `preview-stale-mcp`, a preview also carries a test
 connector whose tools changed since they were last listed, with a
 user and an agent for each tester
