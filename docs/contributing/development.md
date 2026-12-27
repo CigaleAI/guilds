@@ -257,6 +257,11 @@ With the label `preview-routines-upgrade`, a preview also holds Studio
 access requests recorded before the routine tools were renamed
 ([Preview the routines rename upgrade](preview-routines-upgrade.md)).
 
+With the label `preview-stale-mcp`, a preview also carries a test
+connector whose tools changed since they were last listed, with a
+user and an agent for each tester
+([Preview with a stale connector](preview-stale-mcp.md)).
+
 ## Tests
 
 The orchestrator's tests run on Node's test runner through `tsx`

@@ -9,7 +9,7 @@ import { getMcpServerBySlug } from "../../src/connectors/servers.js";
 import { listBindingsCovering, type BindingRow } from "../../src/db/bindings.js";
 import { getConversationMessage, insertConversationMessage, nextConversationSeq } from "../../src/db/conversations.js";
 import { insertGuild } from "../../src/db/guilds.js";
-import { connectMcp, replaceMcpTools } from "../../src/db/mcp.js";
+import { connectMcp, storeMcpToolListing } from "../../src/db/mcp.js";
 import { getStudioSession } from "../../src/db/studio.js";
 import { newId } from "../../src/lib/ids.js";
 import { NotesStore } from "../../src/notes/store.js";
@@ -135,10 +135,10 @@ async function openProposalBox() {
     },
     now,
   );
-  await replaceMcpTools(
+  await storeMcpToolListing(
     db,
     connection.id,
-    [{ remote_name: "schedule_delete", namespaced_name: "notion_schedule_delete", description: "Delete", input_schema: { type: "object" } }],
+    { tools: [{ remote_name: "schedule_delete", namespaced_name: "notion_schedule_delete", description: "Delete", input_schema: { type: "object" } }], startOff: null },
     now,
   );
 

@@ -216,6 +216,9 @@ For the people who change the code.
   stack, Make targets, tests, the check, CI
 - [Preview the routines rename upgrade](contributing/preview-routines-upgrade.md)
   — access requests recorded before the rename, for approving after it
+- [Preview with a stale connector](contributing/preview-stale-mcp.md)
+  — test users, agents, and a connector whose tools changed since they
+  were last listed
 - [Code guidelines](contributing/code-guidelines.md) — names,
   functions, boundaries, docs
 - [The rules in brief](contributing/rules-in-brief.md) — the code
