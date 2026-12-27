@@ -214,6 +214,9 @@ For the people who change the code.
   versions, pull requests
 - [Development](contributing/development.md) — the development
   stack, Make targets, tests, the check, CI
+- [Preview an agent with two busy instances](contributing/preview-instances-hold.md)
+  — agents on a scripted model whose runs stay busy until a tester
+  releases them
 - [Preview with a stale connector](contributing/preview-stale-mcp.md)
   — test users, agents, and a connector whose tools changed since they
   were last listed
