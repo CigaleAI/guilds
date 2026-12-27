@@ -342,7 +342,9 @@ missing from the manifest. After a change made on purpose,
 never adds or removes an entry.
 
 `apps/orchestrator/scripts/patch-http-mcp-catalog.ts` rewrites the
-HTTP fixture when the catalog's shapes change.
+HTTP fixture when the catalog's shapes change. It upgrades legacy
+`schedule_*` native tool discovery to the offered `routines_*` names,
+while stored catalog ids stay `schedule_*`.
 
 ## Schema changes
 

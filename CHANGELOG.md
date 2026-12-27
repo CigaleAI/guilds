@@ -25,6 +25,9 @@ uses a `routines_` name must go back to the `schedule_` one
 [SEC-104](docs/architecture/security-register.md#sec-104--a-schedule-run-could-call-a-routine-tool-by-its-alias),
 [SEC-105](docs/architecture/security-register.md#sec-105--a-routine-tool-called-by-either-name-could-reach-another-agents-routine),
 [SEC-106](docs/architecture/security-register.md#sec-106--an-access-proposal-bound-to-stored-tool-ids-could-approve-another-access-state)).
+The HTTP fixture generator (`patch-http-mcp-catalog.ts`) upgrades
+recorded `schedule_` tool names to the `routines_` ones and keeps
+stored catalog ids.
 
 **Changed.** Each agent now runs from an instance: migration 0040
 adds an `agent_instances` table and makes every existing agent its own
