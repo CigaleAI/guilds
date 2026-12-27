@@ -46,6 +46,9 @@ switches and lists its tools again on its next use.
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.
 
+**Fixed.** The Koyeb connector reads the build logs of a service:
+it asks Koyeb for those of the service's latest deployment.
+
 **Changed.** **Prompt map** is a guild tab after **State**, at
 `/guilds/<id>/prompts`. Links to the old `…/state/prompts` address
 open it.
