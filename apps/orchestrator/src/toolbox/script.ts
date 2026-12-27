@@ -247,13 +247,6 @@ export function firstClassScriptSchemas(
   return Object.values(dynamicScriptTools(snapshot, connectionNames)).map((tool) => tool.schema);
 }
 
-/** The schemas of the scripts with parameters that are named like a native tool, under any of its spellings. */
-export function nativeNamedScriptSchemas(snapshot: RunScriptSnapshot[]): FunctionTool[] {
-  return snapshot
-    .filter((row) => row.parameters !== null && isNativeOrConnectionToolName(row.name, []))
-    .map(scriptToolSchema);
-}
-
 export function liveExtraForAgent(snapshot: RunScriptSnapshot[], live: AgentScript[]): AgentScript[] {
   return liveExtraRows(snapshot, live);
 }

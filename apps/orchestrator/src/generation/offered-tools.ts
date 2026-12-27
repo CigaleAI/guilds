@@ -3,10 +3,10 @@ import { enabledToolNames, resolvedTools, type ResolvableBinding } from "../acce
 import type { AgentConfig, RunMcpConnection, RunScriptSnapshot } from "../db/schema/index.js";
 import type { RunRow } from "../db/runs.js";
 import type { FunctionTool } from "../lib/tool-schema.js";
-import { offeredToolName } from "../seed/catalog.js";
+import { isRenamedRoutineTool, offeredToolName } from "../seed/catalog.js";
 import { REGISTRY } from "../toolbox/index.js";
 import { offeredToolNames } from "../toolbox/offered.js";
-import { firstClassScriptSchemas, nativeNamedScriptSchemas } from "../toolbox/script.js";
+import { firstClassScriptSchemas } from "../toolbox/script.js";
 
 /**
  * The tools a generation offers: the run's snapshot, narrowed to what the agent's live bindings
@@ -19,32 +19,36 @@ export function toolSchemaName(tool: FunctionTool): string {
 }
 
 /**
- * A run snapshot's tools without the schemas of its `scripts` frozen under a native tool's name,
- * which grant nothing. A native tool frozen under that name has its own schema, and stays.
+ * A run snapshot's tools as they are offered now, each once. A snapshot stores no provenance for
+ * its tools: an entry under a routine tool's legacy alias is always native (old builds rejected
+ * scripts under those names) and is offered under the tool's current name and schema; an entry
+ * under a renamed routine tool's current name is kept only when it equals the shipped native
+ * schema, so an orphan or colliding script schema never opens or displaces that native tool.
+ * Every other native tool frozen under its own name keeps its frozen schema.
  */
-function withoutNativeNamedScripts(tools: FunctionTool[], scripts: RunScriptSnapshot[]): FunctionTool[] {
-  const colliding = nativeNamedScriptSchemas(scripts);
-  return tools.filter((tool) => !colliding.some((schema) => isDeepStrictEqual(tool, schema)));
-}
-
-/**
- * A run snapshot's tools as they are offered now, each once: a tool frozen under an alias is
- * offered under its own name, with its own schema. `scripts` are the snapshot's.
- */
-export function snapshotOfferedTools(tools: FunctionTool[], scripts: RunScriptSnapshot[]): FunctionTool[] {
+export function snapshotOfferedTools(tools: FunctionTool[]): FunctionTool[] {
   const byName = new Map<string, FunctionTool>();
-  for (const tool of withoutNativeNamedScripts(tools, scripts)) {
+  for (const tool of tools) {
     const frozen = toolSchemaName(tool);
     const name = offeredToolName(frozen);
+    const native = REGISTRY[name];
+    if (
+      native !== undefined &&
+      name === frozen &&
+      isRenamedRoutineTool(name) &&
+      !isDeepStrictEqual(tool, native.schema)
+    ) {
+      continue;
+    }
     if (!byName.has(name)) {
-      byName.set(name, name === frozen ? tool : (REGISTRY[name]?.schema ?? tool));
+      byName.set(name, native !== undefined && name !== frozen ? native.schema : tool);
     }
   }
   return [...byName.values()];
 }
 
-export function snapshotOfferedNames(tools: FunctionTool[], scripts: RunScriptSnapshot[]): Set<string> {
-  return new Set(snapshotOfferedTools(tools, scripts).map(toolSchemaName));
+export function snapshotOfferedNames(tools: FunctionTool[]): Set<string> {
+  return new Set(snapshotOfferedTools(tools).map(toolSchemaName));
 }
 
 /**

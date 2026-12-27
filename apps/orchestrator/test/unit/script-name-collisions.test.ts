@@ -19,7 +19,7 @@ import type { FunctionTool } from "../../src/lib/tool-schema.js";
 import { launcherCommand } from "../../src/scripts/materialise.js";
 import { Scripts } from "../../src/scripts/catalog.js";
 import { NATIVE_TOOL_NAMES as RESERVED_NATIVE_NAMES, scriptSourceHash } from "../../src/scripts/validation.js";
-import { toolSpellings } from "../../src/seed/catalog.js";
+import { SCHEDULE_TOOLS, toolSpellings } from "../../src/seed/catalog.js";
 import { dynamicScriptTools, firstClassScriptSchemas, invokeTool, NATIVE_TOOL_NAMES, schemasFor } from "../../src/toolbox/index.js";
 import type { ToolServices } from "../../src/toolbox/services.js";
 import { tempDir } from "../helpers/env.js";
@@ -32,6 +32,7 @@ import {
   FakeSandboxes,
   makeLoop,
   MemoryScriptDB,
+  scheduleRow,
   toolCall,
 } from "../helpers/generation.js";
 import { HOME, restoreBindings, scriptOperator, withoutWorkspaceMeasure } from "../helpers/generation-suite.js";
@@ -149,20 +150,25 @@ for (const name of SPELLINGS) {
     assert.deepEqual(withFirstClassScriptTools(native, scripts, false, []), native);
   });
 
-  test(`a snapshot that froze a script named ${name} offers the native tool only when it froze that too`, () => {
-    const scripts = [storedScript(name), storedScript("greet")];
-    const ungranted = [nativeSchema("script_run"), scriptSchema(name), scriptSchema("greet")];
-    assert.deepEqual(snapshotOfferedTools(ungranted, scripts).map(toolSchemaName), ["script_run", "greet"]);
-    assert.equal(snapshotOfferedNames(ungranted, scripts).has("routines_delete"), false);
-
+  test(`a snapshot that froze a script named ${name} never replaces the native tool's schema`, () => {
     const native = [nativeSchema("script_run"), nativeSchema("routines_delete")];
     for (const granted of [[...native, scriptSchema(name)], [scriptSchema(name), ...native]]) {
-      const offered = snapshotOfferedTools(granted, scripts);
-      assert.deepEqual(offered, native, "the native tool keeps its own schema");
-      assert.deepEqual(snapshotOfferedTools(offered, scripts), offered);
+      const offered = snapshotOfferedTools(granted);
+      assert.deepEqual(
+        [...offered].sort((a, b) => toolSchemaName(a).localeCompare(toolSchemaName(b))),
+        [...native].sort((a, b) => toolSchemaName(a).localeCompare(toolSchemaName(b))),
+        "the native tool keeps its own schema",
+      );
+      assert.deepEqual(snapshotOfferedTools(offered), offered);
     }
   });
 }
+
+test("a snapshot that froze an untrusted schema under a native tool's current name drops it", () => {
+  const ungranted = [nativeSchema("script_run"), scriptSchema("routines_delete"), scriptSchema("greet")];
+  assert.deepEqual(snapshotOfferedTools(ungranted).map(toolSchemaName), ["script_run", "greet"]);
+  assert.equal(snapshotOfferedNames(ungranted).has("routines_delete"), false);
+});
 
 test("a new run freezes no script under a native or connection tool's name", () => {
   const scripts = [...SPELLINGS, CONNECTION_TOOL, "greet"].map(storedScript);
@@ -268,18 +274,12 @@ function binding(catalogId: string, enabled: boolean): ResolvableBinding {
   return { catalog_kind: "native_tool", catalog_id: catalogId, scope: "agent", scope_id: "a_1", enabled, connection_id: null };
 }
 
-/**
- * A harness's requests to the MCP server for a run that pins a script named `name`. The generation
- * offers `native`, and `frozen` says whether its snapshot also froze the script's schema.
- */
-function harnessRun(name: string, native: string[], frozen: boolean) {
-  const scripts = [storedScript(name)];
-  const tools = native.map(nativeSchema);
-  const snapshot = { tools: frozen ? [...tools, scriptSchema(name)] : tools, scripts };
-  const run = collidingRun(scripts, [...snapshotOfferedNames(snapshot.tools, scripts)]);
+/** A harness's requests to the MCP server for a run whose snapshot holds `tools` and `scripts`, under `bindings`. */
+function harnessForSnapshot(tools: FunctionTool[], scripts: RunScriptSnapshot[], bindings: ResolvableBinding[]) {
+  const snapshot = { tools, scripts };
+  const run = collidingRun(scripts, [...snapshotOfferedNames(tools)]);
   const { toolCalls } = recordedToolCalls(run.ctx.services);
   const agent = agentRow({ id: "a_1", org_id: "o_1", guild_id: "g_1", config: { ...AGENT_CONFIG } });
-  const bindings = [binding("script_run", true), binding("schedule_delete", native.includes("routines_delete"))];
   const db = {
     getAgent: async () => agent,
     listBindingsCovering: async () => bindings,
@@ -298,14 +298,24 @@ function harnessRun(name: string, native: string[], frozen: boolean) {
   const { access } = server.open(gen, {
     run: run.ctx.run,
     hooks: run.ctx.hooks,
-    schemas: withFirstClassScriptTools(snapshotOfferedTools(snapshot.tools, scripts), scripts, true, []),
+    schemas: withFirstClassScriptTools(snapshotOfferedTools(tools), scripts, true, []),
     secrets: {},
     connections: new Map(),
     maxToolCalls: 10,
   });
   const request = async (method: string, params: JsonObject = {}) =>
     JSON.stringify(await server.answer("a_1", `Bearer ${access.token}`, { jsonrpc: "2.0", id: 1, method, params }));
-  return { ...run, bindings, request };
+  return { ...run, bindings, request, snapshot };
+}
+
+/**
+ * A harness's requests to the MCP server for a run that pins a script named `name`. The generation
+ * offers `native`, and `frozen` says whether its snapshot also froze the script's schema.
+ */
+function harnessRun(name: string, native: string[], frozen: boolean) {
+  const tools = native.map(nativeSchema);
+  const bindings = [binding("script_run", true), binding("schedule_delete", native.includes("routines_delete"))];
+  return harnessForSnapshot(frozen ? [...tools, scriptSchema(name)] : tools, [storedScript(name)], bindings);
 }
 
 for (const name of SPELLINGS) {
@@ -373,4 +383,122 @@ test("a generation of a run that froze a script under a native name offers neith
     launcherCommand(HOME, "routines_delete"),
   ]);
   assert.deepEqual((db.run.config_snapshot as { scripts: unknown }).scripts, stored, "the snapshot is left as it is");
+});
+
+/** The native deletion tool as a run froze it under its earlier name. */
+const legacyDeleteSchema: FunctionTool = {
+  type: "function",
+  function: { ...nativeSchema("routines_delete").function, name: "schedule_delete", description: "the earlier contract" },
+};
+/** The schema a deleted script left in its run's snapshot. */
+const orphanSchema = scriptSchema("routines_delete");
+
+/**
+ * Generates a turn that calls `routines_delete` for a run whose snapshot holds `tools` and no
+ * scripts, under `bindings`: the schemas the model was offered, the call's result, the routines
+ * deleted, and the snapshot after it.
+ */
+async function generationDeleting(tools: FunctionTool[], bindings: ResolvableBinding[]) {
+  const deleted: string[] = [];
+  const db = Object.assign(new FakeDB({ tools, scripts: [] }), {
+    scheduleTransaction: async (work: (tx: object) => Promise<unknown>) =>
+      work({
+        deleteSchedule: async (_agentId: string, id: string) => {
+          deleted.push(id);
+          return scheduleRow({ id });
+        },
+        recordChangeIfAny: async () => undefined,
+      }),
+  });
+  db.bindings = bindings;
+  const loop = makeLoop(db, {}, tempDir("guilds-gen-"), new FakeSandboxes());
+  const offers: FunctionTool[][] = [];
+  generationLive.streamCompletion = async function* stream(options) {
+    offers.push((options.tools ?? []) as FunctionTool[]);
+    const call = toolCall("call_1", "routines_delete", DELETE_ARGUMENTS);
+    yield ["done", offers.length === 1 ? completionCalling([call]) : completionReply("done")];
+  };
+  await loop.generator.generate("r_1", 1);
+  const results = db.messages.flatMap((row) => {
+    const payload = row.payload as { role: string; content: string };
+    return payload.role === "tool" ? [payload.content.split("\n")[0]] : [];
+  });
+  return { offered: offers[0], result: results[0], deleted, snapshot: db.run.config_snapshot as { tools: unknown; scripts: unknown } };
+}
+
+/** The bindings of an agent that runs scripts, its routine deletion on or explicitly off. */
+function deletionBindings(granted: boolean): ResolvableBinding[] {
+  return [binding("script_run", true), binding("schedule_delete", granted)];
+}
+
+const REFUSED_DELETION = "ERROR: tool routines_delete is not offered this run";
+
+for (const { title, tools, granted } of [
+  { title: "a deleted script's schema, the native tool granted", tools: [orphanSchema], granted: true },
+  { title: "a deleted script's schema, the native tool off", tools: [orphanSchema], granted: false },
+  { title: "a deleted script's schema and the native tool, now off", tools: [orphanSchema, legacyDeleteSchema], granted: false },
+]) {
+  const frozen = [nativeSchema("script_run"), ...tools];
+
+  test(`a generation neither offers nor runs routines_delete from ${title}`, async () => {
+    const stored = structuredClone(frozen);
+    const { offered, result, deleted, snapshot } = await generationDeleting(stored, deletionBindings(granted));
+    assert.deepEqual(offered, [nativeSchema("script_run")]);
+    assert.equal(result, REFUSED_DELETION);
+    assert.deepEqual(deleted, []);
+    assert.deepEqual([snapshot.tools, snapshot.scripts], [frozen, []], "the snapshot is left as it is");
+  });
+
+  test(`a harness neither lists nor runs routines_delete from ${title}`, async () => {
+    const { request, deleted, snapshot } = harnessForSnapshot(structuredClone(frozen), [], deletionBindings(granted));
+    assert.doesNotMatch(await request("tools/list"), /"name":"(routines|schedule)_delete"/);
+    for (const spelling of SPELLINGS) {
+      assert.match(await request("tools/call", { name: spelling, arguments: DELETE_ARGUMENTS }), /unknown tool/);
+    }
+    assert.deepEqual(deleted, []);
+    assert.deepEqual(snapshot, { tools: frozen, scripts: [] }, "the snapshot is left as it is");
+  });
+}
+
+for (const { title, tools } of [
+  { title: "a deleted script's schema before the native tool's earlier name", tools: [orphanSchema, legacyDeleteSchema] },
+  { title: "a deleted script's schema after the native tool's earlier name", tools: [legacyDeleteSchema, orphanSchema] },
+  { title: "the native tool under its current name", tools: [nativeSchema("routines_delete")] },
+]) {
+  const frozen = [nativeSchema("script_run"), ...tools, nativeSchema("report_issue"), connectionSchema];
+  const expected = [nativeSchema("script_run"), nativeSchema("routines_delete"), nativeSchema("report_issue"), connectionSchema];
+
+  test(`a generation offers the granted native tool once from ${title}`, async () => {
+    const stored = structuredClone(frozen);
+    const { offered, result, deleted, snapshot } = await generationDeleting(stored, deletionBindings(true));
+    assert.deepEqual(offered, expected);
+    assert.equal(result, "deleted sch_1");
+    assert.deepEqual(deleted, ["sch_1"]);
+    assert.deepEqual([snapshot.tools, snapshot.scripts], [frozen, []], "the snapshot is left as it is");
+  });
+
+  test(`a harness lists the granted native tool once from ${title}`, async () => {
+    const { request, deleted, snapshot } = harnessForSnapshot(structuredClone(frozen), [], deletionBindings(true));
+    const { result } = JSON.parse(await request("tools/list")) as { result: { tools: Array<{ name: string; description: string; inputSchema: unknown }> } };
+    assert.deepEqual(
+      result.tools.map(({ name, description, inputSchema }) => ({ name, description, parameters: inputSchema })),
+      expected.map((tool) => tool.function),
+    );
+    assert.match(await request("tools/call", { name: "routines_delete", arguments: DELETE_ARGUMENTS }), /deleted sch_1/);
+    assert.deepEqual(deleted, ["sch_1"]);
+    assert.deepEqual(snapshot, { tools: frozen, scripts: [] }, "the snapshot is left as it is");
+  });
+}
+
+test("every routine tool a run froze stays offered once its snapshot is read back from storage", () => {
+  const frozen = schemasFor([...SCHEDULE_TOOLS]);
+  assert.deepEqual(snapshotOfferedTools(JSON.parse(JSON.stringify(frozen)) as FunctionTool[]), frozen);
+});
+
+test("a non-routine native tool frozen under its own name keeps its frozen schema", () => {
+  const earlier: FunctionTool = {
+    type: "function",
+    function: { ...nativeSchema("note_find").function, description: "an earlier description" },
+  };
+  assert.deepEqual(snapshotOfferedTools([earlier]), [earlier]);
 });

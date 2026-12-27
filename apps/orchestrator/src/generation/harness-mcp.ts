@@ -344,7 +344,7 @@ export class HarnessMcpServer {
     }
     const scope: ToolBindingScope = { orgId: agent.org_id || null, guildId: agent.guild_id, agentId: agent.id };
     const rows = await db.listBindingsCovering(scope);
-    const frozen = snapshotOfferedNames(snapshot.tools, snapshot.scripts ?? []);
+    const frozen = snapshotOfferedNames(snapshot.tools);
     const names = liveOfferedNames(frozen, rows, scope, offeredToolSettings(live.config, run.kind));
     return narrowedTools(grant.tools, names);
   }

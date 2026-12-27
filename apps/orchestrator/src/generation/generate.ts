@@ -441,9 +441,9 @@ export class RunGenerator {
     secrets: GenerationSecrets,
   ): Promise<GenerationTools> {
     const scripts = gen.snapshot.scripts ?? [];
-    const frozen = snapshotOfferedTools(gen.snapshot.tools, scripts);
+    const frozen = snapshotOfferedTools(gen.snapshot.tools);
     const offer: ToolOffer = {
-      names: await this.offeredNames(gen, frozen, scripts),
+      names: await this.offeredNames(gen, frozen),
       scripts,
       connections: mcpIndex(gen.snapshot.mcp),
     };
@@ -465,13 +465,12 @@ export class RunGenerator {
   private async offeredNames(
     gen: Generation,
     frozen: RunConfigSnapshot["tools"],
-    scripts: RunScriptSnapshot[],
   ): Promise<Set<string>> {
     const { agent, run } = gen;
     const scope: ToolBindingScope = { orgId: agent.org_id || null, guildId: agent.guild_id, agentId: agent.id };
     const rows = await this.services.db.listBindingsCovering(scope);
     await this.warnBrowseKeyMissing(gen);
-    return liveOfferedNames(snapshotOfferedNames(frozen, scripts), rows, scope, offeredToolSettings(agent.config, run.kind));
+    return liveOfferedNames(snapshotOfferedNames(frozen), rows, scope, offeredToolSettings(agent.config, run.kind));
   }
 
   /**

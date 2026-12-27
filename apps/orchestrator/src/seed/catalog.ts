@@ -48,6 +48,13 @@ export const ROUTINE_TOOL_ALIASES: ReadonlyMap<string, (typeof SCHEDULE_TOOLS)[n
   ["schedule_delete", "routines_delete"],
 ]);
 
+const RENAMED_ROUTINE_TOOLS: ReadonlySet<string> = new Set(ROUTINE_TOOL_ALIASES.values());
+
+/** Whether `name` is the current name of a routine tool that also has a legacy alias. */
+export function isRenamedRoutineTool(name: string): boolean {
+  return RENAMED_ROUTINE_TOOLS.has(name);
+}
+
 /** The name the tool called `name` is offered under: `name` itself unless it is a routine tool's alias. */
 export function offeredToolName(name: string): string {
   return ROUTINE_TOOL_ALIASES.get(name) ?? name;

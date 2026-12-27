@@ -205,7 +205,11 @@ First-class tool schemas in that snapshot come from rows whose
 `parameters` are set and whose name is no native tool's, under any
 spelling, and no connection tool's of the run. Later generations of
 the same run keep that list. Each applies the same rule to the
-snapshot it reads, and leaves the stored rows as they are.
+snapshot it reads, and leaves the stored rows as they are. A schema
+frozen under a renamed routine tool's current name (`routines_*`)
+counts as that tool only when it equals the tool's own schema, so the
+schema a deleted script leaves in the snapshot is not offered
+([SEC-107](../architecture/security-register.md#sec-107--a-script-named-like-a-native-tool-could-open-that-tool-without-its-grant)).
 
 ### Materialisation
 

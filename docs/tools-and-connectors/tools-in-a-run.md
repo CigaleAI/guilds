@@ -37,7 +37,9 @@ Agent flags and the run kind narrow that set:
 | `report_issue` | Always |
 
 Each turn re-reads the agent's bindings and flags. A native tool
-turned off during a run leaves it at the next turn. A run that
+turned off during a run leaves it at the next turn. So does a
+`routines_*` tool whose schema an upgrade changed after the run froze
+it under its current name; a new run offers it again. A run that
 started with `browse` keeps it while `config.browser_optimized` is on,
 even without the System One key; its calls then answer `ERROR:`
 naming the missing key. The

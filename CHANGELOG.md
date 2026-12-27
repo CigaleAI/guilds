@@ -32,7 +32,11 @@ stored catalog ids.
 **Fixed.** A script with parameters named like a native tool, under
 either spelling of a routine tool, or like a connection tool no longer
 opens or replaces that tool. It is not offered as a tool of its own;
-`script_run` still runs it, and stored scripts are unchanged
+`script_run` still runs it, and stored scripts are unchanged. Nor does
+the schema such a script leaves in a run's snapshot once it is deleted:
+a run offers a renamed routine tool frozen under its current name only
+while the frozen schema equals the tool's own, and the snapshot is
+unchanged
 ([SEC-107](docs/architecture/security-register.md#sec-107--a-script-named-like-a-native-tool-could-open-that-tool-without-its-grant)).
 
 **Changed.** Each agent now runs from an instance: migration 0040

@@ -120,9 +120,10 @@ before that tool was named could hold it, as could a run's frozen
 snapshot. The script's presence counted as permission for the name,
 while the native handler ran first. An agent with a script named
 `routines_delete` could delete its routines with that tool turned off.
-The script's schema also replaced the native tool's in the offer. A
-script named like a connection tool could route a call to the
-connection in the same way.
+The script's schema also replaced the native tool's in the offer, and
+stayed in the snapshot of a run that deleted the script. A script
+named like a connection tool could route a call to the connection in
+the same way.
 
 **Fix:** `firstClassSnapshots` in
 `apps/orchestrator/src/scripts/snapshot.ts` leaves out a script named
@@ -132,17 +133,35 @@ for new runs and frozen ones. `isToolOffered` in
 `apps/orchestrator/src/toolbox/index.ts` lets a native or connection
 name through only by its own grant, for a model's call and a harness's.
 `snapshotOfferedTools` in
-`apps/orchestrator/src/generation/offered-tools.ts` drops from a
-frozen run's tools each one equal to the schema that a script of its
-snapshot, named like a native tool, has as a tool of its own. A native
-tool frozen under the same name keeps its schema and its grant.
-`script_run` still runs such a script by name, and no
-stored script or snapshot is changed.
+`apps/orchestrator/src/generation/offered-tools.ts` filters a frozen
+run's tools on read before deduplication, offering, live narrowing,
+and authority: an entry under a routine tool's legacy alias spelling
+is always native (prior builds rejected scripts under those names)
+and is offered under the tool's current name and schema; an entry
+under a renamed routine tool's current name (`routines_*`) is kept
+only when it deep-equals the shipped native schema, so an orphan
+schema left by a deleted script or a colliding script schema never
+opens or displaces that native tool. Every other native tool frozen
+under its own name keeps its frozen schema. `script_run` still runs a
+stored script by name, and the filter changes no stored script or
+snapshot.
+
+**Limit:** because a run snapshot stores no provenance for its tools,
+a genuine frozen `routines_*` entry under its current name is
+recognised by exact equality to the shipped contract. A future change
+to a `routines_*` tool's schema makes in-flight runs that froze the
+old `routines_*` contract under its current name stop offering it
+until a new run starts (fails closed).
+`fixtures/compat/http/routes.json` pins the contract of every routine
+tool, so a change to a pinned contract is visible in review.
+
 `apps/orchestrator/test/unit/script-name-collisions.test.ts` calls
 `routines_delete` and `schedule_delete` with the grant on and off,
 directly, through the harness server, and in a generation of a frozen
-run, and checks the offered schemas, `script_run`, and a connection
-tool's name.
+run, with the script present and with only its schema left. It checks
+the offered schemas, `script_run`, a connection tool's name, that
+every routine tool schema still equals its contract once read from
+storage, and that non-routine native tools keep their frozen schemas.
 
 ## SEC-106 — An access proposal bound to stored tool ids could approve another access state
 
