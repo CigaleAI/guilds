@@ -543,7 +543,7 @@ export async function listMcpTools(pool: Queryable, connectionId: string): Promi
   return result.rows;
 }
 
-/** Inserts `tools`, at least one, as listed by `connection` at `now`, in one statement. */
+/** Inserts `tools`, at least one, as listed by `connection` at `now`, in one statement. Raises RowMissing when a row is not written. */
 async function insertMcpTools(
   client: pg.PoolClient,
   connection: Pick<McpConnectionRow, "id" | "mcp_server_id">,
@@ -564,7 +564,7 @@ async function insertMcpTools(
     );
     return `($${id}, $1, $2, $${id + 1}, $${id + 2}, $${id + 3}, $${id + 4}::jsonb, $3, $${id + 5}, $${id + 6})`;
   });
-  await client.query(
+  const inserted = await client.query(
     `INSERT INTO mcp_tools (
        id, connection_id, mcp_server_id, remote_name, namespaced_name,
        description, input_schema, listed_at, read_only_hint, destructive_hint
@@ -572,12 +572,15 @@ async function insertMcpTools(
      VALUES ${rows.join(", ")}`,
     values,
   );
+  if (inserted.rowCount !== tools.length) {
+    throw new RowMissing("mcp tool insert failed");
+  }
 }
 
 /**
  * Replaces a connection's stored tools with the ones `listing` holds, listed at `now`, and turns
- * off its `startOff` tools that have no binding at their owner. Both commit together: a failure
- * leaves the stored tools and the bindings as they were.
+ * off its `startOff` tools that have no binding at their owner. Both commit together: a failure,
+ * or a row that is not written, leaves the stored tools and the bindings as they were.
  */
 export async function storeMcpToolListing(
   pool: Queryable,

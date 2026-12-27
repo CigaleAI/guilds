@@ -114,13 +114,19 @@ export async function getBinding(pool: Queryable, key: BindingKey): Promise<Bind
   return result.rows[0] ?? null;
 }
 
-/** Turns off, at `owner`, each of the MCP tools `namespacedNames` that has no binding there; a binding already there stays as it is. */
+/**
+ * Turns off, at `owner`, each of the MCP tools `namespacedNames` that has no binding there; a
+ * binding already there stays as it is, on or off. Raises RowMissing when a tool still has none.
+ */
 export async function insertToolOffBindingsIfAbsent(
   pool: Queryable,
   owner: Pick<BindingKey, "scope" | "scopeId">,
   namespacedNames: string[],
   now: Date,
 ): Promise<void> {
+  if (namespacedNames.length === 0) {
+    return;
+  }
   const [orgId, guildId, agentId] = ownerRefs(owner.scope, owner.scopeId);
   await pool.query(
     `INSERT INTO bindings (
@@ -142,6 +148,20 @@ export async function insertToolOffBindingsIfAbsent(
       stamp(now),
     ],
   );
+  // The rows inserted do not tell a tool already bound from one whose row was not written.
+  const unbound = await pool.query(
+    `SELECT 1 FROM unnest($1::text[]) AS tool(namespaced_name)
+     WHERE NOT EXISTS (
+       SELECT 1 FROM bindings
+       WHERE catalog_kind = 'mcp_tool' AND catalog_id = tool.namespaced_name
+         AND scope = $2 AND ($2 = 'platform' OR scope_id = $3)
+     )
+     LIMIT 1`,
+    [namespacedNames, owner.scope, owner.scopeId],
+  );
+  if (unbound.rows.length > 0) {
+    throw new RowMissing("binding insert failed");
+  }
 }
 
 /** A scope's binding of one catalog entry, locked for the rest of the transaction `db` runs. */

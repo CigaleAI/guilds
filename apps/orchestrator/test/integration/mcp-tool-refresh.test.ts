@@ -31,6 +31,7 @@ const LISTED_AT = new Date("2026-11-02T08:00:00.000Z");
 const RELISTED_AT = new Date("2026-11-02T09:00:00.000Z");
 const TOOL_INSERT = /^\s*INSERT INTO mcp_tools/;
 const BINDING_INSERT = /^\s*INSERT INTO bindings/;
+const BINDING_CHECK = /^\s*SELECT .*\bNOT EXISTS \(\s*SELECT 1 FROM bindings/s;
 const TOOL_DELETE = /^\s*DELETE FROM mcp_tools/;
 
 const dbName = uniqueDbName("agent_platform_mcp_tool_refresh");
@@ -193,7 +194,7 @@ async function toolBindings(prefix: string): Promise<Array<Record<string, unknow
   return result.rows;
 }
 
-test("off_bindings_are_written_for_unbound_tools_alone_in_one_statement", { timeout: 60_000 }, async () => {
+test("off_bindings_are_written_for_unbound_tools_alone_in_one_insert_and_one_check", { timeout: 60_000 }, async () => {
   const owner = { scope: "org", scopeId: (await notionLogin("org_off")).owner_id };
   await database.pool.query(
     `INSERT INTO bindings (id, catalog_kind, catalog_id, scope, scope_id, org_id, enabled, created_at, updated_at)
@@ -203,7 +204,9 @@ test("off_bindings_are_written_for_unbound_tools_alone_in_one_statement", { time
   const [on] = await toolBindings("off_");
   const statements: string[] = [];
   await insertToolOffBindingsIfAbsent(recordStatements(database.pool, statements), owner, ["off_a", "off_b", "off_c"], LISTED_AT);
-  assert.equal(statements.length, 1);
+  assert.equal(statements.length, 2);
+  assert.equal(matching(statements, BINDING_INSERT), 1);
+  assert.equal(matching(statements, BINDING_CHECK), 1);
   const written = await toolBindings("off_");
   assert.deepEqual(written.map((row) => [row.catalog_id, row.enabled]), [["off_a", false], ["off_b", true], ["off_c", false]]);
   assert.deepEqual(written[1], on);
@@ -225,6 +228,35 @@ test("off_bindings_are_written_for_unbound_tools_alone_in_one_statement", { time
 
   await insertToolOffBindingsIfAbsent(database.pool, owner, ["off_a", "off_b", "off_c"], RELISTED_AT);
   assert.deepEqual(await toolBindings("off_"), written);
+});
+
+test("no_tool_to_turn_off_runs_no_statement", { timeout: 60_000 }, async () => {
+  const statements: string[] = [];
+  await insertToolOffBindingsIfAbsent(recordStatements(database.pool, statements), { scope: "platform", scopeId: null }, [], LISTED_AT);
+  assert.deepEqual(statements, []);
+});
+
+test("a_skipped_off_binding_raises_row_missing_though_other_owners_have_one", { timeout: 60_000 }, async () => {
+  const platform = { scope: "platform", scopeId: null };
+  const org = { scope: "org", scopeId: (await notionLogin("org_skipped")).owner_id };
+  const other = { scope: "org", scopeId: (await notionLogin("org_unskipped")).owner_id };
+  await insertToolOffBindingsIfAbsent(database.pool, platform, ["skippedoff_a"], LISTED_AT);
+  await insertToolOffBindingsIfAbsent(database.pool, other, ["skippedoff_a", "skippedoff_b"], LISTED_AT);
+  const written = await toolBindings("skippedoff_");
+  await database.pool.query(
+    `CREATE FUNCTION skip_off_binding() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$`,
+  );
+  await database.pool.query(
+    `CREATE TRIGGER skip_off_binding BEFORE INSERT ON bindings FOR EACH ROW EXECUTE FUNCTION skip_off_binding()`,
+  );
+  try {
+    await assert.rejects(insertToolOffBindingsIfAbsent(database.pool, org, ["skippedoff_a"], LISTED_AT), RowMissing);
+    await assert.rejects(insertToolOffBindingsIfAbsent(database.pool, platform, ["skippedoff_a", "skippedoff_b"], LISTED_AT), RowMissing);
+    await insertToolOffBindingsIfAbsent(database.pool, platform, ["skippedoff_a"], LISTED_AT);
+  } finally {
+    await database.pool.query("DROP FUNCTION skip_off_binding() CASCADE");
+  }
+  assert.deepEqual(await toolBindings("skippedoff_"), written);
 });
 
 test("off_bindings_at_the_platform_hold_no_owner_and_are_written_once", { timeout: 60_000 }, async () => {
@@ -255,8 +287,17 @@ test("a_listing_and_its_off_bindings_are_stored_in_one_transaction_and_an_explic
   await storeMcpToolListing(recordStatements(database.pool, statements), login.id, { tools: listed, startOff }, RELISTED_AT);
   assert.deepEqual(
     statements.map((text) => text.trim().split(/\s+/).slice(0, 3).join(" ")),
-    ["BEGIN", "SELECT id, mcp_server_id", "DELETE FROM mcp_tools", "INSERT INTO mcp_tools", "INSERT INTO bindings", "COMMIT"],
+    [
+      "BEGIN",
+      "SELECT id, mcp_server_id",
+      "DELETE FROM mcp_tools",
+      "INSERT INTO mcp_tools",
+      "INSERT INTO bindings",
+      "SELECT 1 FROM",
+      "COMMIT",
+    ],
   );
+  assert.equal(matching(statements, BINDING_CHECK), 1);
   assert.equal((await listMcpTools(database.pool, login.id)).length, 100);
   assert.deepEqual(
     (await toolBindings("together_")).map((row) => [row.catalog_id, row.scope_id, row.enabled]),
@@ -315,6 +356,7 @@ test("an_agents_page_stores_a_stale_listing_in_one_insert_and_lists_nothing_for_
       assert.equal(listings, listing);
       assert.equal(matching(statements, TOOL_INSERT), 1);
       assert.equal(matching(statements, BINDING_INSERT), 1);
+      assert.equal(matching(statements, BINDING_CHECK), 1);
       const card = (page.json().access.mcp as Array<{ slug: string; tools: Array<{ enabled: boolean }> }>).find(
         (row) => row.slug === "notion",
       );

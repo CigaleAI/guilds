@@ -274,7 +274,9 @@ starts and access views read the stored list, and list again once it
 is 10 minutes old. A new listing replaces the stored one whole, in one
 transaction with the Off switches of its tools that start Off. A
 failure there, in listing or in storing, keeps the stored list and
-switches, and the next read lists again. A listing of more than 200
+switches, and the next read lists again. Storing fails when any tool
+of the listing is not written, or any tool that starts Off has no
+switch at the login's owner afterwards. A listing of more than 200
 tools, or a reply over 1 MB, is an error.
 
 The model sees a tool as `<tool_prefix>_<name>`. The prefix is the

@@ -49,6 +49,19 @@ There is one bundle for each tester: `dev`, `lead`, and `emmanuel`.
 tool. `test_new` says it is destructive, so it
 [starts Off](../tools-and-connectors/connectors.md#what-starts-off).
 
+These are the names the connector lists. The app shows each one after
+the connector's
+[tool prefix](../tools-and-connectors/connectors.md#tools-of-a-login),
+`teststale<tester>`, and a `_`. For `dev`:
+
+| The connector lists | The app shows |
+| --- | --- |
+| `test_kept` | `teststaledev_test_kept` |
+| `test_removed` | `teststaledev_test_removed` |
+| `test_new` | `teststaledev_test_new` |
+| `test_private_dev_notes` | `teststaledev_test_private_dev_notes` |
+| `test_private_dev_files` | `teststaledev_test_private_dev_files` |
+
 Use only your own bundle. The users share no organisation, so none
 sees another's guild, agents, or logins. A refresh happens once for
 each bundle, and the first page that shows the guild's login uses it
@@ -75,16 +88,17 @@ operator again, set `guilds-user-id` to `user_operator`.
 ### Inspect refreshed access
 
 1. Under **Integrations**, find `test-stale-<tester>` and show its
-   tools.
-2. `test_new` is there, and its switch is off.
-3. `test_removed` is not there.
-4. `test_kept` is there, and its switch is on.
+   tools. Each name starts with `teststale<tester>_`.
+2. `teststale<tester>_test_new` is there, and its switch is off.
+3. `teststale<tester>_test_removed` is not there.
+4. `teststale<tester>_test_kept` is there, and its switch is on.
 
 ### Reopen after refresh
 
 1. Reload the page and show the connector's tools again.
-2. `test_kept` is still on, and `test_new` still off.
-3. No tool named `test_private_…` is there.
+2. `teststale<tester>_test_kept` is still on, and
+   `teststale<tester>_test_new` still off.
+3. No tool named `teststale<tester>_test_private_…` is there.
 
 To see that the private tools exist, open
 `test-stale-peer-<tester>` in the same guild: its **Tools** tab has

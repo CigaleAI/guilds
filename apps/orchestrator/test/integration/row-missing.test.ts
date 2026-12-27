@@ -12,7 +12,7 @@ import {
   updateNoteContent,
 } from "../../src/db/artifacts.js";
 import { insertAttachment } from "../../src/db/attachments.js";
-import { upsertPlatformBinding } from "../../src/db/bindings.js";
+import { insertToolOffBindingsIfAbsent, upsertPlatformBinding } from "../../src/db/bindings.js";
 import type { Database } from "../../src/db/client.js";
 import { insertCollection, insertRecord, updateRecordBody } from "../../src/db/collections.js";
 import { connect } from "../../src/seed/connect.js";
@@ -348,6 +348,14 @@ describe("RowMissing", { concurrency: 1 }, () => {
       message: "schedule insert failed",
     },
     {
+      name: "an Off binding insert that writes no row raises RowMissing",
+      table: "bindings",
+      event: "INSERT",
+      write: () =>
+        insertToolOffBindingsIfAbsent(database.pool, { scope: "agent", scopeId: AGENT }, ["notion_off"], new Date()),
+      message: "binding insert failed",
+    },
+    {
       name: "a binding upsert that inserts no row raises RowMissing",
       table: "bindings",
       event: "INSERT",
@@ -537,6 +545,17 @@ describe("RowMissing", { concurrency: 1 }, () => {
       name: "a tool listing for a missing mcp connection raises RowMissing",
       write: () => storeMcpToolListing(database.pool, "conn_missing", { tools: [], startOff: null }, new Date()),
       message: "mcp connection not found",
+    },
+    {
+      name: "a tool listing whose insert writes no row raises RowMissing",
+      table: "mcp_tools",
+      event: "INSERT",
+      write: async () => {
+        const { id } = await connectMcp(database.pool, newConnection("conn_listing", "org_home"), new Date());
+        const tool = { remote_name: "skipped", namespaced_name: "notion_skipped", description: "", input_schema: {} };
+        await storeMcpToolListing(database.pool, id, { tools: [tool], startOff: null }, new Date());
+      },
+      message: "mcp tool insert failed",
     },
     {
       name: "an issue insert that writes no row raises RowMissing",
