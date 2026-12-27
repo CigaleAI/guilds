@@ -1,0 +1,45 @@
+# The stale connector of a preview (docs/contributing/preview-stale-mcp.md), merged after
+# docker-compose.preview.yml when the preview carries it. The sidecar publishes no port and has no
+# route out: the orchestrator reaches it on their own network.
+services:
+  stale-mcp:
+    # The orchestrator image's Node (apps/orchestrator/Dockerfile).
+    image: node:24.21.0-bookworm-slim@sha256:2fe369e969550cde8e867afc3fe370b260140cab4a23d467074295b42163d553
+    command: ["node", "/srv/stale-mcp/server.mjs"]
+    init: true
+    user: node
+    environment:
+      STALE_MCP_SECRET: "${STALE_MCP_SECRET:?scripts/preview-stack.sh up generates it}"
+    volumes:
+      - ./scripts/preview/stale-mcp:/srv/stale-mcp:ro
+    networks:
+      stale-mcp:
+        aliases:
+          - test-stale.invalid
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8083/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    restart: "no"
+
+  orchestrator:
+    networks:
+      - default
+      - stale-mcp
+    depends_on:
+      stale-mcp:
+        condition: service_healthy
+
+networks:
+  # The orchestrator refuses an MCP endpoint at a private address, so the sidecar's address is in a
+  # range kept for documentation (RFC 5737), which is not private and which no host on the internet has.
+  stale-mcp:
+    internal: true
+    ipam:
+      config:
+        - subnet: 198.51.100.0/29

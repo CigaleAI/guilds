@@ -217,6 +217,9 @@ For the people who change the code.
 - [Preview with a scripted Studio coach](contributing/preview-fake-coach.md)
   — test users, guilds, and a scripted model for walking Studio across
   guilds
+- [Preview with a stale connector](contributing/preview-stale-mcp.md)
+  — test users, agents, and a connector whose tools changed since they
+  were last listed
 - [Code guidelines](contributing/code-guidelines.md) — names,
   functions, boundaries, docs
 - [The rules in brief](contributing/rules-in-brief.md) — the code
