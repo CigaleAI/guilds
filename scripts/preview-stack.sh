@@ -19,9 +19,14 @@
 #   PREVIEW_RUNTIME_IMAGE  the agent runtime image, pulled; ghcr.io/cigaleai/guilds-agent-runtime:latest by default.
 #                          The preview runs it with this checkout's agent scripts, in an image built locally
 #   PREVIEW_PORT           the orchestrator's loopback port; 18090 by default. `down` reads it too
+#   PREVIEW_STALE_MCP      1 adds a connector with stale tool listings to the preview
+#                          (docs/contributing/preview-stale-mcp.md); any other value leaves it out
 #
 # The preview's agents may have two instances each (MAX_INSTANCES_PER_AGENT=2, written to the copy's
 # .env only), so a reviewer can add a second instance; an install keeps its default of one.
+#
+# Unset in the preview workflow (.github/workflows/preview.yml), PREVIEW_STALE_MCP is 1 when the pull
+# request whose event started the job carries the `preview-stale-mcp` label, read from GITHUB_EVENT_PATH.
 set -euo pipefail
 
 # The stack takes its values from the copy's .env, never from the caller's shell or a Makefile's exports.
@@ -42,6 +47,7 @@ export ORCHESTRATOR_PORT="$port"
 export HARNESS_MCP_PORT="$((port + 1))"
 base="http://127.0.0.1:$port"
 compose=(docker compose --project-name "$project" -f docker-compose.yml -f docker-compose.preview.yml)
+logged=(orchestrator caddy cloudflared)
 
 fail() {
   echo "preview: $*" >&2
@@ -52,6 +58,8 @@ remove_preview() {
   if [[ -f "$tree/.env" ]]; then
     (cd "$tree" && "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1) || true
   fi
+  # `down` reads no optional Compose file, so it leaves the network one of them adds.
+  docker network rm "${project}_stale-mcp" >/dev/null 2>&1 || true
   docker image rm "$ORCHESTRATOR_IMAGE" >/dev/null 2>&1 || true
   rm -f "$tree/$hash_file"
   # PostgreSQL's files can belong to another user on Linux.
@@ -64,7 +72,7 @@ remove_failed_preview() {
   local status=$?
   if [[ $status -ne 0 ]]; then
     if [[ -f "$tree/.env" ]]; then
-      (cd "$tree" && "${compose[@]}" logs --tail 40 orchestrator caddy cloudflared >&2 2>/dev/null) || true
+      (cd "$tree" && "${compose[@]}" logs --tail 40 "${logged[@]}" >&2 2>/dev/null) || true
     fi
     remove_preview
   fi
@@ -138,6 +146,41 @@ runtime_with_checkout_scripts() {
   echo "$tag"
 }
 
+# Whether this preview carries the stale connector: PREVIEW_STALE_MCP when set, else the label on the
+# pull request of the workflow event that started the job.
+wants_stale_mcp() {
+  if [[ -n "${PREVIEW_STALE_MCP+set}" ]]; then
+    [[ "$PREVIEW_STALE_MCP" == 1 ]]
+    return
+  fi
+  [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] || return 1
+  python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-stale-mcp" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
+}
+
+# Adds the stale connector's container to the preview. The secret its logins' tokens are made from is
+# this preview's own and is written to no file.
+add_stale_mcp() {
+  STALE_MCP_SECRET="$(python3 -c 'import secrets; print("stale_" + secrets.token_hex(16))')"
+  export STALE_MCP_SECRET
+  compose+=(-f docker-compose.preview-stale-mcp.yml)
+  logged+=(stale-mcp)
+}
+
+# Adds each tester's bundle on the stale connector. The seed runs in the orchestrator's container, on
+# a copy that is no part of its image, with the secret on stdin.
+seed_stale_mcp() {
+  local folder=scripts/preview/stale-mcp
+  if ! {
+    "${compose[@]}" exec -T orchestrator mkdir -p "/app/$folder" </dev/null &&
+      "${compose[@]}" cp "$folder/fixture.mjs" "orchestrator:/app/$folder/fixture.mjs" &&
+      "${compose[@]}" cp "$folder/seed.ts" "orchestrator:/app/$folder/seed.ts" &&
+      printf '%s\n' "$STALE_MCP_SECRET" |
+      "${compose[@]}" exec -T orchestrator node --import tsx "/app/$folder/seed.ts"
+  } >&2; then
+    fail "the stale connector could not be seeded"
+  fi
+}
+
 up() {
   for name in PREVIEW_PASSWORD PREVIEW_MODEL_KEY PREVIEW_MODEL; do
     [[ -n "${!name:-}" ]] || fail "$name is required"
@@ -145,6 +188,8 @@ up() {
   local provider="${PREVIEW_MODEL%%/*}"
   [[ -n "$provider" && "$PREVIEW_MODEL" == "$provider"/?* ]] || fail "PREVIEW_MODEL must be a {provider}/{model} id"
   export PREVIEW_MODEL_KEY PREVIEW_MODEL
+  local stale_mcp=""
+  if wants_stale_mcp; then stale_mcp=1; fi
 
   remove_preview
   trap remove_failed_preview EXIT
@@ -152,6 +197,7 @@ up() {
   # A copy of the checkout as git sees it: tracked files and new ones, nothing ignored.
   (cd "$repo" && git ls-files -co --exclude-standard -z | tar --null -T - -cf - 2>/dev/null) | tar -xf - -C "$tree"
   cd "$tree"
+  if [[ -n "$stale_mcp" ]]; then add_stale_mcp; fi
 
   [[ -f .env ]] || ./setup.sh --env-only >/dev/null
   scripts/images.sh opensandbox >&2
@@ -212,6 +258,9 @@ up() {
       fail "the preview agent could not be created"
     check_instance_room "$org" "$guild"
   fi
+
+  # After every seed over loopback: it adds users, and a request that names no user is then refused.
+  if [[ -n "$stale_mcp" ]]; then seed_stale_mcp; fi
 
   # From outside: the tunnel's hostname can take a while to resolve.
   local code=""

@@ -286,6 +286,13 @@ when it did not, and rejects when the stop failed. An extension's
 provider returns `"verified"` only when no process of the seat's
 instance is left.
 
+**Fixed.** An agent's page opens faster when a login with many tools
+lists them again: the listing, and the Off switches of the tools that
+start Off, are stored in a few database statements instead of several
+for each tool. The two are stored together: when either cannot be, or
+is stored only in part, the login keeps its previous tools and
+switches and lists its tools again on its next use.
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.

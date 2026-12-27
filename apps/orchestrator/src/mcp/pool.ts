@@ -19,12 +19,11 @@ import {
   type RemoteInfo,
   type RemoteSession,
 } from "../connectors/types.js";
-import type { McpConnectionRow, McpToolRow } from "../db/mcp.js";
+import type { McpConnectionRow, McpToolRow, McpToolsOff } from "../db/mcp.js";
 import type { ConnectionSettings } from "../db/schema/index.js";
 import type { Queryable } from "../db/pg.js";
 import { utcMonth } from "../db/usage.js";
 import { TOKEN_REFRESH_MS } from "../github/tokens.js";
-import { newId } from "../lib/ids.js";
 import { isJsonValue, type JsonObject, type JsonValue } from "../lib/json.js";
 import { omitEmptyOptionalStrings } from "../lib/tool-schema.js";
 import { proxyFetch, type FetchFn } from "../net/http.js";
@@ -63,6 +62,17 @@ function latestListedAt(rows: McpToolRow[]): number | null {
     }
   }
   return latest > 0 ? latest : null;
+}
+
+/** The tools of a login's listing that start Off, at the login's owner; null when there are none, or no owner to hold them. */
+function toolsStartingOff(connection: McpConnectionRow, offered: ListedServerTool[]): McpToolsOff | null {
+  const scope = connection.owner_scope;
+  const scopeId = scope === "platform" ? null : connection.owner_id;
+  if (scope !== "platform" && scopeId === null) {
+    return null;
+  }
+  const namespacedNames = offered.filter((tool) => !tool.default_enabled).map((tool) => tool.namespaced_name);
+  return namespacedNames.length > 0 ? { owner: { scope, scopeId }, namespacedNames } : null;
 }
 
 function serverUrl(server: LoadedConnector): string {
@@ -219,29 +229,6 @@ export class McpPool {
       return true;
     }
     return false;
-  }
-
-  /** Writes an Off overlay at the login's owner for each listed tool that starts Off, unless one is there. */
-  private async writeDefaultOff(connection: McpConnectionRow, offered: ListedServerTool[], now: Date): Promise<void> {
-    const ownerScope = connection.owner_scope;
-    const scopeId = ownerScope === "platform" ? null : connection.owner_id;
-    if (ownerScope !== "platform" && scopeId === null) {
-      return;
-    }
-    const off = new Set(offered.filter((tool) => !tool.default_enabled).map((tool) => tool.namespaced_name));
-    for (const namespacedName of off) {
-      await this.database.insertBindingIfAbsent(
-        {
-          bindingId: newId("bind"),
-          catalogKind: "mcp_tool",
-          catalogId: namespacedName,
-          scope: ownerScope,
-          scopeId,
-          enabled: false,
-        },
-        now,
-      );
-    }
   }
 
   /** The endpoint's session for a saved login: pooled, inside the auth retry, dropped on error. */
@@ -455,8 +442,8 @@ export class McpPool {
       read_only_hint: tool.read_only_hint,
       destructive_hint: tool.destructive_hint,
     }));
-    await this.database.replaceMcpTools(login.connection.id, listed, now);
-    await this.writeDefaultOff(login.connection, offered, now);
+    const startOff = toolsStartingOff(login.connection, offered);
+    await this.database.storeMcpToolListing(login.connection.id, { tools: listed, startOff }, now);
     this.syncedAt.set(login.connection.id, now.getTime());
     return listed;
   }
