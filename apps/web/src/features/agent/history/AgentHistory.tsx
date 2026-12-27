@@ -3,7 +3,7 @@ import { History, MessagesSquare, Plus, Repeat, User, type LucideIcon } from "lu
 import { useMemo, useState } from "react";
 import { useAgentRuns } from "../../../api/queries/runs";
 import { useAgentSchedules } from "../../../api/queries/schedules";
-import type { Run, RunKind } from "../../../api/types/runs";
+import type { RunKind, RunSummary } from "../../../api/types/runs";
 import { clockTime, dayKey, dayLabel, isoTime } from "../../../app/format";
 import {
   Button,
@@ -62,7 +62,7 @@ export function AgentHistoryList({ selectedId, onSelect }: AgentHistoryListProps
   const listed = filter === "all" ? sorted : sorted.filter((run) => run.kind === filter);
   const visible = listed.slice(0, shown);
   const days = useMemo(() => {
-    const groups: { key: string; label: string; runs: Run[] }[] = [];
+    const groups: { key: string; label: string; runs: RunSummary[] }[] = [];
     for (const run of visible) {
       const key = dayKey(run.created_at);
       const last = groups.at(-1);

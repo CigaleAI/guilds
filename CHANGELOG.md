@@ -8,6 +8,10 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** `GET /api/agents/:id/runs?view=summary` lists an agent's
+runs without their `config_snapshot`. The app lists runs with it, so an
+agent with many runs loads its sessions faster.
+
 **Changed.** The platform Guidelines describe what an agent can do in
 its writable repositories, and leave branch naming, pushes, pull
 requests, review, and delivery to its Task. **Breaking for a guild that
