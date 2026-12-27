@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -12,7 +13,9 @@ import {
   agentDirectory,
   agentMinimum,
   agentNeedsOf,
+  agentsBySlot,
   agentsMinimum,
+  allocatedWorkspaceMib,
   belowMinimumMessage,
   carriesHarness,
   harnessMissingMessage,
@@ -26,8 +29,10 @@ import {
   sizeMeets,
   slotPorts,
   validateMachineInput,
+  type MachineAgent,
   type MachineRow,
 } from "../../src/machines/index.js";
+import { machineItem } from "../../src/machines/service.js";
 
 const CUSTOM: MachineRow = {
   id: "mach_1",
@@ -191,6 +196,37 @@ test("a machine's planned load sums its agents' minimums, against its size times
   });
 });
 
+function machineAgent(id: string, slots: number[], overrides: Partial<MachineAgent> = {}): MachineAgent {
+  return {
+    id,
+    name: id,
+    guild_id: "g_1",
+    guild_name: "guild",
+    slot: slots[0] ?? 0,
+    slots,
+    browser: false,
+    model: null,
+    harness: null,
+    max_workspace_mib: 10240,
+    ...overrides,
+  };
+}
+
+test("a machine's reserved disk and planned load count each agent once per slot its instances take", () => {
+  const twoByTwo = [machineAgent("a_1", [0, 1]), machineAgent("a_2", [2, 3], { browser: true })];
+  assert.equal(allocatedWorkspaceMib(twoByTwo), 4 * 10240);
+  assert.equal(allocatedWorkspaceMib([machineAgent("a_1", [0]), machineAgent("a_2", [1], { max_workspace_mib: 2048 })]), 10240 + 2048);
+  assert.equal(allocatedWorkspaceMib([]), 0);
+  assert.deepEqual(plannedLoad(agentsBySlot(twoByTwo)), { cpu: 2 * 0.5 + 2 * 1, memory_mib: 2 * 256 + 2 * 2048 });
+  const item = machineItem({ ...CUSTOM, agents: twoByTwo }, new Set(["g_1"]));
+  assert.equal(item.allocated_workspace_mib, 4 * 10240);
+  assert.equal(item.planned_cpu, 3);
+  assert.equal(item.planned_mib, 2 * 256 + 2 * 2048);
+  const hidden = machineItem({ ...CUSTOM, agents: twoByTwo }, new Set());
+  assert.equal(hidden.allocated_workspace_mib, 4 * 10240, "hidden agents' instances reserve their disk too");
+  assert.equal(hidden.hidden_slots, 4);
+});
+
 test("the boot layout destroys per-agent sandboxes and moves each home into its machine's directory", async () => {
   const root = tempDir("guilds-layout-");
   mkdirSync(path.join(root, "a_1", ".browser"), { recursive: true });
@@ -276,5 +312,5 @@ test("a machine body: each refusal names what is wrong", () => {
 
 test("a machine's directory is under the workspace root, and an agent's home in its machine's", () => {
   assert.equal(machineDirectory("/srv/workspaces", "mach_1"), path.join("/srv/workspaces", "mach_1"));
-  assert.equal(agentDirectory("/srv/workspaces", "mach_1", "a_1"), path.join("/srv/workspaces", "mach_1", "a_1"));
+  assert.equal(agentDirectory("/srv/workspaces", "mach_1", primaryInstanceId("a_1")), path.join("/srv/workspaces", "mach_1", "a_1"));
 });

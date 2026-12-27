@@ -25,6 +25,7 @@ import { connectionTools } from "../mcp/service.js";
 import { collectionCatalog, collectionCatalogShownTo, type CatalogCollection } from "../artifacts/collections.js";
 import { promptHash, schemasOffer, toolName } from "../prompts/index.js";
 
+import { primaryInstanceId } from "../lib/instance-ids.js";
 import type { FunctionTool } from "../lib/tool-schema.js";
 import type { ScriptCatalogItem } from "../scripts/catalog.js";
 
@@ -140,7 +141,7 @@ async function projectState(
     scripts: await deps.scripts.catalog(agentId),
     maxToolCalls: Number(config.max_tool_calls ?? 50),
     connectors: previewConnectorState(await deps.db.agentLogins(agent)),
-    repositories: repositories?.length ? stateRepositories(repositories, agentId) : null,
+    repositories: repositories?.length ? stateRepositories(repositories, primaryInstanceId(agentId)) : null,
   });
   return { state, projected_at: projectedAt, repositories };
 }

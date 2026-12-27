@@ -300,7 +300,11 @@ export async function writeAgentHostFile(
   if (name !== MEMORY_KEY) {
     throw new ArtifactError("artifact not found", 404);
   }
-  const { row, href } = await writeMemory(store, actor, agentId, { content, detail: `host ${actor.actorName}` });
+  const { row, href } = await writeMemory(store, actor, agentId, {
+    content,
+    detail: `host ${actor.actorName}`,
+    ...(write.expectedVersion !== undefined ? { expectedVersion: write.expectedVersion } : {}),
+  });
   const payload = { path: name, content, display_path: href };
   return withFileMeta(services, actor, agentId, { payload, kind: "memory", version: row.version });
 }

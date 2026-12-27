@@ -7,6 +7,7 @@ export function fakeToolboxDatabase(overrides: Partial<ToolboxDatabase> = {}): T
   return {
     updateRunScripts: async () => {},
     mergeRunMetadata: async () => {},
+    getRunMemoryState: async () => ({}),
     markHarnessLogin: async () => {},
     clearHarnessLogin: async () => {},
     ...overrides,

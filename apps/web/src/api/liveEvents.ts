@@ -80,7 +80,11 @@ function isAgentBrief(value: unknown): value is AgentBrief {
 }
 
 function isActiveAgent(value: unknown): value is GroupChatState["active_agents"][number] {
-  return isJsonObject(value) && hasFields(value, ["id", "name"], isString);
+  return (
+    isJsonObject(value) &&
+    hasFields(value, ["id", "name"], isString) &&
+    (value.run_id === undefined || isString(value.run_id))
+  );
 }
 
 function isDeliveryError(value: unknown): value is DeliveryError {

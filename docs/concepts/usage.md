@@ -111,6 +111,13 @@ credentials' usage callback, when one is set. A failing callback is
 logged and never fails the run
 ([Extension points](../architecture/extension-points.md)).
 
+### Instances
+
+Usage counts one logical agent across its
+[instances](agents.md#instances). The agent's disk is the sum of its
+instances' homes; `GET /api/agents/:agent_id/instances` gives each
+one's `workspace_mib`.
+
 ## In the app
 
 - **Agent › Usage**: the agent's totals since it was made, across every

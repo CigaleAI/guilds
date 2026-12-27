@@ -7,6 +7,7 @@ import {
   loadToolConfig,
   parseHarnessesOff,
 } from "../../src/config/index.js";
+import { OPEN_POLICY, openPolicy } from "../../src/policy/index.js";
 import { HEX_MASTER_KEY, tempDir, testEnv } from "../helpers/env.js";
 
 test("loadConfig requires env, existing dirs, and a 32-byte master key", () => {
@@ -44,6 +45,8 @@ test("a refused setting throws a ConfigError that names the setting", () => {
     [{}, "DATABASE_URL"],
     [testEnv("postgresql://example", { ...base, TEMPLATES_ROOT: "/no/such/templates" }), "TEMPLATES_ROOT"],
     [testEnv("postgresql://example", { ...base, MAX_CONCURRENT_GENERATIONS: "-1" }), "MAX_CONCURRENT_GENERATIONS"],
+    [testEnv("postgresql://example", { ...base, MAX_INSTANCES_PER_AGENT: "9" }), "MAX_INSTANCES_PER_AGENT"],
+    [testEnv("postgresql://example", { ...base, MAX_INSTANCES_PER_AGENT: "0" }), "MAX_INSTANCES_PER_AGENT"],
     [testEnv("postgresql://example", { ...base, SECRETS_MASTER_KEY: "short" }), "SECRETS_MASTER_KEY"],
     [testEnv("postgresql://example", { ...base, AUTH_MODE: "trusted-header" }), "TRUSTED_PROXY_SECRET"],
   ];
@@ -219,4 +222,14 @@ test("an MCP port that is not a TCP port, and an MCP URL a harness could not tak
   for (const url of ["ftp://host/x", "http://user:pass@host", "http://host/x?token=1", "http://host/#x", "host:8090", "http://host/a b"]) {
     assert.throws(() => configWith({ HARNESS_MCP_URL: url }), (error: unknown) => error instanceof ConfigError && error.setting === "HARNESS_MCP_URL", url);
   }
+});
+
+test("an agent has one instance unless MAX_INSTANCES_PER_AGENT allows more, up to 8, under core's policy", async () => {
+  const base = { NOTES_ROOT: tempDir("guilds-notes-"), WORKSPACE_ROOT: tempDir("guilds-workspaces-") };
+  assert.equal(loadConfig(testEnv("postgresql://example", base)).maxInstancesPerAgent, 1);
+  const three = loadConfig(testEnv("postgresql://example", { ...base, MAX_INSTANCES_PER_AGENT: "3" }));
+  assert.equal(three.maxInstancesPerAgent, 3);
+  assert.equal(openPolicy(1), OPEN_POLICY);
+  assert.equal((await openPolicy(3).standing("org_home")).limits.maxInstancesPerAgent, 3);
+  assert.equal((await openPolicy(3).standing("org_home")).limits.maxAgents, null, "nothing else is capped");
 });

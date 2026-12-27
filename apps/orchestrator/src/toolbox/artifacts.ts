@@ -24,7 +24,7 @@ import {
 } from "../artifacts/notes.js";
 import type { ArtifactStore } from "../artifacts/store.js";
 import { guildsToAnnounce, type ListedTarget } from "../artifacts/access-lists.js";
-import { writeMemory } from "../artifacts/memory.js";
+import { writeMemory, writeRunMemory } from "../artifacts/memory.js";
 import type { ArtifactRow } from "../db/artifacts.js";
 import { bindQuery } from "../db/pg.js";
 
@@ -42,6 +42,7 @@ export function toolArtifacts(store: ArtifactStore) {
     updateRecord: bindQuery(store, updateRecord),
     removeRecord: bindQuery(store, removeRecord),
     writeMemory: bindQuery(store, writeMemory),
+    writeRunMemory: bindQuery(store, writeRunMemory),
     guildsToAnnounce: bindQuery(store, guildsToAnnounce),
   };
 }

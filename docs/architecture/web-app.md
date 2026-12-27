@@ -210,17 +210,21 @@ run is completed and released, it marks the cached run not generating
 and re-reads it. Studio
 and Builder streams do the same for the coach. While a run or a coach
 generates, its data is also re-read every 2.5 s, in case the stream
-falls silent.
+falls silent. When the stream or that read reports the end of a run's
+generation, the streamed turn and progress lines are dropped and the
+run is re-read, so its messages hold everything the generation
+committed. Reasoning and text that arrive after that are ignored until
+the run generates again.
 
 Re-reading a run (`reconcileRun` in `src/api/queries/runs.ts`) reads the
 run, its messages, its agent, and the agent's runs once each, and drops
 any of those reads already under way, since its answer may be older. It
-happens when the run's stream connects, when a generation ends, whether
-the stream or the 2.5 s read reports it, and when the server answers a
-message, start, resume, or stop. Such an answer never replaces a cached
-run, because the stream may have reported later changes. A row, a
-generation start, or a wake-up change that arrives during a read of the
-same data restarts that read. An idle run is not polled.
+happens when the run's stream connects, when a generation ends, and when
+the server answers a message, start, resume, or stop. Such an answer
+never replaces a cached run, because the stream may have reported later
+changes. A row, a generation start, or a wake-up change that arrives
+during a read of the same data restarts that read. An idle run is not
+polled.
 
 A group message the operator sends while the agents it targets are
 generating waits in a queue in the tab (`features/guild/messageQueue.ts`)
@@ -283,7 +287,7 @@ import components from the package barrel
 | `apps/web/src/api/` | API client, identity, session storage, streams, client log |
 | `apps/web/src/api/wire.ts` | The JSON value type and the guards that narrow what the server sends |
 | `apps/web/src/api/types/` | The shapes of the API's JSON and the records its calls send, one type module per domain, named as the query modules are |
-| `apps/web/src/api/queries/` | Every API read and write as a TanStack Query hook, with its query keys, one module per domain: `guilds` (with their repositories and operators), `agents` (with their harnesses and the machines they run on), `scripts`, `chat` (the group chat and the inbox), `issues`, `schedules`, `runs`, `notes` (notes, Tasks, Memory, embeds, and file changes), `files`, `tables`, `access` (tools, logins, access lists, reach, and a GitHub login's repositories), `secrets`, `admin` (the instance, the catalog, the registry, and the users), `org` (members, profile, and usage), `models`, `recipes` (with the registry and their applies), `studio`, `builder`. A module imports another's keys to refresh what a write changes there |
+| `apps/web/src/api/queries/` | Every API read and write as a TanStack Query hook, with its query keys, one module per domain: `guilds` (with their repositories and operators), `agents` (with their harnesses and the machines they run on), `scripts`, `chat` (the group chat and the inbox), `issues`, `schedules`, `runs`, `notes` (notes, Tasks, Memory, embeds, and file changes), `files`, `tables`, `access` (tools, logins, access lists, reach, and a GitHub login's repositories), `secrets`, `admin` (the instance, the catalog, the registry, and the users), `org` (members, profile, and usage), `models`, `recipes` (with the registry and their applies), `studio`, `builder`. A module imports another's keys to refresh what a write changes there; the keys of `guilds` and `schedules` are in `guildKeys` and `scheduleKeys`, which import nothing, so `agents` uses them without an import cycle |
 | `apps/web/src/features/` | One directory per area of the app |
 | `apps/web/vite.app.ts` | Build and dev-server configuration, shared with an extension's package |
 | `apps/orchestrator/src/http/web-app.ts` | Serving the build and the page fallback |
