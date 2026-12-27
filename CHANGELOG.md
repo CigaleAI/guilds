@@ -13,7 +13,11 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 `routines_pause`, `routines_resume`, and `routines_delete`, and Studio
 groups them under **Routines**. Their `schedule_` names keep working
 with the same access and are no longer shown. Access settings carry
-over, with nothing to migrate. Reverting to the prior build restores
+over, with nothing to migrate. A Studio access proposal still open
+across the upgrade shows its routine tools by their `routines_` names;
+its stored record is unchanged. The upgrade makes every open access
+proposal stale, so it can only be declined: ask the coach to propose it
+again. Reverting to the prior build restores
 the `schedule_` names only: a client, Task, or exported recipe that
 uses a `routines_` name must go back to the `schedule_` one
 ([SEC-103](docs/architecture/security-register.md#sec-103--an-alias-of-a-routine-tool-could-bypass-a-revoked-grant),

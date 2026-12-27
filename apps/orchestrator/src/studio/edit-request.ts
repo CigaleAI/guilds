@@ -5,8 +5,10 @@ import { createHash } from "node:crypto";
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { WRITE_MAX_BYTES } from "../artifacts/types.js";
+import type { ConversationMessageRow } from "../db/conversations.js";
 import type { JsonValue } from "../lib/json.js";
 import { CATALOG_KINDS } from "../access/index.js";
+import { offeredToolName } from "../seed/catalog.js";
 import { studioChoice } from "./arguments.js";
 import { ACCESS_SETTINGS } from "./edit-arguments.js";
 import { StudioUnprocessableError } from "./errors.js";
@@ -158,6 +160,44 @@ export function parseEditWidget(content: string): StudioEditWidget | null {
     return null;
   }
   return Value.Check(StudioEditWidgetSchema, parsed) ? parsed : null;
+}
+
+/** `change` naming its native tool as it is offered; `change` itself when it already does or is of another kind. */
+function offeredAccessChange(change: AccessChange): AccessChange {
+  if (change.kind !== "native_tool") return change;
+  const id = offeredToolName(change.id);
+  const label = offeredToolName(change.label);
+  return id === change.id && label === change.label ? change : { ...change, id, label };
+}
+
+/**
+ * `edit` with the native tools of an access edit under the names they are offered by; `edit` itself
+ * when none is renamed. An access edit proposed before the routine tools were named `routines_*`
+ * is stored with their `schedule_*` names, while Studio lists each tool by its offered name.
+ */
+export function offeredAccessEdit(edit: StudioEdit): StudioEdit {
+  if (edit.kind !== "access") return edit;
+  const changes = edit.changes.map(offeredAccessChange);
+  return changes.some((change, index) => change !== edit.changes[index]) ? { ...edit, changes } : edit;
+}
+
+/** `message` as Studio shows it: an open access proposal names its native tools as they are offered. */
+function projectOpenAccessProposal(message: ConversationMessageRow): ConversationMessageRow {
+  const { payload, metadata } = message;
+  if (payload.role !== "tool" || metadata.edit_status !== undefined) return message;
+  const widget = parseEditWidget(payload.content);
+  if (!widget) return message;
+  const edit = offeredAccessEdit(widget.edit);
+  return edit === widget.edit ? message : { ...message, payload: { ...payload, content: JSON.stringify({ ...widget, edit }) } };
+}
+
+/**
+ * A session's messages as Studio shows them: each open access proposal names its native tools as
+ * they are offered (`offeredAccessEdit`), so it matches the tools Studio lists. Every other message,
+ * a decided proposal among them, is the stored one. Applying and declining read the stored messages.
+ */
+export function projectOpenAccessProposals(messages: readonly ConversationMessageRow[]): ConversationMessageRow[] {
+  return messages.map(projectOpenAccessProposal);
 }
 
 /** The hash an edit binds a value by: of its JSON text. */

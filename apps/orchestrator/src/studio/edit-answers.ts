@@ -7,6 +7,7 @@ import { updateStudioSession, type StudioSessionRow } from "../db/studio.js";
 import type { UserRow } from "../db/users.js";
 import type { RoutineChange } from "../schedules/operator.js";
 import { isAccessTool } from "./access.js";
+import { offeredAccessEdit } from "./edit-request.js";
 import {
   applyEdit,
   editStatus,
@@ -83,7 +84,10 @@ export async function propagateAppliedEdit(
   }
 }
 
-/** The edit request at `seq` of the session's log as `user` reviews it; StudioUnprocessableError when its source guild is gone. */
+/**
+ * The edit request at `seq` of the session's log as `user` reviews it, a pending access edit naming
+ * its native tools as they are offered; StudioUnprocessableError when its source guild is gone.
+ */
 export async function viewEditRequest(
   deps: EditDeps,
   session: StudioSessionRow,
@@ -96,7 +100,8 @@ export async function viewEditRequest(
   }
   const record = await loadEditRecord(deps.db, session.id, seq);
   const scope = await editScope(deps.db, { ...session, source_guild_id: sourceGuildId }, user);
-  return viewEdit(deps, scope, record);
+  const view = await viewEdit(deps, scope, record);
+  return view.status === "pending" ? { ...view, edit: offeredAccessEdit(view.edit) } : view;
 }
 
 /** Applies the pending edit request at `seq` of a live session's log as `user`, and announces it; the request as it stands after. */

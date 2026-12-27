@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { StudioTool, StudioToolCall } from "../../../api/types/studio";
-import type { Proposal } from "../pendingModel";
+import type {
+  ConversationMessageMetadata,
+  StudioTool,
+  StudioToolCall,
+} from "../../../api/types/studio";
+import { proposalsOf, type Proposal } from "../pendingModel";
 import {
   errorGroups,
   filterTools,
@@ -105,6 +109,38 @@ test("an open access change marks the tools it touches", () => {
     tools,
   );
   assert.deepEqual([...marked].sort(), ["note_get", "notion_create", "notion_search"]);
+});
+
+test("a routine tool awaits approval while a change to it is open, not once decided", () => {
+  const proposals = (metadata: ConversationMessageMetadata) =>
+    proposalsOf(
+      [
+        {
+          seq: 1,
+          widget: {
+            kind: "edit",
+            edit: {
+              kind: "access",
+              changes: [
+                {
+                  kind: "native_tool",
+                  id: "routines_delete",
+                  label: "routines_delete",
+                  setting: "on",
+                },
+              ],
+            },
+          },
+          metadata,
+        },
+      ],
+      [],
+      [],
+    );
+  const tools = [tool("routines_delete"), tool("routines_pause")];
+  assert.deepEqual([...toolsAwaitingApproval(proposals({}), tools)], ["routines_delete"]);
+  assert.deepEqual([...toolsAwaitingApproval(proposals({ edit_status: "applied" }), tools)], []);
+  assert.deepEqual([...toolsAwaitingApproval(proposals({ edit_status: "declined" }), tools)], []);
 });
 
 test("filters keep tools by source, agent, a reason to look, and search words, most called first", () => {
