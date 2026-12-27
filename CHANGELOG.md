@@ -29,6 +29,13 @@ next run gets, and none of them when the agent picks a repository it
 can no longer use, since that run would not start
 ([SEC-86](docs/architecture/security-register.md#sec-86--studios-effective-prompt-shows-every-repository-variant-instead-of-the-agents)).
 
+**Fixed.** An agent's page opens faster when a login with many tools
+lists them again: the listing, and the Off switches of the tools that
+start Off, are stored in a few database statements instead of several
+for each tool. The two are stored together: when either cannot be, or
+is stored only in part, the login keeps its previous tools and
+switches and lists its tools again on its next use.
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.

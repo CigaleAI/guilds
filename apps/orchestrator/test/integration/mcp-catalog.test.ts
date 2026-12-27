@@ -22,7 +22,7 @@ import {
 } from "../helpers/postgres.js";
 import { insertUser } from "../../src/db/users.js";
 import { insertMember, insertOrg } from "../../src/db/orgs.js";
-import { connectMcp, replaceMcpTools } from "../../src/db/mcp.js";
+import { connectMcp, storeMcpToolListing } from "../../src/db/mcp.js";
 import { agentConfig } from "../helpers/generation.js";
 
 const AUTH = {
@@ -280,16 +280,16 @@ test("admin catalog, overrides, seed preservation, listed tools, and leaks", { t
     },
     new Date(),
   );
-  await replaceMcpTools(db,
+  await storeMcpToolListing(db,
     String(connection.id),
-    [
+    { tools: [
       {
         remote_name: "secret_probe",
         namespaced_name: "coingecko_secret_probe",
         description: "runtime only",
         input_schema: { type: "object" },
       },
-    ],
+    ], startOff: null },
     new Date(),
   );
   const listedHit = await app.inject({

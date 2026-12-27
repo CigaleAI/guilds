@@ -253,6 +253,11 @@ without the model and the agent. `scripts/preview-stack.sh down`
 (`make preview-down`) removes the containers, the built image, and
 the state directory.
 
+With the label `preview-stale-mcp`, a preview also carries a test
+connector whose tools changed since they were last listed, with a
+user and an agent for each tester
+([Preview with a stale connector](preview-stale-mcp.md)).
+
 ## Tests
 
 The orchestrator's tests run on Node's test runner through `tsx`
