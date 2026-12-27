@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { listAccess } from "../../src/artifacts/access-lists.js";
 import { agentActor, operatorActor } from "../../src/artifacts/actors.js";
-import { getByDisplayPath, writeNote } from "../../src/artifacts/notes.js";
+import { ArtifactError } from "../../src/artifacts/errors.js";
+import { getByDisplayPath, writeNote, type DisplayPathRead } from "../../src/artifacts/notes.js";
 import { noteDisplayPath } from "../../src/artifacts/paths.js";
 import { ArtifactFiles } from "../../src/artifacts/files.js";
 import { homedActor } from "../../src/artifacts/store.js";
@@ -24,10 +25,15 @@ import {
 
 setupStudioCrossGuild("agent_platform_studio_cross_guild_files");
 
-/** Whether the agent `agentId` of `guildId` reads the note at `path`. */
-async function agentReads(guildId: string, agentId: string, path: string): Promise<boolean> {
+/** What the agent `agentId` of `guildId` reads at `path`. */
+async function readAsAgent(guildId: string, agentId: string, path: string): Promise<DisplayPathRead> {
   const actor = agentActor({ orgId: "org_home", guildId, agentId, agentName: agentId });
-  return (await getByDisplayPath(artifacts, actor, path).catch(() => null)) !== null;
+  return getByDisplayPath(artifacts, actor, path);
+}
+
+/** Asserts that the note at `path` is not found by the agent `agentId` of `guildId`. */
+async function assertAgentReadDenied(guildId: string, agentId: string, path: string): Promise<void> {
+  await assert.rejects(readAsAgent(guildId, agentId, path), (error) => error instanceof ArtifactError && error.status === 404);
 }
 
 test("a guild the operator only sees is read, and no edit of it is offered", async () => {
@@ -92,15 +98,17 @@ test("a shared note is read by the target guild alone, copied nowhere, and logge
   assert.deepEqual(await grantsOf(note.id), ["guild:guild_b:read", "guild:guild_src:write"]);
   assert.deepEqual(await grantsOf(sibling.id), ["guild:guild_src:write"]);
   assert.equal(await count(), files);
-  assert.equal(await agentReads("guild_b", "a_b", note.path), true);
-  assert.equal(await agentReads("guild_c", "a_c", note.path), false);
-  assert.equal(await agentReads("guild_b", "a_b", sibling.path), false);
+  assert.equal((await readAsAgent("guild_b", "a_b", note.path)).row?.id, note.id);
+  await assertAgentReadDenied("guild_c", "a_c", note.path);
+  await assertAgentReadDenied("guild_b", "a_b", sibling.path);
   await assert.rejects(
     writeNote(artifacts, agentActor({ orgId: "org_home", guildId: "guild_b", agentId: "a_b", agentName: "scout-b" }), {
       key: "shared-rules.md",
       content: "Overwritten.\n",
     }),
+    (error) => error instanceof ArtifactError && error.status === 422 && error.message === "write not allowed",
   );
+  assert.equal((await readAsAgent("guild_b", "a_b", note.path)).row?.content_text, "Text of shared-rules.md.\n");
 
   const [change] = await listConfigChanges(database.pool, "org_home", { kind: "note", id: note.id });
   const logged = JSON.stringify(change);
