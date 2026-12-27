@@ -1,5 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { hashKey, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   builderEventGuards,
   dispatchLiveEvent,
@@ -22,7 +22,7 @@ import { guildKeys } from "./queries/guildKeys";
 import { issueKeys } from "./queries/issues";
 import { noteKeys } from "./queries/notes";
 import { recipeKeys } from "./queries/recipes";
-import { runKeys, useRun } from "./queries/runs";
+import { reconcileRun, restartPendingRead, runKeys } from "./queries/runs";
 import { scheduleKeys } from "./queries/scheduleKeys";
 import { scriptKeys } from "./queries/scripts";
 import { studioKeys } from "./queries/studio";
@@ -190,30 +190,33 @@ const runEvents = Object.keys(runEventGuards);
 /** What a run's stream shows before it is committed: the turn being written, and running calls' progress. */
 export type RunStreamState = { live: LiveTurn | null; progress: ToolProgress };
 
-/** Calls `onIdle` when a run's cached view stops generating, whether a poll or the stream said so. */
-function useRunIdleTransition(
-  runId: string | undefined,
-  onIdle: (idleRunId: string) => void,
-): void {
-  const generating = useRun(runId).data?.generating ?? false;
-  const latestOnIdle = useRef(onIdle);
+/** Calls `onEnd` when a read of the run, such as its poll, finds that its generation has ended. */
+function useGenerationEndRead(runId: string | undefined, onEnd: () => void): void {
+  const client = useQueryClient();
+  const reportEnd = useEffectEvent(onEnd);
   useEffect(() => {
-    latestOnIdle.current = onIdle;
-  });
-  const generatingRunId = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (runId && !generating && generatingRunId.current === runId) latestOnIdle.current(runId);
-    generatingRunId.current = generating ? runId : undefined;
-  }, [runId, generating]);
+    if (!runId) return;
+    const queryKey = runKeys.run(runId);
+    const queryHash = hashKey(queryKey);
+    const isCachedGenerating = () => client.getQueryData<Run>(queryKey)?.generating ?? false;
+    let wasGenerating = isCachedGenerating();
+    return client.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.query.queryHash !== queryHash) return;
+      const ended = wasGenerating && !isCachedGenerating();
+      wasGenerating = isCachedGenerating();
+      // A manual update is one the app wrote itself, such as a stream event's.
+      if (ended && event.action.type === "success" && !event.action.manual) reportEnd();
+    });
+  }, [client, runId]);
 }
 
 /**
  * Follows one open run: streamed reasoning and text arrive as `live`, the lines a running tool
  * call reports arrive as `progress` until its result is committed, committed rows go straight
- * into the cached transcript, each replacing the row of its seq, and the end of a generation
- * marks the cached run idle and refreshes it. Once the cached run stops generating, even when the
- * stream is silent, what was streamed is dropped, its messages are re-read, and deltas are ignored
- * until it generates again. Each (re)connect drops what was streamed and re-reads the run.
+ * into the cached transcript, each replacing the row of its seq, and the end of a generation,
+ * streamed or found by a read, leaves the cached run idle, drops what was streamed and re-reads the
+ * run. Deltas that arrive after that are ignored until the run generates again. Each (re)connect
+ * drops what was streamed and re-reads the run.
  */
 export function useRunStream(agentId: string, runId: string | undefined): RunStreamState {
   const client = useQueryClient();
@@ -226,10 +229,11 @@ export function useRunStream(agentId: string, runId: string | undefined): RunStr
     setProgress(new Map());
   }
 
-  /** Drops the streamed turn and the progress lines. */
-  const dropStreamed = () => {
+  /** Drops the streamed turn and the progress lines, and re-reads the run. */
+  const resetToServer = () => {
     setLive(null);
     setProgress(new Map());
+    if (runId) reconcileRun(client, agentId, runId);
   };
 
   // Only an observed stop makes an idle cache trustworthy: on mount or reconnect it may be stale.
@@ -237,29 +241,15 @@ export function useRunStream(agentId: string, runId: string | undefined): RunStr
   useEffect(() => {
     settled.current = false;
   }, [runId]);
-  useRunIdleTransition(runId, (idleRunId) => {
+  const settleGeneration = () => {
     settled.current = true;
-    dropStreamed();
-    void client.invalidateQueries({ queryKey: runKeys.runMessages(idleRunId) });
-  });
-
-  const refreshRun = () => {
-    if (!runId) return;
-    void client.invalidateQueries({ queryKey: runKeys.run(runId) });
-    void client.invalidateQueries({ queryKey: runKeys.runMessages(runId) });
-    void client.invalidateQueries({ queryKey: runKeys.agentRuns(agentId) });
-    void client.invalidateQueries({ queryKey: agentKeys.agent(agentId) });
+    resetToServer();
   };
-
-  /** Drops the streamed turn and the progress lines, and re-reads the run. */
-  const resetToServer = () => {
-    dropStreamed();
-    refreshRun();
-  };
+  useGenerationEndRead(runId, settleGeneration);
 
   /** Whether the run was seen to stop and still reads idle, so a delta belongs to a finished turn. */
   const isSettled = (id: string) =>
-    settled.current && !client.getQueryData<Run>(runKeys.run(id))?.generating;
+    settled.current && client.getQueryData<Run>(runKeys.run(id))?.generating === false;
 
   /** Writes whether the run generates into its cached view and its agent's cached run list. */
   const cacheGenerating = (id: string, generating: boolean) => {
@@ -275,7 +265,11 @@ export function useRunStream(agentId: string, runId: string | undefined): RunStr
     onEvent: (name, data) => {
       if (!runId) return;
       const handlers: LiveEventHandlers<RunEvents> = {
-        "generation.started": () => cacheGenerating(runId, true),
+        "generation.started": () => {
+          cacheGenerating(runId, true);
+          restartPendingRead(client, runKeys.run(runId));
+          restartPendingRead(client, runKeys.agentRuns(agentId));
+        },
         "assistant.reasoning.delta": (delta) => {
           if (isSettled(runId)) return;
           setLive((turn) => applyLiveDelta(turn, "assistant.reasoning.delta", delta));
@@ -292,6 +286,7 @@ export function useRunStream(agentId: string, runId: string | undefined): RunStr
                 )
               : messages,
           );
+          restartPendingRead(client, runKeys.runMessages(runId));
           const { payload } = message;
           if (payload.role === "assistant") setLive(null);
           // Files, scripts and routines follow the guild's stream; records follow the run's tools.
@@ -305,12 +300,14 @@ export function useRunStream(agentId: string, runId: string | undefined): RunStr
         "run.error": resetToServer,
         "generation.finished": () => {
           cacheGenerating(runId, false);
-          resetToServer();
+          settleGeneration();
         },
-        "run.wake.changed": ({ pending_wake }) =>
+        "run.wake.changed": ({ pending_wake }) => {
           client.setQueryData<Run>(runKeys.run(runId), (run) =>
             run ? { ...run, pending_wake } : run,
-          ),
+          );
+          restartPendingRead(client, runKeys.run(runId));
+        },
       };
       dispatchLiveEvent(runEventGuards, handlers, name, data);
     },
