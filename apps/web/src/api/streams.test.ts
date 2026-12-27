@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Window } from "happy-dom";
 import type { Root } from "react-dom/client";
 import type { RunStreamState } from "./streams";
-import type { Run } from "./types/runs";
+import type { Run, RunSummary } from "./types/runs";
 
 const run: Run = {
   id: "r_1",
@@ -163,7 +163,8 @@ function withRunStream(
       const { runKeys } = await import("./queries/runs");
       const { useRunStream } = await import("./streams");
       client.setQueryData(runKeys.run(run.id), run);
-      client.setQueryData(runKeys.agentRuns(run.agent_id), [run]);
+      const { config_snapshot: _snapshot, ...summary } = run;
+      client.setQueryData<RunSummary[]>(runKeys.agentRuns(run.agent_id), [summary]);
       return () => useRunStream(run.agent_id, run.id);
     },
     check,
@@ -177,7 +178,7 @@ test("finished_clears_generating_on_the_cached_run", async () => {
     );
     assert.equal(client.getQueryData<Run>(["run", "r_1"])?.generating, false);
     assert.deepEqual(
-      client.getQueryData<Run[]>(["agent", "a_1", "runs"])?.map((item) => item.generating),
+      client.getQueryData<RunSummary[]>(["agent", "a_1", "runs"])?.map((item) => item.generating),
       [false],
     );
   });
@@ -193,7 +194,7 @@ test("started_marks_the_cached_run_generating", async () => {
     await settle(() => source.send("generation.started", '{"generation": 2}'));
     assert.equal(client.getQueryData<Run>(["run", "r_1"])?.generating, true);
     assert.deepEqual(
-      client.getQueryData<Run[]>(["agent", "a_1", "runs"])?.map((item) => item.generating),
+      client.getQueryData<RunSummary[]>(["agent", "a_1", "runs"])?.map((item) => item.generating),
       [true],
     );
   });

@@ -258,10 +258,19 @@ connector whose credential is renewed during a call, and a scripted
 model that calls it
 ([Preview with a rotating connector](preview-fake-mcp.md)).
 
+With the label `preview-runs-history`, a preview also carries a
+scripted model and, for each tester, an agent with thirteen finished
+runs, one of them a routine's
+([Preview an agent with a run history](preview-runs-history.md)).
+
 With the label `preview-stale-mcp`, a preview also carries a test
 connector whose tools changed since they were last listed, with a
 user and an agent for each tester
 ([Preview with a stale connector](preview-stale-mcp.md)).
+
+A preview takes one label that adds a scripted model, since each sets
+the organisation's **Local endpoint** provider: with both
+`preview-fake-mcp` and `preview-runs-history`, it does not start.
 
 ## Tests
 

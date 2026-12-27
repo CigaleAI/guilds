@@ -28,6 +28,9 @@ const RunMessageSchema = Type.Object({
   attachment_ids: AttachmentIdsField,
 });
 
+/** How an agent's runs are listed: in full when `view` is left out, or without their config snapshots. */
+const RunListQuery = Type.Object({ view: Type.Optional(Type.Literal("summary")) });
+
 /** The path of one run. */
 const RunParams = Type.Object({ run_id: Type.String() });
 
@@ -41,11 +44,17 @@ export async function registerRunRoutes(app: RouteApp, deps: AppDeps): Promise<v
   };
   const loop = () => generationLoopOf(services);
 
-  app.get("/api/agents/:agent_id/runs", { schema: { params: AgentParams } }, async (request) => {
-    const user = await currentUser(db, request, deps);
-    const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
-    return loop().listRunViews(agent.id);
-  });
+  app.get(
+    "/api/agents/:agent_id/runs",
+    { schema: { params: AgentParams, querystring: RunListQuery } },
+    async (request) => {
+      const user = await currentUser(db, request, deps);
+      const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
+      return request.query.view === "summary"
+        ? loop().listRunSummaryViews(agent.id)
+        : loop().listRunViews(agent.id);
+    },
+  );
 
   app.post(
     "/api/agents/:agent_id/runs",

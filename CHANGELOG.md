@@ -8,6 +8,16 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** `GET /api/agents/:id/runs?view=summary` lists an agent's
+runs without their `config_snapshot`. The app lists runs with it, so an
+agent with many runs loads its sessions faster.
+
+**Added.** A pull request's preview with the label
+`preview-runs-history`, or `PREVIEW_RUNS_HISTORY=1 make preview`,
+carries test agents with a history of finished runs on a scripted model
+that calls no provider
+([Preview an agent with a run history](docs/contributing/preview-runs-history.md)).
+
 **Changed.** The platform Guidelines describe what an agent can do in
 its writable repositories, and leave branch naming, pushes, pull
 requests, review, and delivery to its Task. **Breaking for a guild that
