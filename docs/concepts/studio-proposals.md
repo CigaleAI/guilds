@@ -243,9 +243,16 @@ connection tool the agent cannot use today. While a request is open,
 under the names the tools are offered by, whichever name the row stores
 ([Compatibility](../tools-and-connectors/native.md#routines)); an
 answered request is returned as stored. The widget
-binds a hash of the agent's resolved access
-rendered as text, so a binding moved at any scope since makes the
-request stale and apply a 409 (`apps/orchestrator/src/studio/access.ts`).
+binds two hashes: of the agent's resolved access rendered as text, and
+of the same text after the change. The rendering names each native tool
+as it is offered. A review and an apply recompute both from the live
+bindings and compare them with the request's. When they differ, they
+compare the hashes of the same access with the seven routine tools
+under their stored `schedule_` ids, which requests recorded before the
+`routines_` names bind. Both hashes must match one rendering together.
+A binding moved at any scope since, a changed proposal, or one hash
+from each rendering makes the request stale and apply a 409
+(`apps/orchestrator/src/studio/access.ts`).
 The browser, harness, scripting, and memory switches are agent
 configuration, outside these requests. Access to notes and
 collections is set on each item's access list, outside these

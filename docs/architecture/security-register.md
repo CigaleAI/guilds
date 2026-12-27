@@ -10,6 +10,7 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-106](#sec-106--an-access-proposal-bound-to-stored-tool-ids-could-approve-another-access-state) | An access proposal bound to stored tool ids could approve another access state | Fixed 2026-12-27 |
 | [SEC-105](#sec-105--a-routine-tool-called-by-either-name-could-reach-another-agents-routine) | A routine tool called by either name could reach another agent's routine | Fixed 2026-12-27 |
 | [SEC-104](#sec-104--a-schedule-run-could-call-a-routine-tool-by-its-alias) | A schedule run could call a routine tool by its alias | Fixed 2026-12-27 |
 | [SEC-103](#sec-103--an-alias-of-a-routine-tool-could-bypass-a-revoked-grant) | An alias of a routine tool could bypass a revoked grant | Fixed 2026-12-27 |
@@ -94,6 +95,35 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-106 — An access proposal bound to stored tool ids could approve another access state
+
+**Status:** fixed 2026-12-27, with the second rendering's introduction.
+
+**Found:** 2026-12-27, designing how access proposals recorded before the
+`routines_` tool names stay valid.
+
+**Where:** `bindAccessReview` and `render` in
+`apps/orchestrator/src/studio/access.ts`.
+
+**Exposure:** a Studio access proposal is applied only while its hashes
+match the agent's live access and the change it proposes. Proposals
+recorded before the `routines_` names bind a rendering with the
+`schedule_` ids, so two renderings are accepted. A loose second check
+could apply a proposal over access that changed since, or apply a change
+other than the one the operator was shown.
+
+**Control in place:** both renderings come from one live snapshot and
+the same recomputed changes. They differ only in the id of the seven
+routine tools' lines, which `storedToolId` gives; no rendered text,
+label, or connection data is replaced. The base and proposed hashes must
+match one rendering together, and any other pair shows as stale and is
+refused with 409, writing nothing. New proposals bind the `routines_`
+names only. `test/integration/studio-routine-proposals.test.ts` applies
+proposals recorded by the build before the names, and refuses changed
+live access, a changed proposal, and a pair mixed from both renderings
+in each direction. `test/unit/studio-access.test.ts` checks each pair of
+hashes.
 
 ## SEC-105 — A routine tool called by either name could reach another agent's routine
 

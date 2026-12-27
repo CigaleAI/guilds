@@ -15,14 +15,16 @@ groups them under **Routines**. Their `schedule_` names keep working
 with the same access and are no longer shown. Access settings carry
 over, with nothing to migrate. A Studio access proposal still open
 across the upgrade shows its routine tools by their `routines_` names;
-its stored record is unchanged. The upgrade makes every open access
-proposal stale, so it can only be declined: ask the coach to propose it
-again. Reverting to the prior build restores
+its stored record is unchanged. It stays valid and can be applied while
+the agent's live access is unchanged. One whose live access or proposed
+change is no longer the one it recorded shows as stale and can only be
+declined. Reverting to the prior build restores
 the `schedule_` names only: a client, Task, or exported recipe that
 uses a `routines_` name must go back to the `schedule_` one
 ([SEC-103](docs/architecture/security-register.md#sec-103--an-alias-of-a-routine-tool-could-bypass-a-revoked-grant),
 [SEC-104](docs/architecture/security-register.md#sec-104--a-schedule-run-could-call-a-routine-tool-by-its-alias),
-[SEC-105](docs/architecture/security-register.md#sec-105--a-routine-tool-called-by-either-name-could-reach-another-agents-routine)).
+[SEC-105](docs/architecture/security-register.md#sec-105--a-routine-tool-called-by-either-name-could-reach-another-agents-routine),
+[SEC-106](docs/architecture/security-register.md#sec-106--an-access-proposal-bound-to-stored-tool-ids-could-approve-another-access-state)).
 
 **Changed.** The platform Guidelines describe what an agent can do in
 its writable repositories, and leave branch naming, pushes, pull

@@ -265,6 +265,7 @@ The orchestrator's tests run on Node's test runner through `tsx`
 | `test/integration` | HTTP and PostgreSQL: the recorded routes and SSE and WebSocket fixtures replayed against a database on `127.0.0.1:5432` (`R1_ADMIN_DATABASE_URL` names another) |
 | `test/contract` | Live calls, each skipped until its variables are set (below) |
 | `test/helpers` | The fixtures, fakes, and stubs the tests share. The package exports the environment, fixtures, HTTP, installed-connector, MCP database, OpenSandbox stub, and PostgreSQL helpers for an extension's tests |
+| `test/fixtures` | Records captured from an earlier build, each file saying which commit and seed gave it |
 
 | Contract test | Runs when |
 | --- | --- |

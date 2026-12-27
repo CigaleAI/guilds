@@ -149,6 +149,9 @@ export type StudioEdit = Static<typeof StudioEditSchema>;
 /** A note create or delete; a note edit replaces the body and carries no action. */
 export type NoteLifecycleEdit = Static<typeof NoteLifecycleEdit>;
 
+/** A change to the native tools, connections, and connection tools an agent is offered. */
+export type AccessEdit = Static<typeof AccessEdit>;
+
 export type StudioEditWidget = Static<typeof StudioEditWidgetSchema>;
 
 /** The edit request a tool message's content holds, or null when it holds none. */

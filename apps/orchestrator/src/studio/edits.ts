@@ -3,7 +3,7 @@ import { hashArtifactContent, type ArtifactStore } from "../artifacts/store.js";
 import { updateGuildText } from "../guilds/service.js";
 import type { Schedules } from "../schedules/service.js";
 import { validateGuildTextPatch, type GuildTextPatch } from "../guilds/validation.js";
-import { STUDIO_ACCESS_TOOLS, applyAccess, reviewAccess, reviewAccessRequest } from "./access.js";
+import { STUDIO_ACCESS_TOOLS, applyAccess, reviewAccessRequest, reviewRecordedAccess } from "./access.js";
 import { StudioConflictError, StudioError, StudioNotFoundError, StudioUnprocessableError, artifactRefusal } from "./errors.js";
 import type { StudioOrigin } from "../lib/change-actor.js";
 import { studioActor, type StudioOperator } from "./actor.js";
@@ -179,7 +179,7 @@ function titleOf(base: EditBase): string {
 }
 
 /** The hashes that bind an edit to the live content and to its proposal. */
-type EditHashes = { base_hash: string; proposed_hash: string };
+export type EditHashes = { base_hash: string; proposed_hash: string };
 
 /** The hashes of the live content and the proposal, which must differ for there to be an edit. */
 function editHashes(fromHash: string, toHash: string): EditHashes {
@@ -436,8 +436,11 @@ function liveContent(base: EditBase): string | GuildText {
   return base.kind === "guild" ? base.text : base.content;
 }
 
-/** A reviewed edit: its target before and after as text, what applying does, and the hash of what it read. */
-type ReviewedEdit = { live: string; proposed: string; effects: string[]; baseHash: string };
+/**
+ * A reviewed edit: its target before and after as text, what applying does, and the hash of what it
+ * read. `stale` is set by a review already held against its request.
+ */
+type ReviewedEdit = { live: string; proposed: string; effects: string[]; baseHash: string; stale?: boolean };
 
 /**
  * The review of a table, routine, access, or note create or delete edit, run against the live
@@ -455,7 +458,7 @@ function reviewerOf(deps: EditDeps, scope: EditScope, recorded: RecordedEdit): (
     }
     case "access": {
       const { edit, args } = recorded;
-      return () => reviewAccess(deps, scope, edit.target.agent_id, args);
+      return () => reviewRecordedAccess(deps, scope, edit, args);
     }
     case "note": {
       const { edit, args } = recorded;
@@ -595,7 +598,7 @@ export function formatReviewedEditView(record: EditRecord, found: LiveEditReview
         live_version: null,
         proposed: review.proposed,
         effects: review.effects,
-        stale: review.baseHash !== request.edit.base_hash,
+        stale: review.stale ?? review.baseHash !== request.edit.base_hash,
         ...applied,
       };
     }
@@ -616,7 +619,7 @@ export function formatReviewedEditView(record: EditRecord, found: LiveEditReview
 }
 
 /** A review's hashes: of the live target it read, and of the proposal. */
-type ReviewHashes = { baseHash: string; proposedHash: string };
+export type ReviewHashes = { baseHash: string; proposedHash: string };
 
 function assertBound(review: ReviewHashes, edit: StudioEdit, what: string): void {
   if (review.baseHash !== edit.base_hash) {
@@ -648,7 +651,7 @@ async function applyReviewed(deps: EditDeps, scope: EditScope, recorded: Recorde
     }
     case "access": {
       const { edit, args } = recorded;
-      const review = await reviewAccess(deps, scope, edit.target.agent_id, args);
+      const review = await reviewRecordedAccess(deps, scope, edit, args);
       assertBound(review, edit, "access");
       await applyAccess(deps, scope, edit.target.agent_id, review);
       return { version: null };
