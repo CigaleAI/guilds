@@ -30,7 +30,22 @@ const ROLE_KEYS = [
   "schedules",
   "native_tools",
   "browser",
+  "instances",
 ];
+
+/** The most instances a role's agent may work from: the box's ceiling on instances per agent. */
+export const RECIPE_INSTANCES_MAX = 8;
+
+/** How many instances a role asks for: a whole number from 1 to 8; one is left unsaid. */
+function parseInstances(value: unknown, path: string): Pick<RecipeRole, "instances"> {
+  if (value === undefined || value === null) {
+    return {};
+  }
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > RECIPE_INSTANCES_MAX) {
+    throw new RecipeError(`${path} must be a whole number from 1 to ${RECIPE_INSTANCES_MAX}`);
+  }
+  return value === 1 ? {} : { instances: value };
+}
 
 /** A role handle or agent name: a lowercase slug other than the reserved `user`. */
 function parseHandle(value: unknown, path: string, fallback = ""): string {
@@ -162,5 +177,6 @@ export function parseRole(value: unknown, index: number): RecipeRole {
     schedules: listOf(record.schedules).map((item, scheduleIndex) => parseSchedule(item, `${path}.schedules[${scheduleIndex}]`)),
     native_tools: parseBoolMap(record.native_tools, `${path}.native_tools`),
     browser,
+    ...parseInstances(record.instances, `${path}.instances`),
   };
 }

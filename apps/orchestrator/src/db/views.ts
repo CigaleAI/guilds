@@ -56,6 +56,8 @@ export type RunSummaryView = Pick<
   | "memory_prompt_hash"
   | "kind"
   | "group_chat_through_seq"
+  | "instance_id"
+  | "instance_ordinal"
 > & {
   generating: boolean;
   created_at: string;
@@ -90,6 +92,8 @@ export function runSummaryItem(row: RunSummaryRow, generating: boolean): RunSumm
     updated_at: iso(row.updated_at),
     kind: row.kind,
     group_chat_through_seq: row.group_chat_through_seq,
+    instance_id: row.instance_id,
+    instance_ordinal: row.instance_ordinal,
     ...scheduleFields(row.schedule_id, row.metadata),
     ...turnChangeFields(row.metadata),
   };

@@ -22,7 +22,8 @@ export type GroupChatState = {
   dispatching: boolean;
   pending_agent_count: number;
   /** The agents in a group run right now; several when tags started them side by side. */
-  active_agents: { id: string; name: string }[];
+  /** The agents in a group run; `run_id` names the run each responds in. */
+  active_agents: { id: string; name: string; run_id?: string }[];
   limit_reached: boolean;
   errors: DeliveryError[];
   /** The last message this operator has seen; null when they never opened the chat. */

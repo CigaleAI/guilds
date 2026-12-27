@@ -1,4 +1,13 @@
-import { readdirSync, realpathSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { isRelativeTo } from "../lib/contain.js";
 import { LEGACY_MEMORY_DIR, MEMORY_DIR, MEMORY_FILE } from "../memory/index.js";
@@ -145,6 +154,26 @@ export function statIfFile(value: string): boolean {
     return statSync(value).isFile();
   } catch {
     return false;
+  }
+}
+
+/**
+ * Writes `content` to `filePath`, its folders made. A write that fails puts back the file as it
+ * was, or removes the file it created, then throws.
+ */
+export function writeFileRestoringOnFailure(filePath: string, content: string): void {
+  const previous = statIfFile(filePath) ? readFileSync(filePath, "utf8") : null;
+  const created = !existsSync(filePath);
+  try {
+    mkdirSync(path.dirname(filePath), { recursive: true });
+    writeFileSync(filePath, content, "utf8");
+  } catch (error) {
+    if (created && existsSync(filePath)) {
+      unlinkSync(filePath);
+    } else if (previous !== null) {
+      writeFileSync(filePath, previous, "utf8");
+    }
+    throw error;
   }
 }
 

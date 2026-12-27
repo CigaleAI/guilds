@@ -1,7 +1,11 @@
 import { Type } from "typebox";
 import { requireVisibleAgent } from "../agents/access.js";
 import {
+  addAgentInstance,
+  listAgentInstances,
+  copyAgentLogins,
   deleteAgent,
+  removeAgentInstance,
   listBrokenTaskEmbeds,
   listGuildAgents,
   type AgentRequest,
@@ -19,6 +23,27 @@ import { OPEN_POLICY } from "../policy/index.js";
 import type { RouteApp, RouteDeps } from "./deps.js";
 import { currentUser } from "./identity.js";
 import { AgentParams, GuildParams } from "./params.js";
+import { instanceChangeLimit } from "./rate-limit.js";
+
+/** An instance to add: the ordinal it takes; a taken ordinal is 409, so a retry adds one. */
+const InstanceAddSchema = Type.Object({
+  ordinal: Type.Integer({ minimum: 2, maximum: 8 }),
+  copy_logins: Type.Optional(Type.Boolean()),
+});
+
+/**
+ * What to copy into an instance from another of the agent's: its browser profile, which replaces
+ * the destination's. Harness logins are named so a client can ask; each is refused until its copy
+ * is verified against its provider.
+ */
+const LoginCopySchema = Type.Object({
+  source_instance_id: Type.String(),
+  browser: Type.Boolean(),
+  harnesses: Type.Optional(Type.Array(Type.String(), { maxItems: 8 })),
+});
+
+/** One instance of an agent, by its id. */
+const InstanceParams = Type.Object({ agent_id: Type.String(), instance_id: Type.String() });
 
 /** The machine an agent goes on, by id; null or left out lets the organisation's placement choose. */
 const MachineIdField = Type.Optional(Type.Union([Type.String(), Type.Null()]));
@@ -61,6 +86,7 @@ export async function registerAgentRoutes(app: RouteApp, deps: RouteDeps): Promi
     generation: deps.generation ?? null,
     mcp: deps.mcp ?? null,
   };
+  const limited = await instanceChangeLimit(app, deps);
 
   app.get("/api/guilds/:guild_id/agents", { schema: { params: GuildParams } }, async (request) => {
     const user = await currentUser(db, request, deps);
@@ -130,6 +156,52 @@ export async function registerAgentRoutes(app: RouteApp, deps: RouteDeps): Promi
         avatarColor: body.avatar_color,
       };
       return reconfigureAgentFromPage(services, request.params.agent_id, user.id, patch);
+    },
+  );
+
+  app.get("/api/agents/:agent_id/instances", { schema: { params: AgentParams } }, async (request) => {
+    const user = await currentUser(db, request, deps);
+    const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
+    return listAgentInstances(services, agent);
+  });
+
+  app.post(
+    "/api/agents/:agent_id/instances",
+    { schema: { params: AgentParams, body: InstanceAddSchema }, ...limited },
+    async (request, reply) => {
+      const user = await currentUser(db, request, deps);
+      const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
+      const instance = await addAgentInstance(services, agent, request.body.ordinal, request.body.copy_logins === true);
+      return reply
+        .code(201)
+        .send({ id: instance.id, ordinal: instance.ordinal, state: instance.state, logins: instance.logins });
+    },
+  );
+
+  app.post(
+    "/api/agents/:agent_id/instances/:instance_id/logins",
+    { schema: { params: InstanceParams, body: LoginCopySchema }, ...limited },
+    async (request, reply) => {
+      const user = await currentUser(db, request, deps);
+      const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
+      await copyAgentLogins(services, agent, {
+        source: request.body.source_instance_id,
+        destination: request.params.instance_id,
+        browser: request.body.browser,
+        harnesses: request.body.harnesses ?? [],
+      });
+      return reply.code(204).send();
+    },
+  );
+
+  app.delete(
+    "/api/agents/:agent_id/instances/:instance_id",
+    { schema: { params: InstanceParams }, ...limited },
+    async (request, reply) => {
+      const user = await currentUser(db, request, deps);
+      const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
+      await removeAgentInstance(services, agent, request.params.instance_id);
+      return reply.code(204).send();
     },
   );
 

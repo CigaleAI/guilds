@@ -52,6 +52,7 @@ import {
   harnessMissingMessage,
   machineSize,
   machineWithAgentsFromRow,
+  agentsBySlot,
   plannedLoad,
   sizeMeets,
   type AgentNeeds,
@@ -74,6 +75,7 @@ import type { ValidationContext } from "./findings.js";
 import {
   prepareRecipeForApply,
   roleBrowses,
+  roleInstances,
   roleRunsOnSubscription,
   roleTaskText,
   schedulesForRole,
@@ -90,9 +92,14 @@ function previewActor(org: OrgMembershipRow, user: UserRow): ArtifactActor {
   return operatorActor({ orgId: org.id, actorId: user.id, actorName: user.name ?? "operator" });
 }
 
+/** The slots a machine's agents take: one per instance, not one per agent. */
+function occupiedSlots(machine: Pick<MachineWithAgents, "agents">): number {
+  return agentsBySlot(machine.agents).length;
+}
+
 function machineChoice(machine: MachineWithAgents, minimum: MachineSize): MachineChoice {
   const size = machineSize(machine);
-  const planned = plannedLoad(machine.agents);
+  const planned = plannedLoad(agentsBySlot(machine.agents));
   return {
     id: machine.id,
     name: machine.name,
@@ -102,18 +109,23 @@ function machineChoice(machine: MachineWithAgents, minimum: MachineSize): Machin
     planned_cpu: planned.cpu,
     planned_mib: planned.memory_mib,
     agents: machine.agents.length,
+    slots: occupiedSlots(machine),
     fits: sizeMeets(size, minimum),
   };
 }
 
 /** What each role of the recipe needs of its machine. */
+/** What each seat the roles take needs: a role once per instance it asks for. */
 function rolesNeeds(recipe: RecipeDocument): Array<AgentNeeds & { role: string }> {
-  return recipe.roles.map((role) => ({
-    role: role.role,
-    browser: roleBrowses(role),
-    harness: subscriptionHarnessOf(role),
-  }));
+  return recipe.roles.flatMap((role) =>
+    Array.from({ length: roleInstances(role) }, () => ({
+      role: role.role,
+      browser: roleBrowses(role),
+      harness: subscriptionHarnessOf(role),
+    })),
+  );
 }
+
 
 /**
  * What blocks the roles on a machine: a role whose minimum the machine is below, a role whose
@@ -127,7 +139,8 @@ export function machineFindings(
 ): RecipeFinding[] {
   const findings: RecipeFinding[] = [];
   const size = machineSize(machine);
-  for (const needs of rolesNeeds(recipe)) {
+  const roles = new Map(rolesNeeds(recipe).map((needs) => [needs.role, needs]));
+  for (const needs of roles.values()) {
     if (!sizeMeets(size, agentMinimum(needs))) {
       findings.push({
         code: "machine.size",
@@ -145,13 +158,14 @@ export function machineFindings(
       });
     }
   }
-  const room = Math.max(0, rules.maxAgents - machine.agents.length);
-  if (recipe.roles.length > room) {
+  const room = Math.max(0, rules.maxAgents - occupiedSlots(machine));
+  const seats = recipe.roles.reduce((total, role) => total + roleInstances(role), 0);
+  if (seats > room) {
     findings.push({
       code: "machine.full",
       severity: "error",
       path: "machine_id",
-      message: `${machine.name} has room for ${room} more agents`,
+      message: `${machine.name} has ${room} free ${room === 1 ? "slot" : "slots"}; the recipe needs ${seats}`,
     });
   }
   if (rules.private) {

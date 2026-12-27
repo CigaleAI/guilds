@@ -64,13 +64,14 @@ function useRunRefresh(agentId: string) {
 export function useStartRun(agentId: string) {
   const refresh = useRunRefresh(agentId);
   return useMutation({
-    mutationFn: async ({ message, files }: NewRun) => {
+    mutationFn: async ({ message, files, instance_id }: NewRun) => {
       const attachment_ids = await attachmentIdsOf(files);
       return api<Run>(`/api/agents/${encodeURIComponent(agentId)}/runs`, {
         method: "POST",
         body: {
           message,
           ...(attachment_ids.length ? { attachment_ids } : {}),
+          ...(instance_id ? { instance_id } : {}),
         },
       });
     },

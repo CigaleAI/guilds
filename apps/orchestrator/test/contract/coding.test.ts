@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asAgentId, primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { test } from "node:test";
 import { agentHome } from "../../src/lib/agent-file.js";
 import { slotPorts } from "../../src/machines/index.js";
@@ -25,12 +26,12 @@ const imageMissing =
 const MACHINE: MachineSpec = { id: "mach_contract", orgId: "org_contract", box: "code", cpu: 2, memoryMib: 4096 };
 
 function seat(agentId: string, slot: number): AgentSeat {
-  return { agentId, machineId: MACHINE.id, slot, browserLanguage: "en-US" };
+  return { agentId: asAgentId(agentId), instanceId: primaryInstanceId(agentId), machineId: MACHINE.id, slot, browserLanguage: "en-US" };
 }
 
 /** The machine's sandbox as one agent's commands see it, with these secrets. */
 function view(sandbox: SandboxHandle, agent: AgentSeat, secrets: Record<string, string>): SandboxHandle {
-  return agentSandbox(sandbox, agentHome(agent.agentId), { ...secrets, ...seatEnvironment(agent) });
+  return agentSandbox(sandbox, agentHome(agent.instanceId), { ...secrets, ...seatEnvironment(agent) });
 }
 
 test("two agents share one machine: each runs in its own home, with its own secrets and terminal", { skip: imageMissing }, async () => {
@@ -55,14 +56,14 @@ test("two agents share one machine: each runs in its own home, with its own secr
   };
   try {
     for (const agent of [left, right]) {
-      prepareWorkspace(server.workspaceRoot, MACHINE.id, agent.agentId);
+      prepareWorkspace(server.workspaceRoot, MACHINE.id, agent.instanceId);
     }
     const machine = await sandboxes.ensure(MACHINE);
     const again = await sandboxes.ensure(MACHINE);
     assert.equal(again.id, machine.id, "one container per machine");
     const leftSecrets = { CONTRACT_TOKEN: "tok-left-1234" };
     const leftView = view(machine, left, leftSecrets);
-    await applyRunScripts(leftView, agentHome(left.agentId), [script]);
+    await applyRunScripts(leftView, agentHome(left.instanceId), [script]);
     const ctx = toolFixture({
       run_id: "r_contract_left",
       agent_id: left.agentId,
@@ -75,11 +76,11 @@ test("two agents share one machine: each runs in its own home, with its own secr
       ctx.services, ctx.run, ctx.hooks,
       { id: "call_1", type: "function", function: { name: "script_run", arguments: JSON.stringify({ name: "greet", arguments: { who: "left" } }) } },
     );
-    assert.equal(String(payload.content).split("\n")[0], `hello left ${agentHome(left.agentId)}`);
+    assert.equal(String(payload.content).split("\n")[0], `hello left ${agentHome(left.instanceId)}`);
     const rightEnv = await view(machine, right, {}).commands.run("echo \"$HOME|$PORT|${CONTRACT_TOKEN:-none}\"", {
       timeoutSeconds: 20,
     });
-    assert.equal(stdoutOf(rightEnv).trim(), `${agentHome(right.agentId)}|${slotPorts(1).portsFrom}|none`);
+    assert.equal(stdoutOf(rightEnv).trim(), `${agentHome(right.instanceId)}|${slotPorts(1).portsFrom}|none`);
 
     const leftToken = await sandboxes.startCli(machine, left);
     const rightToken = await sandboxes.startCli(machine, right);
@@ -111,7 +112,7 @@ test("two agents on one machine each run their own Chrome, on their own ports an
   const right = { ...seat("a_contract_right", 1), browserLanguage: "fr-FR" };
   try {
     for (const agent of [left, right]) {
-      prepareBrowserWorkspace(server.workspaceRoot, MACHINE.id, agent.agentId);
+      prepareBrowserWorkspace(server.workspaceRoot, MACHINE.id, agent.instanceId);
     }
     const machine = await sandboxes.ensure(MACHINE);
     await sandboxes.startBrowser(machine, left);
@@ -173,9 +174,9 @@ test("the runtime image carries Node, the harness list, git's commit trailers an
   await sandboxes.start();
   const agentId = "a_contract_coder";
   const coder = seat(agentId, 0);
-  const home = agentHome(agentId);
+  const home = agentHome(primaryInstanceId(agentId));
   try {
-    prepareWorkspace(server.workspaceRoot, MACHINE.id, agentId);
+    prepareWorkspace(server.workspaceRoot, MACHINE.id, primaryInstanceId(agentId));
     const machine = await sandboxes.ensure(MACHINE);
     const sandbox = view(machine, coder, { CONTRACT_TOKEN: "tok-contract-1234" });
     const sh = async (command: string) => stdoutOf(await sandbox.commands.run(command, { timeoutSeconds: 60 })).trim();

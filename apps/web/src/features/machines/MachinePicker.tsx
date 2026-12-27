@@ -88,7 +88,11 @@ function PlacementBudget({ machine, agent }: PlacementBudgetProps) {
         size={machine}
         planned={budget.planned}
         adds={budget.adds}
-        addsLabel="this agent's minimum"
+        addsLabel={
+          agent.instances > 1
+            ? `this agent's minimum for each of its ${agent.instances} instances`
+            : "this agent's minimum"
+        }
         remedy="resize it or pick another machine"
       />
     </>

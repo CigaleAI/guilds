@@ -16,6 +16,8 @@ function run(overrides: Partial<Run> = {}): Run {
     created_at: "2026-09-26T09:00:00+00:00",
     updated_at: "2026-09-26T09:05:00+00:00",
     group_chat_through_seq: null,
+    instance_id: "a_1",
+    instance_ordinal: 1,
     ...overrides,
   };
 }

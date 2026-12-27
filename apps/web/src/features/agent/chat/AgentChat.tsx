@@ -106,7 +106,7 @@ type NewSessionProps = {
   onSelect: (id: string) => void;
 };
 
-/** A new session's empty state, with the agent's latest sessions to go back to. */
+/** A new session's empty state, and the agent's latest sessions to go back to. */
 function NewSession({ agentName, recent, schedules, onSelect }: NewSessionProps) {
   return (
     <div className="flex flex-col items-center gap-6 py-6">
@@ -315,7 +315,10 @@ export function AgentChat() {
     atBottom.current = true;
     if (!run.data) {
       return start
-        .mutateAsync({ message: content, ...(files?.length ? { files } : {}) })
+        .mutateAsync({
+          message: content,
+          ...(files?.length ? { files } : {}),
+        })
         .then((created): SendOutcome => {
           selectRun(created.id);
           return "delivered";

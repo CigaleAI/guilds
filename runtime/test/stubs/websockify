@@ -1,0 +1,3 @@
+#!/bin/bash
+# Stub noVNC: websockify --web <root> <port> <target>.
+exec python3 "${BASH_SOURCE[0]%/*}/serve.py" "$3" "$@"

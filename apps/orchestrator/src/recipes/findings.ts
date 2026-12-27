@@ -14,6 +14,8 @@ export type ValidationContext = {
   remainingAgents: number | null;
   remainingBrowserAgents: number | null;
   remainingSubscriptionAgents: number | null;
+  /** How many instances the organisation's plan lets one agent have; one when absent. */
+  maxInstancesPerAgent?: number;
   groupLimit: number;
   /** The model providers the organisation has connected. */
   connectedProviders?: Set<string>;

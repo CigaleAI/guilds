@@ -216,6 +216,9 @@ For the people who change the code.
   stack, Make targets, tests, the check, CI
 - [Preview with a rotating connector](contributing/preview-fake-mcp.md)
   — a fake connector and a scripted model for checking redaction
+- [Preview an agent with two busy instances](contributing/preview-instances-hold.md)
+  — agents on a scripted model whose runs stay busy until a tester
+  releases them
 - [Preview an agent with a run history](contributing/preview-runs-history.md)
   — agents on a scripted model with finished runs, and a message that
   keeps a run generating for twenty seconds
