@@ -32,11 +32,33 @@ function openStream(res) {
   res.flushHeaders();
 }
 
+/** A decided reply as the assistant's message: its text, or its one tool call under an id of its own. */
+function assistantMessage({ text: content, call }) {
+  if (call === undefined) {
+    return { role: "assistant", content };
+  }
+  const toolCall = { id: `call_${randomUUID()}`, type: "function", function: call };
+  return { role: "assistant", content: null, tool_calls: [toolCall] };
+}
+
+/** A message as a stream's delta, where each tool call carries its index. */
+function messageDelta(message) {
+  if (message.tool_calls === undefined) {
+    return message;
+  }
+  return { ...message, tool_calls: message.tool_calls.map((call, index) => ({ index, ...call })) };
+}
+
+/** Why a completion with this message finished. */
+function finishReason(message) {
+  return message.tool_calls === undefined ? "stop" : "tool_calls";
+}
+
 /** Ends an open stream with a message under the completion's `header`: in one chunk, then why it finished, then the usage when there is one. */
 function writeCompletionChunks(res, header, message, usage) {
   const chunks = [
-    { choices: [{ index: 0, delta: message, finish_reason: null }] },
-    { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
+    { choices: [{ index: 0, delta: messageDelta(message), finish_reason: null }] },
+    { choices: [{ index: 0, delta: {}, finish_reason: finishReason(message) }] },
     ...(usage ? [{ choices: [], usage }] : []),
   ];
   for (const chunk of chunks) {
@@ -45,9 +67,9 @@ function writeCompletionChunks(res, header, message, usage) {
   res.end("data: [DONE]\n\n");
 }
 
-/** Answers a request with a reply's text; the stream of one that streams is already open. */
-function sendCompletion(res, request, content) {
-  const message = { role: "assistant", content };
+/** Answers a request with a decided reply; the stream of one that streams is already open. */
+function sendCompletion(res, request, reply) {
+  const message = assistantMessage(reply);
   const usage = estimateUsage(request.messages, message);
   const header = {
     id: `chatcmpl-${randomUUID()}`,
@@ -57,7 +79,7 @@ function sendCompletion(res, request, content) {
   if (request.stream) {
     writeCompletionChunks(res, header, message, request.stream_options?.include_usage ? usage : null);
   } else {
-    const choices = [{ index: 0, message, finish_reason: "stop" }];
+    const choices = [{ index: 0, message, finish_reason: finishReason(message) }];
     sendJson(res, 200, { ...header, object: "chat.completion", choices, usage });
   }
 }
@@ -86,12 +108,12 @@ function waitWhileConnected(res, ms) {
 /** The model's HTTP server, not yet listening. A slow reply comes after `slowReplyMs`, its stream silent for `keepAliveMs` at most. */
 export function createHistoryModelServer(slowReplyMs = SLOW_REPLY_MS, keepAliveMs = KEEP_ALIVE_MS) {
   /** Sends a reply after the slow wait, its stream kept alive with comments, which no client reads as text. */
-  async function sendSlowCompletion(res, request, content) {
+  async function sendSlowCompletion(res, request, reply) {
     const keepAlive = request.stream ? setInterval(() => res.write(": working\n\n"), keepAliveMs) : undefined;
     const connected = await waitWhileConnected(res, slowReplyMs);
     clearInterval(keepAlive);
     if (connected) {
-      sendCompletion(res, request, content);
+      sendCompletion(res, request, reply);
     }
   }
 
@@ -101,9 +123,9 @@ export function createHistoryModelServer(slowReplyMs = SLOW_REPLY_MS, keepAliveM
       openStream(res);
     }
     if (reply.slow) {
-      await sendSlowCompletion(res, request, reply.text);
+      await sendSlowCompletion(res, request, reply);
     } else {
-      sendCompletion(res, request, reply.text);
+      sendCompletion(res, request, reply);
     }
   }
 

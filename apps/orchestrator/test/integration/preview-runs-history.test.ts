@@ -20,7 +20,7 @@ import { templatesRoot } from "../helpers/fixtures.js";
 import { ExportSandboxes } from "../helpers/live.js";
 import { TEST_MODEL, connectModelProvider } from "../helpers/models.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
-import { RUNS_HISTORY_FOLDER, startHistoryModel } from "../helpers/runs-history.js";
+import { RUNS_HISTORY_FOLDER, startHistoryModel, type HistoryToolCall } from "../helpers/runs-history.js";
 
 const TESTERS = ["dev", "lead", "emmanuel"];
 /** An endpoint where nothing listens. */
@@ -33,7 +33,10 @@ const CHAT_NEWEST_FIRST = Array.from({ length: 12 }, (_, index) => `test-old-${S
 type SeedRun = { ok: boolean; output: string };
 type NamedRow = { id: string; name: string };
 /** A message of a run, as the API lists it. */
-type RunRow = { payload: { role: string; content: string } };
+type RunRow = {
+  payload: { role: string; content: string; tool_calls?: HistoryToolCall[]; tool_call_id?: string };
+  metadata: { tool_name?: string; error?: string | null };
+};
 type PreviewBox = Awaited<ReturnType<typeof openPreviewBox>>;
 
 /** An orchestrator serving on this machine, and the scripted model. */
@@ -100,9 +103,10 @@ async function openPreviewBox() {
   /** The agent's runs, as the app's session list reads them. */
   const runSummaries = (agentId: string): Promise<RunSummaryView[]> =>
     send("GET", `/api/agents/${agentId}/runs?view=summary`);
+  const runRows = (runId: string): Promise<RunRow[]> => send("GET", `/api/runs/${runId}/messages`);
   /** The last two messages of a run: in a finished run of one generation, what opened it and its reply. */
   const lastExchange = async (runId: string): Promise<RunRow["payload"][]> => {
-    const rows: RunRow[] = await send("GET", `/api/runs/${runId}/messages`);
+    const rows = await runRows(runId);
     return rows.map((row) => row.payload).slice(-2);
   };
   const close = async () => {
@@ -112,7 +116,7 @@ async function openPreviewBox() {
     await database.close();
     await dropIsolatedDatabase(dbName);
   };
-  return { db, loop, send, seedHistory, guildNames, agentOf, runSummaries, lastExchange, close };
+  return { db, loop, send, seedHistory, guildNames, agentOf, runSummaries, runRows, lastExchange, close };
 }
 
 /** Runs `body` on a preview of its own, dropped afterwards. */
@@ -188,6 +192,42 @@ testOnPreview("a slow chat run is listed once, generating and then finished", as
   assert.deepEqual(finished?.errors, []);
   assert.deepEqual(rest, before);
   assert.equal((await box.lastExchange(started.id))[1]?.content, "scripted-model: finished test-x");
+});
+
+testOnPreview("a chat run with fail records a failed native read, at once or after the slow wait, and then its reply", async (box) => {
+  const seeded = await box.seedHistory();
+  assert.ok(seeded.ok, seeded.output);
+  const { id: agentId } = await box.agentOf("dev");
+
+  for (const { message, waitMs } of [
+    { message: "fail test-x", waitMs: 0 },
+    { message: "slow fail test-x", waitMs: SLOW_MS },
+  ]) {
+    const sent = performance.now();
+    const { id: runId }: RunSummaryView = await box.send("POST", `/api/agents/${agentId}/runs`, { message });
+    await box.loop.generations.task(runId);
+    assert.ok(performance.now() - sent >= waitMs, message);
+
+    const [asked, called, result, reply, ...others] = (await box.runRows(runId)).slice(1);
+    assert.equal(asked?.payload.content, message);
+    const [call, ...otherCalls] = called?.payload.tool_calls ?? [];
+    assert.deepEqual(otherCalls, []);
+    assert.deepEqual(call?.function, {
+      name: "note_get",
+      arguments: '{"path":"org/org_test_missing/test-missing-test-x.md"}',
+    });
+    assert.equal(result?.payload.role, "tool");
+    assert.equal(result.payload.tool_call_id, call?.id);
+    assert.equal(result.metadata.tool_name, "note_get");
+    assert.equal(result.metadata.error, "artifact is not in this organisation");
+    assert.equal(reply?.payload.role, "assistant");
+    assert.equal(reply.payload.content, "scripted-model: failed read test-x");
+    assert.deepEqual(others, []);
+
+    const run = (await box.runSummaries(agentId)).find(({ id }) => id === runId);
+    assert.equal(run?.generating, false);
+    assert.deepEqual(run?.errors, []);
+  }
 });
 
 testOnPreview("a second seed fails and changes nothing", async (box) => {
