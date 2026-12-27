@@ -7,17 +7,25 @@ import { repoRoot } from "../../src/lib/paths.js";
 /** The folder of the preview's run history: its model's server and decisions, its seed and what they share. */
 export const RUNS_HISTORY_FOLDER = path.join(repoRoot(import.meta.url), "scripts/preview/runs-history");
 
+/** A tool call of an assistant's message, its arguments JSON. */
+export type HistoryToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
+
+/** A tool a Chat Completions request offers, as the scripted model reads it. */
+export type HistoryTool = { type: "function"; function: { name: string } };
+
 /** A message of a Chat Completions request, as the scripted model reads it. */
 export type HistoryChatMessage = {
   role: "system" | "user" | "assistant" | "tool";
   content: string | Array<{ type: string; text?: string }> | null;
+  tool_calls?: HistoryToolCall[];
+  tool_call_id?: string;
 };
 
-/** What the scripted model decides: the reply's text, and whether it comes after the slow wait. */
-export type HistoryDecision = { text: string; slow: boolean };
+/** What the scripted model decides: the reply's text, or its one tool call, and whether it comes after the slow wait. */
+export type HistoryDecision = { text: string; slow: boolean; call?: HistoryToolCall["function"] };
 
 type HistoryModelModule = {
-  decideReply: (request: { messages: HistoryChatMessage[] }) => HistoryDecision;
+  decideReply: (request: { messages: HistoryChatMessage[]; tools?: HistoryTool[] | null }) => HistoryDecision;
 };
 
 type HistoryServerModule = {

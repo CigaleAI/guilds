@@ -39,6 +39,10 @@ while the frozen schema equals the tool's own, and the snapshot is
 unchanged
 ([SEC-107](docs/architecture/security-register.md#sec-107--a-script-named-like-a-native-tool-could-open-that-tool-without-its-grant)).
 
+**Fixed.** An agent's **Chat** shows the final reply, or the failed tool
+call, of a run that finishes quickly or whose live stream falls silent,
+and stops showing it as running, without reloading the page.
+
 **Changed.** Each agent now runs from an instance: migration 0040
 adds an `agent_instances` table and makes every existing agent its own
 primary instance, whose id is the agent id. That instance keeps the
@@ -114,6 +118,9 @@ agent with many runs loads its sessions faster.
 carries test agents with a history of finished runs on a scripted model
 that calls no provider
 ([Preview an agent with a run history](docs/contributing/preview-runs-history.md)).
+
+**Added.** In that preview, `fail test-a` and `slow fail test-a` make
+the scripted model call a tool that fails, at once or after 20 seconds.
 
 **Changed.** The platform Guidelines describe what an agent can do in
 its writable repositories, and leave branch naming, pushes, pull
