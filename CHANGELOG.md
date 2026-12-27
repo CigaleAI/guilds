@@ -12,6 +12,19 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 call, of a run that finishes quickly or whose live stream falls silent,
 and stops showing it as running, without reloading the page.
 
+**Added.** `GET /api/agents/:id/runs?view=summary` lists an agent's
+runs without their `config_snapshot`. The app lists runs with it, so an
+agent with many runs loads its sessions faster.
+
+**Added.** A pull request's preview with the label
+`preview-runs-history`, or `PREVIEW_RUNS_HISTORY=1 make preview`,
+carries test agents with a history of finished runs on a scripted model
+that calls no provider
+([Preview an agent with a run history](docs/contributing/preview-runs-history.md)).
+
+**Added.** In that preview, `fail test-a` and `slow fail test-a` make
+the scripted model call a tool that fails, at once or after 20 seconds.
+
 **Changed.** The platform Guidelines describe what an agent can do in
 its writable repositories, and leave branch naming, pushes, pull
 requests, review, and delivery to its Task. **Breaking for a guild that
@@ -29,9 +42,19 @@ next run gets, and none of them when the agent picks a repository it
 can no longer use, since that run would not start
 ([SEC-86](docs/architecture/security-register.md#sec-86--studios-effective-prompt-shows-every-repository-variant-instead-of-the-agents)).
 
+**Fixed.** An agent's page opens faster when a login with many tools
+lists them again: the listing, and the Off switches of the tools that
+start Off, are stored in a few database statements instead of several
+for each tool. The two are stored together: when either cannot be, or
+is stored only in part, the login keeps its previous tools and
+switches and lists its tools again on its next use.
+
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.
+
+**Fixed.** The Koyeb connector reads the build logs of a service:
+it asks Koyeb for those of the service's latest deployment.
 
 **Changed.** **Prompt map** is a guild tab after **State**, at
 `/guilds/<id>/prompts`. Links to the old `…/state/prompts` address

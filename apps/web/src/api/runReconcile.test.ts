@@ -3,7 +3,7 @@ import { mock, test } from "node:test";
 import type { QueryClient } from "@tanstack/react-query";
 import { Window } from "happy-dom";
 import type { RunStreamState } from "./streams";
-import type { Run, RunMessage, RunMessageInput } from "./types/runs";
+import type { Run, RunMessage, RunMessageInput, RunSummary } from "./types/runs";
 import type { JsonObject, JsonValue } from "./wire";
 
 /** An EventSource the test drives: it opens, drops, and hands its listeners the events the test sends. */
@@ -39,7 +39,7 @@ const runLine = (id: string) => `GET /api/runs/${id}`;
 const rowsLine = (id: string) => `GET /api/runs/${id}/messages`;
 const postLine = "POST /api/runs/r_1/messages";
 const startLine = "POST /api/agents/a_1/runs";
-const listLine = "GET /api/agents/a_1/runs";
+const listLine = "GET /api/agents/a_1/runs?view=summary";
 const agentLine = "GET /api/agents/a_1";
 
 const runView = (id: string, generating: boolean): JsonObject => ({
@@ -80,7 +80,7 @@ const finished = { generation: 1, standing: "completed" };
 type ChatView = {
   run: Run | undefined;
   rows: RunMessage[] | undefined;
-  list: Run[] | undefined;
+  list: RunSummary[] | undefined;
   stream: RunStreamState;
   send: (input: RunMessageInput) => void;
   start: (message: string) => void;

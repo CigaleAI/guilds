@@ -17,7 +17,7 @@ import type { AgentConfig, AgentDetail } from "../../../api/types/agents";
 import type { OrgModels } from "../../../api/types/models";
 import type { LiveTurn } from "../../../api/liveTurn";
 import type { ToolProgress } from "../../../api/toolProgress";
-import type { Run } from "../../../api/types/runs";
+import type { Run, RunSummary } from "../../../api/types/runs";
 import type { Schedule } from "../../../api/types/schedules";
 import { messageTime } from "../../../app/format";
 import { useMediaQuery, wideScreen } from "../../../app/media";
@@ -101,7 +101,7 @@ function SessionHistory({ wide, runId, onSelect, onClose }: SessionHistoryProps)
 
 type NewSessionProps = {
   agentName: string;
-  recent: readonly Run[];
+  recent: readonly RunSummary[];
   schedules: readonly Schedule[] | undefined;
   onSelect: (id: string) => void;
 };

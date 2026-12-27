@@ -1,6 +1,7 @@
 import type { InferSelectModel } from "drizzle-orm";
 import { RowMissing } from "./errors.js";
 import { formatJsonb } from "./codecs.js";
+import { pickColumns } from "./columns.js";
 import { type Queryable, stamp, withTransaction } from "./pg.js";
 import { messages, runs, type MessageMetadata, type MessagePayload, type RunError, type RunMetadata, type RunScriptSnapshot, type SecretRef } from "./schema/index.js";
 import { incrementUsage, messageCostUsd } from "./usage.js";
@@ -39,6 +40,25 @@ export type ActiveRunRow = RunBaseRow & Pick<Run, "config_snapshot">;
 export type RunRow = ActiveRunRow & Pick<Run, "schedule_id">;
 
 export type RunHeaderRow = RunBaseRow & Pick<Run, "schedule_id">;
+
+const RUN_SUMMARY_KEYS = [
+  "id",
+  "agent_id",
+  "status",
+  "errors",
+  "created_at",
+  "updated_at",
+  "system_prompt_hash",
+  "task_prompt_hash",
+  "memory_prompt_hash",
+  "metadata",
+  "kind",
+  "group_chat_through_seq",
+  "schedule_id",
+] as const;
+
+/** A run without its config snapshot, with its whole metadata. */
+export type RunSummaryRow = Pick<Run, (typeof RUN_SUMMARY_KEYS)[number]>;
 
 export type MessageRow = InferSelectModel<typeof messages>;
 
@@ -170,6 +190,16 @@ export async function listRuns(pool: Queryable, agentId: string): Promise<RunRow
             created_at, updated_at,
             system_prompt_hash, task_prompt_hash, memory_prompt_hash,
             metadata, kind, group_chat_through_seq, schedule_id
+     FROM runs WHERE agent_id = $1 ORDER BY updated_at DESC`,
+    [agentId],
+  );
+  return result.rows;
+}
+
+/** One agent's runs in the order of `listRuns`, read without their config snapshots. */
+export async function listRunSummaries(pool: Queryable, agentId: string): Promise<RunSummaryRow[]> {
+  const result = await pool.query<RunSummaryRow>(
+    `SELECT ${pickColumns(runs, RUN_SUMMARY_KEYS)}
      FROM runs WHERE agent_id = $1 ORDER BY updated_at DESC`,
     [agentId],
   );

@@ -30,7 +30,7 @@ import { tableKeys } from "./queries/tables";
 import { applyToolProgress, dropToolProgress, type ToolProgress } from "./toolProgress";
 import type { GroupChatState, GroupMessage, MessageNotice } from "./types/chat";
 import type { IssueNotice } from "./types/issues";
-import type { Run, RunMessage } from "./types/runs";
+import type { Run, RunMessage, RunSummary } from "./types/runs";
 import type { StudioMessage, StudioSession } from "./types/studio";
 import type { BuilderSession } from "./types/builder";
 import { isString, parseJson, type JsonValue } from "./wire";
@@ -238,7 +238,7 @@ export function useRunStream(agentId: string, runId: string | undefined): RunStr
   /** Writes whether the run generates into its cached view and its agent's cached run list. */
   const cacheGenerating = (id: string, generating: boolean) => {
     client.setQueryData<Run>(runKeys.run(id), (run) => (run ? { ...run, generating } : run));
-    client.setQueryData<Run[]>(runKeys.agentRuns(agentId), (runs) =>
+    client.setQueryData<RunSummary[]>(runKeys.agentRuns(agentId), (runs) =>
       runs?.map((run) => (run.id === id ? { ...run, generating } : run)),
     );
   };

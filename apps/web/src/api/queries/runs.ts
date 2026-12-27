@@ -8,7 +8,7 @@ import {
 import { attachmentIdsOf } from "../attachments";
 import { api } from "../client";
 import { agentKeys } from "./agents";
-import type { Run, RunDiff, RunMessage, NewRun, RunMessageInput } from "../types/runs";
+import type { Run, RunDiff, RunMessage, RunSummary, NewRun, RunMessageInput } from "../types/runs";
 
 /** Query keys of runs. Identity is fixed for the page's life, so keys carry no user or org. */
 export const runKeys = {
@@ -28,7 +28,7 @@ export const generatingPollMs = 2500;
 export function useAgentRuns(agentId: string) {
   return useQuery({
     queryKey: runKeys.agentRuns(agentId),
-    queryFn: () => api<Run[]>(`/api/agents/${encodeURIComponent(agentId)}/runs`),
+    queryFn: () => api<RunSummary[]>(`/api/agents/${encodeURIComponent(agentId)}/runs?view=summary`),
     refetchInterval: (query) =>
       query.state.data?.some((run) => run.generating) ? generatingPollMs : false,
   });
