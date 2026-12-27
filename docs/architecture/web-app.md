@@ -210,7 +210,10 @@ run is completed and released, it marks the cached run not generating
 and re-reads it. Studio
 and Builder streams do the same for the coach. While a run or a coach
 generates, its data is also re-read every 2.5 s, in case the stream
-falls silent.
+falls silent. Once a run reads idle after generating, its messages are
+read again, so they hold everything the generation committed, and the
+streamed turn and progress lines are dropped. Reasoning and text that
+arrive after that are ignored until the run generates again.
 
 A group message the operator sends while the agents it targets are
 generating waits in a queue in the tab (`features/guild/messageQueue.ts`)
@@ -273,7 +276,7 @@ import components from the package barrel
 | `apps/web/src/api/` | API client, identity, session storage, streams, client log |
 | `apps/web/src/api/wire.ts` | The JSON value type and the guards that narrow what the server sends |
 | `apps/web/src/api/types/` | The shapes of the API's JSON and the records its calls send, one type module per domain, named as the query modules are |
-| `apps/web/src/api/queries/` | Every API read and write as a TanStack Query hook, with its query keys, one module per domain: `guilds` (with their repositories and operators), `agents` (with their harnesses and the machines they run on), `scripts`, `chat` (the group chat and the inbox), `issues`, `schedules`, `runs`, `notes` (notes, Tasks, Memory, embeds, and file changes), `files`, `tables`, `access` (tools, logins, access lists, reach, and a GitHub login's repositories), `secrets`, `admin` (the instance, the catalog, the registry, and the users), `org` (members, profile, and usage), `models`, `recipes` (with the registry and their applies), `studio`, `builder`. A module imports another's keys to refresh what a write changes there |
+| `apps/web/src/api/queries/` | Every API read and write as a TanStack Query hook, with its query keys, one module per domain: `guilds` (with their repositories and operators), `agents` (with their harnesses and the machines they run on), `scripts`, `chat` (the group chat and the inbox), `issues`, `schedules`, `runs`, `notes` (notes, Tasks, Memory, embeds, and file changes), `files`, `tables`, `access` (tools, logins, access lists, reach, and a GitHub login's repositories), `secrets`, `admin` (the instance, the catalog, the registry, and the users), `org` (members, profile, and usage), `models`, `recipes` (with the registry and their applies), `studio`, `builder`. A module imports another's keys to refresh what a write changes there; the keys of `guilds` and `schedules` are in `guildKeys` and `scheduleKeys`, which import nothing, so `agents` uses them without an import cycle |
 | `apps/web/src/features/` | One directory per area of the app |
 | `apps/web/vite.app.ts` | Build and dev-server configuration, shared with an extension's package |
 | `apps/orchestrator/src/http/web-app.ts` | Serving the build and the page fallback |

@@ -3,7 +3,9 @@ import { after, before, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../../src/app.js";
 import { artifactStore } from "../../src/artifacts/store.js";
+import { getAgent } from "../../src/db/agents.js";
 import type { Database } from "../../src/db/client.js";
+import { insertInstance, newInstanceId } from "../../src/db/instances.js";
 import {
   appendRunError,
   completeRun,
@@ -16,6 +18,7 @@ import type { RunConfigSnapshot, RunError, RunTurnChange } from "../../src/db/sc
 import type { RunSummaryView, RunView } from "../../src/db/views.js";
 import { generationLoop, type GenerationLoop } from "../../src/generation/index.js";
 import { userActor } from "../../src/lib/change-actor.js";
+import { primaryInstanceId, type InstanceId } from "../../src/lib/instance-ids.js";
 import { mcpPool } from "../../src/mcp/pool.js";
 import { NotesStore } from "../../src/notes/store.js";
 import { agentSchedules } from "../../src/schedules/service.js";
@@ -77,6 +80,8 @@ const RUN_KEYS = [
   "updated_at",
   "kind",
   "group_chat_through_seq",
+  "instance_id",
+  "instance_ordinal",
 ];
 
 const dbName = uniqueDbName("agent_platform_run_list_views");
@@ -87,6 +92,7 @@ let loop: GenerationLoop;
 let agentId: string;
 let emptyAgentId: string;
 let scheduleId: string;
+let secondInstanceId: InstanceId;
 
 function minute(value: number): Date {
   return new Date(Date.UTC(2026, 0, 1, 0, value));
@@ -106,6 +112,30 @@ async function createAgent(guildId: string, name: string): Promise<string> {
   });
   assert.equal(agent.statusCode, 201, agent.body);
   return String(agent.json().id);
+}
+
+/** Adds the agent's instance #2, ready on its primary's machine. */
+async function addSecondInstance(id: string): Promise<InstanceId> {
+  const primary = await getAgent(database.pool, id);
+  assert.ok(primary);
+  const instanceId = newInstanceId();
+  const slots = await database.pool.query<{ free: number }>(
+    "SELECT MAX(machine_slot) + 1 AS free FROM agent_instances WHERE machine_id = $1",
+    [primary.machine_id],
+  );
+  await insertInstance(
+    database.pool,
+    {
+      id: instanceId,
+      agentId: id,
+      ordinal: 2,
+      machineId: primary.machine_id,
+      machineSlot: Number(slots.rows[0]?.free),
+      state: "ready",
+    },
+    minute(0),
+  );
+  return instanceId;
 }
 
 function requestRuns(id: string, query: string, headers: Record<string, string> = OWNER) {
@@ -170,7 +200,10 @@ before(async () => {
   );
   scheduleId = String(routine.id);
 
-  const prompts = { agentId, configSnapshot: SNAPSHOT, systemContent: "sys", taskContent: "task" };
+  secondInstanceId = await addSecondInstance(agentId);
+
+  const instanceId = primaryInstanceId(agentId);
+  const prompts = { agentId, instanceId, configSnapshot: SNAPSHOT, systemContent: "sys", taskContent: "task" };
   await createRun(
     db,
     { ...prompts, ...HASHES, runId: "r_failed", userContent: "hello" },
@@ -182,6 +215,7 @@ before(async () => {
       ...prompts,
       ...HASHES,
       runId: "r_open",
+      instanceId: secondInstanceId,
       userContent: null,
       runMetadata: { turn_changes: [TURN_CHANGE] },
     },
@@ -224,6 +258,8 @@ describe("an agent's run list over HTTP", { concurrency: 1 }, () => {
       task_prompt_hash: "t",
       memory_prompt_hash: "m",
       group_chat_through_seq: null,
+      instance_id: agentId,
+      instance_ordinal: 1,
     };
     assert.deepEqual(response.json(), [
       {
@@ -255,6 +291,8 @@ describe("an agent's run list over HTTP", { concurrency: 1 }, () => {
         created_at: apiMinute(2),
         updated_at: apiMinute(2),
         turn_changes: [TURN_CHANGE],
+        instance_id: secondInstanceId,
+        instance_ordinal: 2,
       },
     ]);
   });
@@ -269,6 +307,17 @@ describe("an agent's run list over HTTP", { concurrency: 1 }, () => {
       assert.equal("config_snapshot" in run, false);
     }
     assert.deepEqual(summaries, (await fullList()).map(withoutSnapshot));
+  });
+
+  test("the summary list names each run's instance", async () => {
+    assert.deepEqual(
+      (await summaryList()).map((run) => [run.id, run.instance_id, run.instance_ordinal]),
+      [
+        ["r_failed", agentId, 1],
+        ["r_routine", agentId, 1],
+        ["r_open", secondInstanceId, 2],
+      ],
+    );
   });
 
   test("both lists send each run's keys in a fixed order", async () => {

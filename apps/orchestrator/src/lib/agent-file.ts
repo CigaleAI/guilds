@@ -1,6 +1,7 @@
 import { constants, type Stats } from "node:fs";
 import { lstat, mkdir, open, readdir, realpath, type FileHandle } from "node:fs/promises";
 import path from "node:path";
+import { asInstanceId, type InstanceId } from "./instance-ids.js";
 
 /** An opaque home on a worker. Returned paths are in the agent's namespace. */
 export type FileOperations = {
@@ -11,20 +12,20 @@ export type FileOperations = {
 };
 
 export class AgentFiles {
-  constructor(readonly agentId: string, readonly operations: FileOperations) {}
+  constructor(readonly instanceId: InstanceId, readonly operations: FileOperations) {}
 }
 
 export type WorkspaceDir = string | AgentFiles;
 
-/** An agent's home inside its machine, where its host directory is mounted. */
-export function agentHome(agentId: string): string {
-  return `/home/${agentId}`;
+/** An instance's home inside its machine, where its host directory is mounted: `/home/<instance id>`. */
+export function agentHome(instanceId: InstanceId): string {
+  return `/home/${instanceId}`;
 }
 
-/** The home of the agent whose host directory this is: the directory is named after the agent. */
+/** The home of the instance whose host directory this is: the directory is named after the instance. */
 export function homeOfDirectory(workspaceDir: WorkspaceDir): string {
-  if (workspaceDir instanceof AgentFiles) return agentHome(workspaceDir.agentId);
-  return agentHome(path.basename(path.resolve(workspaceDir)));
+  if (workspaceDir instanceof AgentFiles) return agentHome(workspaceDir.instanceId);
+  return agentHome(asInstanceId(path.basename(path.resolve(workspaceDir))));
 }
 
 /**

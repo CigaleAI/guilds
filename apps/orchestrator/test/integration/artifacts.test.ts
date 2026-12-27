@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import type pg from "pg";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -1084,6 +1085,7 @@ describe("artifact store", { concurrency: 1 }, () => {
       {
         runId: "r_provenance",
         agentId: "a_provenance",
+        instanceId: primaryInstanceId("a_provenance"),
         kind: "direct",
         configSnapshot: runSnapshot(CONFIG),
         systemContent: "system",

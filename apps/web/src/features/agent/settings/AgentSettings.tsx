@@ -32,6 +32,7 @@ import { chosenMachine } from "../../machines/machines";
 import { agentHandleError, handleHint } from "../../../app/names";
 import { AvatarPicker, avatarColorError } from "./AvatarPicker";
 import { configErrors, configFormOf, configOf, type ConfigForm } from "./configForm";
+import { InstancesGroup } from "../instances/InstancesGroup";
 import { Group } from "./Group";
 import {
   openSection,
@@ -328,7 +329,8 @@ export function AgentSettings() {
       />,
     ),
     machine: fields(
-      <MachineGroup
+      <>
+        <MachineGroup
         {...step}
         machines={machines}
         placed={{
@@ -337,7 +339,13 @@ export function AgentSettings() {
           diskMib: agent.data.config.max_workspace_mib,
         }}
         hint={machineHint(moveTo, kind)}
-      />,
+        />
+        <InstancesGroup
+          guildId={guildId}
+          agentId={agentId}
+          harness={kind === "subscription" && form.harness ? form.harness : null}
+        />
+      </>,
     ),
     harness: fields(
       <SubscriptionStep

@@ -6,8 +6,12 @@
 # noVNC, and gost relaying the DevTools port from every interface on the relay port, with the
 # Host of each request set to Chrome's loopback address so Chrome serves it. The
 # orchestrator passes the display and ports its slot sets, so every agent on the machine has its
-# own. Prints the noVNC and DevTools ports once noVNC, DevTools, and the relay answer.
-# Idempotent: a second call on a live browser prints the same; two calls at once take turns.
+# own. Prints the noVNC and DevTools ports once the display, noVNC, DevTools, and the relay answer.
+# Idempotent: a second call on a live browser prints the same. Two calls at once take turns on the
+# agent's browser lock, /run/guilds/.locks/<agent id>.browser, which agent-stop holds too.
+#
+# Every process of the browser is started with GUILDS_AGENT_HOME=/home/<agent id> and
+# GUILDS_BROWSER_SUPERVISE=1, which is how agent-stop finds the ones no pid file names.
 set -euo pipefail
 source "${BASH_SOURCE[0]%/*}/../lib/guilds/agent-lib.sh"
 
@@ -25,17 +29,26 @@ if ! valid_agent "$AGENT" || ! valid_display "$DISPLAY_NUM" || ! valid_port "$VN
   exit 2
 fi
 
-HOME_DIR="/home/${AGENT}"
-RUN_DIR="/run/guilds/${AGENT}"
+HOME_DIR="${HOME_ROOT}/${AGENT}"
+RUN_DIR="${RUN_ROOT}/${AGENT}"
 PROFILE="${HOME_DIR}/.browser"
 GEOMETRY="${BROWSER_GEOMETRY:-1280x720}"
 NOVNC_ROOT=/usr/share/novnc
+X11_UNIX="${GUILDS_X11_UNIX:-/tmp/.X11-unix}"
+LOCALE_SCRIPT="${GUILDS_LOCALE_SCRIPT:-/usr/local/bin/guilds-locale}"
 LOG="${RUN_DIR}/browser.log"
 PID_FILE="${RUN_DIR}/browser.pid"
 READY_TENTHS=600
 
+# websockify answers for vnc.html with the display gone, so the display itself is asked too, over
+# X11: TigerVNC counts a bare connection to the RFB port as a failed authentication.
+display_answers() {
+  timeout 2 xdpyinfo -display ":${DISPLAY_NUM}" >/dev/null 2>&1
+}
+
 ready() {
-  curl -sf -o /dev/null "http://127.0.0.1:${NOVNC_PORT}/vnc.html" \
+  display_answers \
+    && curl -sf -o /dev/null "http://127.0.0.1:${NOVNC_PORT}/vnc.html" \
     && curl -sf -o /dev/null "http://127.0.0.1:${CDP_PORT}/json/version" \
     && curl -sf -o /dev/null "http://127.0.0.1:${RELAY_PORT}/json/version"
 }
@@ -84,11 +97,13 @@ clear_stale_display_lock() {
   if [[ "$owner" =~ ^[0-9]+$ ]] && kill -0 "$owner" 2>/dev/null; then
     return 0
   fi
-  rm -f "$lock" "/tmp/.X11-unix/X${DISPLAY_NUM}"
+  rm -f "$lock" "${X11_UNIX}/X${DISPLAY_NUM}"
 }
 
 # The supervisor: the display, the window manager, noVNC, the DevTools relay, and Chrome,
-# restarted when it exits.
+# restarted when it exits. When the display, noVNC or the relay exits, the supervisor exits and its
+# EXIT trap ends the rest: the next start finds the browser not ready and starts the whole group
+# again, where a lone Chrome would draw on no display and noVNC would close every viewer.
 # It leads its own process group, which agent-stop ends as one.
 supervise() {
   export DISPLAY=":${DISPLAY_NUM}"
@@ -99,20 +114,27 @@ supervise() {
   trap 'jobs -p | xargs -r kill 2>/dev/null || true' EXIT
 
   clear_stale_display_lock
+  # No blacklist: the port is localhost-only with SecurityTypes None and every viewer arrives
+  # through websockify from 127.0.0.1, so it protects nothing and would lock out every viewer
+  # after a few dropped connections.
   Xtigervnc ":${DISPLAY_NUM}" \
     -geometry "$GEOMETRY" \
     -depth 24 \
     -rfbport "$VNC_PORT" \
     -SecurityTypes None \
+    -UseBlacklist=0 \
     -localhost \
     -nolisten tcp \
     -AlwaysShared \
     -AcceptSetDesktopSize=0 &
+  local -A components=([$!]=Xtigervnc)
   wait_until 100 xdpyinfo -display ":${DISPLAY_NUM}" >/dev/null 2>&1 || true
   xdpyinfo -display ":${DISPLAY_NUM}" >/dev/null
 
   matchbox-window-manager -use_titlebar no >/dev/null 2>&1 &
-  websockify --web "$NOVNC_ROOT" "$NOVNC_PORT" "127.0.0.1:${VNC_PORT}" &
+  # guilds-websockify closes each file's connection, so noVNC's files leave no process behind.
+  guilds-websockify --web "$NOVNC_ROOT" "$NOVNC_PORT" "127.0.0.1:${VNC_PORT}" &
+  components[$!]=guilds-websockify
   # The sandbox host's proxy rebuilds the Host header from its own upstream address, and Chrome
   # refuses a DevTools request whose Host is not an IP address or localhost, so gost sniffs each
   # HTTP request, the WebSocket upgrade included, and sets its Host to Chrome's.
@@ -120,20 +142,21 @@ supervise() {
   printf -v relay_config '{"services":[{"name":"cdp-relay","addr":":%s","handler":{"type":"tcp","metadata":{"sniffing":true}},"listener":{"type":"tcp"},"forwarder":{"nodes":[{"name":"chrome","addr":"127.0.0.1:%s","http":{"host":"127.0.0.1:%s"}}]}}]}' \
     "$RELAY_PORT" "$CDP_PORT" "$CDP_PORT"
   gost -C "$relay_config" &
+  components[$!]=gost
 
-  eval "$(python3 /usr/local/bin/guilds-locale --write-profile "$PROFILE")"
+  eval "$(python3 "$LOCALE_SCRIPT" --write-profile "$PROFILE")"
   export TZ LANG LANGUAGE CHROME_LANG CHROME_ACCEPT_LANG
   echo "chrome locale tz=${TZ:-UTC} lang=${CHROME_LANG:-en-US} accept=${CHROME_ACCEPT_LANG:-en-US,en}"
   if [ -n "${LANG:-}" ]; then
     localedef -c -i "${LANG%%.*}" -f UTF-8 "$LANG" >/dev/null 2>&1 || true
   fi
 
-  local chrome
+  local chrome chrome_pid ended status
   chrome="$(resolve_chrome)"
   while true; do
     clear_stale_chromium_locks
     clear_restored_tabs
-    if ! "$chrome" \
+    "$chrome" \
       --no-sandbox \
       --disable-dev-shm-usage \
       --use-gl=angle \
@@ -155,10 +178,18 @@ supervise() {
       --homepage=about:blank \
       --lang="${CHROME_LANG:-en-US}" \
       --accept-lang="${CHROME_ACCEPT_LANG:-en-US,en}" \
-      about:blank
-    then
-      echo "chromium exited $?"
-    fi
+      about:blank &
+    chrome_pid=$!
+    while true; do
+      status=0
+      wait -n -p ended || status=$?
+      if [ -n "${components[$ended]:-}" ]; then
+        echo "${components[$ended]} exited $status"
+        exit 1
+      fi
+      [ "$ended" != "$chrome_pid" ] || break
+    done
+    echo "chromium exited $status"
     sleep 1
   done
 }
@@ -168,11 +199,12 @@ if [ "${GUILDS_BROWSER_SUPERVISE:-}" = "1" ]; then
   exit 0
 fi
 
-mkdir -p "$PROFILE" "$RUN_DIR" /tmp/.X11-unix
-chmod 700 "$RUN_DIR"
-chmod 1777 /tmp/.X11-unix
-exec 9>"${RUN_DIR}/browser.lock"
+exec 9>"$(agent_lock "$AGENT" browser)"
 flock -w 60 9
+# After the lock: a purge holding it removes the run directory.
+mkdir -p "$PROFILE" "$RUN_DIR" "$X11_UNIX"
+chmod 700 "$RUN_DIR"
+chmod 1777 "$X11_UNIX"
 
 if ready; then
   echo "novnc=${NOVNC_PORT} cdp=${CDP_PORT}"
@@ -180,9 +212,11 @@ if ready; then
 fi
 
 # A supervisor from an earlier start that no longer answers goes before a new one starts.
-stop_group_file "$PID_FILE"
+stop_group_file "$PID_FILE" "$HOME_DIR"
 
-GUILDS_BROWSER_SUPERVISE=1 setsid nohup "$0" "$@" >>"$LOG" 2>&1 </dev/null 9>&- &
+# The supervisor itself is started with the markers, not just its children.
+setsid nohup env "GUILDS_AGENT_HOME=${HOME_DIR}" GUILDS_BROWSER_SUPERVISE=1 "$0" "$@" \
+  >>"$LOG" 2>&1 </dev/null 9>&- &
 echo $! > "$PID_FILE"
 
 if wait_until "$READY_TENTHS" ready; then

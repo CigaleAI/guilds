@@ -33,8 +33,12 @@ export class IdleTimers {
     this.handles.delete(key);
   }
 
-  /** Arms the key's idle stop again, from now; the failure of its stop is logged. */
-  arm(key: string, onIdle: () => Promise<OperationFailure | null>): void {
+  /**
+   * Arms the key's idle stop again, from now; the failure of its stop is logged. `onIdle` gets
+   * this arming's signal, aborted once the key is armed again or cancelled, so a stop that waits
+   * after the timeout can tell it went stale.
+   */
+  arm(key: string, onIdle: (armed: AbortSignal) => Promise<OperationFailure | null>): void {
     this.cancel(key);
     if (this.timeoutMs <= 0) {
       return;
@@ -51,11 +55,11 @@ export class IdleTimers {
   private async idleStop(
     key: string,
     abort: AbortController,
-    onIdle: () => Promise<OperationFailure | null>,
+    onIdle: (armed: AbortSignal) => Promise<OperationFailure | null>,
   ): Promise<OperationFailure | null> {
     try {
       await sleep(this.timeoutMs, abort.signal);
-      return abort.signal.aborted ? null : await onIdle();
+      return abort.signal.aborted ? null : await onIdle(abort.signal);
     } catch (error) {
       return { message: "idle stop failed", fields: { operation: "idle.stop" }, error };
     } finally {

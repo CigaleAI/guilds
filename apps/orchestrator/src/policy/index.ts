@@ -29,8 +29,10 @@ export type OrgLimits = {
   maxSubscriptionAgents: number | null;
   /** Machines the organisation runs its agents on. */
   maxMachines: number | null;
-  /** Agents on one machine; core's own ceiling of 32 still holds above it. */
+  /** Instances on one machine, every agent's counted; core's own ceiling of 32 still holds above it. */
   maxAgentsPerMachine: number | null;
+  /** Instances of one agent; 1 when left out, and never above the schema's ceiling of 8. */
+  maxInstancesPerAgent?: number;
   maxGuilds: number | null;
   maxConcurrentRuns: number | null;
   /** Studio and Builder generations a month, counted together. */
@@ -81,6 +83,7 @@ export const UNLIMITED: OrgLimits = {
   maxSubscriptionAgents: null,
   maxMachines: null,
   maxAgentsPerMachine: null,
+  maxInstancesPerAgent: 1,
   maxGuilds: null,
   maxConcurrentRuns: null,
   monthlyCoachRuns: null,
@@ -95,6 +98,19 @@ export const OPEN_POLICY: OrgPolicy = {
     return { limits: UNLIMITED, blocked: null };
   },
 };
+
+/** Core's policy with `maxInstancesPerAgent` instances allowed per agent, the box's setting. */
+export function openPolicy(maxInstancesPerAgent: number): OrgPolicy {
+  if (maxInstancesPerAgent === 1) {
+    return OPEN_POLICY;
+  }
+  const limits = { ...UNLIMITED, maxInstancesPerAgent };
+  return {
+    async standing() {
+      return { limits, blocked: null };
+    },
+  };
+}
 
 /** Admission checks the refusal even when every individual cap is unlimited. */
 export async function executionLimits(policy: OrgPolicy, orgId: string, now?: Date): Promise<OrgLimits> {

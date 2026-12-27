@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { buildApp } from "../../src/app.js";
@@ -103,6 +104,7 @@ test(
         {
           runId: "r_before",
           agentId: "a_clear",
+          instanceId: primaryInstanceId("a_clear"),
           configSnapshot: runSnapshot(),
           systemContent: "sys",
           taskContent: "task",
@@ -181,6 +183,7 @@ test(
         {
           runId: "r_after",
           agentId: "a_clear",
+          instanceId: primaryInstanceId("a_clear"),
           configSnapshot: runSnapshot(),
           systemContent: "sys",
           taskContent: "task",

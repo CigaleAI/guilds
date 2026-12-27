@@ -2,7 +2,7 @@ import { useAgentLinks } from "../../notes/usePromptLinks";
 import { Link, useParams } from "@tanstack/react-router";
 import { Pencil, Plus, Repeat, Trash2 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { useAgent } from "../../../api/queries/agents";
+import { useAgent, useAgentInstances } from "../../../api/queries/agents";
 import { useAgentRuns } from "../../../api/queries/runs";
 import {
   useAgentSchedules,
@@ -21,11 +21,13 @@ import {
   EmptyState,
   SkeletonRows,
   ConfirmDialog,
+  Select,
   toast,
   Icon,
 } from "@guildsrun/ui";
 import type { RoutineState } from "@guildsrun/ui";
-import { RoutineForm } from "./RoutineForm";
+import { ANY_INSTANCE } from "../instances/instances";
+import { RoutineForm, routineInstanceOptions } from "./RoutineForm";
 import { useTriggerRoutine } from "./useTriggerRoutine";
 
 /** The mono form of a routine's timing: its cron, or its window's span, count and timezone. */
@@ -204,19 +206,21 @@ export function AgentRoutines() {
                   selected={routine.id === selected?.id}
                   onSelect={() => setSelectedId(routine.id)}
                   onPausedChange={(paused) =>
-                    setPaused.mutate(
-                      { scheduleId: routine.id, paused },
-                      {
-                        onError: (error) =>
-                          toast({
-                            kind: "error",
-                            title: paused
-                              ? "Couldn't pause the routine"
-                              : "Couldn't resume the routine",
-                            description: error.message,
-                          }),
-                      },
-                    )
+                    !paused && routine.paused_reason === "instance_removed"
+                      ? setSelectedId(routine.id)
+                      : setPaused.mutate(
+                          { scheduleId: routine.id, paused },
+                          {
+                            onError: (error) =>
+                              toast({
+                                kind: "error",
+                                title: paused
+                                  ? "Couldn't pause the routine"
+                                  : "Couldn't resume the routine",
+                                description: error.message,
+                              }),
+                          },
+                        )
                   }
                   disabled={setPaused.isPending && setPaused.variables.scheduleId === routine.id}
                   {...triggerFor(routine, agentName)}
@@ -289,6 +293,48 @@ function Facts({ items }: FactsProps) {
   );
 }
 
+type RemovedInstanceResumeProps = { agentId: string; routine: Schedule };
+
+/** A routine its instance's removal paused: it resumes once the operator picks an instance or Any. */
+function RemovedInstanceResume({ agentId, routine }: RemovedInstanceResumeProps) {
+  const instances = useAgentInstances(agentId).data?.instances ?? [];
+  const setPaused = useSetSchedulePaused(agentId);
+  const [pick, setPick] = useState("");
+  const resume = () =>
+    setPaused.mutate(
+      { scheduleId: routine.id, paused: false, instanceId: pick === ANY_INSTANCE ? null : pick },
+      {
+        onError: (error) =>
+          toast({
+            kind: "error",
+            title: "Couldn't resume the routine",
+            description: error.message,
+          }),
+      },
+    );
+  return (
+    <Banner
+      tone="warning"
+      title="Paused: its instance was removed — pick an instance or Any to resume"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          tone="paper"
+          aria-label="Instance"
+          className="w-44"
+          placeholder="Pick an instance"
+          value={pick}
+          onValueChange={setPick}
+          options={routineInstanceOptions(instances, null)}
+        />
+        <Button size="sm" disabled={!pick || setPaused.isPending} onClick={resume}>
+          Resume
+        </Button>
+      </div>
+    </Banner>
+  );
+}
+
 /** One routine in full: its timing in words, its instruction, and its wake-ups so far. */
 function RoutineDetail({ routine, wakes, guildId, agentId, onEdit, onDelete }: RoutineDetailProps) {
   const last = wakes[0];
@@ -298,6 +344,9 @@ function RoutineDetail({ routine, wakes, guildId, agentId, onEdit, onDelete }: R
       aria-label={routine.description}
       className="flex flex-col gap-4 rounded-lg bg-surface p-4"
     >
+      {routine.paused_reason === "instance_removed" ? (
+        <RemovedInstanceResume key={routine.id} agentId={agentId} routine={routine} />
+      ) : null}
       <div className="flex flex-col gap-1">
         <Markdown>{routine.description}</Markdown>
         <p className="text-sm text-fg-2">{routine.label}</p>

@@ -31,7 +31,7 @@ import { mcpPool, TOOLS_TTL_MS } from "./mcp/pool.js";
 import { loginRetirement } from "./mcp/service.js";
 import { NotesStore } from "./notes/store.js";
 import { startRuntimeMetrics } from "./observability/runtime.js";
-import { OPEN_POLICY } from "./policy/index.js";
+import { openPolicy } from "./policy/index.js";
 import { recipeApply } from "./recipes/apply.js";
 import { RunSandboxes } from "./sandbox/index.js";
 import type { RoutineChange } from "./schedules/operator.js";
@@ -44,7 +44,7 @@ import { installIntegrations } from "./instance/integrations.js";
 import { InstanceKeys } from "./instance/keys.js";
 import { installHarnessesOff } from "./coding/harnesses.js";
 import { refreshConnectorIntegrations, syncInstanceLogins } from "./connectors/instance.js";
-import { listMachinePlacements } from "./db/machines.js";
+import { protectedHomes } from "./db/instances.js";
 
 export type Server = {
   app: FastifyInstance;
@@ -95,8 +95,8 @@ export async function createServer(
   // A connector whose instance key is on gets a platform login. One whose integration is off
   // is disconnected.
   await syncInstanceLogins(db, masterKey);
-  // Core caps nothing. An extension supplies the policy that does.
-  const policy = extensionPolicy(extensions, { db }) ?? OPEN_POLICY;
+  // Core caps nothing but an agent's instances, as the box sets. An extension supplies the policy that does.
+  const policy = extensionPolicy(extensions, { db }) ?? openPolicy(config.maxInstancesPerAgent);
   const artifacts = artifactStore(db, config.templatesRoot);
   const scripts = agentScripts(db);
   const schedules = agentSchedules(db);
@@ -279,7 +279,10 @@ async function prepareMountedHomes(db: Queryable, sandboxes: SandboxProvider, ro
   // can start.
   if (!sandboxes.workspace || sandboxes.mountedRoot) {
     await layOutAgentHomes({
-      placements: () => listMachinePlacements(db),
+      placements: async () =>
+        (await protectedHomes(db))
+          .filter((home) => home.reason === "instance")
+          .map((home) => ({ machineId: home.machineId, agentId: home.folder })),
       workspaceRootFor: async (machineId) => {
         if (sandboxes.mountedRoot) return sandboxes.mountedRoot(machineId);
         if (!sandboxes.machineHost) return root;

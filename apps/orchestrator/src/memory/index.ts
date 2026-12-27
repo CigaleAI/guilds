@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { EMPTY_MEMORY } from "../artifacts/memory.js";
@@ -49,6 +50,14 @@ export class MemoryError extends Error {
     super(message);
     this.name = "MemoryError";
   }
+}
+
+/**
+ * The version a Memory kept in a notes folder has: a number taken from the hash of its text, so
+ * a write by any means, a hand edit of the file included, changes it, and the same text keeps it.
+ */
+export function memoryTextVersion(text: string): number {
+  return Number.parseInt(createHash("sha256").update(text, "utf8").digest("hex").slice(0, 12), 16);
 }
 
 export function readMemory(agentDir: string): string {

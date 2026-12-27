@@ -1,0 +1,4 @@
+# Stub of guilds-locale --write-profile, run by python3: the locale the browser's start evaluates.
+# No LANG, so the start does not compile one with localedef.
+print("TZ=UTC")
+print("LANG=")

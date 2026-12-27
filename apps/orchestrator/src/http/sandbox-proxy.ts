@@ -247,6 +247,23 @@ export function startSandboxWsProxy(
   })();
 }
 
+/** The close code of a client whose daemon failed, or closed with a code a server may not send. */
+const UPSTREAM_FAILED = 1011;
+
+/** The reason every close the daemon caused carries; the daemon's own reason may hold what it should not show. */
+const UPSTREAM_CLOSED_REASON = "upstream closed";
+
+/**
+ * The code a client is closed with when its daemon closed with `code`: the daemon's code when a
+ * server may send it (1000, 1001, 1003, 1007 to 1014, 3000 to 4999), and 1011 for any other,
+ * such as 1005 and 1006, which only report that no code arrived.
+ */
+export function clientCloseCode(code: number): number {
+  const sendable =
+    code === 1000 || code === 1001 || code === 1003 || (code >= 1007 && code <= 1014) || (code >= 3000 && code <= 4999);
+  return Number.isInteger(code) && sendable ? code : UPSTREAM_FAILED;
+}
+
 function connectUpstream(
   socket: WebSocket,
   request: FastifyRequest,
@@ -274,11 +291,11 @@ function connectUpstream(
     sendFrame(socket, data, isBinary);
   });
   upstream.on("error", () => {
-    socket.close();
+    socket.close(UPSTREAM_FAILED, UPSTREAM_CLOSED_REASON);
     upstream.close();
   });
-  upstream.on("close", () => {
-    socket.close();
+  upstream.on("close", (code) => {
+    socket.close(clientCloseCode(code), UPSTREAM_CLOSED_REASON);
   });
   socket.on("close", () => {
     upstream.close();

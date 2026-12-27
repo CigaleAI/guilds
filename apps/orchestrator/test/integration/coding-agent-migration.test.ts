@@ -50,7 +50,28 @@ function subscriptionOnlyStamp(): number {
  * Puts the database back as it stood before the subscription-only migration: the wake-up's chain
  * column and index, with later schema additions and migration records removed.
  */
+/** Undoes 0040: the agents take back their primary instance's slot, disk, and logins. */
+async function rewindAgentInstancesMigration(pool: Parameters<typeof applyMigrations>[0]): Promise<void> {
+  await pool.query(`ALTER TABLE public.agents ADD COLUMN machine_slot smallint, ADD COLUMN workspace_mib integer,
+                      ADD COLUMN harness_logins jsonb NOT NULL DEFAULT '{}'::jsonb`);
+  await pool.query(`UPDATE public.agents a SET machine_slot = i.machine_slot, workspace_mib = i.workspace_mib,
+                      harness_logins = i.harness_logins FROM public.agent_instances i WHERE i.id = a.id`);
+  await pool.query("ALTER TABLE public.agents ALTER COLUMN machine_slot SET NOT NULL");
+  await pool.query("ALTER TABLE public.agents ADD CONSTRAINT agents_machine_slot_key UNIQUE (machine_id, machine_slot)");
+  await pool.query("ALTER TABLE public.agents ADD CONSTRAINT agents_machine_slot_range CHECK (machine_slot >= 0 AND machine_slot < 32)");
+  await pool.query("ALTER TABLE public.runs DROP COLUMN instance_id, DROP COLUMN instance_ordinal, DROP COLUMN scheduled_for");
+  await pool.query("ALTER TABLE public.schedules DROP COLUMN instance_id, DROP COLUMN paused_reason, DROP COLUMN paused_instance_id");
+  await pool.query("ALTER TABLE public.run_wakes DROP CONSTRAINT run_wakes_cancel_reason_check");
+  await pool.query("ALTER TABLE public.run_wakes ADD CONSTRAINT run_wakes_cancel_reason_check CHECK (cancel_reason IN ('replaced', 'agent', 'operator', 'limit'))");
+  await pool.query("DROP TABLE public.agent_moves");
+  await pool.query("DROP TABLE public.agent_instances");
+  await pool.query("DROP FUNCTION public.take_home_ownership_lock()");
+  await pool.query("ALTER TABLE public.agents DROP COLUMN deleting_at");
+  await pool.query("ALTER TABLE public.agents DROP CONSTRAINT agents_id_machine_key");
+}
+
 async function rewindSubscriptionOnlyMigration(pool: Parameters<typeof applyMigrations>[0]): Promise<void> {
+  await rewindAgentInstancesMigration(pool);
   await pool.query("DROP TABLE public.machine_cleanup");
   await pool.query("DROP TABLE public.video_jobs");
   await pool.query("ALTER TABLE public.orgs DROP COLUMN max_file_mib");

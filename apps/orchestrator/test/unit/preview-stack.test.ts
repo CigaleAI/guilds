@@ -37,6 +37,35 @@ function wantsFixture(name: string, env: Record<string, string>): boolean {
   return runBash(`${readStackFunction(name)}\nif ${name}; then echo yes; else echo no; fi`, env) === "yes";
 }
 
+/** Whether a preview started with `env` carries the held instances. */
+function wantsInstancesHold(env: Record<string, string>): boolean {
+  return wantsFixture("wants_instances_hold", env);
+}
+
+const HOLD_LABELLED = ["preview", "preview-instances-hold"];
+
+test("a preview carries the held instances when its pull request carries the label", () => {
+  assert.equal(wantsInstancesHold({ GITHUB_EVENT_PATH: writeLabelEvent(HOLD_LABELLED) }), true);
+});
+
+test("a preview without the label, or without a workflow event, leaves the held instances out", () => {
+  assert.equal(wantsInstancesHold({ GITHUB_EVENT_PATH: writeLabelEvent(["preview", "preview-stale-mcp"]) }), false);
+  assert.equal(wantsInstancesHold({ GITHUB_EVENT_PATH: writeLabelEvent([]) }), false);
+  assert.equal(wantsInstancesHold({ GITHUB_EVENT_PATH: "/nonexistent/event.json" }), false);
+  assert.equal(wantsInstancesHold({}), false);
+});
+
+test("PREVIEW_INSTANCES_HOLD decides over the label", () => {
+  const labelled = writeLabelEvent(HOLD_LABELLED);
+  assert.equal(wantsInstancesHold({ PREVIEW_INSTANCES_HOLD: "0", GITHUB_EVENT_PATH: labelled }), false);
+  assert.equal(wantsInstancesHold({ PREVIEW_INSTANCES_HOLD: "", GITHUB_EVENT_PATH: labelled }), false);
+  assert.equal(wantsInstancesHold({ PREVIEW_INSTANCES_HOLD: "1" }), true);
+});
+
+test("the held instances' label does not add the stale connector", () => {
+  assert.equal(wantsFixture("wants_stale_mcp", { GITHUB_EVENT_PATH: writeLabelEvent(HOLD_LABELLED) }), false);
+});
+
 /** Whether a preview started with `env` carries the run history. */
 function wantsRunsHistory(env: Record<string, string>): boolean {
   return wantsFixture("wants_runs_history", env);
@@ -77,10 +106,13 @@ echo "\${compose[*]} | \${logged[*]}"`,
   assert.ok(existsSync(path.join(repoRoot(import.meta.url), "docker-compose.preview-runs-history.yml")));
 });
 
-test("the run history is seeded when the preview carries it, and the stale connector after every other seed", () => {
+test("the held instances are seeded before the run history, and the stale connector after every other seed", () => {
   const seeds = readStackFunction("up").match(/^.*\bseed_\w+.*$/gm)?.map((line) => line.trim()) ?? [];
-  assert.ok(seeds.includes('if [[ -n "$runs_history" ]]; then seed_runs_history "$org"; fi'), seeds.join("\n"));
-  assert.equal(seeds.at(-1), 'if [[ -n "$stale_mcp" ]]; then seed_stale_mcp; fi');
+  assert.deepEqual(seeds, [
+    'if [[ -n "$instances_hold" ]]; then seed_instances_hold "$org"; fi',
+    'if [[ -n "$runs_history" ]]; then seed_runs_history "$org"; fi',
+    'if [[ -n "$stale_mcp" ]]; then seed_stale_mcp; fi',
+  ]);
 });
 
 test("removing a preview removes the networks of its optional Compose files", () => {
@@ -94,6 +126,51 @@ remove_preview`,
     { DOCKER_CALLS: calls, FOLDER: folder, ORCHESTRATOR_IMAGE: "guilds-preview-1:local" },
   );
   const removed = readFileSync(calls, "utf8").split("\n");
+  assert.ok(removed.includes("network rm guilds-preview-1_instances-hold"));
   assert.ok(removed.includes("network rm guilds-preview-1_runs-history"));
   assert.ok(removed.includes("network rm guilds-preview-1_stale-mcp"));
+});
+
+/** Runs the script's `up` with these labels and every command it starts with stubbed; the calls of the stubs. */
+function runUpUntilRemoval(labels: string[]): { status: number | null; stderr: string; calls: string[] } {
+  const calls = path.join(tempDir("guilds-preview-up-"), "calls");
+  writeFileSync(calls, "");
+  const functions = ["fail", "wants_instances_hold", "wants_runs_history", "wants_stale_mcp", "up"];
+  const stubs = ["docker", "curl", "git", "tar", "mkdir"].map((name) => `${name}() { echo ${name} >>"$CALLS"; }`);
+  const script = `set -euo pipefail
+${stubs.join("\n")}
+${functions.map(readStackFunction).join("\n")}
+remove_preview() { echo remove_preview >>"$CALLS"; exit 0; }
+up`;
+  const { status, stderr } = spawnSync("bash", ["-c", script], {
+    encoding: "utf8",
+    env: {
+      PATH: process.env.PATH,
+      CALLS: calls,
+      GITHUB_EVENT_PATH: writeLabelEvent(labels),
+      PREVIEW_PASSWORD: "password",
+      PREVIEW_MODEL_KEY: "key",
+      PREVIEW_MODEL: "provider/model",
+    },
+  });
+  return { status, stderr, calls: readFileSync(calls, "utf8").split("\n").filter(Boolean) };
+}
+
+test("a preview with both labels that add a scripted model is refused before anything starts", () => {
+  assert.deepEqual(runUpUntilRemoval(["preview", "preview-instances-hold", "preview-runs-history"]), {
+    status: 1,
+    stderr:
+      "preview: preview-instances-hold and preview-runs-history each set the organisation's Local model provider: use one per preview\n",
+    calls: [],
+  });
+});
+
+test("a label that adds a scripted model is accepted beside the stale connector's", () => {
+  for (const label of ["preview-instances-hold", "preview-runs-history"]) {
+    assert.deepEqual(runUpUntilRemoval(["preview", label, "preview-stale-mcp"]), {
+      status: 0,
+      stderr: "",
+      calls: ["remove_preview"],
+    });
+  }
 });
