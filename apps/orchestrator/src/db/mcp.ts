@@ -1,6 +1,13 @@
 import type { InferSelectModel } from "drizzle-orm";
+import type pg from "pg";
 import { newId } from "../lib/ids.js";
-import { upsertMcpBinding, type CoveredScope, type McpConnectionBinding } from "./bindings.js";
+import {
+  insertToolOffBindingsIfAbsent,
+  upsertMcpBinding,
+  type BindingKey,
+  type CoveredScope,
+  type McpConnectionBinding,
+} from "./bindings.js";
 import { pickColumns, ownerRefs } from "./columns.js";
 import { RowMissing } from "./errors.js";
 import { formatJsonb } from "./codecs.js";
@@ -66,6 +73,12 @@ export type NewMcpTool = {
   destructive_hint?: boolean | null | undefined;
 };
 
+/** Tools turned off for an owner: the scope and its id, and the tools' namespaced names. */
+export type McpToolsOff = { owner: Pick<BindingKey, "scope" | "scopeId">; namespacedNames: string[] };
+
+/** What a login listed: its tools, and the ones that start Off for its owner; null when none do. */
+export type McpToolListing = { tools: NewMcpTool[]; startOff: McpToolsOff | null };
+
 /** A login's settings, and the status and account hint written with them. */
 export type McpConnectionSettingsPatch = Pick<McpConnectionRow, "settings"> &
   Partial<Pick<McpConnectionRow, "status" | "account_hint">>;
@@ -89,6 +102,9 @@ export type ConnectionGuildRepository = {
   defaultBranch: string;
   remoteId: number | null;
 };
+
+/** Rows one INSERT of tools holds: far below PostgreSQL's 65,535 parameters, and a statement of moderate size. */
+const MCP_TOOL_INSERT_ROWS = 200;
 
 const MCP_CONNECTION_COLUMNS = pickColumns(mcpConnections, MCP_CONNECTION_KEYS);
 
@@ -527,15 +543,55 @@ export async function listMcpTools(pool: Queryable, connectionId: string): Promi
   return result.rows;
 }
 
-export async function replaceMcpTools(
-  pool: Queryable,
-  connectionId: string,
+/** Inserts `tools`, at least one, as listed by `connection` at `now`, in one statement. Raises RowMissing when a row is not written. */
+async function insertMcpTools(
+  client: pg.PoolClient,
+  connection: Pick<McpConnectionRow, "id" | "mcp_server_id">,
   tools: NewMcpTool[],
   now: Date,
 ): Promise<void> {
+  const values: (string | boolean | null)[] = [connection.id, connection.mcp_server_id, stamp(now)];
+  const rows = tools.map((tool) => {
+    const id = values.length + 1;
+    values.push(
+      newId("tool"),
+      tool.remote_name,
+      tool.namespaced_name,
+      tool.description,
+      formatJsonb(tool.input_schema),
+      tool.read_only_hint ?? null,
+      tool.destructive_hint ?? null,
+    );
+    return `($${id}, $1, $2, $${id + 1}, $${id + 2}, $${id + 3}, $${id + 4}::jsonb, $3, $${id + 5}, $${id + 6})`;
+  });
+  const inserted = await client.query(
+    `INSERT INTO mcp_tools (
+       id, connection_id, mcp_server_id, remote_name, namespaced_name,
+       description, input_schema, listed_at, read_only_hint, destructive_hint
+     )
+     VALUES ${rows.join(", ")}`,
+    values,
+  );
+  if (inserted.rowCount !== tools.length) {
+    throw new RowMissing("mcp tool insert failed");
+  }
+}
+
+/**
+ * Replaces a connection's stored tools with the ones `listing` holds, listed at `now`, and turns
+ * off its `startOff` tools that have no binding at their owner. Both commit together: a failure,
+ * or a row that is not written, leaves the stored tools and the bindings as they were.
+ */
+export async function storeMcpToolListing(
+  pool: Queryable,
+  connectionId: string,
+  listing: McpToolListing,
+  now: Date,
+): Promise<void> {
+  const { tools, startOff } = listing;
   await withTransaction(pool, async (client) => {
     const connection = await client.query<{ id: string; mcp_server_id: string }>(
-      `SELECT id, mcp_server_id FROM mcp_connections WHERE id = $1`,
+      `SELECT id, mcp_server_id FROM mcp_connections WHERE id = $1 FOR UPDATE`,
       [connectionId],
     );
     const conn = connection.rows[0] ?? null;
@@ -543,26 +599,11 @@ export async function replaceMcpTools(
       throw new RowMissing("mcp connection not found");
     }
     await client.query(`DELETE FROM mcp_tools WHERE connection_id = $1`, [connectionId]);
-    for (const tool of tools) {
-      await client.query(
-        `INSERT INTO mcp_tools (
-           id, connection_id, mcp_server_id, remote_name, namespaced_name,
-           description, input_schema, listed_at, read_only_hint, destructive_hint
-         )
-         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10)`,
-        [
-          newId("tool"),
-          connectionId,
-          conn.mcp_server_id,
-          tool.remote_name,
-          tool.namespaced_name,
-          tool.description,
-          formatJsonb(tool.input_schema),
-          stamp(now),
-          tool.read_only_hint ?? null,
-          tool.destructive_hint ?? null,
-        ],
-      );
+    for (let start = 0; start < tools.length; start += MCP_TOOL_INSERT_ROWS) {
+      await insertMcpTools(client, conn, tools.slice(start, start + MCP_TOOL_INSERT_ROWS), now);
+    }
+    if (startOff !== null) {
+      await insertToolOffBindingsIfAbsent(client, startOff.owner, startOff.namespacedNames, now);
     }
   });
 }
