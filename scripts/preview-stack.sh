@@ -18,6 +18,11 @@
 #   PREVIEW_MODEL          required; a {provider}/{model} id, the provider being the part before the first slash
 #   PREVIEW_RUNTIME_IMAGE  the agent runtime image, pulled; ghcr.io/cigaleai/guilds-agent-runtime:latest by default
 #   PREVIEW_PORT           the orchestrator's loopback port; 18090 by default. `down` reads it too
+#   PREVIEW_ROUTINES_UPGRADE  1 adds access requests recorded before the routine tools were renamed
+#                          (docs/contributing/preview-routines-upgrade.md); any other value leaves them out
+#
+# Unset in the preview workflow (.github/workflows/preview.yml), it is 1 when the pull request whose
+# event started the job also carries the `preview-routines-upgrade` label, read from GITHUB_EVENT_PATH.
 set -euo pipefail
 
 # The stack takes its values from the copy's .env, never from the caller's shell or a Makefile's exports.
@@ -87,7 +92,36 @@ id_of() {
   python3 -c 'import json, sys; d = json.load(sys.stdin); print((d[0] if isinstance(d, list) else d)["id"])'
 }
 
+# Whether this preview carries the requests recorded before the routines rename:
+# PREVIEW_ROUTINES_UPGRADE when set, else the label on the pull request of the workflow event that
+# started the job.
+wants_routines_upgrade() {
+  if [[ -n "${PREVIEW_ROUTINES_UPGRADE+set}" ]]; then
+    [[ "$PREVIEW_ROUTINES_UPGRADE" == 1 ]]
+    return
+  fi
+  [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] || return 1
+  python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-routines-upgrade" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
+}
+
+# Adds to the organisation $1 each tester's guild, agents and open access request. The seed runs in
+# the orchestrator's container, on a copy that is no part of its image.
+seed_routines_upgrade() {
+  local folder=scripts/preview/routines-upgrade
+  if ! {
+    "${compose[@]}" exec -T orchestrator mkdir -p "/app/$folder" </dev/null &&
+      "${compose[@]}" cp "$folder/fixture.mjs" "orchestrator:/app/$folder/fixture.mjs" &&
+      "${compose[@]}" cp "$folder/proposals.json" "orchestrator:/app/$folder/proposals.json" &&
+      "${compose[@]}" cp "$folder/seed.ts" "orchestrator:/app/$folder/seed.ts" &&
+      "${compose[@]}" exec -T orchestrator node --import tsx "/app/$folder/seed.ts" "$1" </dev/null
+  } >&2; then
+    fail "the requests recorded before the routines rename could not be seeded"
+  fi
+}
+
 up() {
+  local routines_upgrade=""
+  if wants_routines_upgrade; then routines_upgrade=1; fi
   for name in PREVIEW_PASSWORD PREVIEW_MODEL_KEY PREVIEW_MODEL; do
     [[ -n "${!name:-}" ]] || fail "$name is required"
   done
@@ -154,6 +188,15 @@ up() {
     python3 -c 'import json, os; print(json.dumps({"name": "preview", "config": {"model": os.environ["PREVIEW_MODEL"]}, "focus": "Tries the pull request this preview serves."}))' |
       curl -fsS -o /dev/null -H "Content-Type: application/json" --data-binary @- "$base/api/guilds/$guild/agents" ||
       fail "the preview agent could not be created"
+  fi
+
+  # Its agents and sessions run on the organisation's default model, which a refused key leaves unset.
+  if [[ -n "$routines_upgrade" ]]; then
+    if [[ "$status" == "200" ]]; then
+      seed_routines_upgrade "$org"
+    else
+      echo "preview: without a model, the requests recorded before the routines rename are left out" >&2
+    fi
   fi
 
   # From outside: the tunnel's hostname can take a while to resolve.

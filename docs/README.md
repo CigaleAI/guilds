@@ -214,6 +214,8 @@ For the people who change the code.
   versions, pull requests
 - [Development](contributing/development.md) — the development
   stack, Make targets, tests, the check, CI
+- [Preview the routines rename upgrade](contributing/preview-routines-upgrade.md)
+  — access requests recorded before the rename, for approving after it
 - [Code guidelines](contributing/code-guidelines.md) — names,
   functions, boundaries, docs
 - [The rules in brief](contributing/rules-in-brief.md) — the code

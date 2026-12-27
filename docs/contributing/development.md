@@ -253,6 +253,10 @@ without the model and the agent. `scripts/preview-stack.sh down`
 (`make preview-down`) removes the containers, the built image, and
 the state directory.
 
+With the label `preview-routines-upgrade`, a preview also holds Studio
+access requests recorded before the routine tools were renamed
+([Preview the routines rename upgrade](preview-routines-upgrade.md)).
+
 ## Tests
 
 The orchestrator's tests run on Node's test runner through `tsx`
