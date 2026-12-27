@@ -1,5 +1,5 @@
 import { getMcpServer, saveOauthClient } from "../connectors/servers.js";
-import { insertBindingIfAbsent } from "../db/bindings.js";
+import { insertToolOffBindingsIfAbsent } from "../db/bindings.js";
 import { countConnectorCalls, recordConnectorCall } from "../db/connectors.js";
 import {
   deleteMcpConnection,
@@ -23,7 +23,7 @@ export type McpDatabase = GithubRepositoryRecorder & {
   countConnectorCalls: BoundQuery<typeof countConnectorCalls>;
   recordConnectorCall: BoundQuery<typeof recordConnectorCall>;
   replaceMcpTools: BoundQuery<typeof replaceMcpTools>;
-  insertBindingIfAbsent: BoundQuery<typeof insertBindingIfAbsent>;
+  insertToolOffBindingsIfAbsent: BoundQuery<typeof insertToolOffBindingsIfAbsent>;
   saveMcpConnection: BoundQuery<typeof saveMcpConnection>;
   deleteMcpConnection: BoundQuery<typeof deleteMcpConnection>;
   saveOauthClient: BoundQuery<typeof saveOauthClient>;
@@ -39,7 +39,7 @@ export function mcpDatabase(db: Queryable): McpDatabase {
     countConnectorCalls: bindQuery(db, countConnectorCalls),
     recordConnectorCall: bindQuery(db, recordConnectorCall),
     replaceMcpTools: bindQuery(db, replaceMcpTools),
-    insertBindingIfAbsent: bindQuery(db, insertBindingIfAbsent),
+    insertToolOffBindingsIfAbsent: bindQuery(db, insertToolOffBindingsIfAbsent),
     saveMcpConnection: bindQuery(db, saveMcpConnection),
     deleteMcpConnection: bindQuery(db, deleteMcpConnection),
     saveOauthClient: bindQuery(db, saveOauthClient),

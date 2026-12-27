@@ -24,7 +24,6 @@ import type { ConnectionSettings } from "../db/schema/index.js";
 import type { Queryable } from "../db/pg.js";
 import { utcMonth } from "../db/usage.js";
 import { TOKEN_REFRESH_MS } from "../github/tokens.js";
-import { newId } from "../lib/ids.js";
 import { isJsonValue, type JsonObject, type JsonValue } from "../lib/json.js";
 import { omitEmptyOptionalStrings } from "../lib/tool-schema.js";
 import { proxyFetch, type FetchFn } from "../net/http.js";
@@ -228,19 +227,9 @@ export class McpPool {
     if (ownerScope !== "platform" && scopeId === null) {
       return;
     }
-    const off = new Set(offered.filter((tool) => !tool.default_enabled).map((tool) => tool.namespaced_name));
-    for (const namespacedName of off) {
-      await this.database.insertBindingIfAbsent(
-        {
-          bindingId: newId("bind"),
-          catalogKind: "mcp_tool",
-          catalogId: namespacedName,
-          scope: ownerScope,
-          scopeId,
-          enabled: false,
-        },
-        now,
-      );
+    const off = offered.filter((tool) => !tool.default_enabled).map((tool) => tool.namespaced_name);
+    if (off.length > 0) {
+      await this.database.insertToolOffBindingsIfAbsent({ scope: ownerScope, scopeId }, off, now);
     }
   }
 

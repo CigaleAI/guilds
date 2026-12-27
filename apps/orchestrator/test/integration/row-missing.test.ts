@@ -12,7 +12,7 @@ import {
   updateNoteContent,
 } from "../../src/db/artifacts.js";
 import { insertAttachment } from "../../src/db/attachments.js";
-import { insertBindingIfAbsent, upsertPlatformBinding } from "../../src/db/bindings.js";
+import { upsertPlatformBinding } from "../../src/db/bindings.js";
 import type { Database } from "../../src/db/client.js";
 import { insertCollection, insertRecord, updateRecordBody } from "../../src/db/collections.js";
 import { connect } from "../../src/seed/connect.js";
@@ -346,25 +346,6 @@ describe("RowMissing", { concurrency: 1 }, () => {
           new Date(),
         ),
       message: "schedule insert failed",
-    },
-    {
-      name: "a binding insert that writes no row raises RowMissing",
-      table: "bindings",
-      event: "INSERT",
-      write: () =>
-        insertBindingIfAbsent(
-          database.pool,
-          {
-            bindingId: "bind_absent",
-            catalogKind: "mcp",
-            catalogId: SERVER,
-            scope: "agent",
-            scopeId: AGENT,
-            enabled: true,
-          },
-          new Date(),
-        ),
-      message: "binding insert failed",
     },
     {
       name: "a binding upsert that inserts no row raises RowMissing",
