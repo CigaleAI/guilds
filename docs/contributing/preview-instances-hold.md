@@ -26,6 +26,10 @@ With any other value, or none, the preview has no such container,
 network, or seed. When the orchestrator refuses the scripted model, the
 fixture is left out with a line in the log.
 
+This label cannot be combined with `preview-runs-history`, which also
+sets the organisation's **Local endpoint** provider: the preview is
+refused before anything starts.
+
 ## What it holds
 
 The organisation's **Local endpoint** provider is the scripted model,

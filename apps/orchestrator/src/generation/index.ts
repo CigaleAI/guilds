@@ -6,7 +6,7 @@ import { imageService } from "../images/service.js";
 import { videoService } from "../videos/service.js";
 import type { Queryable } from "../db/pg.js";
 import type { RunRow } from "../db/runs.js";
-import { runItem, type RunView } from "../db/views.js";
+import { runItem, runSummaryItem, type RunSummaryView, type RunView } from "../db/views.js";
 import { guildGroupChat, type GroupChat } from "../groupchat/index.js";
 import type { GroupDelivery, GroupRunner } from "../groupchat/delivery.js";
 import type { GroupRouter } from "../groupchat/router.js";
@@ -631,6 +631,12 @@ export class GenerationLoop implements GroupRunner {
 
   async listRunViews(agentId: string): Promise<RunView[]> {
     return (await this.db.listRuns(agentId)).map((item) => this.runView(item));
+  }
+
+  /** The agent's runs as `listRunViews` lists them, without their config snapshots. */
+  async listRunSummaryViews(agentId: string): Promise<RunSummaryView[]> {
+    const rows = await this.db.listRunSummaries(agentId);
+    return rows.map((row) => runSummaryItem(row, this.isGenerating(row.id)));
   }
 
   runView(row: RunRow): RunView {

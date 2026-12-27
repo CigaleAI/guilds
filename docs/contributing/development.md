@@ -258,6 +258,17 @@ scripted model that holds runs until a tester releases them, with an
 agent of two instances for each tester
 ([Preview an agent with two busy instances](preview-instances-hold.md)).
 
+With the label `preview-runs-history`, a preview also carries a
+scripted model and, for each tester, an agent with thirteen finished
+runs, one of them a routine's
+([Preview an agent with a run history](preview-runs-history.md)).
+
+A preview takes one label that adds a scripted model:
+`preview-instances-hold` or `preview-runs-history`. Each sets the
+organisation's **Local endpoint** provider, so `up` refuses both
+together before it starts anything. Either goes with
+`preview-stale-mcp`.
+
 With the label `preview-stale-mcp`, a preview also carries a test
 connector whose tools changed since they were last listed, with a
 user and an agent for each tester

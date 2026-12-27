@@ -910,7 +910,7 @@ results.
 
 | Route | Does | Success | Refusals |
 | --- | --- | --- | --- |
-| `GET /api/agents/:id/runs` | the agent's runs | 200 | |
+| `GET /api/agents/:id/runs` | the agent's runs, last updated first; `?view=summary` leaves out each run's `config_snapshot` | 200 | 404 `agent not found`; 422 any other `view` |
 | `POST /api/agents/:id/runs` | creates a direct run, with optional `message` and attachment ids | 201 idle, 202 generating | 422 empty message, a `message` that is neither a string nor null, or `attachment_ids` that are neither a list of strings nor null; 409 agent generating, guild being deleted |
 | `GET /api/runs/:id` | the run, with `pending_wake` | 200 | 404 |
 | `GET /api/runs/:id/messages` | its rows in order | 200 | 404 |
@@ -919,6 +919,14 @@ results.
 | `POST /api/runs/:id/cancel` | cancels the current generation | 202, or 204 with nothing to cancel | 404; 409 `run is not active` |
 | `DELETE /api/runs/:id/wake` | cancels the run's pending wake-up as the operator | 204 | 404 `run not found`, or `no pending wake-up` |
 | `GET /api/runs/:id/stream` | the run's SSE stream | 200 | |
+
+`GET /api/agents/:id/runs` answers with every run of the agent. Without
+`view`, each run carries its `config_snapshot` less the `scripts`, as
+`GET /api/runs/:id` does. With `?view=summary`, the list holds the same
+runs in the same order with the same fields, except that no run has a
+`config_snapshot` key, and the snapshots are not read from the
+database. The app lists runs with `?view=summary` and reads the snapshot
+of the run it opens from `GET /api/runs/:id`.
 
 `GET /api/runs/:id`, and the run that `POST /api/runs/:id/messages`,
 `POST /api/runs/:id/resume`, and a 202 from

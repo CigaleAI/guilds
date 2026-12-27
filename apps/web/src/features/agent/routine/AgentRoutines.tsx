@@ -10,7 +10,7 @@ import {
   useSetSchedulePaused,
 } from "../../../api/queries/schedules";
 import { useGuild } from "../../../api/queries/guilds";
-import type { Run } from "../../../api/types/runs";
+import type { RunSummary } from "../../../api/types/runs";
 import type { Schedule } from "../../../api/types/schedules";
 import { messageTime, upcomingTime } from "../../../app/format";
 import {
@@ -127,7 +127,7 @@ export function AgentRoutines() {
 
   /** Each routine's wake-ups, newest first. */
   const wakes = useMemo(() => {
-    const byRoutine = new Map<string, Run[]>();
+    const byRoutine = new Map<string, RunSummary[]>();
     for (const run of runs.data ?? []) {
       if (run.kind !== "schedule" || !run.schedule_id) continue;
       byRoutine.set(run.schedule_id, [...(byRoutine.get(run.schedule_id) ?? []), run]);
@@ -268,7 +268,7 @@ export function AgentRoutines() {
 
 type RoutineDetailProps = {
   routine: Schedule;
-  wakes: Run[];
+  wakes: RunSummary[];
   guildId: string;
   agentId: string;
   onEdit: () => void;

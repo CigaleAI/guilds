@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Window } from "happy-dom";
 import type { Root } from "react-dom/client";
 import type { RunStreamState } from "./streams";
-import type { Run, RunMessage } from "./types/runs";
+import type { Run, RunMessage, RunSummary } from "./types/runs";
 
 const run: Run = {
   id: "r_1",
@@ -215,7 +215,8 @@ async function withRunStream(
           client.setQueryData(runKeys.run(id), { ...run, id, generating: cachedGenerating });
           client.setQueryData(runKeys.runMessages(id), server.messages.get(id));
         }
-        client.setQueryData(runKeys.agentRuns(run.agent_id), [run]);
+        const { config_snapshot: _snapshot, ...summary } = run;
+        client.setQueryData<RunSummary[]>(runKeys.agentRuns(run.agent_id), [summary]);
         const useFollowedRun = (id: string | undefined) => {
           useRun(id);
           useRunMessages(id);
@@ -241,7 +242,7 @@ test("finished_clears_generating_on_the_cached_run", async () => {
     );
     assert.equal(client.getQueryData<Run>(["run", "r_1"])?.generating, false);
     assert.deepEqual(
-      client.getQueryData<Run[]>(["agent", "a_1", "runs"])?.map((item) => item.generating),
+      client.getQueryData<RunSummary[]>(["agent", "a_1", "runs"])?.map((item) => item.generating),
       [false],
     );
   });
@@ -257,9 +258,28 @@ test("started_marks_the_cached_run_generating", async () => {
     await settle(() => source.send("generation.started", '{"generation": 2}'));
     assert.equal(client.getQueryData<Run>(["run", "r_1"])?.generating, true);
     assert.deepEqual(
-      client.getQueryData<Run[]>(["agent", "a_1", "runs"])?.map((item) => item.generating),
+      client.getQueryData<RunSummary[]>(["agent", "a_1", "runs"])?.map((item) => item.generating),
       [true],
     );
+  });
+});
+
+test("a_live_run_event_changes_only_its_own_run_among_the_instances_summaries", async () => {
+  await withRunStream(async ({ client, source, settle }) => {
+    const { config_snapshot: _snapshot, ...summary } = run;
+    const first: RunSummary = { ...summary, generating: false };
+    const second: RunSummary = {
+      ...first,
+      id: "r_2",
+      instance_id: "inst_2",
+      instance_ordinal: 2,
+    };
+    await settle(() => client.setQueryData(["agent", "a_1", "runs"], [first, second]));
+    await settle(() => source.send("generation.started", '{"generation": 2}'));
+    assert.deepEqual(client.getQueryData(["agent", "a_1", "runs"]), [
+      { ...first, generating: true },
+      second,
+    ]);
   });
 });
 
