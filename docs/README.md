@@ -216,6 +216,9 @@ For the people who change the code.
   stack, Make targets, tests, the check, CI
 - [Preview with a rotating connector](contributing/preview-fake-mcp.md)
   — a fake connector and a scripted model for checking redaction
+- [Preview with a stale connector](contributing/preview-stale-mcp.md)
+  — test users, agents, and a connector whose tools changed since they
+  were last listed
 - [Code guidelines](contributing/code-guidelines.md) — names,
   functions, boundaries, docs
 - [The rules in brief](contributing/rules-in-brief.md) — the code

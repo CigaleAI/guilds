@@ -1,13 +1,15 @@
 import { SCOPES } from "../../src/access/index.js";
 import type { LoadedConnector } from "../../src/connectors/servers.js";
-import type { BindingRow, NewBinding } from "../../src/db/bindings.js";
+import type { BindingRow } from "../../src/db/bindings.js";
 import type { ConnectorCallsKey } from "../../src/db/connectors.js";
 import type {
   DeletedMcpConnectionRow,
   IdentifiedGithubRepository,
   McpConnectionLogin,
   McpConnectionRow,
+  McpToolListing,
   McpToolRow,
+  McpToolsOff,
   NewMcpTool,
 } from "../../src/db/mcp.js";
 import type { OAuthClient } from "../../src/db/schema/index.js";
@@ -15,7 +17,7 @@ import type { McpDatabase } from "../../src/mcp/database.js";
 
 const STAMP = "2026-10-12T09:00:00.000Z";
 
-/** A tool row of `connectionId` as `replaceMcpTools` stores `tool`, listed at `listedAt`. */
+/** A tool row of `connectionId` as `storeMcpToolListing` stores `tool`, listed at `listedAt`. */
 export function storedTool(connectionId: string, tool: NewMcpTool, listedAt: string = STAMP): McpToolRow {
   return {
     id: `tool_${connectionId}_${tool.namespaced_name}`,
@@ -59,36 +61,37 @@ export class MemoryMcpDatabase implements McpDatabase {
     return this.tools.filter((row) => row.connection_id === connectionId);
   }
 
-  async replaceMcpTools(connectionId: string, tools: NewMcpTool[], now: Date): Promise<void> {
+  async storeMcpToolListing(connectionId: string, { tools, startOff }: McpToolListing, now: Date): Promise<void> {
     this.tools = [
       ...this.tools.filter((row) => row.connection_id !== connectionId),
       ...tools.map((tool) => storedTool(connectionId, tool, now.toISOString())),
     ];
+    if (startOff !== null) {
+      this.turnOffUnbound(startOff, now);
+    }
   }
 
-  async insertBindingIfAbsent(binding: NewBinding, now: Date): Promise<BindingRow> {
-    const key = `${binding.catalogKind}:${binding.catalogId}:${binding.scopeId}`;
-    const found = this.bindings.get(key);
-    if (found) {
-      return found;
+  private turnOffUnbound({ owner, namespacedNames }: McpToolsOff, now: Date): void {
+    const scope = SCOPES.find((name) => name === owner.scope);
+    if (scope === undefined) {
+      throw new Error(`the pool writes tool overlays at a scope, not ${owner.scope}`);
     }
-    const scope = SCOPES.find((name) => name === binding.scope);
-    if (binding.catalogKind !== "mcp_tool" || scope === undefined) {
-      throw new Error(`the pool writes tool overlays at a scope, not ${key}`);
+    for (const name of namespacedNames) {
+      const key = `mcp_tool:${name}:${owner.scopeId}`;
+      if (!this.bindings.has(key)) {
+        this.bindings.set(key, {
+          id: `bind_${key}`,
+          catalog_kind: "mcp_tool",
+          catalog_id: name,
+          scope,
+          scope_id: owner.scopeId,
+          enabled: false,
+          connection_id: null,
+          created_at: now.toISOString(),
+          updated_at: now.toISOString(),
+        });
+      }
     }
-    const row: BindingRow = {
-      id: binding.bindingId,
-      catalog_kind: "mcp_tool",
-      catalog_id: binding.catalogId,
-      scope,
-      scope_id: binding.scopeId,
-      enabled: binding.enabled,
-      connection_id: null,
-      created_at: now.toISOString(),
-      updated_at: now.toISOString(),
-    };
-    this.bindings.set(key, row);
-    return row;
   }
 
   async saveMcpConnection(connectionId: string, login: McpConnectionLogin, now: Date): Promise<McpConnectionRow | null> {

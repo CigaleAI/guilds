@@ -3,7 +3,7 @@ import type { OutgoingHttpHeaders } from "node:http";
 import { buildApp } from "../../src/app.js";
 import { encryptPayload } from "../../src/credentials/crypto.js";
 import { insertConnector, setConnectorOauthClient } from "../../src/db/connectors.js";
-import { connectMcp, replaceMcpTools } from "../../src/db/mcp.js";
+import { connectMcp, storeMcpToolListing } from "../../src/db/mcp.js";
 import { newId } from "../../src/lib/ids.js";
 import { OPERATOR_TOOL_RESULT_MAX_BYTES } from "../../src/mcp/operator-call.js";
 import { mcpPool } from "../../src/mcp/pool.js";
@@ -130,7 +130,7 @@ export async function callWithRenewedLogin(mode: RenewedCallMode): Promise<Renew
       now,
     );
     const tool = { remote_name: "test-echo", namespaced_name: "testrotating_test-echo", description: "", input_schema: { type: "object" } };
-    await replaceMcpTools(db, id, [tool], now);
+    await storeMcpToolListing(db, id, { tools: [tool], startOff: null }, now);
 
     const response = await app.inject({
       method: "POST",
