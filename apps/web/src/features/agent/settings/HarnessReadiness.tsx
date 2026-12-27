@@ -9,6 +9,7 @@ import type { Secret } from "../../../api/types/secrets";
 import { useIdentity } from "../../../app/identity";
 import { AddSecretDialog } from "../../access/AccessSecrets";
 import { managesSecrets } from "../../access/secrets";
+import { InstanceSignIns } from "../instances/InstanceSignIns";
 import {
   freeTokenName,
   harnessSecrets,
@@ -242,7 +243,8 @@ type HarnessReadinessProps = {
 /**
  * What the picked harness still needs before the agent's turns run: the token its variable
  * reads, with a picker among the secrets reaching the agent; its credential status as
- * `harnessCredentialNote` words it; and a check for a login in the agent's home.
+ * `harnessCredentialNote` words it; a check for a login in the agent's home; and, with several
+ * instances, which of them are signed in.
  */
 export function HarnessReadiness({
   agent,
@@ -278,6 +280,7 @@ export function HarnessReadiness({
       {note ? (
         <CredentialStatusCard note={note} entry={entry} agent={agent} harness={harness} />
       ) : null}
+      <InstanceSignIns agentId={agent.agentId} harness={harness} className="text-muted" />
     </div>
   );
 }

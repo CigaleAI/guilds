@@ -5,7 +5,10 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { api } from "../client";
+import { guildKeys } from "./guildKeys";
+import { scheduleKeys } from "./scheduleKeys";
 import type {
   Agent,
   AgentDetail,
@@ -14,6 +17,9 @@ import type {
   Machine,
   MachineInput,
   AgentHarness,
+  AgentInstance,
+  AgentInstances,
+  InstanceAddInput,
   Harness,
   HarnessOffer,
   HarnessCheck,
@@ -34,6 +40,7 @@ export const agentKeys = {
   agentHarness: (agentId: string) => ["agent", agentId, "harness"] as const,
   harnesses: ["harnesses"] as const,
   agentUsage: (agentId: string) => ["agent", agentId, "usage"] as const,
+  agentInstances: (agentId: string) => ["agent", agentId, "instances"] as const,
 };
 
 /** A guild's agents. Built here rather than from `guildPath`: the guilds module imports this one to refresh machines. */
@@ -105,6 +112,104 @@ export function useCheckHarness(agentId: string) {
       }),
     onSettled: () => void client.invalidateQueries({ queryKey: agentKeys.agentHarness(agentId) }),
   });
+}
+
+const instancesPath = (agentId: string) => `/api/agents/${encodeURIComponent(agentId)}/instances`;
+
+/**
+ * The agent's instances, lowest ordinal first, and how many its plan allows. With `live`, while
+ * the agent generates, it is read again every few seconds so each one's state stays current.
+ */
+export function useAgentInstances(agentId: string, live = false) {
+  return useQuery({
+    queryKey: agentKeys.agentInstances(agentId),
+    queryFn: () => api<AgentInstances>(instancesPath(agentId)),
+    refetchInterval: live ? 5000 : false,
+  });
+}
+
+/** An agent and the guild it belongs to. */
+export type AgentActivityIds = { guildId: string; agentId: string };
+
+/**
+ * Re-reads the agent and its guild's agents, nothing under the agent: the instances that showed
+ * the activity outdated stay as read. A read still pending is joined, never restarted, so calls
+ * made while it is slow add no request.
+ */
+export function reconcileAgentActivity(
+  client: QueryClient,
+  { guildId, agentId }: AgentActivityIds,
+) {
+  void client.invalidateQueries(
+    { queryKey: agentKeys.agent(agentId), exact: true },
+    { cancelRefetch: false },
+  );
+  void client.invalidateQueries(
+    { queryKey: agentKeys.agents(guildId), exact: true },
+    { cancelRefetch: false },
+  );
+}
+
+/**
+ * Re-reads the agent and its guild's agents whenever instances read at `instancesReadAt` show the
+ * agent's activity is `outdated`, as when its runs end with no Chat open to say so.
+ */
+export function useReconcileAgentActivity(
+  guildId: string,
+  agentId: string,
+  outdated: boolean,
+  instancesReadAt: number,
+) {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!outdated) return;
+    reconcileAgentActivity(client, { guildId, agentId });
+  }, [client, guildId, agentId, outdated, instancesReadAt]);
+}
+
+/** Adds an instance at `ordinal`; with `copy_logins`, its browser starts with the first instance's profile. */
+export function useAddInstance(agentId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: InstanceAddInput) =>
+      api<Pick<AgentInstance, "id" | "ordinal" | "state">>(instancesPath(agentId), {
+        method: "POST",
+        body: input,
+      }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: agentKeys.agentInstances(agentId) });
+      refreshMachines(client);
+    },
+  });
+}
+
+/** Refreshes what an instance's removal changes: the agent's instances, its and its guild's routines, and machines. */
+export function refreshAfterInstanceRemoved(
+  client: QueryClient,
+  { guildId, agentId }: AgentActivityIds,
+) {
+  void client.invalidateQueries({ queryKey: agentKeys.agentInstances(agentId) });
+  void client.invalidateQueries({ queryKey: scheduleKeys.agentSchedules(agentId) });
+  void client.invalidateQueries({ queryKey: guildKeys.guildSchedules(guildId) });
+  refreshMachines(client);
+}
+
+/** The removal of one of the agent's instances by id, and the refresh that follows it, even a failed one. */
+export function removeInstanceMutation(client: QueryClient, ids: AgentActivityIds) {
+  return {
+    mutationFn: (instanceId: string) =>
+      api<void>(`${instancesPath(ids.agentId)}/${encodeURIComponent(instanceId)}`, { method: "DELETE" }),
+    onSettled: () => refreshAfterInstanceRemoved(client, ids),
+  };
+}
+
+/**
+ * Removes one instance, never the first: its runs stay, its home and slot go. Routines pinned to it
+ * are paused, and the agent's and guild's routines are read again to show it.
+ */
+export function useRemoveInstance(agentId: string, guildId: string) {
+  const client = useQueryClient();
+  return useMutation(removeInstanceMutation(client, { guildId, agentId }));
 }
 
 export function useAgentUsage(agentId: string) {

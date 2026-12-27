@@ -228,7 +228,7 @@ export class ToolCalls {
     const history = await db.listMessages(runId);
     return {
       executed: guildsToolCalls(history),
-      owner: await db.getAgent(tools.run.agent_id),
+      owner: await db.getAgent(tools.run.agent_id, tools.run.instance_id),
     };
   }
 

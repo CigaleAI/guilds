@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Machine, ModelSource } from "../../api/types/agents";
 import {
+  agentInstanceCount,
   agentMinimum,
   agentMinimums,
   agentsMinimum,
@@ -12,11 +13,13 @@ import {
   formatMib,
   loadShares,
   machineAgentCount,
+  machineAgentInstancesLabel,
   machineBoxLabel,
   machineBoxes,
   machineFormErrors,
   machineFormOf,
   machineInputOf,
+  machineSlotCount,
   newMachineForm,
   overcommit,
   placementBudget,
@@ -38,6 +41,7 @@ function machine(patch: Partial<Machine> = {}): Machine {
     planned_mib: 0,
     agents: [],
     hidden_agents: 0,
+    hidden_slots: 0,
     harnesses: null,
     ...patch,
   };
@@ -50,25 +54,17 @@ const agent = (id: string, browser: boolean, model_source: ModelSource = "key") 
   guild_name: "guild",
   browser,
   model_source,
+  slots: [0],
 });
 
 test("an agent's minimum is the largest of its capabilities' minimums, not their sum", () => {
-  assert.deepEqual(
-    agentMinimum({ browser: false, model_source: "key" }),
-    agentMinimums.base,
-  );
-  assert.deepEqual(
-    agentMinimum({ browser: true, model_source: "key" }),
-    agentMinimums.browser,
-  );
+  assert.deepEqual(agentMinimum({ browser: false, model_source: "key" }), agentMinimums.base);
+  assert.deepEqual(agentMinimum({ browser: true, model_source: "key" }), agentMinimums.browser);
   assert.deepEqual(
     agentMinimum({ browser: true, model_source: "subscription" }),
     agentMinimums.harness,
   );
-  assert.deepEqual(
-    agentsMinimum([agent("a", true), agent("b", false)]),
-    agentMinimums.browser,
-  );
+  assert.deepEqual(agentsMinimum([agent("a", true), agent("b", false)]), agentMinimums.browser);
   assert.deepEqual(
     agentMinimum({ browser: false, model_source: "subscription" }),
     agentMinimums.harness,
@@ -89,7 +85,7 @@ test("a placement starts from the server's plan, counts an agent already there o
     planned_mib: 4096,
     agents: [agent("a", true), agent("b", true)],
   });
-  assert.deepEqual(placementBudget(host, { browser: true, model_source: "key" }), {
+  assert.deepEqual(placementBudget(host, { instances: 1, browser: true, model_source: "key" }), {
     fits: true,
     minimum: agentMinimums.browser,
     planned: { cpu: 2, memory_mib: 4096 },
@@ -98,6 +94,7 @@ test("a placement starts from the server's plan, counts an agent already there o
   // An agent already on the machine is not counted twice, and its new needs count.
   const moved = placementBudget(host, {
     id: "a",
+    instances: 1,
     browser: true,
     model_source: "subscription",
   });
@@ -105,10 +102,55 @@ test("a placement starts from the server's plan, counts an agent already there o
   assert.equal(moved.fits, false);
   // Agents of guilds the viewer cannot see are in the server's plan though not listed.
   const shared = placementBudget(machine({ planned_cpu: 1.5, hidden_agents: 1 }), {
+    instances: 1,
     browser: false,
     model_source: "key",
   });
   assert.equal(shared.planned.cpu, 1.5);
+});
+
+test("a placement counts an agent with several instances once per instance", () => {
+  // Two browser agents with two instances each: four minimums planned.
+  const host = machine({
+    box: "code",
+    cpu: 2,
+    memory_mib: 4096,
+    planned_cpu: 4,
+    planned_mib: 4 * 2048,
+    agents: [
+      { ...agent("a", true), slots: [0, 1] },
+      { ...agent("b", true), slots: [2, 3] },
+    ],
+  });
+  const edited = placementBudget(host, {
+    id: "a",
+    instances: 2,
+    browser: true,
+    model_source: "subscription",
+  });
+  assert.deepEqual(edited.planned, { cpu: 2, memory_mib: 2 * 2048 });
+  assert.deepEqual(edited.adds, { cpu: 2 * 2, memory_mib: 2 * 4096 });
+  const target = machine({ id: "mach_2", box: "code", cpu: 2, memory_mib: 4096 });
+  const moved = placementBudget(target, {
+    id: "a",
+    instances: 2,
+    browser: true,
+    model_source: "key",
+  });
+  assert.deepEqual(moved.planned, { cpu: 0, memory_mib: 0 });
+  assert.deepEqual(moved.adds, { cpu: 2, memory_mib: 2 * 2048 });
+  assert.deepEqual(moved.minimum, agentMinimums.browser, "the fit is per instance");
+});
+
+test("an agent's instance count is the slots it takes on its machine, 1 when not placed", () => {
+  const machines = [
+    machine({ agents: [agent("b", false)] }),
+    machine({ id: "mach_2", agents: [{ ...agent("a", false), slots: [0, 3, 4] }] }),
+  ];
+  assert.equal(agentInstanceCount(machines, "a"), 3);
+  assert.equal(agentInstanceCount(machines, "b"), 1);
+  assert.equal(agentInstanceCount(machines, undefined), 1);
+  assert.equal(agentInstanceCount([], "a"), 1);
 });
 
 test("a machine's capacity is its size times the overcommit, and the load warns past it", () => {
@@ -126,11 +168,25 @@ test("a machine's capacity is its size times the overcommit, and the load warns 
 });
 
 test("a machine's agent count includes those of guilds the viewer cannot see", () => {
-  assert.equal(
-    machineAgentCount(machine({ agents: [agent("a", false)], hidden_agents: 2 })),
-    3,
-  );
+  assert.equal(machineAgentCount(machine({ agents: [agent("a", false)], hidden_agents: 2 })), 3);
   assert.equal(machineAgentCount(machine()), 0);
+});
+
+test("a machine's slots count each instance, hidden agents' slots included", () => {
+  const three = { ...agent("a", false), slots: [0, 2, 5] };
+  assert.equal(
+    machineSlotCount(
+      machine({ agents: [three, agent("b", false)], hidden_agents: 2, hidden_slots: 3 }),
+    ),
+    7,
+  );
+  assert.equal(machineSlotCount(machine({ agents: [{ ...agent("c", false), slots: [] }] })), 1);
+  assert.equal(machineSlotCount(machine()), 0);
+});
+
+test("an agent with several instances on a machine shows their count", () => {
+  assert.equal(machineAgentInstancesLabel({ slots: [0, 2, 5] }), "×3");
+  assert.equal(machineAgentInstancesLabel({ slots: [4] }), null);
 });
 
 test("the chosen machine, or the only one", () => {
@@ -258,22 +314,43 @@ test("the body sends a size only for a custom machine", () => {
 
 test("an agent's disk cap is weighed against what the other agents' caps reserve", () => {
   const host = machine({ max_workspace_mib: 10240, allocated_workspace_mib: 6144 });
-  assert.deepEqual(diskBudget(host, 4096), {
+  const cap = (capMib: number, ownMib = 0) => ({ capMib, ownMib, instances: 1 });
+  assert.deepEqual(diskBudget(host, cap(4096)), {
     freeMib: null,
     othersMib: 6144,
     unreservedMib: 4096,
     addsMib: 4096,
+    instances: 1,
+    safeCapMib: 4096,
     machineMib: 10240,
     over: false,
   });
-  assert.equal(diskBudget(host, 4097).over, true);
-  assert.equal(diskBudget(machine({ workspace_mib: 3072 }), 1024).freeMib, 10240 - 3072);
-  const placed = diskBudget(host, 2048, 2048);
+  assert.equal(diskBudget(host, cap(4097)).over, true);
+  assert.equal(diskBudget(machine({ workspace_mib: 3072 }), cap(1024)).freeMib, 10240 - 3072);
+  const placed = diskBudget(host, cap(2048, 2048));
   assert.equal(placed.othersMib, 4096);
   assert.equal(placed.unreservedMib, 6144);
-  const full = diskBudget(machine({ allocated_workspace_mib: 20480 }), 1024);
+  const full = diskBudget(machine({ allocated_workspace_mib: 20480 }), cap(1024));
   assert.equal(full.unreservedMib, 0);
   assert.equal(full.over, true);
+});
+
+test("an agent with several instances reserves its disk cap once per instance home", () => {
+  // Two agents with two 10 GiB homes each reserve 40 GiB of a 50 GiB machine.
+  const host = machine({ max_workspace_mib: 51200, allocated_workspace_mib: 4 * 10240 });
+  const edited = diskBudget(host, { capMib: 12288, ownMib: 10240, instances: 2 });
+  assert.equal(edited.othersMib, 2 * 10240);
+  assert.equal(edited.unreservedMib, 51200 - 2 * 10240);
+  assert.equal(edited.addsMib, 2 * 12288);
+  assert.equal(edited.safeCapMib, (51200 - 2 * 10240) / 2);
+  assert.equal(edited.over, false);
+  assert.equal(diskBudget(host, { capMib: 15361, ownMib: 10240, instances: 2 }).over, true);
+  const target = machine({ max_workspace_mib: 20480, allocated_workspace_mib: 0 });
+  const moved = diskBudget(target, { capMib: 10240, ownMib: 0, instances: 3 });
+  assert.equal(moved.othersMib, 0);
+  assert.equal(moved.addsMib, 3 * 10240);
+  assert.equal(moved.safeCapMib, Math.floor(20480 / 3));
+  assert.equal(moved.over, true);
 });
 
 test("a new agent's disk cap starts within the machine's unreserved disk when it fits", () => {

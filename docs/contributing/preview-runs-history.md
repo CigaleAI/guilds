@@ -28,9 +28,10 @@ fixture is left out with a line in the log.
 
 Use one label that sets the organisation's **Local endpoint** provider
 per preview. A preview with this label and
-[`preview-fake-coach`](preview-fake-coach.md) is refused before it
-starts. The seed also fails the preview when it finds the provider
-already set, and leaves the provider as it is.
+[`preview-fake-coach`](preview-fake-coach.md) or
+[`preview-instances-hold`](preview-instances-hold.md) is refused before
+anything starts. The seed also fails the preview when it finds the
+provider already set, and leaves the provider as it is.
 [`preview-stale-mcp`](preview-stale-mcp.md) can be added to this label.
 
 A failed seed fails the preview on purpose, because the fixture is

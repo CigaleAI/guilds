@@ -16,20 +16,27 @@
 #   PREVIEW_PASSWORD       required; the password of the user `preview`. Only its bcrypt hash is written
 #   PREVIEW_MODEL_KEY      required; the model provider's key, sent to the box and written to no file
 #   PREVIEW_MODEL          required; a {provider}/{model} id, the provider being the part before the first slash
-#   PREVIEW_RUNTIME_IMAGE  the agent runtime image, pulled; ghcr.io/cigaleai/guilds-agent-runtime:latest by default
+#   PREVIEW_RUNTIME_IMAGE  the agent runtime image, pulled; ghcr.io/cigaleai/guilds-agent-runtime:latest by default.
+#                          The preview runs it with this checkout's agent scripts, in an image built locally
 #   PREVIEW_PORT           the orchestrator's loopback port; 18090 by default. `down` reads it too
 #   PREVIEW_FAKE_COACH     1 gives the preview a scripted model in place of PREVIEW_MODEL, and the users
 #                          and guilds of a Studio walk (docs/contributing/preview-fake-coach.md); any
 #                          other value leaves them out
+#   PREVIEW_INSTANCES_HOLD 1 adds agents on a scripted model that holds their runs until a tester releases them
+#                          (docs/contributing/preview-instances-hold.md); any other value leaves them out
 #   PREVIEW_RUNS_HISTORY   1 adds agents on a scripted model with a history of runs
 #                          (docs/contributing/preview-runs-history.md); any other value leaves them out
 #   PREVIEW_STALE_MCP      1 adds a connector with stale tool listings to the preview
 #                          (docs/contributing/preview-stale-mcp.md); any other value leaves it out
 #
-# Unset in the preview workflow (.github/workflows/preview.yml), each of the last three is 1 when the
+# The preview's agents may have two instances each (MAX_INSTANCES_PER_AGENT=2, written to the copy's
+# .env only), so a reviewer can add a second instance; an install keeps its default of one.
+#
+# Unset in the preview workflow (.github/workflows/preview.yml), each of the last four is 1 when the
 # pull request whose event started the job carries its label (`preview-fake-coach`,
-# `preview-runs-history`, `preview-stale-mcp`), read from GITHUB_EVENT_PATH. PREVIEW_FAKE_COACH and
-# PREVIEW_RUNS_HISTORY each set the organisation's Local model provider, so `up` refuses the two together.
+# `preview-instances-hold`, `preview-runs-history`, `preview-stale-mcp`), read from GITHUB_EVENT_PATH.
+# PREVIEW_FAKE_COACH, PREVIEW_INSTANCES_HOLD and PREVIEW_RUNS_HISTORY each set the organisation's
+# Local model provider, so `up` refuses any two of them.
 set -euo pipefail
 
 # The stack takes its values from the copy's .env, never from the caller's shell or a Makefile's exports.
@@ -63,6 +70,7 @@ remove_preview() {
   fi
   # `down` reads no optional Compose file, so it leaves the network each of them adds.
   docker network rm "${project}_fake-coach" >/dev/null 2>&1 || true
+  docker network rm "${project}_instances-hold" >/dev/null 2>&1 || true
   docker network rm "${project}_runs-history" >/dev/null 2>&1 || true
   docker network rm "${project}_stale-mcp" >/dev/null 2>&1 || true
   docker image rm "$ORCHESTRATOR_IMAGE" >/dev/null 2>&1 || true
@@ -150,6 +158,84 @@ wants_fake_coach() {
   python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-fake-coach" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
 }
 
+# Fails unless the preview agent may have two instances and its machine has a free slot for the
+# second: the limit the orchestrator applies, read back, not the value written to .env.
+check_instance_room() {
+  local agent
+  agent="$(curl -fsS "$base/api/guilds/$2/agents" | id_of)" || fail "the preview agent could not be read"
+  curl -fsS "$base/api/agents/$agent/instances" >"$state/instances.json" || fail "the preview agent's instances could not be read"
+  curl -fsS "$base/api/orgs/$1/machines" >"$state/machines.json" || fail "the organisation's machines could not be read"
+  python3 - "$state/instances.json" "$state/machines.json" "$agent" <<'PY' || fail "the preview has no room for a second instance"
+import json, sys
+instances = json.load(open(sys.argv[1]))
+machines = json.load(open(sys.argv[2]))
+if instances["max_instances"] != 2:
+    sys.exit(f"preview: the agent may have {instances['max_instances']} instances, not 2")
+machine = next((m for m in machines if any(a["id"] == sys.argv[3] for a in m["agents"])), None)
+if machine is None:
+    sys.exit("preview: the agent is on no machine")
+taken = sum(len(a["slots"]) for a in machine["agents"]) + machine["hidden_slots"]
+if taken + 1 > 32:
+    sys.exit(f"preview: {machine['name']} has {32 - taken} free slots, not one for a second instance")
+PY
+}
+
+# Builds the pulled runtime image, pinned by its digest, with this checkout's agent scripts and the
+# launcher the browser start script runs in place of its own, installed as runtime/Dockerfile
+# installs them, so the preview's machines run the scripts under review; the build checks the image
+# can run the launcher. The image is tagged by its content and never pushed. Prints its tag; its
+# identity, for the deployment's log, goes to stderr.
+runtime_with_checkout_scripts() {
+  local name="${runtime_image%@*}" base context tag id
+  [[ "${name##*/}" != *:* ]] || name="${name%:*}"
+  base="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$runtime_image" |
+    awk -v prefix="$name@" 'index($0, prefix) == 1 { print; exit }')"
+  [[ -n "$base" ]] || fail "$runtime_image has no digest from $name"
+  context="$(mktemp -d "$state/runtime.XXXXXX")"
+  install -m 755 runtime/agent-browser-start runtime/agent-cli-start runtime/agent-stop runtime/guilds-websockify "$context/"
+  install -m 644 runtime/agent-lib.sh "$context/"
+  printf '%s\n' "FROM $base" \
+    "COPY agent-browser-start agent-cli-start agent-stop guilds-websockify /usr/local/bin/" \
+    "COPY agent-lib.sh /usr/local/lib/guilds/agent-lib.sh" \
+    "RUN /usr/local/bin/guilds-websockify --help >/dev/null" >"$context/Dockerfile"
+  tag="guilds-preview-runtime:$(cat "$context"/* | sha256sum | cut -c 1-12)"
+  id="$(docker build --quiet --tag "$tag" "$context")" || fail "the runtime image with this checkout's agent scripts did not build"
+  rm -rf "$context"
+  echo "preview: runtime $tag $id is $base with the agent scripts of $(git -C "$repo" rev-parse HEAD)" >&2
+  echo "$tag"
+}
+
+# Whether this preview carries the held instances: PREVIEW_INSTANCES_HOLD when set, else the label on
+# the pull request of the workflow event that started the job.
+wants_instances_hold() {
+  if [[ -n "${PREVIEW_INSTANCES_HOLD+set}" ]]; then
+    [[ "$PREVIEW_INSTANCES_HOLD" == 1 ]]
+    return
+  fi
+  [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] || return 1
+  python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-instances-hold" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
+}
+
+# Adds the scripted model's container to the preview.
+add_instances_hold() {
+  compose+=(-f docker-compose.preview-instances-hold.yml)
+  logged+=(instances-hold)
+}
+
+# Adds to the organisation $1 each tester's guild and agents, on the tester's scripted model. The seed
+# runs in the orchestrator's container, on a copy that is no part of its image.
+seed_instances_hold() {
+  local folder=scripts/preview/instances-hold
+  if ! {
+    "${compose[@]}" exec -T orchestrator mkdir -p "/app/$folder" </dev/null &&
+      "${compose[@]}" cp "$folder/fixture.mjs" "orchestrator:/app/$folder/fixture.mjs" &&
+      "${compose[@]}" cp "$folder/seed.ts" "orchestrator:/app/$folder/seed.ts" &&
+      "${compose[@]}" exec -T orchestrator node --import tsx "/app/$folder/seed.ts" "$1" </dev/null
+  } >&2; then
+    fail "the held instances could not be seeded"
+  fi
+}
+
 # Whether this preview carries the run history: PREVIEW_RUNS_HISTORY when set, else the label on the
 # pull request of the workflow event that started the job.
 wants_runs_history() {
@@ -228,12 +314,18 @@ up() {
   local provider="${PREVIEW_MODEL%%/*}"
   [[ -n "$provider" && "$PREVIEW_MODEL" == "$provider"/?* ]] || fail "PREVIEW_MODEL must be a {provider}/{model} id"
   export PREVIEW_MODEL_KEY PREVIEW_MODEL
+  local instances_hold=""
+  if wants_instances_hold; then instances_hold=1; fi
   local runs_history=""
   if wants_runs_history; then runs_history=1; fi
   local stale_mcp=""
   if wants_stale_mcp; then stale_mcp=1; fi
-  if [[ -n "$fake_coach" && -n "$runs_history" ]]; then
-    fail "preview-fake-coach and preview-runs-history each set the organisation's Local model provider: use one per preview"
+  local scripted=()
+  if [[ -n "$fake_coach" ]]; then scripted+=(preview-fake-coach); fi
+  if [[ -n "$instances_hold" ]]; then scripted+=(preview-instances-hold); fi
+  if [[ -n "$runs_history" ]]; then scripted+=(preview-runs-history); fi
+  if ((${#scripted[@]} > 1)); then
+    fail "${scripted[*]}: each sets the organisation's Local model provider, use one per preview"
   fi
 
   remove_preview
@@ -242,6 +334,8 @@ up() {
   # A copy of the checkout as git sees it: tracked files and new ones, nothing ignored.
   (cd "$repo" && git ls-files -co --exclude-standard -z | tar --null -T - -cf - 2>/dev/null) | tar -xf - -C "$tree"
   cd "$tree"
+  if [[ -n "$fake_coach" ]]; then add_fake_coach; fi
+  if [[ -n "$instances_hold" ]]; then add_instances_hold; fi
   if [[ -n "$runs_history" ]]; then add_runs_history; fi
   if [[ -n "$stale_mcp" ]]; then add_stale_mcp; fi
 
@@ -249,11 +343,15 @@ up() {
   scripts/images.sh opensandbox >&2
   # Pulled, not built: building Chromium into the runtime takes longer than a preview lasts. Only
   # a machine starting needs it, so the preview comes up without it.
-  if ! docker pull --quiet "$runtime_image" >/dev/null 2>"$state/pull.log"; then
+  if docker pull --quiet "$runtime_image" >/dev/null 2>"$state/pull.log"; then
+    local sandbox_image
+    sandbox_image="$(runtime_with_checkout_scripts)"
+    set_env SANDBOX_IMAGE "$sandbox_image"
+  else
     echo "preview: $runtime_image could not be pulled, so no agent machine can start: $(tail -n 1 "$state/pull.log")" >&2
+    set_env SANDBOX_IMAGE "$runtime_image"
   fi
-  set_env SANDBOX_IMAGE "$runtime_image"
-  if [[ -n "$fake_coach" ]]; then add_fake_coach; fi
+  set_env MAX_INSTANCES_PER_AGENT 2
 
   local caddy_image
   caddy_image="$("${compose[@]}" config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["caddy"]["image"])')"
@@ -299,9 +397,11 @@ up() {
     python3 -c 'import json, os; print(json.dumps({"name": "preview", "config": {"model": os.environ["PREVIEW_MODEL"]}, "focus": "Tries the pull request this preview serves."}))' |
       curl -fsS -o /dev/null -H "Content-Type: application/json" --data-binary @- "$base/api/guilds/$guild/agents" ||
       fail "the preview agent could not be created"
+    check_instance_room "$org" "$guild"
   fi
 
   if [[ -n "$fake_coach" ]]; then seed_fake_coach "$org"; fi
+  if [[ -n "$instances_hold" ]]; then seed_instances_hold "$org"; fi
   if [[ -n "$runs_history" ]]; then seed_runs_history "$org"; fi
 
   # After every seed over loopback: it adds users, and a request that names no user is then refused.

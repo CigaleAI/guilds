@@ -217,6 +217,9 @@ For the people who change the code.
 - [Preview with a scripted Studio coach](contributing/preview-fake-coach.md)
   — test users, guilds, and a scripted model for walking Studio across
   guilds
+- [Preview an agent with two busy instances](contributing/preview-instances-hold.md)
+  — agents on a scripted model whose runs stay busy until a tester
+  releases them
 - [Preview an agent with a run history](contributing/preview-runs-history.md)
   — agents on a scripted model with finished runs, and a message that
   keeps a run generating for twenty seconds

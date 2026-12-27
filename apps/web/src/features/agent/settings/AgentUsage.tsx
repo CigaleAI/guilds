@@ -1,10 +1,38 @@
 import { useParams } from "@tanstack/react-router";
-import { useAgentUsage } from "../../../api/queries/agents";
+import { useAgentInstances, useAgentUsage } from "../../../api/queries/agents";
 import { formatCost, messageTime } from "../../../app/format";
 import { Button, StatBand, Banner, SkeletonRows } from "@guildsrun/ui";
 import { DiskMeter } from "../../machines/MachineMeters";
+import { formatMib } from "../../machines/machines";
+import { instanceLabel, totalWorkspaceMib } from "../instances/instances";
 
 const count = new Intl.NumberFormat();
+
+/** A home's disk as last measured, or a dash before a measure. */
+function measuredMib(mib: number | null): string {
+  return mib === null ? "—" : formatMib(mib);
+}
+
+type InstancesDiskProps = { agentId: string };
+
+/** Each instance's home and their total, on an agent with several instances. */
+function InstancesDisk({ agentId }: InstancesDiskProps) {
+  const instances = useAgentInstances(agentId);
+  const rows = instances.data?.instances ?? [];
+  if (rows.length < 2) return null;
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs">
+      {rows.map((instance) => (
+        <div key={instance.id} className="contents">
+          <dt className="text-muted">Instance {instanceLabel(instance.ordinal)}</dt>
+          <dd className="font-mono">{measuredMib(instance.workspace_mib)}</dd>
+        </div>
+      ))}
+      <dt className="font-semibold">Total</dt>
+      <dd className="font-mono font-semibold">{measuredMib(totalWorkspaceMib(rows))}</dd>
+    </dl>
+  );
+}
 
 /**
  * What the agent's model and browse calls have used since it was made, and its disk: its home
@@ -70,6 +98,7 @@ export function AgentUsage() {
                   maxMib={usage.data.max_workspace_mib}
                   label="The agent's home against its cap"
                 />
+                <InstancesDisk agentId={agentId} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-semibold">

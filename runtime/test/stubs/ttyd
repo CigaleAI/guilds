@@ -1,0 +1,4 @@
+#!/bin/bash
+# Stub terminal: prints its arguments, the base path with its token among them, and fails to start.
+echo "ttyd $*"
+exit 1

@@ -144,13 +144,14 @@ export function useLiveMemory(agentId: string) {
 
 /**
  * Writes the agent's live memory, read with `useLiveMemory`. The server archives the text it
- * replaces, which becomes the previous version.
+ * replaces, which becomes the previous version. With `expected_version`, the server refuses (409)
+ * a save over a version written since, by a run or another operator.
  */
 export function useSaveMemory(agentId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (content: string) =>
-      api<FileContent>(agentFilePath(agentId, "memory.md"), { method: "PUT", body: { content } }),
+    mutationFn: (body: TaskInput) =>
+      api<FileContent>(agentFilePath(agentId, "memory.md"), { method: "PUT", body }),
     onSuccess: (file) => {
       client.setQueryData(noteKeys.liveMemory(agentId), file);
       void client.invalidateQueries({ queryKey: noteKeys.agentMemory(agentId) });
