@@ -25,6 +25,7 @@ import { scheduleCreateCron, scheduleCreateWindow, scheduleDelete, scheduleList,
 import { scriptCreate, scriptDelete, scriptList, scriptRead, scriptRun } from "./script.js";
 import { secretRequest, secretStore } from "./secret.js";
 import { wakeAfter, wakeCancel } from "./wake.js";
+import { offeredToolName } from "../seed/catalog.js";
 import type { FunctionTool } from "../lib/tool-schema.js";
 import type { ToolServices } from "./services.js";
 import type { Tool, ToolHooks, ToolInvocation, ToolRun, ToolsByName } from "./types.js";
@@ -99,7 +100,7 @@ export function parseArguments(call: ToolCall): JsonObject {
 }
 
 /**
- * Runs the model's `call` with the tool it names, and returns its result as the model reads it:
+ * Runs the model's `call` with the tool it names, by any of the tool's names, and returns its result as the model reads it:
  * filtered, redacted with the run's secrets, and cut to `TOOL_RESULT_MAX_BYTES`, with its metadata.
  */
 export async function invokeTool(
@@ -108,7 +109,7 @@ export async function invokeTool(
   hooks: ToolHooks,
   call: ToolCall,
 ): Promise<[ToolMessage, ToolResultMetadata]> {
-  const name = call.function.name;
+  const name = offeredToolName(call.function.name);
   const started = performance.now();
   const registered = REGISTRY[name] ?? run.dynamic_tools[name];
   const offered = run.offered_tools;
@@ -161,7 +162,7 @@ function toolResult(
   const payload: ToolMessage = { role: "tool", tool_call_id: call.id, content };
   const metadata: ToolResultMetadata = {
     ...(outcome.invocation?.metadata ?? {}),
-    tool_name: call.function.name,
+    tool_name: offeredToolName(call.function.name),
     tool_call_id: call.id,
     duration_ms: Math.trunc(performance.now() - started),
     output_filter: outcome.tool?.filter_name ?? "identity",

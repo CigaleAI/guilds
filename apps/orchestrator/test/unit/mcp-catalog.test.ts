@@ -17,10 +17,12 @@ import { serverRow } from "../helpers/servers.js";
 test("reserved slugs and generated prefixes stay collision-proof", () => {
   assert.equal(isReservedSlug("note"), true);
   assert.equal(isReservedSlug("builder"), true);
+  assert.equal(isReservedSlug("routines"), true);
   assert.equal(isReservedSlug("notion"), false);
   assert.ok(RESERVED_MCP_SLUGS.has("user"));
   assert.equal(generateToolPrefix("notion", []), "notion");
   assert.equal(generateToolPrefix("note", ["note"]), "note2");
+  assert.notEqual(generateToolPrefix("routines", []), "routines");
   assert.equal(namespacedName("coingecko", "search"), "coingecko_search");
 });
 

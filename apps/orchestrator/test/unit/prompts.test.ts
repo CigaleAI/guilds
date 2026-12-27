@@ -186,7 +186,7 @@ test("system template explains special messages", () => {
   assert.ok(!text.includes("note_write"));
   assert.ok(!text.includes("record_search"));
   assert.ok(!text.includes("record_list"));
-  assert.ok(!text.includes("schedule_create_cron"));
+  assert.ok(!text.includes("routines_create_cron"));
   assert.ok(!text.includes("browser_navigate"));
   assert.ok(!text.includes("browser_snapshot"));
   assert.ok(!text.includes("script_create"));

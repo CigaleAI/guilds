@@ -2,6 +2,7 @@ import { enabledToolNames, resolvedTools, type ResolvableBinding } from "../acce
 import type { AgentConfig, RunMcpConnection, RunScriptSnapshot } from "../db/schema/index.js";
 import type { RunRow } from "../db/runs.js";
 import type { FunctionTool } from "../lib/tool-schema.js";
+import { offeredToolName } from "../seed/catalog.js";
 import { REGISTRY } from "../toolbox/index.js";
 import { offeredToolNames } from "../toolbox/offered.js";
 import { firstClassScriptSchemas } from "../toolbox/script.js";
@@ -16,8 +17,24 @@ export function toolSchemaName(tool: FunctionTool): string {
   return tool.function.name;
 }
 
+/**
+ * A run snapshot's tools as they are offered now, each once: a tool frozen under an alias is
+ * offered under its own name, with its own schema.
+ */
+export function snapshotOfferedTools(tools: FunctionTool[]): FunctionTool[] {
+  const byName = new Map<string, FunctionTool>();
+  for (const tool of tools) {
+    const frozen = toolSchemaName(tool);
+    const name = offeredToolName(frozen);
+    if (!byName.has(name)) {
+      byName.set(name, name === frozen ? tool : (REGISTRY[name]?.schema ?? tool));
+    }
+  }
+  return [...byName.values()];
+}
+
 export function snapshotOfferedNames(tools: FunctionTool[]): Set<string> {
-  return new Set(tools.map(toolSchemaName));
+  return new Set(snapshotOfferedTools(tools).map(toolSchemaName));
 }
 
 /** First-class script schemas follow `script_run`, not the frozen native/MCP list. */
@@ -114,14 +131,14 @@ export type ConnectionTarget = [connectionId: string, remoteName: string];
 
 /**
  * A run snapshot's connection tools, each by the name the model calls it, to where its calls go.
- * A name the native registry owns is never a connection tool, whatever the snapshot lists:
+ * A name a native tool answers to is never a connection tool, whatever the snapshot lists:
  * native dispatch wins.
  */
 export function mcpIndex(mcp: RunMcpConnection[]): Map<string, ConnectionTarget> {
   const index = new Map<string, ConnectionTarget>();
   for (const group of mcp) {
     for (const tool of group.tools) {
-      if (!(tool.name in REGISTRY)) {
+      if (!(offeredToolName(tool.name) in REGISTRY)) {
         index.set(tool.name, [group.connection_id, tool.remote_name]);
       }
     }

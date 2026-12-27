@@ -40,8 +40,8 @@ test("a binding written, rewritten, and reset logs each change against its scope
   assert.equal((await resetBinding(database.pool, KEY, ACTOR))?.id, created.id);
   assert.equal(await resetBinding(database.pool, KEY, ACTOR), null);
   assert.deepEqual(await accessLog(), [
-    "Turned off tool schedule_list",
-    "Turned on tool schedule_list",
-    "Reset tool schedule_list to inherit",
+    "Turned off tool routines_list",
+    "Turned on tool routines_list",
+    "Reset tool routines_list to inherit",
   ]);
 });

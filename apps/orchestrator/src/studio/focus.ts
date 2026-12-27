@@ -17,6 +17,7 @@ import {
   type GuildToolCallRow,
   type GuildToolCallStatRow,
 } from "../db/activity.js";
+import { offeredToolName, ROUTINE_TOOL_ALIASES, toolSpellings } from "../seed/catalog.js";
 import type { Harness, StudioFocus, ToolCall } from "../db/schema/index.js";
 import { HARNESS_INFO } from "../coding/harnesses.js";
 import { studioActor, type StudioOperator } from "./actor.js";
@@ -501,18 +502,13 @@ async function loadToolEvidence(
   input: StudioFocusRequest,
   now: Date,
 ): Promise<ToolEvidence> {
-  const name = input.tool_name;
-  if (!name || !TOOL_NAME.test(name)) {
+  if (!input.tool_name || !TOOL_NAME.test(input.tool_name)) {
     throw new StudioUnprocessableError("focus tool_name must be a tool name");
   }
+  const name = offeredToolName(input.tool_name);
   const window = windowBefore(now, ACTIVITY_MAX_HOURS);
-  const stats = await listGuildToolCallStats(
-    deps.db,
-    operator.sourceGuildId,
-    window.since,
-    window.until,
-  );
-  const failures = await listGuildToolCalls(deps.db, operator.sourceGuildId, name, {
+  const stats = await listGuildToolCallStats(deps.db, operator.sourceGuildId, window, ROUTINE_TOOL_ALIASES);
+  const failures = await listGuildToolCalls(deps.db, operator.sourceGuildId, toolSpellings(name), {
     ...window,
     errorsOnly: true,
     before: null,

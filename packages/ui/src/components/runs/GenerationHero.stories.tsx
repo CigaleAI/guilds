@@ -97,7 +97,7 @@ function Inspector() {
                   <FlowBatch>
                     <ToolCall
                       index={1}
-                      name="schedule_list"
+                      name="routines_list"
                       kind="read"
                       hint="List schedules"
                       status="ok"
@@ -145,7 +145,7 @@ function Inspector() {
                   <FlowBatch>
                     <ToolCall
                       index={1}
-                      name="schedule_create_cron"
+                      name="routines_create_cron"
                       kind="write"
                       hint="cron 0 0 * * *"
                       status="failed"

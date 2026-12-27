@@ -9,6 +9,7 @@ import {
   DROPPED_MCP_SERVERS,
   DROPPED_NATIVE_TOOLS,
   PLATFORM_NATIVE_TOOLS,
+  storedToolId,
 } from "./catalog.js";
 import { installedConnectors } from "../connectors/index.js";
 
@@ -110,7 +111,7 @@ export async function seedSystem(pool: pg.Pool, now = new Date()): Promise<void>
       [DROPPED_NATIVE_TOOLS],
     );
   }
-  for (const catalogId of PLATFORM_NATIVE_TOOLS) {
+  for (const catalogId of PLATFORM_NATIVE_TOOLS.map(storedToolId)) {
     await pool.query(
       `
       INSERT INTO bindings (

@@ -12,6 +12,7 @@ import { JsonObjectSchema, type JsonObject } from "../lib/json.js";
 import type { ToolSchema } from "../lib/tool-schema.js";
 import { AsyncLock } from "../lib/lock.js";
 import { PROTOCOL_VERSION } from "../mcp/session.js";
+import { offeredToolName } from "../seed/catalog.js";
 import type { HarnessMcpAccess } from "../toolbox/harness-ops.js";
 import { GenerationBlocked, HarnessMcpRefused, TOOL_CALL_LIMIT_MESSAGE } from "./errors.js";
 import type { SubscriptionGeneration } from "./harness-loop.js";
@@ -302,7 +303,7 @@ export class HarnessMcpServer {
       return refusedCall(stopText(grant.stop));
     }
     const tools = await this.liveTools(grant);
-    const name = params.name;
+    const name = offeredToolName(params.name);
     if (!tools.run.offered_tools?.has(name) && !(name in tools.run.dynamic_tools)) {
       return null;
     }

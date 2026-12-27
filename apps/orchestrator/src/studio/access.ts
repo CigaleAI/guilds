@@ -10,6 +10,7 @@ import {
 import { resolveMcpTool } from "../access/runtime.js";
 import { newId } from "../lib/ids.js";
 import { connectionTools } from "../mcp/service.js";
+import { offeredToolName, storedToolId } from "../seed/catalog.js";
 import type { AccessSetting, EditAccessArguments } from "./edit-arguments.js";
 import { jsonHash, type AccessChange, type AgentTarget } from "./edit-request.js";
 import type { EditDeps, EditScope } from "./edits.js";
@@ -143,16 +144,22 @@ function render(snapshot: Snapshot, rows: ResolvableBinding[]): string {
   return lines.join("\n");
 }
 
+/** The catalog id the overlay of a change to `id` is stored under. */
+function overlayCatalogId(kind: CatalogKind, id: string): string {
+  return kind === "native_tool" ? storedToolId(id) : id;
+}
+
 function agentRow(
   snapshot: Snapshot,
   rows: ResolvableBinding[],
   kind: CatalogKind,
   id: string,
 ): ResolvableBinding | undefined {
+  const catalogId = overlayCatalogId(kind, id);
   return rows.find(
     (row) =>
       row.catalog_kind === kind &&
-      row.catalog_id === id &&
+      row.catalog_id === catalogId &&
       row.scope === "agent" &&
       row.scope_id === snapshot.agentId,
   );
@@ -167,7 +174,7 @@ function rowsAfter(snapshot: Snapshot, changes: Change[]): ResolvableBinding[] {
     if (change.setting !== "inherit") {
       rows.push({
         catalog_kind: change.kind,
-        catalog_id: change.id,
+        catalog_id: overlayCatalogId(change.kind, change.id),
         scope: "agent",
         scope_id: snapshot.agentId,
         enabled: change.setting === "on",
@@ -183,9 +190,10 @@ function entries(settings: Record<string, AccessSetting> | undefined): Array<[st
   return Object.entries(settings ?? {}).map(([name, setting]) => [name.trim(), setting]);
 }
 
-function nativeToolId(name: string): string {
+/** The name the native tool called `name` is offered by; an unknown tool is refused. */
+function nativeToolName(name: string): string {
   try {
-    return validateCatalog("native_tool", name)[1];
+    return offeredToolName(validateCatalog("native_tool", name)[1]);
   } catch (error) {
     if (error instanceof BindingError) throw new StudioUnprocessableError(error.message);
     throw error;
@@ -209,8 +217,11 @@ function parseChanges(snapshot: Snapshot, args: EditAccessArguments): Change[] {
         : existing !== undefined && existing.enabled === (change.setting === "on");
     if (!unchanged) changes.push(change);
   };
+  const native = new Map<string, AccessSetting>();
   for (const [name, setting] of entries(args.native_tools)) {
-    const id = nativeToolId(name);
+    const id = nativeToolName(name);
+    if (native.get(id) === setting) continue;
+    native.set(id, setting);
     add({ kind: "native_tool", id, label: id, setting });
   }
   const connections = agentConnections(snapshot, snapshot.rows).map((item) => item.connection);

@@ -58,9 +58,9 @@ function chatTools(): { ctx: ToolFixture; inserted: NewSchedule[]; updated: Sche
   return { ctx, inserted, updated };
 }
 
-test("schedule_create_cron_creates_the_routine_its_arguments_name", async () => {
+test("routines_create_cron_creates_the_routine_its_arguments_name", async () => {
   const { ctx, inserted } = chatTools();
-  const call = toolInvocation("schedule_create_cron", {
+  const call = toolInvocation("routines_create_cron", {
     cron: "0 9 * * 1",
     description: "Weekly sweep",
     instruction: "Sweep the feed.",
@@ -70,9 +70,9 @@ test("schedule_create_cron_creates_the_routine_its_arguments_name", async () => 
   assert.equal(inserted[0]?.description, "Weekly sweep");
 });
 
-test("schedule_create_cron_refuses_a_cron_that_is_not_a_string", async () => {
+test("routines_create_cron_refuses_a_cron_that_is_not_a_string", async () => {
   const { ctx, inserted } = chatTools();
-  const call = toolInvocation("schedule_create_cron", { cron: 9, description: "d", instruction: "i" });
+  const call = toolInvocation("routines_create_cron", { cron: 9, description: "d", instruction: "i" });
   await assert.rejects(
     scheduleCreateCron.handler(ctx.services, ctx.run, ctx.hooks, call),
     (error: unknown) => error instanceof ScheduleError && error.message.startsWith("/cron"),
@@ -80,16 +80,16 @@ test("schedule_create_cron_refuses_a_cron_that_is_not_a_string", async () => {
   assert.deepEqual(inserted, []);
 });
 
-test("schedule_create_window_creates_the_window_its_arguments_name", async () => {
+test("routines_create_window_creates_the_window_its_arguments_name", async () => {
   const { ctx, inserted } = chatTools();
-  const call = toolInvocation("schedule_create_window", { ...PARIS, description: "Daily", instruction: "Look." });
+  const call = toolInvocation("routines_create_window", { ...PARIS, description: "Daily", instruction: "Look." });
   await scheduleCreateWindow.handler(ctx.services, ctx.run, ctx.hooks, call);
   assert.deepEqual(inserted[0]?.timing, { cron: null, window: PARIS });
 });
 
-test("schedule_create_window_refuses_a_max_wakes_that_is_not_a_number", async () => {
+test("routines_create_window_refuses_a_max_wakes_that_is_not_a_number", async () => {
   const { ctx, inserted } = chatTools();
-  const call = toolInvocation("schedule_create_window", {
+  const call = toolInvocation("routines_create_window", {
     ...PARIS,
     max_wakes: "2",
     description: "Daily",
@@ -102,17 +102,17 @@ test("schedule_create_window_refuses_a_max_wakes_that_is_not_a_number", async ()
   assert.deepEqual(inserted, []);
 });
 
-test("schedule_update_changes_what_its_arguments_name_and_ignores_paused", async () => {
+test("routines_update_changes_what_its_arguments_name_and_ignores_paused", async () => {
   const { ctx, updated } = chatTools();
-  const call = toolInvocation("schedule_update", { schedule_id: "sch_1", instruction: "Sweep and post.", paused: true });
+  const call = toolInvocation("routines_update", { schedule_id: "sch_1", instruction: "Sweep and post.", paused: true });
   await scheduleUpdate.handler(ctx.services, ctx.run, ctx.hooks, call);
   assert.equal(updated[0]?.instruction, "Sweep and post.");
   assert.equal(updated[0]?.paused, false);
 });
 
-test("schedule_update_refuses_a_description_that_is_not_a_string", async () => {
+test("routines_update_refuses_a_description_that_is_not_a_string", async () => {
   const { ctx, updated } = chatTools();
-  const call = toolInvocation("schedule_update", { schedule_id: "sch_1", description: 4 });
+  const call = toolInvocation("routines_update", { schedule_id: "sch_1", description: 4 });
   await assert.rejects(
     scheduleUpdate.handler(ctx.services, ctx.run, ctx.hooks, call),
     (error: unknown) => error instanceof ScheduleError && error.message.startsWith("/description"),

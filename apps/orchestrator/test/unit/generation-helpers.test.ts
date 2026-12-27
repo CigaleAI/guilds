@@ -26,7 +26,7 @@ test("workspaceMaxMib uses a positive integer env value and otherwise the defaul
 
 test("offeredToolNames drops memory, schedule, and secret_request when those flags are off", () => {
   const names = offeredToolNames(
-    ["note_find", "memory_write", "schedule_list", "secret_request"],
+    ["note_find", "memory_write", "routines_list", "secret_request"],
     { memory: false, schedules: false, direct: false },
   );
   assert.deepEqual(names, ["note_find", "report_issue"]);
@@ -112,6 +112,7 @@ test("mcpIndex maps each connection tool to its connection and remote name, neve
       slug: "notion",
       tools: [
         { name: "note_find", remote_name: "search" },
+        { name: "schedule_delete", remote_name: "delete" },
         { name: "notion_search", remote_name: "search" },
       ],
     },
@@ -149,7 +150,7 @@ test("configSnapshot keeps the model that states the run's model source, and sto
 test("a subscription agent's run offers what a key agent's with its access and switches would, and its connections", () => {
   const schema = { type: "function" as const, function: { name: "ok", description: "", parameters: { type: "object" } } };
   const access = {
-    tools: ["note_find", "group_post", "memory_write", "schedule_list", "secret_request", "script_run", "wake_after"],
+    tools: ["note_find", "group_post", "memory_write", "routines_list", "secret_request", "script_run", "wake_after"],
     secrets: [{ id: "sec_1", name: "CLAUDE_CODE_OAUTH_TOKEN", description: "" }],
     mcp: [{ connection_id: "conn_1", server_id: "srv_notion", slug: "notion", tools: [{ name: "ok", remote_name: "r", schema }] }],
   };

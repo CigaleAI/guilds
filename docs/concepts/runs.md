@@ -411,7 +411,7 @@ The complete tool schemas offered to the model:
 - `secret_store`;
 - `secret_request` on direct runs;
 - `report_issue`, always;
-- the seven schedule tools, when bound, on direct and group chat
+- the seven routine tools, when bound, on direct and group chat
   runs;
 - `group_post` when that binding is on;
 - `wake_after` and `wake_cancel` when bound, on every kind of run;

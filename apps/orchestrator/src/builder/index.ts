@@ -29,6 +29,7 @@ import {
   addRecipeDraft,
   editRecipeAccess,
   linkRecipeToBuilder,
+  loadRecipe,
   publishRecipe,
   reviewRecipe,
   validateLibraryRecipe,
@@ -36,7 +37,7 @@ import {
   writeRecipeDocument,
   type RecipeValidation,
 } from "../recipes/library.js";
-import { getRecipe, type RecipeRow } from "../db/recipes.js";
+import type { RecipeRow } from "../db/recipes.js";
 import type { ApplyChoices, RecipeApply } from "../recipes/apply.js";
 import type { RecipeApplyRow } from "../db/recipe-applies.js";
 import type { ReviewAction } from "../recipes/review.js";
@@ -267,12 +268,12 @@ export class BuilderService {
       },
       now,
     );
-    const recipe = await getRecipe(this.deps.db, recipeId);
+    const recipe = await loadRecipe(this.deps.db, recipeId);
     return { ...sessionState(session), recipe };
   }
 
   private async recipeFor(session: BuilderSessionRow): Promise<RecipeRow> {
-    const recipe = await getRecipe(this.deps.db, String(session.recipe_id));
+    const recipe = await loadRecipe(this.deps.db, String(session.recipe_id));
     if (!recipe) {
       throw new ConversationError(404, "recipe not found");
     }
@@ -341,7 +342,7 @@ export class BuilderService {
       }
       const now = new Date();
       await claimCoachRun(this.policy, client, locked.org_id, now);
-      const recipe = await getRecipe(client, String(locked.recipe_id));
+      const recipe = await loadRecipe(client, String(locked.recipe_id));
       if (!recipe) {
         throw new ConversationError(404, "recipe not found");
       }

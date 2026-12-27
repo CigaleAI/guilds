@@ -8,6 +8,18 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Changed.** The agent's routine tools are named `routines_create_cron`,
+`routines_create_window`, `routines_list`, `routines_update`,
+`routines_pause`, `routines_resume`, and `routines_delete`, and Studio
+groups them under **Routines**. Their `schedule_` names keep working
+with the same access and are no longer shown. Access settings carry
+over, with nothing to migrate. Reverting to the prior build restores
+the `schedule_` names only: a client, Task, or exported recipe that
+uses a `routines_` name must go back to the `schedule_` one
+([SEC-103](docs/architecture/security-register.md#sec-103--an-alias-of-a-routine-tool-could-bypass-a-revoked-grant),
+[SEC-104](docs/architecture/security-register.md#sec-104--a-schedule-run-could-call-a-routine-tool-by-its-alias),
+[SEC-105](docs/architecture/security-register.md#sec-105--a-routine-tool-called-by-either-name-could-reach-another-agents-routine)).
+
 **Changed.** The platform Guidelines describe what an agent can do in
 its writable repositories, and leave branch naming, pushes, pull
 requests, review, and delivery to its Task. **Breaking for a guild that

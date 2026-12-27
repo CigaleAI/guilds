@@ -245,7 +245,7 @@ without its tags, when the condition holds, and removed otherwise:
 | `tools` | the run offers a tool |
 | `artifacts` | the run offers a note, record, or file tool, or `memory_write` |
 | `group_post` | the run offers `group_post` |
-| `schedules` | the run offers a schedule tool |
+| `schedules` | the run offers a routine tool |
 | `issues` | the run offers `report_issue` |
 | `pull_request_tool` | the run offers the connector tool that opens a pull request on the provider of one of the agent's repositories it pushes to |
 | `no_pull_request_tool` | the run offers no such tool |
@@ -351,7 +351,7 @@ this order:
 4. Scripts, when offered ([Scripts](scripts.md)): a script is the
    only way to run code. A subscription agent, which has no
    scripting, gets none of it.
-5. Routines, when the run offers the schedule tools: the Schedule
+5. Routines, when the run offers the routine tools: the Schedule
    wake-up message, and `previous_run_at` as the mark of what changed
    since the last fire ([Routines](routines.md)).
 6. A subscription agent's harness: its container, its home, its

@@ -2,6 +2,7 @@ import { WAKE_TRIGGERS_MAX } from "../agents/validation.js";
 import { ToolInputSchema, type WakeWindow, type RecipeRole, type RecipeSchedule, type RecipeScript } from "../db/schema/index.js";
 import { assertMatches } from "../lib/decode.js";
 import { RecipeError } from "./errors.js";
+import { offeredNativeTools } from "./native-tools.js";
 import {
   asBool,
   asString,
@@ -160,7 +161,7 @@ export function parseRole(value: unknown, index: number): RecipeRole {
     task,
     scripts: listOf(record.scripts).map((item, scriptIndex) => parseScript(item, `${path}.scripts[${scriptIndex}]`)),
     schedules: listOf(record.schedules).map((item, scheduleIndex) => parseSchedule(item, `${path}.schedules[${scheduleIndex}]`)),
-    native_tools: parseBoolMap(record.native_tools, `${path}.native_tools`),
+    native_tools: offeredNativeTools(parseBoolMap(record.native_tools, `${path}.native_tools`), `${path}.native_tools`),
     browser,
   };
 }

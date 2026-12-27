@@ -1,5 +1,6 @@
 import { ownerRefs } from "../db/columns.js";
 import type { ConfigChange, ConfigOperation } from "../db/config-changes.js";
+import { offeredToolName } from "../seed/catalog.js";
 import { isCatalogKind, type CatalogKind } from "./index.js";
 
 /** A binding's identity: what it sets and at which scope. */
@@ -19,7 +20,8 @@ const KIND_WORDS: Record<CatalogKind, string> = {
 
 function bindingLabel(key: BindingKey): string {
   const word = isCatalogKind(key.catalogKind) ? KIND_WORDS[key.catalogKind] : key.catalogKind;
-  return `${word} ${key.catalogId}`;
+  const name = key.catalogKind === "native_tool" ? offeredToolName(key.catalogId) : key.catalogId;
+  return `${word} ${name}`;
 }
 
 function bindingOperation(before: boolean | null, after: boolean | null): ConfigOperation {

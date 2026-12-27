@@ -5,6 +5,7 @@ import { getAgent } from "../db/agents.js";
 import { getRun, listMessages, listRunHeaders, type MessageRow, type RunHeaderRow } from "../db/runs.js";
 import { iso } from "../db/views.js";
 import { capBytes } from "../lib/bytes.js";
+import { toolSpellings } from "../seed/catalog.js";
 import { studioTool } from "./arguments.js";
 import { STUDIO_DEFAULT_LIMIT, STUDIO_RUN_LIST_MAX, STUDIO_TOOL_RESULT_MAX_BYTES } from "./constants.js";
 import { StudioUnprocessableError } from "./errors.js";
@@ -80,10 +81,11 @@ export const studioListRuns: StudioTool = studioTool({
 
 /** The assistant messages of `messages` that called `toolName`, and those calls' results. */
 function callsOfTool(messages: MessageRow[], toolName: string): MessageRow[] {
+  const spellings = toolSpellings(toolName);
   const callIds = new Set<string>();
   return messages.filter(({ payload }) => {
     if (payload.role === "assistant") {
-      const mine = (payload.tool_calls ?? []).filter((call) => call.function.name === toolName);
+      const mine = (payload.tool_calls ?? []).filter((call) => spellings.includes(call.function.name));
       for (const call of mine) callIds.add(call.id);
       return mine.length > 0;
     }

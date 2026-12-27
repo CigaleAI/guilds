@@ -1,5 +1,6 @@
 import { isOptimizedBrowserOn } from "../agents/config.js";
 import { iso } from "../db/views.js";
+import { ROUTINE_TOOL_ALIASES, toolSpellings } from "../seed/catalog.js";
 import { REGISTRY } from "../toolbox/index.js";
 import { offeredToolNames } from "../toolbox/offered.js";
 import { StudioUnprocessableError } from "./errors.js";
@@ -197,7 +198,7 @@ export async function loadGuildTools(
   const entries = (
     await Promise.all(agents.map(async (agent) => agentToolEntries(agent, await projectAgentAccess(deps.preview, agent))))
   ).flat();
-  const stats = await listGuildToolCallStats(deps.db, guildId, window.since, window.until);
+  const stats = await listGuildToolCallStats(deps.db, guildId, window, ROUTINE_TOOL_ALIASES);
   return { since: iso(window.since), until: iso(window.until), tools: buildToolRows(entries, stats) };
 }
 
@@ -255,7 +256,7 @@ export async function loadToolCalls(
   tool: string,
   query: ToolCallsQuery,
 ): Promise<{ calls: ToolCallView[]; next_cursor: string | null }> {
-  const rows = await listGuildToolCalls(db, guildId, tool, {
+  const rows = await listGuildToolCalls(db, guildId, toolSpellings(tool), {
     since: query.since,
     until: query.until,
     errorsOnly: query.errorsOnly,

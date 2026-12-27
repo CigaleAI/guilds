@@ -10,6 +10,9 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-105](#sec-105--a-routine-tool-called-by-either-name-could-reach-another-agents-routine) | A routine tool called by either name could reach another agent's routine | Fixed 2026-12-27 |
+| [SEC-104](#sec-104--a-schedule-run-could-call-a-routine-tool-by-its-alias) | A schedule run could call a routine tool by its alias | Fixed 2026-12-27 |
+| [SEC-103](#sec-103--an-alias-of-a-routine-tool-could-bypass-a-revoked-grant) | An alias of a routine tool could bypass a revoked grant | Fixed 2026-12-27 |
 | [SEC-86](#sec-86--studios-effective-prompt-shows-every-repository-variant-instead-of-the-agents) | Studio's effective prompt shows every repository variant instead of the agent's | Fixed 2026-12-25 |
 | [SEC-85](#sec-85--guilds-that-relied-on-the-platforms-branch-and-pull-request-convention-lose-it) | Guilds that relied on the platform's branch and pull request convention lose it | Open, accepted |
 | [SEC-79](#sec-79--sandbox-http-forwarded-platform-credentials) | Sandbox HTTP forwarded platform credentials | Fixed 2026-12-17 |
@@ -91,6 +94,65 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-105 — A routine tool called by either name could reach another agent's routine
+
+**Status:** fixed 2026-12-27, with the names' introduction.
+
+**Found:** 2026-12-27, designing the `routines_` tool names.
+
+**Where:** `apps/orchestrator/src/toolbox/schedule.ts` and
+`apps/orchestrator/src/schedules/service.ts`.
+
+**Exposure:** a routine tool takes a `schedule_id` from the model. A
+name that skipped the owner check would let an agent change or delete
+another agent's routine, or read its description and instruction.
+
+**Control in place:** both names of a tool run one handler, which looks
+the routine up by the run's own agent and the id together. Another
+agent's id answers `schedule not found`, as a missing one does, and
+changes nothing. `test/integration/routine-tools.test.ts` calls update,
+pause, resume, and delete on another agent's routine under both names.
+
+## SEC-104 — A schedule run could call a routine tool by its alias
+
+**Status:** fixed 2026-12-27, with the names' introduction.
+
+**Found:** 2026-12-27, designing the `routines_` tool names.
+
+**Where:** `invokeTool` in `apps/orchestrator/src/toolbox/index.ts` and
+`apps/orchestrator/src/toolbox/offered.ts`.
+
+**Exposure:** a schedule run is offered no routine tool, so that a
+routine cannot create, change, or delete routines unattended. A
+`schedule_` name checked apart from the `routines_` one would let it.
+
+**Control in place:** a called name is mapped to its `routines_` name
+before it is checked against the tools the run offers, and the handlers
+refuse a schedule run themselves.
+`test/integration/routine-tools.test.ts` calls all seven tools under
+both names in a schedule run, and each call is refused.
+
+## SEC-103 — An alias of a routine tool could bypass a revoked grant
+
+**Status:** fixed 2026-12-27, with the names' introduction.
+
+**Found:** 2026-12-27, designing the `routines_` tool names.
+
+**Where:** `ROUTINE_TOOL_ALIASES` in
+`apps/orchestrator/src/seed/catalog.ts`.
+
+**Exposure:** each routine tool answers to two names. With a grant for
+each, turning a tool off under one name would leave it callable under
+the other, and a grant of one tool could open another.
+
+**Control in place:** one exact map of seven names, with no prefix rule,
+resolves a name before access filtering, script name checks, dispatch,
+and audit. Each tool has one stored binding, under its `schedule_` id,
+which the API and Studio read and write by either name. No `routines_`
+binding is stored, so none can disagree with it.
+`test/integration/routine-tools.test.ts` selects each tool alone, calls
+all seven under both names, and turns the tool off.
 
 ## SEC-86 — Studio's effective prompt shows every repository variant instead of the agent's
 

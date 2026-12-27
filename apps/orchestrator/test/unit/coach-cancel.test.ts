@@ -27,7 +27,7 @@ function sessionDatabase(
         return { rows: generating ? [{ ...session, generation_state: "cancelling" }] : [] };
       }
       if (text.includes("FROM recipes")) {
-        return { rows: [{ id: "recipe-1" }] };
+        return { rows: [{ id: "recipe-1", body: { roles: [] } }] };
       }
       return { rows: [] };
     },

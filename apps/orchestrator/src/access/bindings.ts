@@ -11,7 +11,14 @@ import {
 import { recordChangeIfAny } from "../db/config-changes.js";
 import { type Queryable, withTransaction } from "../db/pg.js";
 import type { ChangeActor } from "../lib/change-actor.js";
+import { storedToolId } from "../seed/catalog.js";
 import { bindingChange } from "./changes.js";
+
+/** `key` as its binding is stored: a native tool named by any of its names keeps one catalog id. */
+function storedBindingKey(key: BindingKey): BindingKey {
+  const { catalogKind, catalogId, scope, scopeId } = key;
+  return { catalogKind, catalogId: catalogKind === "native_tool" ? storedToolId(catalogId) : catalogId, scope, scopeId };
+}
 
 /** Sets a binding at its scope, creating it when the scope has none, and logs the change against `actor`. */
 export async function writeBinding(
@@ -20,13 +27,13 @@ export async function writeBinding(
   now: Date,
   actor: ChangeActor,
 ): Promise<BindingRow> {
-  const { catalogKind, catalogId, scope, scopeId, enabled, connectionId } = binding;
-  const key = { catalogKind, catalogId, scope, scopeId };
+  const { enabled, connectionId } = binding;
+  const key = storedBindingKey(binding);
   return withTransaction(db, async (client) => {
     const found = await lockBinding(client, key);
     const row =
       found === null
-        ? await insertBinding(client, binding, now)
+        ? await insertBinding(client, { ...binding, ...key }, now)
         : await updateBinding(client, found.id, { enabled, connectionId }, now);
     await recordChangeIfAny(client, actor, bindingChange(key, found?.enabled ?? null, enabled));
     return row;
@@ -39,9 +46,10 @@ export async function resetBinding(
   key: BindingKey,
   actor: ChangeActor,
 ): Promise<DeletedBindingRow | null> {
+  const stored = storedBindingKey(key);
   return withTransaction(db, async (client) => {
-    const row = await deleteBinding(client, key);
-    await recordChangeIfAny(client, actor, row ? bindingChange(key, row.enabled, null) : null);
+    const row = await deleteBinding(client, stored);
+    await recordChangeIfAny(client, actor, row ? bindingChange(stored, row.enabled, null) : null);
     return row;
   });
 }

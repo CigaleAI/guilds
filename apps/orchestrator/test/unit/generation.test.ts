@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { PLATFORM_SEED_TOOLS } from "../../src/access/runtime.js";
+import { storedToolId } from "../../src/seed/catalog.js";
 import { existsSync, mkdirSync, readFileSync as _readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, describe, test } from "node:test";
@@ -80,7 +81,7 @@ function platformBindings(): Array<Record<string, unknown>> {
   return PLATFORM_SEED_TOOLS.map((name) => ({
     id: `bind_${name}`,
     catalog_kind: "native_tool",
-    catalog_id: name,
+    catalog_id: storedToolId(name),
     scope: "platform",
     scope_id: null,
     enabled: true,
@@ -925,8 +926,8 @@ describe("generation", { concurrency: 1 }, () => {
     assert.ok(names.includes("group_post"));
     assert.ok(names.includes("report_issue"));
     assert.ok(names.includes("script_create"));
-    assert.ok(!names.includes("schedule_create_cron"));
-    assert.ok(!names.includes("schedule_create_window"));
+    assert.ok(!names.includes("routines_create_cron"));
+    assert.ok(!names.includes("routines_create_window"));
   });
 
   test("schedule_delivery_reserves_agent_before_insert_and_releases_on_failure", async () => {
@@ -1155,13 +1156,13 @@ describe("generation", { concurrency: 1 }, () => {
       "script_read",
       "script_run",
       "script_delete",
-      "schedule_create_cron",
-      "schedule_create_window",
-      "schedule_list",
-      "schedule_update",
-      "schedule_pause",
-      "schedule_resume",
-      "schedule_delete",
+      "routines_create_cron",
+      "routines_create_window",
+      "routines_list",
+      "routines_update",
+      "routines_pause",
+      "routines_resume",
+      "routines_delete",
       "secret_store",
       "secret_request",
       "group_post",

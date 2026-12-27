@@ -73,7 +73,7 @@ export const OkAndFailed: Story = {
       />
       <ToolCall
         index={2}
-        name="schedule_create_cron"
+        name="routines_create_cron"
         kind="write"
         hint="cron 0 0 * * *"
         status="failed"

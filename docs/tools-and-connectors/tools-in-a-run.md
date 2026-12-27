@@ -32,7 +32,7 @@ Agent flags and the run kind narrow that set:
 | `video_generate` | `config.video_model` is set |
 | The five script tools | `config.scripting` is not false, which it always is on a subscription agent |
 | `memory_write` | `config.memory` is not false |
-| The seven schedule tools | The run is a direct or group-chat run, not a schedule run |
+| The seven routine tools | The run is a direct or group-chat run, not a schedule run |
 | `secret_request` | The run is a direct run |
 | `report_issue` | Always |
 

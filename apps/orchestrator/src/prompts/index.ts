@@ -75,7 +75,7 @@ export type StandingCaps = {
   artifacts?: boolean;
   /** Whether `group_post` is offered. Missing means on. */
   groupPost?: boolean;
-  /** Whether the schedule tools are offered. Missing means on. */
+  /** Whether the routine tools are offered. Missing means on. */
   schedules?: boolean;
   /** Whether `report_issue` is offered. Missing means on. */
   issues?: boolean;

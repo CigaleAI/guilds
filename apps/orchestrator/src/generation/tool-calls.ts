@@ -6,6 +6,7 @@ import type { AssistantMessage, ToolCall, ToolMessage, ToolResultMetadata } from
 import type { FunctionTool } from "../lib/tool-schema.js";
 import { callTool } from "../mcp/service.js";
 import { errorMessage } from "../observability/log.js";
+import { offeredToolName } from "../seed/catalog.js";
 import { redact } from "../secrets/index.js";
 import {
   identityOutput,
@@ -112,7 +113,7 @@ export type InterruptedToolRecord = [ToolMessage, ToolResultMetadata & { generat
 
 /** The result a call gets when its execution was lost, numbered `generation`. */
 export function interruptionRecord(call: ToolCall, generation: number): InterruptedToolRecord {
-  const name = call.function.name;
+  const name = offeredToolName(call.function.name);
   const callId = call.id;
   const payload: ToolMessage = {
     role: "tool",

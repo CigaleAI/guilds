@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Value } from "typebox/value";
 import { isJsonObject } from "../lib/json.js";
 import { ToolInputSchema, type SecretRef } from "../db/schema/index.js";
+import { offeredToolName } from "../seed/catalog.js";
 
 export const SCRIPTS_DIR = "scripts";
 export const SCRIPT_NAME = /^[a-z][a-z0-9_-]{0,62}$/;
@@ -33,13 +34,13 @@ export const NATIVE_TOOL_NAMES = new Set([
   "script_read",
   "script_run",
   "script_delete",
-  "schedule_create_cron",
-  "schedule_create_window",
-  "schedule_list",
-  "schedule_update",
-  "schedule_pause",
-  "schedule_resume",
-  "schedule_delete",
+  "routines_create_cron",
+  "routines_create_window",
+  "routines_list",
+  "routines_update",
+  "routines_pause",
+  "routines_resume",
+  "routines_delete",
   "browse",
   "browser_navigate",
   "browser_snapshot",
@@ -128,7 +129,7 @@ export function assertAvailableScriptName(
   name: string,
   extra: Iterable<string> = [],
 ): void {
-  if (NATIVE_TOOL_NAMES.has(name)) {
+  if (NATIVE_TOOL_NAMES.has(offeredToolName(name))) {
     throw new ScriptError("collides with a native or connection tool name");
   }
   for (const item of extra) {

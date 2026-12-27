@@ -1,6 +1,6 @@
 import { BROWSER_TOOLS, OPTIMIZED_BROWSER_TOOLS } from "./browser.js";
 import { IMAGE_TOOL } from "./image.js";
-import { SCHEDULE_TOOLS } from "./schedule.js";
+import { SCHEDULE_TOOLS } from "../seed/catalog.js";
 import { SCRIPT_TOOLS } from "./script.js";
 import { VIDEO_TOOL } from "../videos/rules.js";
 

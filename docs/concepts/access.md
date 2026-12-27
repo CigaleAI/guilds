@@ -461,7 +461,7 @@ absent, enable:
   `file_delete`)
 - `memory_write`
 - the five script tools
-- the seven schedule tools
+- the seven routine tools
 - `secret_store`
 - `secret_request`
 - `group_post`

@@ -45,6 +45,7 @@ import {
   mcpIndex,
   offeredToolSettings,
   snapshotOfferedNames,
+  snapshotOfferedTools,
   toolSchemaName,
   withFirstClassScriptTools,
   type ConnectionTarget,
@@ -439,7 +440,7 @@ export class RunGenerator {
     sandboxes: RunSandboxes,
     secrets: GenerationSecrets,
   ): Promise<GenerationTools> {
-    const frozen = gen.snapshot.tools;
+    const frozen = snapshotOfferedTools(gen.snapshot.tools);
     const offer: ToolOffer = {
       names: await this.offeredNames(gen, frozen),
       scripts: gen.snapshot.scripts ?? [],

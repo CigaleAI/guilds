@@ -127,14 +127,14 @@ test("script_run schema from type hints", () => {
   assert.equal(recordUpdate.function.parameters.properties.id?.type, "integer");
   assert.deepEqual(schemaRequired("note_delete"), ["path"]);
   assert.equal("schedule_create" in REGISTRY, false);
-  assert.deepEqual(schemaRequired("schedule_create_cron"), ["cron", "description", "instruction"]);
-  const cronCreate = REGISTRY.schedule_create_cron!.schema as {
+  assert.deepEqual(schemaRequired("routines_create_cron"), ["cron", "description", "instruction"]);
+  const cronCreate = REGISTRY.routines_create_cron!.schema as {
     function: { description: string; parameters: { properties: Record<string, unknown> } };
   };
   assert.equal(cronCreate.function.parameters.properties.window, undefined);
   assert.match(cronCreate.function.description, /fixed UTC clock/);
-  assert.match(cronCreate.function.description, /schedule_create_window/);
-  assert.deepEqual(schemaRequired("schedule_create_window"), [
+  assert.match(cronCreate.function.description, /routines_create_window/);
+  assert.deepEqual(schemaRequired("routines_create_window"), [
     "timezone",
     "start",
     "end",
@@ -142,17 +142,17 @@ test("script_run schema from type hints", () => {
     "description",
     "instruction",
   ]);
-  const windowCreate = REGISTRY.schedule_create_window!.schema as {
+  const windowCreate = REGISTRY.routines_create_window!.schema as {
     function: { description: string; parameters: { properties: Record<string, unknown> } };
   };
   assert.equal(windowCreate.function.parameters.properties.cron, undefined);
   assert.match(windowCreate.function.description, /random times/);
-  assert.match(windowCreate.function.description, /schedule_create_cron/);
-  assert.deepEqual(schemaRequired("schedule_list"), []);
-  assert.deepEqual(schemaRequired("schedule_update"), ["schedule_id"]);
-  assert.deepEqual(schemaRequired("schedule_pause"), ["schedule_id"]);
-  assert.deepEqual(schemaRequired("schedule_resume"), ["schedule_id"]);
-  assert.deepEqual(schemaRequired("schedule_delete"), ["schedule_id"]);
+  assert.match(windowCreate.function.description, /routines_create_cron/);
+  assert.deepEqual(schemaRequired("routines_list"), []);
+  assert.deepEqual(schemaRequired("routines_update"), ["schedule_id"]);
+  assert.deepEqual(schemaRequired("routines_pause"), ["schedule_id"]);
+  assert.deepEqual(schemaRequired("routines_resume"), ["schedule_id"]);
+  assert.deepEqual(schemaRequired("routines_delete"), ["schedule_id"]);
   assert.deepEqual(schemaRequired("script_create"), ["name", "description", "source"]);
   assert.deepEqual(REGISTRY.script_create!.schema.function.parameters.properties?.parameters, { type: "object" });
   assert.deepEqual(schemaRequired("script_list"), []);
