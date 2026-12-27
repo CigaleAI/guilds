@@ -1,7 +1,13 @@
 import type { InferSelectModel } from "drizzle-orm";
 import type pg from "pg";
 import { newId } from "../lib/ids.js";
-import { upsertMcpBinding, type CoveredScope, type McpConnectionBinding } from "./bindings.js";
+import {
+  insertToolOffBindingsIfAbsent,
+  upsertMcpBinding,
+  type BindingKey,
+  type CoveredScope,
+  type McpConnectionBinding,
+} from "./bindings.js";
 import { pickColumns, ownerRefs } from "./columns.js";
 import { RowMissing } from "./errors.js";
 import { formatJsonb } from "./codecs.js";
@@ -66,6 +72,12 @@ export type NewMcpTool = {
   read_only_hint?: boolean | null | undefined;
   destructive_hint?: boolean | null | undefined;
 };
+
+/** Tools turned off for an owner: the scope and its id, and the tools' namespaced names. */
+export type McpToolsOff = { owner: Pick<BindingKey, "scope" | "scopeId">; namespacedNames: string[] };
+
+/** What a login listed: its tools, and the ones that start Off for its owner; null when none do. */
+export type McpToolListing = { tools: NewMcpTool[]; startOff: McpToolsOff | null };
 
 /** A login's settings, and the status and account hint written with them. */
 export type McpConnectionSettingsPatch = Pick<McpConnectionRow, "settings"> &
@@ -562,16 +574,21 @@ async function insertMcpTools(
   );
 }
 
-/** Replaces a connection's stored listing with `tools`, listed at `now`; a failure keeps the previous listing whole. */
-export async function replaceMcpTools(
+/**
+ * Replaces a connection's stored tools with the ones `listing` holds, listed at `now`, and turns
+ * off its `startOff` tools that have no binding at their owner. Both commit together: a failure
+ * leaves the stored tools and the bindings as they were.
+ */
+export async function storeMcpToolListing(
   pool: Queryable,
   connectionId: string,
-  tools: NewMcpTool[],
+  listing: McpToolListing,
   now: Date,
 ): Promise<void> {
+  const { tools, startOff } = listing;
   await withTransaction(pool, async (client) => {
     const connection = await client.query<{ id: string; mcp_server_id: string }>(
-      `SELECT id, mcp_server_id FROM mcp_connections WHERE id = $1`,
+      `SELECT id, mcp_server_id FROM mcp_connections WHERE id = $1 FOR UPDATE`,
       [connectionId],
     );
     const conn = connection.rows[0] ?? null;
@@ -581,6 +598,9 @@ export async function replaceMcpTools(
     await client.query(`DELETE FROM mcp_tools WHERE connection_id = $1`, [connectionId]);
     for (let start = 0; start < tools.length; start += MCP_TOOL_INSERT_ROWS) {
       await insertMcpTools(client, conn, tools.slice(start, start + MCP_TOOL_INSERT_ROWS), now);
+    }
+    if (startOff !== null) {
+      await insertToolOffBindingsIfAbsent(client, startOff.owner, startOff.namespacedNames, now);
     }
   });
 }

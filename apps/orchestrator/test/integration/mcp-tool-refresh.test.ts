@@ -10,7 +10,7 @@ import {
   connectMcp,
   expireMcpTools,
   listMcpTools,
-  replaceMcpTools,
+  storeMcpToolListing,
   type McpConnectionRow,
   type NewMcpTool,
 } from "../../src/db/mcp.js";
@@ -121,7 +121,7 @@ for (const [count, inserts] of [[100, 1], [200, 1], [201, 2], [401, 3]] as const
     const login = await notionLogin(`org_count_${count}`);
     const listed = tools(count);
     const statements: string[] = [];
-    await replaceMcpTools(recordStatements(database.pool, statements), login.id, listed, LISTED_AT);
+    await storeMcpToolListing(recordStatements(database.pool, statements), login.id, { tools: listed, startOff: null }, LISTED_AT);
     assert.equal(matching(statements, TOOL_INSERT), inserts);
     assert.equal(matching(statements, TOOL_DELETE), 1);
 
@@ -145,11 +145,11 @@ for (const [count, inserts] of [[100, 1], [200, 1], [201, 2], [401, 3]] as const
 test("an_empty_listing_deletes_the_logins_tools_and_no_other_logins", { timeout: 60_000 }, async () => {
   const emptied = await notionLogin("org_emptied");
   const kept = await notionLogin("org_kept");
-  await replaceMcpTools(database.pool, emptied.id, tools(3), LISTED_AT);
-  await replaceMcpTools(database.pool, kept.id, tools(3), LISTED_AT);
+  await storeMcpToolListing(database.pool, emptied.id, { tools: tools(3), startOff: null }, LISTED_AT);
+  await storeMcpToolListing(database.pool, kept.id, { tools: tools(3), startOff: null }, LISTED_AT);
   const before = await listMcpTools(database.pool, kept.id);
   const statements: string[] = [];
-  await replaceMcpTools(recordStatements(database.pool, statements), emptied.id, [], RELISTED_AT);
+  await storeMcpToolListing(recordStatements(database.pool, statements), emptied.id, { tools: [], startOff: null }, RELISTED_AT);
   assert.equal(matching(statements, TOOL_INSERT), 0);
   assert.deepEqual(await listMcpTools(database.pool, emptied.id), []);
   assert.deepEqual(await listMcpTools(database.pool, kept.id), before);
@@ -157,13 +157,13 @@ test("an_empty_listing_deletes_the_logins_tools_and_no_other_logins", { timeout:
 
 test("a_listing_whose_last_insert_fails_leaves_the_previous_listing_whole", { timeout: 60_000 }, async () => {
   const login = await notionLogin("org_rollback");
-  await replaceMcpTools(database.pool, login.id, tools(5), LISTED_AT);
+  await storeMcpToolListing(database.pool, login.id, { tools: tools(5), startOff: null }, LISTED_AT);
   const before = await listMcpTools(database.pool, login.id);
   const listed = tools(201);
   const repeated = [...listed.slice(0, 200), { ...listed[200]!, namespaced_name: listed[0]!.namespaced_name }];
   const statements: string[] = [];
   await assert.rejects(
-    replaceMcpTools(recordStatements(database.pool, statements), login.id, repeated, RELISTED_AT),
+    storeMcpToolListing(recordStatements(database.pool, statements), login.id, { tools: repeated, startOff: null }, RELISTED_AT),
     /mcp_tools_connection_id_namespaced_name_key/,
   );
   assert.equal(matching(statements, TOOL_INSERT), 2);
@@ -172,14 +172,16 @@ test("a_listing_whose_last_insert_fails_leaves_the_previous_listing_whole", { ti
 
 test("a_listing_for_a_missing_login_raises_row_missing_and_deletes_nothing", { timeout: 60_000 }, async () => {
   const login = await notionLogin("org_bystander");
-  await replaceMcpTools(database.pool, login.id, tools(2), LISTED_AT);
+  await storeMcpToolListing(database.pool, login.id, { tools: tools(2), startOff: null }, LISTED_AT);
+  const startOff = { owner: { scope: "org", scopeId: login.owner_id }, namespacedNames: ["missing_tool"] };
   const statements: string[] = [];
   await assert.rejects(
-    replaceMcpTools(recordStatements(database.pool, statements), "conn_missing", tools(2), RELISTED_AT),
+    storeMcpToolListing(recordStatements(database.pool, statements), "conn_missing", { tools: tools(2), startOff }, RELISTED_AT),
     RowMissing,
   );
   assert.equal(matching(statements, TOOL_DELETE), 0);
   assert.equal((await listMcpTools(database.pool, login.id)).length, 2);
+  assert.deepEqual(await toolBindings("missing_"), []);
 });
 
 /** Every column of the bindings of the tools whose name starts with `prefix`, by name. */
@@ -235,6 +237,32 @@ test("off_bindings_at_the_platform_hold_no_owner_and_are_written_once", { timeou
   );
   await insertToolOffBindingsIfAbsent(database.pool, platform, ["platformoff_a"], RELISTED_AT);
   assert.deepEqual(await toolBindings("platformoff_"), written);
+});
+
+test("a_listing_and_its_off_bindings_are_stored_in_one_transaction_and_an_explicit_binding_stays", { timeout: 60_000 }, async () => {
+  const login = await notionLogin("org_together");
+  const other = await notionLogin("org_apart");
+  await storeMcpToolListing(database.pool, other.id, { tools: tools(2), startOff: null }, LISTED_AT);
+  const others = await listMcpTools(database.pool, other.id);
+  await database.pool.query(
+    `INSERT INTO bindings (id, catalog_kind, catalog_id, scope, scope_id, org_id, enabled, created_at, updated_at)
+     VALUES ('bind_together', 'mcp_tool', 'together_b', 'org', 'org_together', 'org_together', TRUE, $1, $1)`,
+    [LISTED_AT.toISOString()],
+  );
+  const listed = tools(100);
+  const startOff = { owner: { scope: "org", scopeId: login.owner_id }, namespacedNames: ["together_a", "together_b"] };
+  const statements: string[] = [];
+  await storeMcpToolListing(recordStatements(database.pool, statements), login.id, { tools: listed, startOff }, RELISTED_AT);
+  assert.deepEqual(
+    statements.map((text) => text.trim().split(/\s+/).slice(0, 3).join(" ")),
+    ["BEGIN", "SELECT id, mcp_server_id", "DELETE FROM mcp_tools", "INSERT INTO mcp_tools", "INSERT INTO bindings", "COMMIT"],
+  );
+  assert.equal((await listMcpTools(database.pool, login.id)).length, 100);
+  assert.deepEqual(
+    (await toolBindings("together_")).map((row) => [row.catalog_id, row.scope_id, row.enabled]),
+    [["together_a", "org_together", false], ["together_b", "org_together", true]],
+  );
+  assert.deepEqual(await listMcpTools(database.pool, other.id), others);
 });
 
 const OPERATOR = { "X-Guilds-User": "user_operator", "X-Guilds-Org": "org_home", "content-type": "application/json" };

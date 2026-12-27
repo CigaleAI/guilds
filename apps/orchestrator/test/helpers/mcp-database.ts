@@ -1,13 +1,15 @@
 import { SCOPES } from "../../src/access/index.js";
 import type { LoadedConnector } from "../../src/connectors/servers.js";
-import type { BindingKey, BindingRow } from "../../src/db/bindings.js";
+import type { BindingRow } from "../../src/db/bindings.js";
 import type { ConnectorCallsKey } from "../../src/db/connectors.js";
 import type {
   DeletedMcpConnectionRow,
   IdentifiedGithubRepository,
   McpConnectionLogin,
   McpConnectionRow,
+  McpToolListing,
   McpToolRow,
+  McpToolsOff,
   NewMcpTool,
 } from "../../src/db/mcp.js";
 import type { OAuthClient } from "../../src/db/schema/index.js";
@@ -15,7 +17,7 @@ import type { McpDatabase } from "../../src/mcp/database.js";
 
 const STAMP = "2026-10-12T09:00:00.000Z";
 
-/** A tool row of `connectionId` as `replaceMcpTools` stores `tool`, listed at `listedAt`. */
+/** A tool row of `connectionId` as `storeMcpToolListing` stores `tool`, listed at `listedAt`. */
 export function storedTool(connectionId: string, tool: NewMcpTool, listedAt: string = STAMP): McpToolRow {
   return {
     id: `tool_${connectionId}_${tool.namespaced_name}`,
@@ -59,18 +61,17 @@ export class MemoryMcpDatabase implements McpDatabase {
     return this.tools.filter((row) => row.connection_id === connectionId);
   }
 
-  async replaceMcpTools(connectionId: string, tools: NewMcpTool[], now: Date): Promise<void> {
+  async storeMcpToolListing(connectionId: string, { tools, startOff }: McpToolListing, now: Date): Promise<void> {
     this.tools = [
       ...this.tools.filter((row) => row.connection_id !== connectionId),
       ...tools.map((tool) => storedTool(connectionId, tool, now.toISOString())),
     ];
+    if (startOff !== null) {
+      this.turnOffUnbound(startOff, now);
+    }
   }
 
-  async insertToolOffBindingsIfAbsent(
-    owner: Pick<BindingKey, "scope" | "scopeId">,
-    namespacedNames: string[],
-    now: Date,
-  ): Promise<void> {
+  private turnOffUnbound({ owner, namespacedNames }: McpToolsOff, now: Date): void {
     const scope = SCOPES.find((name) => name === owner.scope);
     if (scope === undefined) {
       throw new Error(`the pool writes tool overlays at a scope, not ${owner.scope}`);

@@ -18,7 +18,7 @@ import { encryptPayload } from "../../src/credentials/crypto.js";
 import { getAgent, setAgentRepositories } from "../../src/db/agents.js";
 import type { Database } from "../../src/db/client.js";
 import { deleteGuildRepository, insertGuild, insertGuildRepository, type NewGuildRepository } from "../../src/db/guilds.js";
-import { connectMcp, replaceMcpTools } from "../../src/db/mcp.js";
+import { connectMcp, storeMcpToolListing } from "../../src/db/mcp.js";
 import type { AgentConfig, MessagePayload } from "../../src/db/schema/index.js";
 import { getStudioSession } from "../../src/db/studio.js";
 import { generationLoop, type GenerationLoop } from "../../src/generation/index.js";
@@ -226,10 +226,10 @@ before(async () => {
     },
     now,
   );
-  await replaceMcpTools(
+  await storeMcpToolListing(
     db,
     login.id,
-    [{ remote_name: "create_pull_request", namespaced_name: PULL_REQUEST_TOOL, description: "Open a pull request", input_schema: { type: "object" } }],
+    { tools: [{ remote_name: "create_pull_request", namespaced_name: PULL_REQUEST_TOOL, description: "Open a pull request", input_schema: { type: "object" } }], startOff: null },
     now,
   );
   await insertGuildRepository(db, publicRepository("infra"), now);

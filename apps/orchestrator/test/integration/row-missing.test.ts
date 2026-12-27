@@ -23,7 +23,7 @@ import { postAgentGroupMessage, postUserGroupMessage } from "../../src/db/group-
 import { insertGuild, insertGuildRepository } from "../../src/db/guilds.js";
 import { insertIssue, type NewIssue, setIssueStatus } from "../../src/db/issues.js";
 import { insertMachine, updateMachine } from "../../src/db/machines.js";
-import { connectMcp, type NewMcpConnection, replaceMcpTools } from "../../src/db/mcp.js";
+import { connectMcp, type NewMcpConnection, storeMcpToolListing } from "../../src/db/mcp.js";
 import { insertOrg, upsertOrgModelProvider } from "../../src/db/orgs.js";
 import { createRun, insertMessage } from "../../src/db/runs.js";
 import { insertSchedule } from "../../src/db/schedules.js";
@@ -535,7 +535,7 @@ describe("RowMissing", { concurrency: 1 }, () => {
     },
     {
       name: "a tool listing for a missing mcp connection raises RowMissing",
-      write: () => replaceMcpTools(database.pool, "conn_missing", [], new Date()),
+      write: () => storeMcpToolListing(database.pool, "conn_missing", { tools: [], startOff: null }, new Date()),
       message: "mcp connection not found",
     },
     {

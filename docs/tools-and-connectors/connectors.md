@@ -271,9 +271,11 @@ tools are stored in `mcp_tools`, with the listing's `readOnlyHint` and
 
 Connect, a successful callback, and a settings save list at once. Run
 starts and access views read the stored list, and list again once it
-is 10 minutes old. A new listing replaces the stored one whole. A
-listing failure there keeps the stored list and logs. A listing of
-more than 200 tools, or a reply over 1 MB, is an error.
+is 10 minutes old. A new listing replaces the stored one whole, in one
+transaction with the Off switches of its tools that start Off. A
+failure there, in listing or in storing, keeps the stored list and
+switches, and the next read lists again. A listing of more than 200
+tools, or a reply over 1 MB, is an error.
 
 The model sees a tool as `<tool_prefix>_<name>`. The prefix is the
 connector's `tool_prefix`. A folder connector's prefix is its slug.

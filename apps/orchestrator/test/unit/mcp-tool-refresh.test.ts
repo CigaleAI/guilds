@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { McpConnectionRow, NewMcpTool } from "../../src/db/mcp.js";
+import type { McpConnectionRow, McpToolListing } from "../../src/db/mcp.js";
 import { McpError } from "../../src/mcp/errors.js";
 import { McpPool, TOOLS_TTL_MS } from "../../src/mcp/pool.js";
 import { currentTools } from "../../src/mcp/service.js";
@@ -10,26 +10,17 @@ import { connectionRow, serverRow } from "../helpers/servers.js";
 const NOTION = serverRow("notion", { id: "mcp_notion", auth: "oauth" });
 const LOGIN = connectionRow({ id: "conn_1" });
 
-/** A database that counts the listings stored in it, and refuses to store one, or its Off bindings, while told to. */
+/** A database that counts the listings stored in it, and refuses to store one while told to. */
 class CountingMcpDatabase extends MemoryMcpDatabase {
   replacements = 0;
-  refused: "listing" | "bindings" | null = null;
+  refused = false;
 
-  override async replaceMcpTools(connectionId: string, tools: NewMcpTool[], now: Date): Promise<void> {
-    if (this.refused === "listing") {
+  override async storeMcpToolListing(connectionId: string, listing: McpToolListing, now: Date): Promise<void> {
+    if (this.refused) {
       throw new Error("insert refused");
     }
     this.replacements += 1;
-    await super.replaceMcpTools(connectionId, tools, now);
-  }
-
-  override async insertToolOffBindingsIfAbsent(
-    ...args: Parameters<MemoryMcpDatabase["insertToolOffBindingsIfAbsent"]>
-  ): Promise<void> {
-    if (this.refused === "bindings") {
-      throw new Error("insert refused");
-    }
-    await super.insertToolOffBindingsIfAbsent(...args);
+    await super.storeMcpToolListing(connectionId, listing, now);
   }
 }
 
@@ -96,15 +87,34 @@ test("a_failed_remote_listing_answers_the_stored_tools_and_the_next_use_lists_ag
 
 test("a_listing_that_cannot_be_stored_answers_the_stored_tools_and_the_next_use_lists_again", async () => {
   const { database, remote, names } = refreshingPool(STALE_MS);
-  database.refused = "listing";
+  database.refused = true;
   assert.deepEqual(await names(), ["stored"]);
-  database.refused = null;
+  database.refused = false;
   assert.deepEqual(await names(), ["listed"]);
   assert.deepEqual([remote.listings, database.replacements], [2, 1]);
 });
 
-test("off_bindings_that_cannot_be_stored_fail_the_sync", async () => {
-  const { database, pool } = refreshingPool(STALE_MS);
-  database.refused = "bindings";
+test("a_sync_whose_listing_is_refused_fails_and_the_next_sync_lists_again", async () => {
+  const { database, pool, remote } = refreshingPool(STALE_MS);
+  database.refused = true;
   await assert.rejects(pool.syncTools(LOGIN, NOTION), /insert refused/);
+  assert.equal(database.bindings.size, 0);
+  database.refused = false;
+  const tools = await pool.syncTools(LOGIN, NOTION);
+  assert.deepEqual(tools.map((tool) => tool.remote_name), ["listed"]);
+  assert.deepEqual([remote.listings, database.replacements], [2, 1]);
+});
+
+test("a_platform_logins_tools_start_off_at_the_platform", async () => {
+  const { database, pool } = refreshingPool(STALE_MS);
+  await pool.syncTools(connectionRow({ id: "conn_1", owner_scope: "platform", owner_id: null }), NOTION);
+  const [off] = database.bindings.values();
+  assert.deepEqual([off?.catalog_id, off?.scope, off?.scope_id, off?.enabled], ["notion_listed", "platform", null, false]);
+});
+
+test("a_login_without_an_owner_id_stores_its_listing_and_turns_nothing_off", async () => {
+  const { database, pool } = refreshingPool(STALE_MS);
+  await pool.syncTools(connectionRow({ id: "conn_1", owner_scope: "org", owner_id: null }), NOTION);
+  assert.equal(database.replacements, 1);
+  assert.equal(database.bindings.size, 0);
 });

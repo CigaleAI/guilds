@@ -69,7 +69,7 @@ import { insertUser } from "../../src/db/users.js";
 import { insertMember } from "../../src/db/orgs.js";
 import { getAgentTask } from "../../src/db/agents.js";
 import { postUserGroupMessage } from "../../src/db/group-chat.js";
-import { connectMcp, replaceMcpTools } from "../../src/db/mcp.js";
+import { connectMcp, storeMcpToolListing } from "../../src/db/mcp.js";
 import { createRun, createScheduleRun, getRun } from "../../src/db/runs.js";
 import { insertIssue } from "../../src/db/issues.js";
 import { getSchedule, listSchedules } from "../../src/db/schedules.js";
@@ -605,12 +605,12 @@ test("studio reads agent access, script source, and granted connections", { time
     },
     now,
   );
-  await replaceMcpTools(db,
+  await storeMcpToolListing(db,
     String(connection.id),
-    [
+    { tools: [
       { remote_name: "notion-search", namespaced_name: "notion_notion-search", description: "Search", input_schema: { type: "object" } },
       { remote_name: "notion-create-pages", namespaced_name: "notion_notion-create-pages", description: "Create", input_schema: { type: "object" } },
-    ],
+    ], startOff: null },
     now,
   );
   const [farCipher, farNonce] = encryptPayload({ token: "far-token" }, Buffer.from(HEX_MASTER_KEY, "hex"));
@@ -1976,12 +1976,12 @@ test("studio proposes notes to create and delete and narrows an agent's access",
     },
     now,
   );
-  await replaceMcpTools(db,
+  await storeMcpToolListing(db,
     String(connection.id),
-    [
+    { tools: [
       { remote_name: "notion-search", namespaced_name: "notion_notion-search", description: "Search", input_schema: { type: "object" } },
       { remote_name: "notion-create-pages", namespaced_name: "notion_notion-create-pages", description: "Create", input_schema: { type: "object" } },
-    ],
+    ], startOff: null },
     now,
   );
 
