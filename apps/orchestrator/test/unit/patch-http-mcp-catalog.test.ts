@@ -77,6 +77,16 @@ function patchedRoutineTools(...names: string[]) {
   return patched.tools.filter((tool) => tool.function.name !== "report_issue");
 }
 
+/** The items as patched in the `native_tools` list of a record. */
+function patchedNativeTools(items: unknown[]) {
+  return (patchHttpRoutes({ native_tools: items }) as { native_tools: unknown[] }).native_tools;
+}
+
+/** The items as patched in the `tools` list of an access view. */
+function patchedAccessTools(items: unknown[]) {
+  return (patchHttpRoutes({ tools: items, mcp: [] }) as { tools: unknown[] }).tools;
+}
+
 /** How often each routine tool is named, by any of its spellings, as a whole string anywhere in `value`. */
 function countRoutineNames(value: unknown): Map<string, number> {
   const names = new Set<string>([...SCHEDULE_TOOLS, ...ROUTINE_TOOL_ALIASES.keys(), "schedule_create"]);
@@ -94,8 +104,11 @@ function countScheduleIds(value: unknown): number {
 
 describe("HTTP fixture regeneration: upgrade legacy native create discovery", () => {
   const legacy = {
-    names: ["schedule_create", "group_post"],
-    offers: [{ name: "schedule_create", enabled: true, overlay: null }, { name: "group_post", enabled: true }],
+    native_tools: ["schedule_create", "group_post"],
+    access: {
+      tools: [{ name: "schedule_create", enabled: true, overlay: null }, { name: "group_post", enabled: true }],
+      mcp: [],
+    },
     bindings: [{ catalog_id: "schedule_create", enabled: true }, { catalog_id: "schedule_list", enabled: true }],
     config_snapshot: configSnapshot("schedule_create", "schedule_list"),
     prompt: `Before.\n${SINGLE_CREATE_GUIDANCE}\nAfter.`,
@@ -104,8 +117,8 @@ describe("HTTP fixture regeneration: upgrade legacy native create discovery", ()
   const patched = patchHttpRoutes(legacy) as typeof legacy;
 
   it("offers each create tool once under its routines_ name", () => {
-    assert.deepEqual(patched.names, [...CREATE_TOOLS, "group_post"]);
-    assert.deepEqual(patched.offers, [
+    assert.deepEqual(patched.native_tools, [...CREATE_TOOLS, "group_post"]);
+    assert.deepEqual(patched.access.tools, [
       ...CREATE_TOOLS.map((name) => ({ name, enabled: true, overlay: null })),
       { name: "group_post", enabled: true },
     ]);
@@ -143,9 +156,9 @@ describe("HTTP fixture regeneration: upgrade legacy native create discovery", ()
 
   it("lists a create tool once when the list already holds it under either spelling", () => {
     for (const cron of ["schedule_create_cron", "routines_create_cron"]) {
-      assert.deepEqual(patchHttpRoutes([cron, "schedule_create"]), CREATE_TOOLS);
-      assert.deepEqual(patchHttpRoutes(["schedule_create", cron]), CREATE_TOOLS.toReversed());
-      const offers = patchHttpRoutes([{ name: "schedule_create", enabled: true }, { name: cron, enabled: false }]);
+      assert.deepEqual(patchedNativeTools([cron, "schedule_create"]), CREATE_TOOLS);
+      assert.deepEqual(patchedNativeTools(["schedule_create", cron]), CREATE_TOOLS.toReversed());
+      const offers = patchedAccessTools([{ name: "schedule_create", enabled: true }, { name: cron, enabled: false }]);
       assert.deepEqual(offers, [
         { name: "routines_create_window", enabled: true },
         { name: "routines_create_cron", enabled: false },
@@ -153,7 +166,7 @@ describe("HTTP fixture regeneration: upgrade legacy native create discovery", ()
       assert.deepEqual(patchedRoutineTools("schedule_create", cron), CREATE_TOOLS.map((name) => REGISTRY[name]?.schema));
       assert.deepEqual(patchedRoutineTools(cron, "schedule_create"), CREATE_TOOLS.map((name) => REGISTRY[name]?.schema));
     }
-    assert.deepEqual(patchHttpRoutes(["schedule_create_cron", "routines_create_cron"]), ["routines_create_cron"]);
+    assert.deepEqual(patchedNativeTools(["schedule_create_cron", "routines_create_cron"]), ["routines_create_cron"]);
     assert.deepEqual(patchHttpRoutes([{ catalog_id: "schedule_create" }, { catalog_id: "schedule_create_cron" }]), [
       { catalog_id: "schedule_create_window" },
       { catalog_id: "schedule_create_cron" },
@@ -174,11 +187,70 @@ describe("HTTP fixture regeneration: upgrade legacy native create discovery", ()
     assert.deepEqual(patchHttpRoutes(bindings), bindings);
   });
 
+  it("keeps a create binding of one scope when another scope binds one of the create tools", () => {
+    const bindings = patchHttpRoutes([
+      { catalog_id: "schedule_create", scope: "guild" },
+      { catalog_id: "schedule_create_cron", scope: "agent" },
+    ]);
+    assert.deepEqual(bindings, [
+      { catalog_id: "schedule_create_cron", scope: "guild" },
+      { catalog_id: "schedule_create_window", scope: "guild" },
+      { catalog_id: "schedule_create_cron", scope: "agent" },
+    ]);
+    assert.deepEqual(patchHttpRoutes(bindings), bindings);
+  });
+
+  it("adds only the create binding the same scope lacks", () => {
+    const bindings = patchHttpRoutes([
+      { catalog_id: "schedule_create", scope: "guild" },
+      { catalog_id: "schedule_create_cron", scope: "guild" },
+    ]);
+    assert.deepEqual(bindings, [
+      { catalog_id: "schedule_create_window", scope: "guild" },
+      { catalog_id: "schedule_create_cron", scope: "guild" },
+    ]);
+    assert.deepEqual(patchHttpRoutes(bindings), bindings);
+  });
+
+  it("matches stored bindings by scope and scope_id, whatever their row-level fields", () => {
+    const create = { id: "b1", catalog_id: "schedule_create", scope: "guild", scope_id: "g1", enabled: true };
+    const cron = { id: "b2", catalog_id: "schedule_create_cron", scope: "guild", scope_id: "g1", enabled: false };
+    const splitCron = { ...create, catalog_id: "schedule_create_cron" };
+    const splitWindow = { ...create, catalog_id: "schedule_create_window" };
+    const sameKey = patchHttpRoutes([create, cron]);
+    assert.deepEqual(sameKey, [splitWindow, cron]);
+    assert.deepEqual(patchHttpRoutes(sameKey), sameKey);
+    for (const other of [{ ...cron, scope_id: "g2" }, { ...cron, scope: "agent" }]) {
+      const otherKey = patchHttpRoutes([create, other]);
+      assert.deepEqual(otherKey, [splitCron, splitWindow, other]);
+      assert.deepEqual(patchHttpRoutes(otherKey), otherKey);
+    }
+  });
+
+  it("leaves a binding of another catalog kind as it is", () => {
+    const bindings = [{ catalog_kind: "mcp_tool", catalog_id: "schedule_create", scope: "guild" }];
+    assert.deepEqual(patchHttpRoutes(bindings), bindings);
+  });
+
+  it("leaves records and strings outside a native tool list as they are", () => {
+    const guilds = [
+      { id: "g1", name: "schedule_delete", slug: "one" },
+      { id: "g2", name: "routines_delete", slug: "two" },
+      { id: "g3", name: "schedule_create", slug: "three" },
+    ];
+    const labels = ["schedule_create", "schedule_delete", "routines_delete"];
+    for (const unrelated of [{ guilds }, guilds, { labels }, labels, { tools: guilds }]) {
+      const first = patchHttpRoutes(unrelated);
+      assert.deepEqual(first, unrelated);
+      assert.deepEqual(patchHttpRoutes(first), unrelated);
+    }
+  });
+
   it("renames every aliased tool a list or a snapshot offers", () => {
     const aliases = [...ROUTINE_TOOL_ALIASES.keys()];
     const offered = [...ROUTINE_TOOL_ALIASES.values()];
-    assert.deepEqual(patchHttpRoutes(aliases), offered);
-    assert.deepEqual(patchHttpRoutes(aliases.map((name) => ({ name }))), offered.map((name) => ({ name })));
+    assert.deepEqual(patchedNativeTools(aliases), offered);
+    assert.deepEqual(patchedAccessTools(aliases.map((name) => ({ name }))), offered.map((name) => ({ name })));
     assert.deepEqual(patchedRoutineTools(...aliases), offered.map((name) => REGISTRY[name]?.schema));
   });
 

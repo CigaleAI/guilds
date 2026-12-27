@@ -146,66 +146,72 @@ function offeredToolNames(name: string): string[] {
   return name === "schedule_create" ? ROUTINE_CREATE_TOOLS : [offeredToolName(name)];
 }
 
-/** A connector's tool, a message, or a recorded call: its `name` is not a native tool on offer. */
-function isForeignNamedRecord(record: Record<string, unknown>): boolean {
-  return "remote_name" in record || "role" in record || "arguments" in record;
-}
+type StoredNativeBinding = Record<string, unknown> & { catalog_id: string };
 
-/** The native tool a list item names, by itself, its `name`, or its `catalog_id`; empty when it names none. */
-function listedToolName(item: unknown): string {
-  if (typeof item === "string") return item;
-  if (!item || typeof item !== "object" || Array.isArray(item)) return "";
+/** Whether an item is a stored binding of a native tool: a record keyed by `catalog_id`, without a `name`. */
+function isStoredNativeBinding(item: unknown): item is StoredNativeBinding {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return false;
   const record = item as Record<string, unknown>;
-  if (isForeignNamedRecord(record)) return "";
-  if (typeof record.name === "string") return record.name;
-  return typeof record.catalog_id === "string" ? record.catalog_id : "";
+  return (
+    typeof record.catalog_id === "string" &&
+    !("name" in record) &&
+    (record.catalog_kind === undefined || record.catalog_kind === "native_tool")
+  );
 }
 
-/** Whether a list item naming a tool is a stored binding: a record keyed by `catalog_id`, without a `name`. */
-function isStoredBinding(item: unknown): boolean {
-  return typeof item !== "string" && typeof (item as Record<string, unknown>).name !== "string";
-}
-
-/** Whether a list item records a routine tool under a name it is no longer listed by. A `catalog_id` keeps its stored id. */
-function isLegacyRoutineItem(item: unknown): boolean {
-  const name = listedToolName(item);
-  if (name === "schedule_create") return true;
-  if (offeredToolName(name) === name) return false;
-  return !isStoredBinding(item);
-}
-
-/** The list item naming the routine tool `offered`: a `name` as offered, a `catalog_id` as stored. */
-function withRoutineTool(item: unknown, offered: string): unknown {
-  if (typeof item === "string") return offered;
-  const record = item as Record<string, unknown>;
-  return {
-    ...record,
-    ...(typeof record.name === "string" ? { name: offered } : {}),
-    ...(typeof record.catalog_id === "string" ? { catalog_id: storedToolId(offered) } : {}),
-  };
+/** The columns the `bindings` table holds a native tool's binding unique by, as one string. An absent column reads as null. */
+function nativeBindingUniqueKey(binding: StoredNativeBinding): string {
+  return JSON.stringify(["native_tool", storedToolId(binding.catalog_id), binding.scope ?? null, binding.scope_id ?? null]);
 }
 
 /**
- * A list with its legacy routine items renamed, `schedule_create` split into the two create tools.
- * A legacy item adds no tool the list already holds under either spelling. Offered names are listed once;
- * each stored binding is split on its own, since a list may bind one tool several times.
+ * A list with each stored `schedule_create` binding split into the two create tools, under their stored ids.
+ * A split binding is left out when the list already holds one with its unique key.
  */
-function upgradeRoutineItems(items: unknown[]): unknown[] {
-  const named = new Set(items.map((item) => offeredToolName(listedToolName(item))));
-  const listed = new Set(
-    items.filter((item) => !isLegacyRoutineItem(item)).map((item) => offeredToolName(listedToolName(item))),
-  );
+function splitStoredCreateBindings(items: unknown[]): unknown[] {
+  const held = new Set(items.filter(isStoredNativeBinding).map(nativeBindingUniqueKey));
   return items.flatMap((item) => {
-    if (!isLegacyRoutineItem(item)) return [item];
-    if (isStoredBinding(item)) {
-      return ROUTINE_CREATE_TOOLS.filter((offered) => !named.has(offered)).map((offered) => withRoutineTool(item, offered));
-    }
+    if (!isStoredNativeBinding(item) || item.catalog_id !== "schedule_create") return [item];
+    return ROUTINE_CREATE_TOOLS.map((offered) => ({ ...item, catalog_id: storedToolId(offered) })).filter(
+      (split) => !held.has(nativeBindingUniqueKey(split)),
+    );
+  });
+}
+
+/** Whether `record[key]` lists native tools: `native_tools`, or the `tools` an access view holds beside its `mcp` list. */
+function isNativeToolListKey(record: Record<string, unknown>, key: string): boolean {
+  return key === "native_tools" || (key === "tools" && Array.isArray(record.mcp));
+}
+
+/** The native tool an item of a native tool list names, by itself or by its `name`; empty when it names none. */
+function listedToolName(item: unknown): string {
+  if (typeof item === "string") return item;
+  if (!item || typeof item !== "object" || Array.isArray(item)) return "";
+  const name = (item as Record<string, unknown>).name;
+  return typeof name === "string" ? name : "";
+}
+
+/** The item of a native tool list, naming the tool `offered`. */
+function withOfferedName(item: unknown, offered: string): unknown {
+  return typeof item === "string" ? offered : { ...(item as Record<string, unknown>), name: offered };
+}
+
+/**
+ * A native tool list with its legacy routine names as offered, `schedule_create` split into the two create tools.
+ * A legacy item adds no tool the list already holds under either spelling.
+ */
+function upgradeNativeToolList(items: unknown[]): unknown[] {
+  const names = items.map(listedToolName);
+  const named = new Set(names.map(offeredToolName));
+  const listed = new Set(names.filter((name) => offeredToolName(name) === name));
+  return items.flatMap((item) => {
     const name = listedToolName(item);
+    if (name !== "schedule_create" && offeredToolName(name) === name) return [item];
     const added = offeredToolNames(name).filter(
       (offered) => !listed.has(offered) && (name !== "schedule_create" || !named.has(offered)),
     );
     for (const offered of added) listed.add(offered);
-    return added.map((offered) => withRoutineTool(item, offered));
+    return added.map((offered) => withOfferedName(item, offered));
   });
 }
 
@@ -544,7 +550,7 @@ function withMissingMcpViews(
 /** The recorded HTTP routes, or any value within them, in the catalog's current shapes. */
 export function patchHttpRoutes(value: unknown): unknown {
   if (Array.isArray(value)) {
-    const walked = upgradeRoutineItems(value.map(patchHttpRoutes));
+    const walked = splitStoredCreateBindings(value.map(patchHttpRoutes));
     if (walked.every((item) => item && typeof item === "object" && !Array.isArray(item))) {
       const records = walked as Array<Record<string, unknown>>;
       const withServers = withMissingServers(records);
@@ -564,7 +570,8 @@ export function patchHttpRoutes(value: unknown): unknown {
   const record = value as Record<string, unknown>;
   const next: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(record)) {
-    next[key] = patchHttpRoutes(item);
+    const patched = patchHttpRoutes(item);
+    next[key] = Array.isArray(patched) && isNativeToolListKey(record, key) ? upgradeNativeToolList(patched) : patched;
   }
   if (isServerItem(next)) {
     return withServerFields(next);
