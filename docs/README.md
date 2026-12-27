@@ -218,6 +218,9 @@ For the people who change the code.
   — access requests recorded before the rename, for approving after it
 - [Preview a chat that manages routines](contributing/preview-routines-chat.md)
   — agents on a scripted model that create and delete routines when asked
+- [Preview an agent with a run history](contributing/preview-runs-history.md)
+  — agents on a scripted model with finished runs, and a message that
+  keeps a run generating for twenty seconds
 - [Preview with a stale connector](contributing/preview-stale-mcp.md)
   — test users, agents, and a connector whose tools changed since they
   were last listed

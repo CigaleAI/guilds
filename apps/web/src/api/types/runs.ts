@@ -42,13 +42,13 @@ export type RunConfigSnapshot = Omit<
   secrets: SecretRef[];
 };
 
-export type Run = {
+/** A run as an agent's run list carries it: without its config snapshot. */
+export type RunSummary = {
   id: string;
   agent_id: string;
   /** "completed" runs take no more messages until resumed. */
   status: "active" | "completed";
   kind: RunKind;
-  config_snapshot: RunConfigSnapshot;
   errors: RunError[];
   generating: boolean;
   created_at: string;
@@ -60,6 +60,8 @@ export type Run = {
   /** The run's pending wake-up, null when it has none; a run list leaves it out. */
   pending_wake?: PendingWake | null;
 };
+
+export type Run = RunSummary & { config_snapshot: RunConfigSnapshot };
 
 /** A run's pending wake-up: when it is due, the agent's note to itself, and when it was set. */
 export type PendingWake = {

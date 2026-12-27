@@ -262,6 +262,16 @@ scripted model, with an agent for each tester that creates and deletes
 routines in chat without calling a model provider
 ([Preview a chat that manages routines](preview-routines-chat.md)).
 
+With the label `preview-runs-history`, a preview also carries a
+scripted model and, for each tester, an agent with thirteen finished
+runs, one of them a routine's
+([Preview an agent with a run history](preview-runs-history.md)).
+
+A preview carries one scripted model. `preview-routines-chat` and
+`preview-runs-history` each set the organisation's Local endpoint
+provider to their own, so a preview with both labels fails before
+anything starts.
+
 With the label `preview-stale-mcp`, a preview also carries a test
 connector whose tools changed since they were last listed, with a
 user and an agent for each tester
