@@ -286,7 +286,7 @@ export class ToolCalls {
   private async callTool(call: ToolCall, tools: GenerationTools, owner: AgentRow | null): Promise<ToolRecord> {
     const { run, hooks, connections, secrets } = tools;
     const name = call.function.name;
-    const offered = run.offered_tools === null || run.offered_tools.has(name) || name in run.dynamic_tools;
+    const offered = run.offered_tools === null || run.offered_tools.has(name);
     const target = connections.get(name);
     if (offered && target !== undefined) {
       return this.callConnectionTool(call, target, owner, secrets);

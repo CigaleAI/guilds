@@ -10,6 +10,7 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-107](#sec-107--a-script-named-like-a-native-tool-could-open-that-tool-without-its-grant) | A script named like a native tool could open that tool without its grant | Fixed 2026-12-27 |
 | [SEC-106](#sec-106--an-access-proposal-bound-to-stored-tool-ids-could-approve-another-access-state) | An access proposal bound to stored tool ids could approve another access state | Fixed 2026-12-27 |
 | [SEC-105](#sec-105--a-routine-tool-called-by-either-name-could-reach-another-agents-routine) | A routine tool called by either name could reach another agent's routine | Fixed 2026-12-27 |
 | [SEC-104](#sec-104--a-schedule-run-could-call-a-routine-tool-by-its-alias) | A schedule run could call a routine tool by its alias | Fixed 2026-12-27 |
@@ -100,6 +101,48 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-107 — A script named like a native tool could open that tool without its grant
+
+**Status:** fixed 2026-12-27.
+
+**Found:** 2026-12-27, reviewing Routines v3
+([PR #75](https://github.com/CigaleAI/guilds/pull/75)).
+
+**Where:** `invokeTool` in `apps/orchestrator/src/toolbox/index.ts`,
+`runCall` in `apps/orchestrator/src/generation/harness-mcp.ts`,
+`callTool` in `apps/orchestrator/src/generation/tool-calls.ts`, and
+`apps/orchestrator/src/generation/offered-tools.ts`.
+
+**Exposure:** a script with parameters is offered as a tool under its
+own name. New scripts cannot take a native tool's name, but one stored
+before that tool was named could hold it, as could a run's frozen
+snapshot. The script's presence counted as permission for the name,
+while the native handler ran first. An agent with a script named
+`routines_delete` could delete its routines with that tool turned off.
+The script's schema also replaced the native tool's in the offer. A
+script named like a connection tool could route a call to the
+connection in the same way.
+
+**Fix:** `firstClassSnapshots` in
+`apps/orchestrator/src/scripts/snapshot.ts` leaves out a script named
+like a native tool, under any spelling, or like one of the run's
+connection tools. Every builder of script tools and schemas reads it,
+for new runs and frozen ones. `isToolOffered` in
+`apps/orchestrator/src/toolbox/index.ts` lets a native or connection
+name through only by its own grant, for a model's call and a harness's.
+`snapshotOfferedTools` in
+`apps/orchestrator/src/generation/offered-tools.ts` drops from a
+frozen run's tools each one equal to the schema that a script of its
+snapshot, named like a native tool, has as a tool of its own. A native
+tool frozen under the same name keeps its schema and its grant.
+`script_run` still runs such a script by name, and no
+stored script or snapshot is changed.
+`apps/orchestrator/test/unit/script-name-collisions.test.ts` calls
+`routines_delete` and `schedule_delete` with the grant on and off,
+directly, through the harness server, and in a generation of a frozen
+run, and checks the offered schemas, `script_run`, and a connection
+tool's name.
 
 ## SEC-106 — An access proposal bound to stored tool ids could approve another access state
 

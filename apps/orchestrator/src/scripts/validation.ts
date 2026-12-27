@@ -125,17 +125,17 @@ export function validateScriptParameters(
   return value;
 }
 
+/** Whether `name` is a native tool's name, under any of its spellings, or one of `connectionNames`. */
+export function isNativeOrConnectionToolName(name: string, connectionNames: Iterable<string>): boolean {
+  return NATIVE_TOOL_NAMES.has(offeredToolName(name)) || new Set(connectionNames).has(name);
+}
+
 export function assertAvailableScriptName(
   name: string,
   extra: Iterable<string> = [],
 ): void {
-  if (NATIVE_TOOL_NAMES.has(offeredToolName(name))) {
+  if (isNativeOrConnectionToolName(name, extra)) {
     throw new ScriptError("collides with a native or connection tool name");
-  }
-  for (const item of extra) {
-    if (item === name) {
-      throw new ScriptError("collides with a native or connection tool name");
-    }
   }
 }
 

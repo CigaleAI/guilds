@@ -122,7 +122,10 @@ export type ToolRun = {
   max_wake_ups: number;
   connection_tool_names: string[];
   dynamic_tools: ToolsByName;
-  /** When set, only these names plus `dynamic_tools` may run. `null` skips the check. */
+  /**
+   * When set, only these names may run, plus the scripts' own tools in `dynamic_tools`; a native or
+   * connection tool runs only by its name here. `null` skips the check.
+   */
   offered_tools: Set<string> | null;
   /** The run's coding harness, from its snapshot; null without one. */
   harness: Harness | null;

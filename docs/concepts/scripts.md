@@ -59,6 +59,12 @@ A script with parameters is also a tool of its own, under its script
 name, on new runs. Calling that tool runs the same file with the
 tool's arguments.
 
+A stored script can have the name of a native tool, under either
+spelling of a routine tool (`routines_delete` or `schedule_delete`),
+or of one of the run's connection tools. It is then not a tool of its
+own: only `script_run` runs it. The name keeps meaning the native or
+connection tool, which the run calls only with that tool's own grant.
+
 ### Each run keeps its own copy
 
 When a run is created, it takes a snapshot of every script: name,
@@ -145,7 +151,7 @@ both, with scripting on by default. A subscription agent has no
 | Timeout | 120 seconds per run of a script |
 | Arguments | a JSON object on standard input, `{}` without one |
 | Edits during a run | take effect from the next run, for scripts in the run's snapshot |
-| Own tool | only on new runs, only for a script with parameters |
+| Own tool | only on new runs, only for a script with parameters whose name is not a native or connected tool name |
 
 ## Reference
 
@@ -196,8 +202,10 @@ catalog. `script_create` writes a row and `script_delete` deletes it.
 At run creation the snapshot records every catalog row as
 `{id, name, description, parameters, source, source_hash}`.
 First-class tool schemas in that snapshot come from rows whose
-`parameters` are set. Later generations of the same run keep that
-list.
+`parameters` are set and whose name is no native tool's, under any
+spelling, and no connection tool's of the run. Later generations of
+the same run keep that list. Each applies the same rule to the
+snapshot it reads, and leaves the stored rows as they are.
 
 ### Materialisation
 
@@ -229,7 +237,7 @@ edit, a create, and a delete are in
 A script with `parameters = null` is reusable code invoked through
 `script_run(name, arguments?)`. A script with a parameter schema is
 also offered to the model as a first-class tool under its script name
-on new runs.
+on new runs, unless a native or connection tool has that name.
 
 Both paths run the file through `guilds-script-run`, in the agent's
 home, with a 120-second timeout. The arguments (the optional

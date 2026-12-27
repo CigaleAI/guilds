@@ -100,6 +100,17 @@ export function parseArguments(call: ToolCall): JsonObject {
 }
 
 /**
+ * Whether the run may call the tool offered under `name`: a native or connection tool by its own
+ * grant alone, a script's own tool by being one of the run's.
+ */
+export function isToolOffered(run: ToolRun, name: string): boolean {
+  if (run.offered_tools === null || run.offered_tools.has(name)) {
+    return true;
+  }
+  return name in run.dynamic_tools && !(name in REGISTRY) && !run.connection_tool_names.includes(name);
+}
+
+/**
  * Runs the model's `call` with the tool it names, by any of the tool's names, and returns its result as the model reads it:
  * filtered, redacted with the run's secrets, and cut to `TOOL_RESULT_MAX_BYTES`, with its metadata.
  */
@@ -112,9 +123,7 @@ export async function invokeTool(
   const name = offeredToolName(call.function.name);
   const started = performance.now();
   const registered = REGISTRY[name] ?? run.dynamic_tools[name];
-  const offered = run.offered_tools;
-  const blocked =
-    offered !== null && !offered.has(name) && !(name in run.dynamic_tools);
+  const blocked = !isToolOffered(run, name);
   if (registered === undefined || blocked) {
     const message = blocked
       ? `tool ${name} is not offered this run`

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { enabledToolNames, resolvedTools, type ResolvableBinding } from "../access/index.js";
 import type { AgentConfig, RunMcpConnection, RunScriptSnapshot } from "../db/schema/index.js";
 import type { RunRow } from "../db/runs.js";
@@ -5,7 +6,7 @@ import type { FunctionTool } from "../lib/tool-schema.js";
 import { offeredToolName } from "../seed/catalog.js";
 import { REGISTRY } from "../toolbox/index.js";
 import { offeredToolNames } from "../toolbox/offered.js";
-import { firstClassScriptSchemas } from "../toolbox/script.js";
+import { firstClassScriptSchemas, nativeNamedScriptSchemas } from "../toolbox/script.js";
 
 /**
  * The tools a generation offers: the run's snapshot, narrowed to what the agent's live bindings
@@ -18,12 +19,21 @@ export function toolSchemaName(tool: FunctionTool): string {
 }
 
 /**
- * A run snapshot's tools as they are offered now, each once: a tool frozen under an alias is
- * offered under its own name, with its own schema.
+ * A run snapshot's tools without the schemas of its `scripts` frozen under a native tool's name,
+ * which grant nothing. A native tool frozen under that name has its own schema, and stays.
  */
-export function snapshotOfferedTools(tools: FunctionTool[]): FunctionTool[] {
+function withoutNativeNamedScripts(tools: FunctionTool[], scripts: RunScriptSnapshot[]): FunctionTool[] {
+  const colliding = nativeNamedScriptSchemas(scripts);
+  return tools.filter((tool) => !colliding.some((schema) => isDeepStrictEqual(tool, schema)));
+}
+
+/**
+ * A run snapshot's tools as they are offered now, each once: a tool frozen under an alias is
+ * offered under its own name, with its own schema. `scripts` are the snapshot's.
+ */
+export function snapshotOfferedTools(tools: FunctionTool[], scripts: RunScriptSnapshot[]): FunctionTool[] {
   const byName = new Map<string, FunctionTool>();
-  for (const tool of tools) {
+  for (const tool of withoutNativeNamedScripts(tools, scripts)) {
     const frozen = toolSchemaName(tool);
     const name = offeredToolName(frozen);
     if (!byName.has(name)) {
@@ -33,24 +43,27 @@ export function snapshotOfferedTools(tools: FunctionTool[]): FunctionTool[] {
   return [...byName.values()];
 }
 
-export function snapshotOfferedNames(tools: FunctionTool[]): Set<string> {
-  return new Set(snapshotOfferedTools(tools).map(toolSchemaName));
+export function snapshotOfferedNames(tools: FunctionTool[], scripts: RunScriptSnapshot[]): Set<string> {
+  return new Set(snapshotOfferedTools(tools, scripts).map(toolSchemaName));
 }
 
-/** First-class script schemas follow `script_run`, not the frozen native/MCP list. */
+/**
+ * First-class script schemas follow `script_run`, not the frozen native/MCP list. A script named
+ * like a native tool or one of `connectionNames` adds none, and that tool keeps its schema.
+ */
 export function withFirstClassScriptTools(
   tools: FunctionTool[],
   runScripts: RunScriptSnapshot[],
   scriptRunOffered: boolean,
+  connectionNames: readonly string[],
 ): FunctionTool[] {
-  const firstClass = new Set(
-    runScripts.filter((row) => row.parameters !== null).map((row) => row.name),
-  );
+  const schemas = firstClassScriptSchemas(runScripts, connectionNames);
+  const firstClass = new Set(schemas.map(toolSchemaName));
   const kept = tools.filter((tool) => !firstClass.has(toolSchemaName(tool)));
   if (!scriptRunOffered) {
     return kept;
   }
-  return [...kept, ...firstClassScriptSchemas(runScripts)];
+  return [...kept, ...schemas];
 }
 
 /** The organisation, guild, and agent whose bindings decide which tools a generation offers. */

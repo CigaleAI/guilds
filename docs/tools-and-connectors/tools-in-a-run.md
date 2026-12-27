@@ -47,7 +47,8 @@ started with `image_generate` keeps it while the agent keeps an image
 model, and one that started with `video_generate` while the agent
 keeps a video model. A script with
 `parameters` is also offered as a tool of its own while `script_run`
-is offered ([Scripts](../concepts/scripts.md)).
+is offered, unless a native or connection tool has its name
+([Scripts](../concepts/scripts.md#running-a-script)).
 
 The model may name a tool the run does not offer. The call then
 returns `ERROR: tool <name> is not offered this run`. A name no tool

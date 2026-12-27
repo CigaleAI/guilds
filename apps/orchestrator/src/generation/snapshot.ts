@@ -67,7 +67,10 @@ export function configSnapshot(
     tools: [
       ...schemasFor(offer.tools),
       ...offer.mcp.flatMap((group) => group.tools.map((tool) => tool.schema)),
-      ...firstClassScriptSchemas(scripts ?? []),
+      ...firstClassScriptSchemas(
+        scripts ?? [],
+        offer.mcp.flatMap((group) => group.tools.map((tool) => tool.name)),
+      ),
     ],
     mcp: offer.mcp.map((group) => ({
       connection_id: group.connection_id,

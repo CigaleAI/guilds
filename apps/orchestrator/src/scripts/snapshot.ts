@@ -1,5 +1,6 @@
 import type { RunScriptSnapshot } from "../db/schema/index.js";
 import type { AgentScript } from "./catalog.js";
+import { isNativeOrConnectionToolName } from "./validation.js";
 
 export const RUN_SCRIPT_SNAPSHOT_FIELDS = [
   "id",
@@ -25,8 +26,17 @@ export function snapshotAgentScripts(scripts: AgentScript[]): RunScriptSnapshot[
   return scripts.map(toRunScriptSnapshot);
 }
 
-export function firstClassSnapshots(snapshot: RunScriptSnapshot[]): RunScriptSnapshot[] {
-  return snapshot.filter((row) => row.parameters !== null);
+/**
+ * The scripts of a run's snapshot that are tools of their own: those with parameters, except one
+ * named like a native tool or like one of the run's connection tools, which `script_run` alone runs.
+ */
+export function firstClassSnapshots(
+  snapshot: RunScriptSnapshot[],
+  connectionNames: readonly string[] = [],
+): RunScriptSnapshot[] {
+  return snapshot.filter(
+    (row) => row.parameters !== null && !isNativeOrConnectionToolName(row.name, connectionNames),
+  );
 }
 
 export function snapshotNameSet(snapshot: RunScriptSnapshot[]): Set<string> {

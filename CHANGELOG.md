@@ -29,6 +29,12 @@ The HTTP fixture generator (`patch-http-mcp-catalog.ts`) upgrades
 recorded `schedule_` tool names to the `routines_` ones and keeps
 stored catalog ids.
 
+**Fixed.** A script with parameters named like a native tool, under
+either spelling of a routine tool, or like a connection tool no longer
+opens or replaces that tool. It is not offered as a tool of its own;
+`script_run` still runs it, and stored scripts are unchanged
+([SEC-107](docs/architecture/security-register.md#sec-107--a-script-named-like-a-native-tool-could-open-that-tool-without-its-grant)).
+
 **Changed.** Each agent now runs from an instance: migration 0040
 adds an `agent_instances` table and makes every existing agent its own
 primary instance, whose id is the agent id. That instance keeps the
