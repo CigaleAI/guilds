@@ -84,9 +84,10 @@ Cursor and Antigravity, which keep their vendor's system prompt and
 read this one as rules beside it, the part also says so. A
 subscription agent that picks repositories also gets a part on them:
 where they are, where its turn starts, that git refuses to push the
-ones it only reads, how it branches, commits, and pushes the others
-through git's credential helper, and the tool that opens a pull
-request when its run offers one. An agent on a key that picks
+ones it only reads, that it can branch, commit, and push in the
+writable ones through git's credential helper and follows its Task for
+the workflow, and the tool that opens a pull request, or that its run
+offers none. An agent on a key that picks
 repositories gets the same part, which says, in place of where its
 turn starts, that it has no shell and a script runs git in them.
 
@@ -357,8 +358,9 @@ this order:
    toolchains, its ports, its secrets as variables, and where the
    guild's tools come from; on Cursor and Antigravity, that the
    vendor's system prompt stays in force beside these rules; with
-   repositories, where they are, its branch, commits and push, and how
-   its pull request is opened.
+   repositories, where they are, what it can do in the writable ones,
+   that its Task sets the workflow, and whether it has a tool that
+   opens a pull request.
 7. `report_issue`: file a problem the run cannot get past, a tool, a
    login, an API, or the platform that keeps blocking the work, or
    content cut off that no other way reaches, for the operator instead

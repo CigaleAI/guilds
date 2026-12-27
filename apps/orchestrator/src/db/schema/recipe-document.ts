@@ -86,6 +86,8 @@ export type RecipeRole = {
   schedules: RecipeSchedule[];
   native_tools: Record<string, boolean>;
   browser: { required: boolean; instructions: string; author: FieldAuthor };
+  /** How many instances the role's agent works from, 2 to 8; absent for one. */
+  instances?: number;
 };
 
 export type RecipeScript = {

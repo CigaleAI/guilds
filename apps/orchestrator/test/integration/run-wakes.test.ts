@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Database } from "../../src/db/client.js";
@@ -51,6 +52,7 @@ async function addRun(): Promise<string> {
     {
       runId,
       agentId: "a_waker",
+      instanceId: primaryInstanceId("a_waker"),
       configSnapshot: runSnapshot(agentConfig()),
       systemContent: "system",
       taskContent: "task",
@@ -170,6 +172,16 @@ describe("run wakes", { concurrency: 1 }, () => {
     assert.deepEqual(
       due.map((wake) => wake.id),
       [earlyWake.wake.id, lateWake.wake.id],
+    );
+    const instances = await database.pool.query<{ id: string; instance_id: string }>(
+      "SELECT id, instance_id FROM runs WHERE id = ANY($1)",
+      [[early, late]],
+    );
+    const instanceOf = new Map(instances.rows.map((row) => [row.id, row.instance_id]));
+    assert.deepEqual(
+      due.map((wake) => wake.instance_id),
+      [instanceOf.get(early), instanceOf.get(late)],
+      "each due wake-up names its run's instance",
     );
   });
 

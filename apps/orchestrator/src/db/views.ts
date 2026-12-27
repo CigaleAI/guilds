@@ -1,7 +1,7 @@
 import { numberOrNull } from "../lib/numbers.js";
 import { formatColumnTimestamp } from "./codecs.js";
 import type { GroupMessageRow } from "./group-chat.js";
-import type { MessageRow, RunRow } from "./runs.js";
+import type { MessageRow, RunRow, RunSummaryRow } from "./runs.js";
 import type { RunConfigSnapshot, RunMetadata, RunTurnChange } from "./schema/index.js";
 
 export function iso(value: string | Date): string {
@@ -44,9 +44,9 @@ export function messageItem(
   };
 }
 
-/** A run as the API sends it: its snapshot without the scripts it carries, and whether it is generating. */
-export type RunView = Pick<
-  RunRow,
+/** A run as the API's summary list sends it: without its config snapshot, and whether it is generating. */
+export type RunSummaryView = Pick<
+  RunSummaryRow,
   | "id"
   | "agent_id"
   | "status"
@@ -56,8 +56,9 @@ export type RunView = Pick<
   | "memory_prompt_hash"
   | "kind"
   | "group_chat_through_seq"
+  | "instance_id"
+  | "instance_ordinal"
 > & {
-  config_snapshot: PublicRunConfigSnapshot;
   generating: boolean;
   created_at: string;
   updated_at: string;
@@ -65,6 +66,9 @@ export type RunView = Pick<
   instruction_hash?: string | null;
   turn_changes?: RunTurnChange[];
 };
+
+/** A run as the API sends it: its summary, and its config snapshot without the scripts it carries. */
+export type RunView = RunSummaryView & { config_snapshot: PublicRunConfigSnapshot };
 
 /** A run's config snapshot as the API sends it: without the scripts it pins. */
 export type PublicRunConfigSnapshot = Omit<RunConfigSnapshot, "scripts">;
@@ -74,12 +78,11 @@ function publicConfigSnapshot(snapshot: RunConfigSnapshot): PublicRunConfigSnaps
   return rest;
 }
 
-export function runItem(row: RunRow, generating: boolean): RunView {
+export function runSummaryItem(row: RunSummaryRow, generating: boolean): RunSummaryView {
   return {
     id: row.id,
     agent_id: row.agent_id,
     status: row.status,
-    config_snapshot: publicConfigSnapshot(row.config_snapshot),
     errors: row.errors,
     generating,
     system_prompt_hash: row.system_prompt_hash,
@@ -89,20 +92,27 @@ export function runItem(row: RunRow, generating: boolean): RunView {
     updated_at: iso(row.updated_at),
     kind: row.kind,
     group_chat_through_seq: row.group_chat_through_seq,
+    instance_id: row.instance_id,
+    instance_ordinal: row.instance_ordinal,
     ...scheduleFields(row.schedule_id, row.metadata),
     ...turnChangeFields(row.metadata),
   };
 }
 
+export function runItem(row: RunRow, generating: boolean): RunView {
+  const { id, agent_id, status, ...rest } = runSummaryItem(row, generating);
+  return { id, agent_id, status, config_snapshot: publicConfigSnapshot(row.config_snapshot), ...rest };
+}
+
 // A subscription agent's run carries what each of its turns changed. Other runs omit the key.
-function turnChangeFields(metadata: RunMetadata): Pick<RunView, "turn_changes"> {
+function turnChangeFields(metadata: RunMetadata): Pick<RunSummaryView, "turn_changes"> {
   const turnChanges = metadata.turn_changes;
   return turnChanges ? { turn_changes: turnChanges } : {};
 }
 
 // Schedule runs carry the routine that woke them and the hash of the
 // instruction it fired with. Other kinds omit both keys.
-function scheduleFields(scheduleId: string | null, metadata: RunMetadata): Pick<RunView, "schedule_id" | "instruction_hash"> {
+function scheduleFields(scheduleId: string | null, metadata: RunMetadata): Pick<RunSummaryView, "schedule_id" | "instruction_hash"> {
   if (!scheduleId) {
     return {};
   }

@@ -50,14 +50,26 @@ stay in the orchestrator: the machine sees only DevTools traffic.
 
 Chrome starts on a browser call while it is down, or when the
 operator opens its Browser tab. Opening the tab wakes the machine
-first if it is down. Chrome stops 5 minutes after the agent's last
-browser call or the operator's last input in the tab. Each step of a
-running `browse` call counts as a browser call. Its profile and
-logins stay in the agent's home.
+first if it is down. Each instance of the agent has its own Chrome,
+which stops 5 minutes after that instance's last browser call or the
+operator's last input in its view, and not while the instance
+generates. Each step of a running `browse` call counts as a browser
+call. Its profile and logins stay in the instance's home.
 
 Turning the browser off, or changing its language, stops that agent's
 Chrome only. Other agents on the machine keep theirs. The next start
-uses the new settings.
+uses the new settings. A stop waits for any start, removal or move of
+the agent in progress.
+
+Removing an instance frees its slot only once `agent-stop` proves none
+of its processes, Chrome included, is left, so the next instance in
+that slot never shows the removed one's profile. A machine whose
+runtime image is older than the orchestrator cannot prove it. When
+nothing on that machine generates, its container is recycled and the
+removal completes in the same call. Else the removal returns 503, the
+instance stays `removing`, and the container is recycled when the last
+generation ends; a repeat after that, or the next startup, finishes the
+removal ([Orchestrator](../architecture/orchestrator.md#concurrency-rules)).
 
 ### Language and timezone
 
@@ -198,7 +210,7 @@ on the machine. The helper starts, when they are not already
 answering:
 
 - an Xtigervnc display `:10+slot` at a locked 1280×720, its VNC
-  server on loopback port `5910+slot`
+  server on loopback port `5910+slot`, without TigerVNC's blacklist
 - Google Chrome, or Chromium in an image built with
   `BROWSER=chromium`, with `--no-sandbox`,
   `--user-data-dir=/home/<agent id>/.browser`, and CDP on
@@ -212,9 +224,20 @@ answering:
   Host from its own upstream address and Chrome serves only an IP
   address or `localhost`
 
-It prints the noVNC and DevTools ports once noVNC, DevTools, and the
-relay answer. Playwright in the image attaches to the agent's Chrome
+It prints the noVNC and DevTools ports once the display, noVNC,
+DevTools, and the relay answer. Readiness checks the display with
+`xdpyinfo` rather than its VNC port, because TigerVNC counts a bare
+connection as a failed authentication and its blacklist would then
+refuse every viewer, since all of them arrive through websockify from
+`127.0.0.1`. Playwright in the image attaches to the agent's Chrome
 over its loopback CDP port.
+
+noVNC's files are served with `Connection: close`. websockify runs one
+process per connection, and the sandbox host's proxy keeps idle
+connections open without reusing them, so without it each file would
+leave a process behind until websockify could accept no more viewers.
+The viewer's WebSocket is not affected. `runtime/guilds-websockify`
+adds the header.
 
 `browser_screenshot` writes `screenshots/latest.jpg` in the agent's
 home.
@@ -250,8 +273,11 @@ Its cost counts as browser usage ([Usage](usage.md#browse-calls)).
 The orchestrator proxies the agent's noVNC view into its Browser tab.
 The tab embeds noVNC, scales the framebuffer to the pane, and keeps
 the remote desktop size. Operator input on the proxied view restarts
-the machine's idle timer and the Chrome's 5-minute timer, at most once
-every 30 seconds ([Machines](machines.md#the-container)).
+the machine's idle timer and the 5-minute timer of the Chrome of the
+instance the view shows, at most once every 30 seconds
+([Machines](machines.md#the-container)). When the machine closes the
+view's connection, the tab's socket closes with the machine's code when
+a server may send it, else 1011, and the reason `upstream closed`.
 
 ### Browser login strip
 

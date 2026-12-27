@@ -6,7 +6,7 @@ import {
 import { attachmentIdsOf } from "../attachments";
 import { api } from "../client";
 import { agentKeys } from "./agents";
-import type { Run, RunDiff, RunMessage, NewRun, RunMessageInput } from "../types/runs";
+import type { Run, RunDiff, RunMessage, RunSummary, NewRun, RunMessageInput } from "../types/runs";
 
 /** Query keys of runs. Identity is fixed for the page's life, so keys carry no user or org. */
 export const runKeys = {
@@ -26,7 +26,7 @@ export const generatingPollMs = 2500;
 export function useAgentRuns(agentId: string) {
   return useQuery({
     queryKey: runKeys.agentRuns(agentId),
-    queryFn: () => api<Run[]>(`/api/agents/${encodeURIComponent(agentId)}/runs`),
+    queryFn: () => api<RunSummary[]>(`/api/agents/${encodeURIComponent(agentId)}/runs?view=summary`),
     refetchInterval: (query) =>
       query.state.data?.some((run) => run.generating) ? generatingPollMs : false,
   });
@@ -64,13 +64,14 @@ function useRunRefresh(agentId: string) {
 export function useStartRun(agentId: string) {
   const refresh = useRunRefresh(agentId);
   return useMutation({
-    mutationFn: async ({ message, files }: NewRun) => {
+    mutationFn: async ({ message, files, instance_id }: NewRun) => {
       const attachment_ids = await attachmentIdsOf(files);
       return api<Run>(`/api/agents/${encodeURIComponent(agentId)}/runs`, {
         method: "POST",
         body: {
           message,
           ...(attachment_ids.length ? { attachment_ids } : {}),
+          ...(instance_id ? { instance_id } : {}),
         },
       });
     },

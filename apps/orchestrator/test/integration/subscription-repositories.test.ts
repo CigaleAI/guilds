@@ -143,8 +143,9 @@ test("a subscription agent's turn commits and pushes a branch of its repository 
     assert.deepEqual(call.env, { GH_TOKEN: null, GITHUB_TOKEN: null }, "no GH_TOKEN in the harness's environment");
     assert.deepEqual(call.env_holding_seek, [], "the token is in no variable: git reads it through the helper");
     assert.match(String(call.system_prompt), /You work in the git repositories State `repositories` lists/);
-    assert.match(String(call.system_prompt), /Push the branch with `git push origin <branch>`/);
-    assert.match(String(call.system_prompt), /You have no tool that opens a pull request: your part ends with the\n {2}pushed branch\./, "no pull request tool is bound");
+    assert.match(String(call.system_prompt), /In writable repositories you can create branches, commit and push\./);
+    assert.doesNotMatch(String(call.system_prompt), /Push the branch with/);
+    assert.match(String(call.system_prompt), /You have no tool that opens a pull request\.\n/, "no pull request tool is bound");
     assert.match(String(call.system_prompt), /"path": "\/home\/[^"]+\/repos\/app"/, "State names where the repository is");
 
     const rows: MessageView[] = (await app.inject({ method: "GET", url: `/api/runs/${runId}/messages`, headers: HEADERS })).json();
@@ -313,7 +314,7 @@ test("a subscription agent's turn on a GitHub repository asks GitHub for a token
   assert.doesNotMatch(turn.system, /A script is/);
   assert.doesNotMatch(turn.system, /script_run/);
   assert.deepEqual(setupRepositories(turn.requests), [{ name: "shop", url: "https://github.com/acme/shop", read_only: false }]);
-  assert.match(turn.system, /Push the branch with `git push origin <branch>`/);
+  assert.match(turn.system, /In writable repositories you can create branches, commit and push\./);
 });
 
 test("a subscription agent's turn on a GitHub repository it only reads asks GitHub for a token that reads contents alone, and is told git refuses to push it", { timeout: 120_000 }, async () => {
@@ -322,7 +323,7 @@ test("a subscription agent's turn on a GitHub repository it only reads asks GitH
   assert.deepEqual(setupRepositories(turn.requests), [{ name: "shop", url: "https://github.com/acme/shop", read_only: true }]);
   assert.match(turn.system, /"read_only": true/);
   assert.match(turn.system, /is one you only read: git\n {2}refuses to push it/);
-  assert.doesNotMatch(turn.system, /git push origin/);
+  assert.doesNotMatch(turn.system, /create branches, commit and push/);
 });
 
 test("an agent on a key gets the GitHub repositories it picks on its machine, with a token that writes contents alone, and is told a script works in them and is its only way to run code", { timeout: 120_000 }, async () => {
@@ -333,7 +334,7 @@ test("an agent on a key gets the GitHub repositories it picks on its machine, wi
   assert.equal(turn.requests.some((request) => request.op === "checkpoint"), false, "an agent on a key keeps no turn checkpoints");
   assert.match(turn.system, /"path": "\/home\/[^"]+\/repos\/shop"/, "State names where the repository is");
   assert.match(turn.system, /You have no shell: a script runs git in them/);
-  assert.match(turn.system, /Push the branch with `git push origin <branch>`/);
+  assert.match(turn.system, /In writable repositories you can create branches, commit and push\./);
   assert.doesNotMatch(turn.system, /Your turn\nstarts in the working tree/);
 });
 
@@ -343,5 +344,5 @@ test("an agent on a key that only reads its GitHub repository gets a token that 
   assert.deepEqual(setupRepositories(turn.requests), [{ name: "shop", url: "https://github.com/acme/shop", read_only: true }]);
   assert.match(turn.system, /"read_only": true/);
   assert.match(turn.system, /is one you only read: git\n {2}refuses to push it/);
-  assert.doesNotMatch(turn.system, /git push origin/);
+  assert.doesNotMatch(turn.system, /create branches, commit and push/);
 });

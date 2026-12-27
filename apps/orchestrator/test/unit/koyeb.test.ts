@@ -183,6 +183,28 @@ test("logs asks for the newest lines and returns them oldest first", async () =>
   assert.equal(seen[1], "/v1/streams/logs/query?deployment_id=dep-1&type=build&order=desc&limit=100");
 });
 
+test("build logs of a service are read from its latest deployment", async () => {
+  const seen: string[] = [];
+  const client = koyebClient(
+    {
+      "/v1/services/svc-1": { service: { id: "svc-1", active_deployment_id: "dep-1", latest_deployment_id: "dep-2" } },
+      "/v1/services/svc-2": { service: { id: "svc-2" } },
+      "/v1/streams/logs/query": { data: [] },
+    },
+    seen,
+  );
+  await logs({ service_id: "svc-1", type: "build" }, { token: "t", client });
+  assert.deepEqual(seen, [
+    "/v1/services/svc-1",
+    "/v1/streams/logs/query?service_id=svc-1&deployment_id=dep-2&type=build&order=desc&limit=100",
+  ]);
+  await assert.rejects(() => logs({ service_id: "svc-2", type: "build" }, { token: "t", client }), /the service has no deployment/);
+  await assert.rejects(
+    () => logs({ instance_id: "ins-1", type: "build" }, { token: "t", client }),
+    /build logs need service_id or deployment_id/,
+  );
+});
+
 test("logs needs a service, a deployment or an instance, and says when a period holds more or nothing", async () => {
   const client = koyebClient({});
   await assert.rejects(() => logs({ text: "boom" }, { token: "t", client }), /service_id, deployment_id, or instance_id is required/);

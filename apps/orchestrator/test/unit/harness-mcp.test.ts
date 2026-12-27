@@ -33,6 +33,8 @@ type Fixture = {
   calls: ToolCall[];
   rows: Array<{ payload: { role: string }; metadata: Record<string, unknown> }>;
   answers: Array<(call: ToolCall) => Promise<KeptToolRecord>>;
+  /** The run each call ran as, in order. */
+  ranIn: string[];
 };
 
 /**
@@ -63,27 +65,29 @@ function fixture(maxToolCalls = 5): Fixture {
   const rows: Fixture["rows"] = [];
   const calls: ToolCall[] = [];
   const answers: Fixture["answers"] = [];
+  const ranIn: string[] = [];
   const db = {
     getAgent: async () => agent,
     listBindingsCovering: async () => [],
     listMessages: async () => rows,
   } as unknown as HarnessMcpDatabase;
   const toolCalls = {
-    executeHarnessCall: async (_turn: unknown, _tools: GenerationTools, call: ToolCall): Promise<KeptToolRecord> => {
+    executeHarnessCall: async (turn: SubscriptionGeneration, _tools: GenerationTools, call: ToolCall): Promise<KeptToolRecord> => {
       calls.push(call);
+      ranIn.push(turn.runId);
       rows.push({ payload: { role: "assistant" }, metadata: {} }, { payload: { role: "tool" }, metadata: {} });
       const answer = answers.shift();
       if (answer) {
         return answer(call);
       }
       return [
-        { role: "tool", tool_call_id: call.id, content: `ran ${call.function.name}` },
+        { role: "tool", tool_call_id: call.id, content: `ran ${call.function.name} in ${turn.runId}` },
         { tool_name: call.function.name, tool_call_id: call.id, duration_ms: 1, output_filter: "identity", truncated: false, original_bytes: 1, stored_bytes: 1, error: null, remaining_tool_calls: 1 },
       ];
     },
   } as unknown as ToolCalls;
   const server = new HarnessMcpServer({ db, toolCalls }, "http://172.17.0.1:8090");
-  return { server, gen, tools, calls, rows, answers };
+  return { server, gen, tools, calls, rows, answers, ranIn };
 }
 
 function request(method: string, params?: Record<string, unknown>, id: string | number = 1): HarnessMcpMessage {
@@ -148,7 +152,7 @@ test("a request without a token, with another token, at another agent's path, or
   await refused("a_1", `Bearer ${access.token}`);
 });
 
-test("opening a grant for an agent revokes the agent's earlier one", async () => {
+test("opening a grant on an instance revokes that instance's earlier one", async () => {
   const { server, gen, tools } = fixture();
   const first = server.open(gen, tools);
   const second = server.open(gen, tools);
@@ -156,6 +160,53 @@ test("opening a grant for an agent revokes the agent's earlier one", async () =>
   assert.ok(await server.answer("a_1", `Bearer ${second.access.token}`, request("ping")));
   await server.close(first.grant);
   assert.ok(await server.answer("a_1", `Bearer ${second.access.token}`, request("ping")), "closing a revoked grant leaves the new one");
+});
+
+/** A second generation of the fixture's agent: another run, on its second instance. */
+function secondInstance(gen: SubscriptionGeneration): SubscriptionGeneration {
+  const agent = { ...gen.agent, instance_id: "a_1_i2", instance_ordinal: 2 };
+  return { ...gen, runId: "r_2", log: { run_id: "r_2" }, run: { ...gen.run, id: "r_2", instance_id: "a_1_i2" }, agent } as unknown as SubscriptionGeneration;
+}
+
+test("two instances of one agent hold separate grants: each lists and calls at once, and its results land in its own run", async () => {
+  const { server, gen, tools, answers, ranIn } = fixture();
+  const other = secondInstance(gen);
+  const toolsOf = (sandboxActive: { current: boolean }) =>
+    ({ ...tools, run: { ...tools.run, sandbox: { commands: { run: async () => ({ exitCode: 0 }) }, control: { current: async () => sandboxActive.current } } } }) as unknown as GenerationTools;
+  const firstActive = { current: true };
+  const first = server.open(gen, toolsOf(firstActive));
+  const second = server.open(other, toolsOf({ current: true }));
+  assert.equal(first.access.url, second.access.url, "both use the agent's one path");
+  const auth = (opening: { access: { token: string } }) => `Bearer ${opening.access.token}`;
+
+  const lists = await Promise.all([server.answer("a_1", auth(first), request("tools/list")), server.answer("a_1", auth(second), request("tools/list"))]);
+  assert.ok(lists.every((reply) => reply && "result" in reply));
+
+  const held = deferred<KeptToolRecord>();
+  const record = (runId: string): KeptToolRecord => [
+    { role: "tool", tool_call_id: "x", content: `ran in ${runId}` },
+    { tool_name: "note_write", tool_call_id: "x", duration_ms: 1, output_filter: "identity", truncated: false, original_bytes: 1, stored_bytes: 1, error: null, remaining_tool_calls: 1 },
+  ];
+  answers.push(() => held.promise);
+  const inFirst = server.answer("a_1", auth(first), request("tools/call", { name: "note_write", arguments: {} }, 1));
+  const inSecond = await server.answer("a_1", auth(second), request("tools/call", { name: "note_write", arguments: {} }, 2));
+  assert.match(JSON.stringify(inSecond), /ran note_write in r_2/, "the second instance's call does not wait behind the first's");
+  assert.deepEqual(ranIn, ["r_1", "r_2"], "each call runs as its own run's call");
+
+  const closing = server.close(first.grant);
+  assert.ok(await server.answer("a_1", auth(second), request("ping")), "closing one grant during its call leaves the other");
+  held.resolve(record("r_1"));
+  await closing;
+  assert.match(JSON.stringify(await inFirst), /ran in r_1/);
+  await assert.rejects(server.answer("a_1", auth(first), request("ping")), HarnessMcpRefused, "the closed grant's token is stale");
+
+  const third = server.open(gen, toolsOf(firstActive));
+  firstActive.current = false;
+  await assert.rejects(server.answer("a_1", auth(third), request("ping")), HarnessMcpRefused, "a replaced worker loses its grant");
+  assert.ok(await server.answer("a_1", auth(second), request("tools/list")), "the other instance keeps working after its sibling's worker is replaced");
+  const reopened = server.open(other, toolsOf({ current: true }));
+  await assert.rejects(server.answer("a_1", auth(second), request("ping")), HarnessMcpRefused, "reopening an instance revokes its earlier grant");
+  assert.ok(await server.answer("a_1", auth(reopened), request("ping")));
 });
 
 test("a bearer header reads its token; anything else reads none", () => {
@@ -241,7 +292,7 @@ test("a call runs as the run's tool call with the arguments the harness sent, an
   const { server, gen, tools, calls } = fixture();
   const auth = `Bearer ${server.open(gen, tools).access.token}`;
   const reply = await server.answer("a_1", auth, request("tools/call", { name: "note_write", arguments: { path: "a.md", content: "hi" } }));
-  assert.deepEqual(reply, { jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: "ran note_write" }], isError: false } });
+  assert.deepEqual(reply, { jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: "ran note_write in r_1" }], isError: false } });
   assert.equal(calls.length, 1);
   assert.equal(calls[0]?.function.name, "note_write");
   assert.deepEqual(JSON.parse(calls[0]!.function.arguments), { path: "a.md", content: "hi" });

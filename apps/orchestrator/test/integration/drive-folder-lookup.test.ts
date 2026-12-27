@@ -4,7 +4,7 @@ import { buildApp } from "../../src/app.js";
 import { DRIVE_FOLDER_MIME } from "../../src/connectors/drive/folder.js";
 import { DRIVE_PATH_UNAVAILABLE } from "../../src/connectors/drive/path.js";
 import { encryptPayload } from "../../src/credentials/crypto.js";
-import { connectMcp, replaceMcpTools } from "../../src/db/mcp.js";
+import { connectMcp, storeMcpToolListing } from "../../src/db/mcp.js";
 import { insertMember } from "../../src/db/orgs.js";
 import { insertUser } from "../../src/db/users.js";
 import { mcpPool } from "../../src/mcp/pool.js";
@@ -144,10 +144,10 @@ test("a Drive login looks up its saved folder's path through its own login, and 
     app.inject({ method: "PUT", url: `/api/mcp/connections/${login.id}/settings`, headers, payload: { settings } });
   const storedSettings = async () =>
     (await app.inject({ method: "GET", url: `/api/mcp/connections/${login.id}`, headers: AUTH })).json().settings;
-  await replaceMcpTools(
+  await storeMcpToolListing(
     db,
     login.id,
-    [{ remote_name: "get_file_metadata", namespaced_name: "drive_get_file_metadata", description: "", input_schema: { type: "object" } }],
+    { tools: [{ remote_name: "get_file_metadata", namespaced_name: "drive_get_file_metadata", description: "", input_schema: { type: "object" } }], startOff: null },
     new Date(),
   );
   const readMetadata = (fileId: string) =>

@@ -114,8 +114,8 @@ in another.
   shows which username each host takes.
 - A pull request is opened with the host's connector tool, such as
   the GitHub connector's `create_pull_request`, once it is switched on
-  for the agent. Without one, the agent's part ends with the pushed
-  branch.
+  for the agent. Without one, the agent can push but opens no pull
+  request.
 - A token works instead of a login. Run `claude setup-token` on your
   own computer. In the agent's **Harness** settings, click **Add
   token**, paste it, and save it as a secret. The card under the
@@ -125,8 +125,9 @@ in another.
 - Cursor runs on an API key, and Antigravity on a Google login (type
   `agy` in the **CLI** tab and sign in). Both keep their own system
   prompt, so they run only for an agent that picks a repository.
-- The agent works on its own branch, named after itself and the
-  topic.
+- The agent's [Task](../concepts/task.md) sets how it names branches
+  and delivers changes. Protect the default branch on the git host to
+  enforce a review.
 - A harness marked **Not on machine** is missing from the machine's
   image. The image built by the setup script carries all four.
 

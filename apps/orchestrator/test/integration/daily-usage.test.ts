@@ -5,6 +5,7 @@ import { buildApp } from "../../src/app.js";
 import { deleteAgent } from "../../src/db/agents.js";
 import type { Database } from "../../src/db/client.js";
 import { deleteGuild, insertGuild, updateGuild } from "../../src/db/guilds.js";
+import { addInstance, detachInstance, setInstanceState } from "../../src/db/instances.js";
 import { insertMember } from "../../src/db/orgs.js";
 import {
   appendRunError,
@@ -22,6 +23,7 @@ import { insertUser } from "../../src/db/users.js";
 import { dropVideoJob, insertVideoJob, settleVideoJob } from "../../src/db/videos.js";
 import { RunLimitError } from "../../src/generation/errors.js";
 import { generationLoop, type GenerationLoop } from "../../src/generation/index.js";
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { mcpPool } from "../../src/mcp/pool.js";
 import { NotesStore } from "../../src/notes/store.js";
 import { agentSchedules } from "../../src/schedules/service.js";
@@ -93,12 +95,13 @@ async function seedGuild(visibility: "org" | "private" = "org"): Promise<SeededG
   return seeded;
 }
 
-async function seedRun(agentId: string, runId: string): Promise<void> {
+async function seedRun(agentId: string, runId: string, instanceId = primaryInstanceId(agentId)): Promise<void> {
   await createRun(
     database.pool,
     {
       runId,
       agentId,
+      instanceId,
       configSnapshot: runSnapshot(),
       systemContent: "sys",
       taskContent: "task",
@@ -316,6 +319,36 @@ describe("daily usage", { concurrency: 1 }, () => {
     await completeGroupDelivery(database.pool, delivery, NOON);
     await completeGroupDelivery(database.pool, delivery, NOON);
     assert.equal(await failedRuns(guildId), 1);
+  });
+
+  test("removing an instance counts each of its active runs that ended in failure, once", async () => {
+    const { guildId, agentId, runId: primaryRunId } = await seedGuild();
+    const added = await addInstance(database.pool, { agentId, ordinal: 2, caps: { maxInstancesPerAgent: 2, maxPerMachine: undefined } });
+    assert.ok("instance" in added);
+    const instanceId = added.instance.id;
+    await setInstanceState(database.pool, instanceId, "ready");
+    const failed = `${guildId}_failed`;
+    const clean = `${guildId}_clean`;
+    const cancelled = `${guildId}_cancelled`;
+    const counted = `${guildId}_counted`;
+    for (const runId of [failed, clean, cancelled, counted]) {
+      await seedRun(agentId, runId, instanceId);
+    }
+    for (const runId of [failed, counted, primaryRunId]) {
+      await recordFailure(runId, "llm.complete", 1);
+    }
+    await recordFailure(cancelled, "generation.cancelled", 1);
+    await completeRun(database.pool, counted, NOON);
+    await reopenRun(database.pool, counted, NOON);
+
+    const removedAt = new Date("2026-12-21T12:00:00.000Z");
+    assert.equal(await detachInstance(database.pool, agentId, instanceId, removedAt), null);
+    assert.equal(await detachInstance(database.pool, agentId, instanceId, removedAt), null);
+    assert.deepEqual(await dailyRows(guildId), [
+      { ...NO_DAILY_USAGE, day: "2026-12-20", failed_runs: 1 },
+      { ...NO_DAILY_USAGE, day: "2026-12-21", failed_runs: 1 },
+    ]);
+    assert.equal((await getRun(database.pool, failed))?.status, "completed");
   });
 
   test("a run that ended on a cap counts one failure when its pending wake-up is cancelled for the cap", async () => {

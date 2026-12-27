@@ -1,10 +1,14 @@
 import { useState, type FormEvent } from "react";
+import { useAgentInstances } from "../../../api/queries/agents";
 import { useCreateSchedule, useUpdateSchedule } from "../../../api/queries/schedules";
+import type { AgentInstance } from "../../../api/types/agents";
 import type { Schedule, ScheduleInput, WakeWindow } from "../../../api/types/schedules";
 import { useIdentity } from "../../../app/identity";
+import { ANY_INSTANCE, instanceLabel, type InstanceOption } from "../instances/instances";
 import {
   Button,
   Segmented,
+  Select,
   TextField,
   Banner,
   Dialog,
@@ -30,13 +34,17 @@ function localTimezone(preferred: string | null): string {
   return preferred || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }
 
-/** A routine as the form edits it: both timings are kept while the operator switches between them. */
+/**
+ * A routine as the form edits it: both timings are kept while the operator switches between them,
+ * and the instance it runs on (null for any).
+ */
 export type RoutineDraft = {
   mode: Mode;
   cron: string;
   window: WakeWindow;
   description: string;
   instruction: string;
+  instanceId: string | null;
 };
 
 /** A routine's fields in the form; a new routine's start on a cron, with a daytime window in `timezone`. */
@@ -52,15 +60,28 @@ export function routineDraft(routine: Schedule | undefined, timezone: string | n
     },
     description: routine?.description ?? "",
     instruction: routine?.instruction ?? "",
+    instanceId: routine?.instance_id ?? null,
   };
 }
 
-/** What the form saves: the timing its mode picks, the description and the instruction. */
+/** What the form saves: the timing its mode picks, the text, and the instance. */
 export function scheduleInput(draft: RoutineDraft): ScheduleInput {
   const { description, instruction } = draft;
+  const fields = { description, instruction, instance_id: draft.instanceId };
   return draft.mode === "cron"
-    ? { cron: draft.cron.trim(), description, instruction }
-    : { window: draft.window, description, instruction };
+    ? { cron: draft.cron.trim(), ...fields }
+    : { window: draft.window, ...fields };
+}
+
+/** The instances a routine may run on: Any, then each ready one and the one it is pinned to. */
+export function routineInstanceOptions(
+  instances: readonly Pick<AgentInstance, "id" | "ordinal" | "state">[],
+  pinnedId: string | null,
+): InstanceOption[] {
+  const each = instances
+    .filter((instance) => instance.state === "ready" || instance.id === pinnedId)
+    .map((instance) => ({ value: instance.id, label: instanceLabel(instance.ordinal) }));
+  return [{ value: ANY_INSTANCE, label: "Any" }, ...each];
 }
 
 /** The draft's timing in words, as the server will label it; null before a cron is typed. */
@@ -140,6 +161,31 @@ function WindowFields({ value, timing, onChange }: WindowFieldsProps) {
       </datalist>
       <p className="col-span-2 text-sm text-muted">{timing}</p>
     </div>
+  );
+}
+
+type InstanceSelectProps = {
+  agentId: string;
+  routine: Schedule | undefined;
+  /** The instance picked; null for any. */
+  value: string | null;
+  onChange: (instanceId: string | null) => void;
+};
+
+/** The instance a routine runs on; shown while the agent has several or the routine is pinned. */
+function InstanceSelect({ agentId, routine, value, onChange }: InstanceSelectProps) {
+  const instances = useAgentInstances(agentId).data?.instances ?? [];
+  const pinnedId = routine?.instance_id ?? null;
+  if (instances.length < 2 && pinnedId === null) return null;
+  return (
+    <Select
+      tone="surface"
+      label="Instance"
+      value={value ?? ANY_INSTANCE}
+      onValueChange={(next) => onChange(next === ANY_INSTANCE ? null : next)}
+      options={routineInstanceOptions(instances, pinnedId)}
+      hint="Any takes whichever instance is free; a pinned routine waits for its own."
+    />
   );
 }
 
@@ -244,6 +290,12 @@ export function RoutineForm({ agentId, agentName, routine, open, onOpenChange }:
               value={draft.instruction}
               onChange={(instruction) => setDraft({ ...draft, instruction })}
               hint="Sent to the agent as the wake-up message."
+            />
+            <InstanceSelect
+              agentId={agentId}
+              routine={routine}
+              value={draft.instanceId}
+              onChange={(instanceId) => setDraft({ ...draft, instanceId })}
             />
             {save.isError ? (
               <Banner tone="error" title={copy.failed}>

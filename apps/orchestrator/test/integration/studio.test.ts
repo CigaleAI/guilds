@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import type { FastifyInstance } from "fastify";
@@ -69,7 +70,7 @@ import { insertUser } from "../../src/db/users.js";
 import { insertMember } from "../../src/db/orgs.js";
 import { getAgentTask } from "../../src/db/agents.js";
 import { postUserGroupMessage } from "../../src/db/group-chat.js";
-import { connectMcp, replaceMcpTools } from "../../src/db/mcp.js";
+import { connectMcp, storeMcpToolListing } from "../../src/db/mcp.js";
 import { createRun, createScheduleRun, getRun } from "../../src/db/runs.js";
 import { insertIssue } from "../../src/db/issues.js";
 import { getSchedule, listSchedules } from "../../src/db/schedules.js";
@@ -605,12 +606,12 @@ test("studio reads agent access, script source, and granted connections", { time
     },
     now,
   );
-  await replaceMcpTools(db,
+  await storeMcpToolListing(db,
     String(connection.id),
-    [
+    { tools: [
       { remote_name: "notion-search", namespaced_name: "notion_notion-search", description: "Search", input_schema: { type: "object" } },
       { remote_name: "notion-create-pages", namespaced_name: "notion_notion-create-pages", description: "Create", input_schema: { type: "object" } },
-    ],
+    ], startOff: null },
     now,
   );
   const [farCipher, farNonce] = encryptPayload({ token: "far-token" }, Buffer.from(HEX_MASTER_KEY, "hex"));
@@ -911,6 +912,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
     {
       runId: "r_ev_wake",
       agentId: "a_ev",
+      instanceId: primaryInstanceId("a_ev"),
       configSnapshot: runSnapshot(CONFIG),
       systemContent: "system prompt",
       taskContent: "task prompt",
@@ -950,6 +952,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
     {
       runId: "r_ev_direct",
       agentId: "a_ev",
+      instanceId: primaryInstanceId("a_ev"),
       configSnapshot: runSnapshot(CONFIG),
       systemContent: "system prompt",
       taskContent: "task prompt",
@@ -1132,6 +1135,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
       {
         runId: "r_far",
         agentId: "a_far",
+        instanceId: primaryInstanceId("a_far"),
         configSnapshot: runSnapshot(CONFIG),
         systemContent: "system",
         taskContent: "task",
@@ -1976,12 +1980,12 @@ test("studio proposes notes to create and delete and narrows an agent's access",
     },
     now,
   );
-  await replaceMcpTools(db,
+  await storeMcpToolListing(db,
     String(connection.id),
-    [
+    { tools: [
       { remote_name: "notion-search", namespaced_name: "notion_notion-search", description: "Search", input_schema: { type: "object" } },
       { remote_name: "notion-create-pages", namespaced_name: "notion_notion-create-pages", description: "Create", input_schema: { type: "object" } },
-    ],
+    ], startOff: null },
     now,
   );
 
@@ -2455,6 +2459,7 @@ test("studio proposes routines to create, change, and delete that the operator a
       {
         runId: "r_wt",
         agentId: "a_wt",
+        instanceId: primaryInstanceId("a_wt"),
         configSnapshot: runSnapshot(),
         systemContent: "system prompt",
         taskContent: "task prompt",

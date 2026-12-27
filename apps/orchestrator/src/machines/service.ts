@@ -30,6 +30,7 @@ import {
   machineSize,
   machineSizeChanged,
   machineWithAgentsFromRow,
+  agentsBySlot,
   plannedLoad,
   sizeLabel,
   sizeMeets,
@@ -54,7 +55,7 @@ export type MachineServices = {
 export type MachineMember = { membership: OrgMembershipRow; userId: string };
 
 /** An agent on a machine as the viewer sees it: who it is, its guild, its model source, and what it runs there. */
-export type MachineItemAgent = Pick<MachineAgent, "id" | "name" | "guild_id" | "guild_name" | "browser"> & {
+export type MachineItemAgent = Pick<MachineAgent, "id" | "name" | "guild_id" | "guild_name" | "browser" | "slots"> & {
   model_source: ModelSource["kind"];
 };
 
@@ -71,6 +72,8 @@ export type MachineItem = Pick<MachineRow, "id" | "name" | "box" | "max_workspac
     planned_mib: number;
     agents: MachineItemAgent[];
     hidden_agents: number;
+    /** The slots the hidden agents' instances take. */
+    hidden_slots: number;
   };
 
 /** The machine as the operator app shows it to a viewer who sees the guilds `visibleGuildIds` names. */
@@ -80,7 +83,7 @@ export function machineItem(
 ): MachineItem {
   const size = machineSize(machine);
   const visible = machine.agents.filter((agent) => visibleGuildIds.has(agent.guild_id));
-  const planned = plannedLoad(machine.agents.map(agentNeedsOf));
+  const planned = plannedLoad(agentsBySlot(machine.agents).map(agentNeedsOf));
   return {
     id: machine.id,
     name: machine.name,
@@ -99,9 +102,11 @@ export function machineItem(
       guild_id: agent.guild_id,
       guild_name: agent.guild_name,
       browser: agent.browser,
+      slots: agent.slots,
       model_source: modelSourceOf(agent).kind,
     })),
     hidden_agents: machine.agents.length - visible.length,
+    hidden_slots: agentsBySlot(machine.agents.filter((agent) => !visibleGuildIds.has(agent.guild_id))).length,
   };
 }
 

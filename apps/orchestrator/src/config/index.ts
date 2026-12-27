@@ -37,6 +37,8 @@ export type AppConfig = {
   operatorEmail: string;
   /** Generations running at once across every organisation; 0 leaves it to each organisation's cap. */
   maxConcurrentGenerations: number;
+  /** Instances one agent may have under core's own policy: 1 to 8, 1 by default. An extension's policy sets its own. */
+  maxInstancesPerAgent: number;
   /** Directory chat attachments are kept in; empty keeps their bytes in process memory. */
   attachmentsRoot: string;
   /** The coding harnesses the box turns off: kept in the image, neither offered nor run. */
@@ -235,6 +237,15 @@ function readMaxConcurrentGenerations(env: NodeJS.ProcessEnv): number {
   return maxConcurrentGenerations;
 }
 
+/** `MAX_INSTANCES_PER_AGENT`: a whole number from 1 to 8, 1 when unset. */
+function readMaxInstancesPerAgent(env: NodeJS.ProcessEnv): number {
+  const max = Number(readTrimmed(env, "MAX_INSTANCES_PER_AGENT") || "1");
+  if (!Number.isInteger(max) || max < 1 || max > 8) {
+    throw new ConfigError("MAX_INSTANCES_PER_AGENT", "MAX_INSTANCES_PER_AGENT must be a whole number from 1 to 8");
+  }
+  return max;
+}
+
 /** `OPERATOR_EMAIL` normalised, or null when it is unset or blank. */
 function readOperatorEmail(env: NodeJS.ProcessEnv): string | null {
   const raw = readTrimmed(env, "OPERATOR_EMAIL");
@@ -303,6 +314,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, extension: Conf
     trustedProxySecret,
     operatorEmail: operatorEmail ?? "",
     maxConcurrentGenerations,
+    maxInstancesPerAgent: readMaxInstancesPerAgent(env),
     attachmentsRoot: attachmentsRoot ? path.resolve(attachmentsRoot) : "",
     harnessesOff: parseHarnessesOff(env.HARNESSES_OFF),
   };
