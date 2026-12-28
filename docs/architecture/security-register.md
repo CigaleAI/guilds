@@ -204,9 +204,13 @@ to the operator's current request, the operator, the organisation, the
 session, and the login's generation
 (`apps/orchestrator/src/notion-access/binding.ts`). The operator's next
 message ends them. Every read and proposal, and every answer under the
-session's lock, checks the binding. A message counts as a continuation
-only when a card of the last turn was decided
-(`apps/orchestrator/src/notion-writes/continuation.ts`). A session-wide
+session's lock, checks the binding. The reply that goes on with a request
+once its cards are decided is written on the server, under the session's
+lock, from the decisions stored on the last turn's cards
+(`apps/orchestrator/src/notion-writes/continuation.ts`). A continuation is
+refused, and records nothing, when it carries text, when no card of the
+last turn was decided, when one still waits or is being sent, and when the
+turn was already continued. A session-wide
 Notion grant, an access card, or a write proposal stored without a
 binding has no authority.
 
@@ -214,22 +218,27 @@ binding has no authority.
 
 - Within one request the coach can read all the login reaches, as often
   as its turn allows.
-- A client that marks a new question as a continuation, right after a
-  card was decided, keeps the request's grant for that turn. Only the
-  session's own operator can send it.
 - Code older than this fix reads the session-wide grants still stored on
   `studio_sessions` and in a Builder session's messages
   ([Go back to an earlier version](../operations/maintain.md#go-back-to-an-earlier-version)).
 
 **Regression test:** "a read grant lasts for the turns of its own
-request", "a message that follows no decision is a new request, whatever
-it says it is", "the operator's next message expires the cards that
-wait", "authority a session held before requests were bound allows
-nothing on Notion", "a write waiting across a restart is allowed once",
+request", "a continuation that carries text is refused, and that text as a
+message is a new request", "a continuation that follows no decision is
+refused", "a continuation is refused while a card of the turn waits or is
+being sent", "a continuation is refused once its turn was continued or
+followed by a message", "one decision continues the request in the
+server's words", "a turn's decisions continue the request in one reply",
+"the operator's next message expires the cards that wait", "authority a
+session held before requests were bound allows nothing on Notion", "a
+write waiting across a restart is allowed once",
 "an operator of another organisation can neither answer a card nor read
 through its grant", and "a grant counts only in the session it was given
-in", each for Studio and the Builder, in
-`apps/orchestrator/test/integration/notion-request-scope.test.ts`.
+in", each for Studio and the Builder, and "a decided Task draft continues
+the request, and an open one refuses the continuation", in
+`apps/orchestrator/test/integration/notion-request-scope.test.ts`; the
+words of each decision, in
+`apps/orchestrator/test/unit/continuation-reply.test.ts`.
 
 ## SEC-94 — A coach's Notion call could store or show a secret its redaction missed
 

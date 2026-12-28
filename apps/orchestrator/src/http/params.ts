@@ -59,5 +59,5 @@ export function filePathParam(request: FastifyRequest): string {
   return "";
 }
 
-/** Set on the message the app sends once the operator decided a coach's cards: it goes on with the request they were made in. */
+/** Set, without `content`, once the operator decided a coach's cards: the coach is told the decisions and goes on with the request the cards were made in. */
 export const ContinuationSchema = Type.Optional(Type.Boolean());

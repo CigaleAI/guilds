@@ -1,38 +1,52 @@
-// Which messages of a coach session go on with the operator's request instead of making a new one.
+// The cards a coach's last turn left for the operator, and where the ones both coaches make stand.
+// The message that goes on with the operator's request is written from them, never by the client.
 
 import { Type } from "typebox";
-import type { ConversationMessageRow } from "../db/conversations.js";
-import type { ConversationMessageSource } from "../db/schema/index.js";
+import type { ConversationKind, ConversationMessageRow } from "../db/conversations.js";
+import type { ToolMessage } from "../db/schema/index.js";
 import { matchingJson } from "../lib/decode.js";
-import { NOTION_WRITE_WIDGET } from "./proposal.js";
+import { accessCard } from "../notion-access/cards.js";
+import { loginDecision, NamedLogin, notionWriteStanding, WAITING, type CardStanding } from "./decision-lines.js";
+import { storedNotionWrite } from "./ledger.js";
 
-/** How an operator's message reaches a coach session: typed as a new request, or sent by the app once a card is decided. */
-export type OperatorMessageSource = Extract<ConversationMessageSource, "ui" | "continuation">;
+/** What a continuation that carries text is refused with. */
+export const CONTINUATION_CARRIES_TEXT = "a continuation carries no content; send the text as a message of its own";
 
-const WriteState = Type.Object({ widget: Type.Literal(NOTION_WRITE_WIDGET), state: Type.String() });
+const AwaitsOperator = Type.Object({ await_operator: Type.Literal(true) });
 
-/** Whether a tool message holds a card that is no longer waiting on the operator: an edit, a login request, or a Notion write. */
-function isDecided({ payload, metadata }: ConversationMessageRow): boolean {
-  if (payload.role !== "tool") {
-    return false;
-  }
-  if (metadata.edit_status ?? metadata.access_status ?? metadata.notion_access) {
-    return true;
-  }
-  const write = matchingJson(WriteState, payload.content);
-  return write !== null && write.state !== "pending";
+/** A tool message that paused the turn on the operator. */
+export type CardMessage = ConversationMessageRow & { payload: ToolMessage };
+
+function isCard(message: ConversationMessageRow): message is CardMessage {
+  return message.payload.role === "tool" && matchingJson(AwaitsOperator, message.payload.content) !== null;
+}
+
+/** The cards after the operator's last message. A continuation is such a message, so a turn already continued has none. */
+export function lastTurnCards(messages: ConversationMessageRow[]): CardMessage[] {
+  return messages.slice(messages.findLastIndex(({ payload }) => payload.role === "user") + 1).filter(isCard);
 }
 
 /**
- * The source a message sent as `source` is kept with: it continues a request only when a card of the
- * last turn was decided. `decidedSeqs` are the cards whose decision is stored outside their message.
+ * Where a login or Notion write card stands. `sessionGrants` are the logins granted to the whole
+ * session, which answer a card not bound to a request. Any other card waits: its answer is a message
+ * of the operator's own.
  */
-export function messageSource(
-  source: OperatorMessageSource,
-  messages: ConversationMessageRow[],
-  decidedSeqs: ReadonlySet<number> = new Set(),
-): OperatorMessageSource {
-  const lastTurn = messages.slice(messages.findLastIndex(({ payload }) => payload.role === "user") + 1);
-  const continues = lastTurn.some((message) => isDecided(message) || decidedSeqs.has(message.seq));
-  return source === "continuation" && continues ? "continuation" : "ui";
+export function cardStanding(
+  surface: ConversationKind,
+  message: CardMessage,
+  sessionGrants: ReadonlySet<string>,
+): CardStanding {
+  const write = storedNotionWrite(surface, message);
+  if (write) {
+    return notionWriteStanding(write.proposal);
+  }
+  const card = accessCard(surface, message);
+  const login = matchingJson(NamedLogin, message.payload.content);
+  if (!card || !login) {
+    return WAITING;
+  }
+  const inSession = card.version === undefined && sessionGrants.has(card.connection.id);
+  const { notion_access: bound, access_status: kept } = message.metadata;
+  const answer = bound?.status ?? kept ?? (inSession ? "granted" : null);
+  return answer === null ? WAITING : loginDecision(login, answer);
 }

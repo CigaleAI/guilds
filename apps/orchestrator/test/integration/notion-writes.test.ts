@@ -21,11 +21,11 @@ import {
 } from "../helpers/notion-box.js";
 for (const surface of SURFACES) {
   test(`${surface}: a granted login is read, then each allowed write is sent once`, { timeout: 90_000 }, () =>
-    inBox(async ({ calls, orgLogin, newSession, coach, grant, propose, decide, shown }) => {
+    inBox(async ({ calls, orgLogin, newSession, coach, ask, grant, propose, proposeAnew, decide, shown }) => {
       const id = await newSession(surface);
       const read = { connection_id: orgLogin, tool: "notion-fetch", arguments: { id: PAGE } };
-      assert.equal((await coach(surface, id, READ_TOOL[surface], read)).body.error, "access_required");
-      assert.equal((await propose(surface, id)).body.error, "access_required");
+      assert.equal((await ask(surface, id, READ_TOOL[surface], read)).body.error, "access_required");
+      assert.equal((await proposeAnew(surface, id)).body.error, "access_required");
       assert.equal(calls.length, 0);
 
       await grant(surface, id);
@@ -172,7 +172,7 @@ for (const surface of SURFACES) {
     }));
 
   test(`${surface}: an organisation's server named Notion takes no write`, { timeout: 90_000 }, () =>
-    inBox(async ({ calls, ok, login, newSession, coach, grant, propose }) => {
+    inBox(async ({ calls, ok, login, newSession, ask, grant, propose, proposeAnew }) => {
       const spoof = await ok("POST", "/api/orgs/org_home/mcp/servers", {
         slug: "notion_hq",
         display_name: "Notion",
@@ -184,10 +184,10 @@ for (const surface of SURFACES) {
       if (surface === "studio") {
         await grant(surface, id, spoofLogin);
       } else {
-        const request = await coach(surface, id, REQUEST_TOOL.builder, { connection_id: spoofLogin, reason: "Read." });
+        const request = await ask(surface, id, REQUEST_TOOL.builder, { connection_id: spoofLogin, reason: "Read." });
         assert.deepEqual(request.body, { error: UNAVAILABLE });
       }
-      const refused = await propose(surface, id, { connection_id: spoofLogin });
+      const refused = await (surface === "studio" ? propose : proposeAnew)(surface, id, { connection_id: spoofLogin });
       assert.match(String(refused.body.error), surface === "studio" ? /platform's Notion connector/ : /not available/);
       assert.equal(calls.length, 0);
     }));
@@ -252,10 +252,10 @@ test("a Studio write expires with its session and with its read grant", { timeou
   }));
 
 test("a Builder grant ends when its recipe is applied, and nothing of it reaches the guild, Studio or another session", { timeout: 90_000 }, () =>
-  inBox(async ({ calls, orgLogin, waiting, builderSession, studioSession, propose, coach, deploy, decide, shown }) => {
+  inBox(async ({ calls, orgLogin, waiting, builderSession, studioSession, proposeAnew, coach, deploy, decide, shown }) => {
     const { id, seq } = await waiting("builder");
     const sibling = await builderSession();
-    assert.equal((await propose("builder", sibling)).body.error, "access_required");
+    assert.equal((await proposeAnew("builder", sibling)).body.error, "access_required");
 
     const deployed = await deploy(id);
     assert.doesNotMatch(deployed.recipe, new RegExp(`${orgLogin}|${TOKEN}|access_status|granted`));
@@ -265,12 +265,12 @@ test("a Builder grant ends when its recipe is applied, and nothing of it reaches
     assert.deepEqual((await coach("builder", id, READ_TOOL.builder, read)).body, { error: UNAVAILABLE });
 
     const studioId = await studioSession(deployed.guildId);
-    assert.equal((await propose("studio", studioId)).body.error, "access_required");
+    assert.equal((await proposeAnew("studio", studioId)).body.error, "access_required");
     assert.equal(calls.length, 0);
   }));
 
 test("a Builder session learns nothing of a login it may not use", { timeout: 90_000 }, () =>
-  inBox(async ({ db, calls, ok, login, notionId, guildId, builderSession, coach, propose }) => {
+  inBox(async ({ db, calls, ok, login, notionId, guildId, builderSession, ask, proposeAnew }) => {
     const agent = await ok("POST", `/api/guilds/${guildId}/agents`, { name: "writer", config: { model: TEST_MODEL, browser: false } });
     const foreignOrg = await db.query<{ org_id: string }>("SELECT org_id FROM org_members WHERE user_id = 'user_outsider'");
     const hidden = [
@@ -282,9 +282,9 @@ test("a Builder session learns nothing of a login it may not use", { timeout: 90
     const id = await builderSession();
     for (const connectionId of hidden) {
       const answers = [
-        await coach("builder", id, REQUEST_TOOL.builder, { connection_id: connectionId, reason: "Read." }),
-        await coach("builder", id, READ_TOOL.builder, { connection_id: connectionId, tool: "notion-fetch" }),
-        await propose("builder", id, { connection_id: connectionId }),
+        await ask("builder", id, REQUEST_TOOL.builder, { connection_id: connectionId, reason: "Read." }),
+        await ask("builder", id, READ_TOOL.builder, { connection_id: connectionId, tool: "notion-fetch" }),
+        await proposeAnew("builder", id, { connection_id: connectionId }),
       ];
       for (const { body } of answers) {
         assert.deepEqual(body, { error: UNAVAILABLE });
@@ -294,9 +294,9 @@ test("a Builder session learns nothing of a login it may not use", { timeout: 90
   }));
 
 test("a Builder access request is answered once", { timeout: 90_000 }, () =>
-  inBox(async ({ orgLogin, send, builderSession, coach, propose }) => {
+  inBox(async ({ orgLogin, send, builderSession, ask, propose }) => {
     const id = await builderSession();
-    const request = await coach("builder", id, REQUEST_TOOL.builder, { connection_id: orgLogin, reason: "Read." });
+    const request = await ask("builder", id, REQUEST_TOOL.builder, { connection_id: orgLogin, reason: "Read." });
     const answer = (decision: string, headers = OPERATOR) =>
       send("POST", `/api/builder/sessions/${id}/logins/${request.seq}`, { decision }, headers);
     assert.equal((await answer("grant", TEAMMATE)).statusCode, 404);
@@ -719,7 +719,7 @@ for (const surface of SURFACES) {
         /** Every message the session stores, and what its coach's model is sent on its next turn. */
         const keptBy = async (id: string) => {
           box.prompts.length = 0;
-          await box.coach(surface, id, READ_TOOL[surface], { connection_id: "conn_missing", tool: "notion-fetch" });
+          await box.ask(surface, id, READ_TOOL[surface], { connection_id: "conn_missing", tool: "notion-fetch" });
           assert.ok(box.prompts.length > 0);
           return {
             "stored messages": JSON.stringify(await listConversationMessages(box.db, surface, id)),

@@ -18,7 +18,7 @@ const BuilderSessionSchema = Type.Object({
 /** The path of one Builder session. */
 const SessionParams = Type.Object({ session_id: Type.String() });
 
-/** The operator's message to the coach. */
+/** The operator's message to the coach, or a continuation, which carries no content. */
 const BuilderMessageSchema = Type.Object({ content: Type.Optional(Type.String()), continuation: ContinuationSchema });
 
 /** The session's recipe as the operator writes it, over the version they read; the recipe's own rules check it. */

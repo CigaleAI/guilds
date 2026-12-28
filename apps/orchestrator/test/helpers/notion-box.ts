@@ -67,7 +67,7 @@ export const READ_TOOL = { studio: "studio_call_connection_tool", builder: "buil
 export const PROPOSE_TOOL = { studio: "studio_propose_notion_write", builder: "builder_propose_notion_write" };
 
 /** A tool call the scripted coach makes: the tool's name and its arguments. */
-type CoachCall = [tool: string, args: Json];
+export type CoachCall = [tool: string, args: Json];
 
 /** The real MCP pool over a box's database. */
 export type PoolOver = (db: Queryable) => McpPool;
@@ -135,7 +135,7 @@ async function openBox(pooled: PoolOver | null = null) {
     return response.json() as Json;
   };
 
-  const login = async (serverId: string, ownerScope: "org" | "guild" | "agent", ownerId: string): Promise<string> => {
+  const login = async (serverId: string, ownerScope: "platform" | "org" | "guild" | "agent", ownerId: string | null): Promise<string> => {
     const [ciphertext, nonce] = encryptPayload({ token: TOKEN, refresh_token: "notion-refresh-token" }, Buffer.from(HEX_MASTER_KEY, "hex"));
     const connection = await connectMcp(
       db,
@@ -181,7 +181,7 @@ async function openBox(pooled: PoolOver | null = null) {
       yield ["done", asked ? completionReply() : completionCalling(calls.map(([tool, args]) => toolCall(newId("call"), tool, args)))];
       asked = true;
     };
-    await ok("POST", `/api/${surface}/sessions/${id}/messages`, { content: "go on", ...message });
+    await ok("POST", `/api/${surface}/sessions/${id}/messages`, message);
     await running[surface].runner.wait(id);
     const results = (await listConversationMessages(db, surface, id)).filter((row) => row.payload.role === "tool").slice(-calls.length);
     return results.map((row) => {
@@ -196,12 +196,12 @@ async function openBox(pooled: PoolOver | null = null) {
     assert.ok(result);
     return result;
   };
-  /** Has the coach call `tool` in the turn that goes on with the operator's request, or in a new request when no card was decided since. */
+  /** Has the coach call `tool` in the turn that goes on with the operator's request, once every card of the last turn is decided. */
   const coach = (surface: Surface, id: string, tool: string, args: Json): Promise<Logged> =>
     onlyResult(turn(surface, id, [[tool, args]], { continuation: true }));
-  /** Has the coach call `tool` on a new message of the operator. */
-  const ask = (surface: Surface, id: string, tool: string, args: Json): Promise<Logged> =>
-    onlyResult(turn(surface, id, [[tool, args]], {}));
+  /** Has the coach call `tool` on a new message of the operator, which says `content`. */
+  const ask = (surface: Surface, id: string, tool: string, args: Json, content = "go on"): Promise<Logged> =>
+    onlyResult(turn(surface, id, [[tool, args]], { content }));
   const decide = (surface: Surface, id: string, seq: number, decision = "allow_once", headers = OPERATOR) =>
     send("POST", `/api/${surface}/sessions/${id}/notion-writes/${seq}`, { decision }, headers);
   /** Has the coach ask to read through a login on a new message of the operator, and grants it. */
@@ -222,6 +222,9 @@ async function openBox(pooled: PoolOver | null = null) {
   });
   const propose = (surface: Surface, id: string, input: Json = {}): Promise<Logged> =>
     coach(surface, id, PROPOSE_TOOL[surface], writeInput(input));
+  /** Has the coach propose a write on a new message of the operator. */
+  const proposeAnew = (surface: Surface, id: string, input: Json = {}): Promise<Logged> =>
+    ask(surface, id, PROPOSE_TOOL[surface], writeInput(input));
   /** Has the coach propose each of `inputs` in one turn that goes on with the operator's request. */
   const proposeEach = (surface: Surface, id: string, inputs: Json[]): Promise<Logged[]> =>
     turn(surface, id, inputs.map((input): CoachCall => [PROPOSE_TOOL[surface], writeInput(input)]), { continuation: true });
@@ -255,7 +258,7 @@ async function openBox(pooled: PoolOver | null = null) {
     await database.close();
   };
   return {
-    db, calls, prompts, provider, send, ok, login, notionId: notion.id, orgLogin, guildId, coach, ask, decide, grant, propose, proposeEach,
+    db, calls, prompts, provider, send, ok, login, notionId: notion.id, orgLogin, guildId, turn, coach, ask, decide, grant, writeInput, propose, proposeAnew, proposeEach,
     newSession, studioSession, builderSession, waiting, shown, deploy, restart, close,
   };
 }

@@ -15,6 +15,7 @@ import { tableKeys } from "./tables";
 import { accessKeys } from "./access";
 import type { MemoryTimeline } from "../types/notes";
 import type {
+  CoachContinuation,
   StudioAgent,
   StudioConnection,
   StudioDraft,
@@ -159,11 +160,11 @@ function useStudioRefresh(id: string) {
   return () => void client.invalidateQueries({ queryKey: studioKeys.studio(id) });
 }
 
-/** Sends the operator's message, pinned to what `focus` names when given. */
+/** Sends the operator's message, pinned to what `focus` names when given, or carries the coach on. */
 export function usePostStudioMessage(id: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: StudioMessageInput) =>
+    mutationFn: (input: StudioMessageInput | CoachContinuation) =>
       api<StudioSession>(`${studioPath(id)}/messages`, { method: "POST", body: input }),
     onMutate: async () => {
       await client.cancelQueries({ queryKey: studioKeys.studio(id) });

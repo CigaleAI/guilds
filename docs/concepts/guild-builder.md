@@ -540,10 +540,12 @@ GET    /api/builder/servers/:server_ref
   string and `temperature` a number; a message's `content` is a
   string, and a recipe write takes a number `expected_body_version`.
   Another type is 422 naming the field.
-- A message sent with `continuation: true` after a card was decided
-  goes on with the [current
-  request](studio-proposals.md#notion-authority); any other starts a new
-  one.
+- A message with `content` starts a new request.
+  `{ "continuation": true }`, without `content`, goes on with the
+  [current request](studio-proposals.md#notion-authority) once every card
+  of the last turn is decided, and is refused as in Studio. A question or
+  connect card is answered by a message of its own, so a turn that holds
+  one is not continued.
 - Posting an empty message is 422. Posting to a session that is not
   active is 409. Posting while the coach generates is 409 `builder
   session is already generating`. At the box's generation cap it is

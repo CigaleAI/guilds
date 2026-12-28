@@ -52,7 +52,8 @@ import type { BuilderMcpClient } from "./connected.js";
 import { composeBuilderGenerationContext, composeBuilderSystemMessage, type CoachSettings } from "./system.js";
 import { connectedDatabase } from "./connected.js";
 import { answerBuilderAccess, type BuilderAccessAnswer } from "./connections.js";
-import { messageSource, type OperatorMessageSource } from "../notion-writes/continuation.js";
+import { CONTINUATION_CARRIES_TEXT } from "../notion-writes/continuation.js";
+import { builderContinuationReply } from "./continuation.js";
 import { allowBuilderNotionWrite, declineBuilderNotionWrite, readBuilderConversation } from "./notion-writes.js";
 import type { NotionWriteProposal } from "../notion-writes/proposal.js";
 import { readOwnedBuilderSession } from "./session.js";
@@ -97,8 +98,11 @@ function sessionState(session: BuilderSessionRow): BuilderSessionState {
   };
 }
 
-/** A message the operator sends a session, and whether it makes a new request or goes on with one. */
-type BuilderOperatorMessage = { content: string; source: OperatorMessageSource };
+/**
+ * What an operator's turn is taken from: a message that makes a new request, or a continuation,
+ * whose words are derived from the operator's decisions as it is recorded.
+ */
+type BuilderOperatorMessage = { source: "ui"; content: string } | { source: "continuation" };
 
 /**
  * An operator's turn as it is recorded under the session's lock: the session as it now generates,
@@ -303,9 +307,15 @@ export class BuilderService {
     return this.takeTurn(session, user, { content, source: "ui" });
   }
 
-  /** Takes what the app sends once the operator decided the coach's cards as a turn of the request the cards were made in. */
-  postContinuation(session: BuilderSessionRow, user: UserRow, content: string): Promise<BuilderSessionView> {
-    return this.takeTurn(session, user, { content, source: "continuation" });
+  /**
+   * Takes the operator's decisions on the last turn's cards as a turn of the request the cards were
+   * made in. `content` must be empty: the coach is told the decisions as they are stored.
+   */
+  async postContinuation(session: BuilderSessionRow, user: UserRow, content: string): Promise<BuilderSessionView> {
+    if (content !== "") {
+      throw new ConversationError(422, CONTINUATION_CARRIES_TEXT);
+    }
+    return this.takeTurn(session, user, { source: "continuation" });
   }
 
   /**
@@ -318,7 +328,7 @@ export class BuilderService {
     user: UserRow,
     message: BuilderOperatorMessage,
   ): Promise<BuilderSessionView> {
-    if (!message.content.trim()) {
+    if (message.source === "ui" && !message.content.trim()) {
       throw new ConversationError(422, "content must not be empty");
     }
     if (session.status !== "active") {
@@ -327,7 +337,7 @@ export class BuilderService {
     await this.runner.admit(session.id, session.org_id);
     let turn: BuilderTurn;
     try {
-      turn = await this.recordTurn(session, message);
+      turn = await this.recordTurn(session, user, message);
       await this.startGeneration(turn, user);
     } catch (error) {
       this.runner.release(session.id);
@@ -339,9 +349,9 @@ export class BuilderService {
   /**
    * Records the operator's turn on an idle session under its lock: claims a coach run, refreshes the
    * system message from the recipe, stores the message, marks the session generating, and announces
-   * the message.
+   * the message. A continuation the turn's cards do not allow is a ConversationConflictError.
    */
-  private async recordTurn(session: BuilderSessionRow, { content, source }: BuilderOperatorMessage): Promise<BuilderTurn> {
+  private async recordTurn(session: BuilderSessionRow, user: UserRow, message: BuilderOperatorMessage): Promise<BuilderTurn> {
     const turn = await withTransaction(this.deps.db, async (client): Promise<BuilderTurn> => {
       const locked = await lockBuilderSession(client, session.id);
       if (!locked) {
@@ -350,6 +360,7 @@ export class BuilderService {
       if (locked.generation_state !== "idle") {
         throw new ConversationConflictError("builder session is already generating");
       }
+      const content = message.source === "ui" ? message.content : await builderContinuationReply(client, locked, user);
       const now = new Date();
       await claimCoachRun(this.policy, client, locked.org_id, now);
       const recipe = await getRecipe(client, String(locked.recipe_id));
@@ -364,7 +375,6 @@ export class BuilderService {
         metadata: { source: "builder_system", system_prompt_hash: system.hash, refreshed: true },
       });
       const generation = locked.generation_number + 1;
-      const kept = messageSource(source, await listConversationMessages(client, "builder", locked.id));
       const seq = await nextConversationSeq(client, "builder", locked.id);
       const userMessage = await insertConversationMessage(
         client,
@@ -374,7 +384,7 @@ export class BuilderService {
           seq,
           generation,
           payload: { role: "user", content },
-          metadata: { generation, source: kept },
+          metadata: { generation, source: message.source },
         },
         now,
       );

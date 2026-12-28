@@ -104,7 +104,7 @@ const TargetSchema = Type.Object({
   agent_id: Type.Optional(Type.Union([Type.String(), Type.Null()])),
 });
 
-/** The operator's message to the coach, and the evidence it is pinned to. */
+/** The operator's message to the coach, and the evidence it is pinned to; or a continuation, which carries no content. */
 const MessageSchema = Type.Object({
   content: Type.Optional(Type.String()),
   focus: Type.Optional(Type.Union([StudioFocusRequestSchema, Type.Null()])),

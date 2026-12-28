@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { useAnswerBuilderLogin, useDecideBuilderNotionWrite } from "../../api/queries/builder";
-import type { BuilderMessageInput } from "../../api/types/builder";
-import type { StudioMessage } from "../../api/types/studio";
+import type { CoachContinuation, StudioMessage } from "../../api/types/studio";
 import { toast } from "@guildsrun/ui";
 import { useCarryOnWhenSettled } from "../coach/useCarryOnWhenSettled";
 import { builderTurn } from "./turnDecisions";
@@ -15,7 +14,7 @@ export type BuilderTurn = {
   answerLogin: (seq: number, accept: boolean) => void;
   /** Allows a Notion write once, or declines it. */
   answerWrite: (seq: number, accept: boolean) => void;
-  /** Tells the coach every answer. */
+  /** Carries the coach on, told every answer. */
   carryOn: () => void;
 };
 
@@ -27,13 +26,13 @@ export function useBuilderTurn(
   sessionId: string,
   messages: readonly StudioMessage[],
   idle: boolean,
-  send: (message: BuilderMessageInput) => Promise<unknown>,
+  send: (message: CoachContinuation) => Promise<unknown>,
 ): BuilderTurn {
   const login = useAnswerBuilderLogin(sessionId);
   const write = useDecideBuilderNotionWrite(sessionId);
   const turn = useMemo(() => builderTurn(messages), [messages]);
   const carryOn = () => {
-    if (turn.reply !== null) void send({ content: turn.reply, continuation: true });
+    if (turn.reply !== null) void send({ continuation: true });
   };
   useCarryOnWhenSettled(turn, idle, carryOn);
   return {

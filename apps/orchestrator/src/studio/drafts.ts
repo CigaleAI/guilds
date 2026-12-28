@@ -510,16 +510,6 @@ export async function listSessionDrafts(db: Queryable, sessionId: StudioSessionR
   return (await listStudioDrafts(db, sessionId)).map(viewDraft);
 }
 
-const DECIDED_DRAFT_STATUSES: ReadonlySet<StudioDraftRow["status"]> = new Set(["published", "unchanged", "discarded"]);
-
-/** The seqs of the session's messages whose draft, in any version the operator made of it, was published or discarded. */
-export async function decidedDraftSeqs(db: Queryable, sessionId: StudioSessionRow["id"]): Promise<Set<number>> {
-  const drafts = await listStudioDrafts(db, sessionId);
-  return new Set(
-    drafts.filter(({ status }) => DECIDED_DRAFT_STATUSES.has(status)).map((draft) => draft.created_message_seq),
-  );
-}
-
 /** The organisation's open drafts whose session's user is gone, as the operator app reads them. */
 export async function listOrphanDrafts(db: Queryable, orgId: string): Promise<StudioDraft[]> {
   return (await listOrphanStudioDrafts(db, orgId)).map(viewDraft);

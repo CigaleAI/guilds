@@ -83,7 +83,7 @@ async function openSession(surface, guildId) {
   /** Runs `directive` in a request of its own that is granted the read first. */
   async function sayGranted(directive) {
     await grant(`fake: request\n${directive}`);
-    return take({ content: "Granted. Continue.", continuation: true });
+    return take({ continuation: true });
   }
 
   /** Has the coach propose the write `directive` names, and returns the seq it waits at. */

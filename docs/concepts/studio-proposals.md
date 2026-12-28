@@ -406,11 +406,21 @@ the `status` `expired`, which is not stored.
 
 **The current request** is the session's latest user message that is
 neither a pin (`source` `studio_focus`) nor a continuation (`source`
-`continuation`). The app sends its reply to a turn's decisions with
-`continuation: true`. The server keeps that source only when a card
-after the last user message was decided: an edit, a Task draft, a login
-request, or a Notion write. Any other message starts a new request,
-whatever it says it is.
+`continuation`). Any message with `content` starts a new request.
+
+**A continuation** goes on with the current request once every card of
+the last turn is decided: an edit, a Task draft, a login request, or a
+Notion write. The app sends `{ "continuation": true }` to
+`POST …/messages`, without `content`. Under the session's lock the server
+writes the reply the coach reads from the decisions stored for the cards
+after the last user message, one line each, and stores it as the user
+message. It is refused, and nothing is recorded or started:
+
+| Status | When |
+|---|---|
+| 422 | It carries `content` |
+| 409 | A card of the last turn waits on the operator, or its write is being sent |
+| 409 | The last turn has no decided card, as when it was already continued or a message followed it |
 
 **A login's generation** is an opaque value under the key
 `login_generation` of `mcp_connections.settings`
@@ -622,11 +632,12 @@ those of the row.
 | `apps/orchestrator/src/studio/connections.ts` | Connection grants and the answers to login requests |
 | `apps/orchestrator/src/notion-access/` | A Notion card's authority: its binding and the current request (`binding.ts`), and the access cards and their answers (`cards.ts`) |
 | `apps/orchestrator/src/conversation/connection-reads.ts` | `callConnectionTool`: the read-only proxy both coaches call |
-| `apps/orchestrator/src/notion-writes/` | A Notion write: its shape and limits (`proposal.ts`, `validation.ts`), its place in a session's log (`ledger.ts`), its authority (`authority.ts`), which messages continue a request (`continuation.ts`), the remote call (`remote.ts`), and what the answer means (`outcome.ts`) |
+| `apps/orchestrator/src/notion-writes/` | A Notion write: its shape and limits (`proposal.ts`, `validation.ts`), its place in a session's log (`ledger.ts`), its authority (`authority.ts`), the cards of the last turn and where each stands (`continuation.ts`), the decisions in the words the coach reads (`decision-lines.ts`), the remote call (`remote.ts`), and what the answer means (`outcome.ts`) |
+| `apps/orchestrator/src/studio/continuation.ts`, `apps/orchestrator/src/builder/continuation.ts` | The reply each coach is continued with |
 | `apps/orchestrator/src/studio/notion-writes.ts` | Allowing and declining a Studio session's Notion writes |
 | `apps/orchestrator/src/connectors/servers.ts` | `isReadOnlyRemote`, `isPlatformNotion`, `isVerifiedNotion` |
 | `apps/web/src/api/types/studio.ts`, `apps/web/src/api/wire.ts` | Each request as the app reads it from its tool result, and `parseStudioWidget`, which reads it from the result's text |
 | `apps/web/src/features/studio/pendingModel.ts` | The turn's requests: where each lands and what was answered |
-| `apps/web/src/features/studio/approvals.ts` | Deciding requests from anywhere and the reply that continues the coach |
+| `apps/web/src/features/studio/approvals.ts` | Deciding requests from anywhere, and continuing the coach once they are decided |
 | `apps/web/src/features/studio/ProposalCards.tsx`, `ApprovalTray.tsx`, `chatModel.ts` | The cards and the header tray, and each request's title and apply button by kind |
 | `apps/web/src/features/coach/NotionWriteReview.tsx`, `notionWriteModel.ts` | The review of a Notion write both coaches show, its words, and what the coach is told |

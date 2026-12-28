@@ -72,9 +72,13 @@ export type StudioFocusRequest = {
 export type StudioMessageInput = {
   content: string;
   focus?: StudioFocusRequest;
-  /** Set on the reply that carries the coach on with the request whose cards were answered. */
-  continuation?: true;
 };
+
+/**
+ * Carries a coach on with the request whose cards were all decided. The server writes the reply the
+ * coach reads from the decisions it keeps.
+ */
+export type CoachContinuation = { continuation: true };
 
 /** What the operator does with a Task draft; `content` is the revised text of a revision. */
 export type StudioDraftAction = {

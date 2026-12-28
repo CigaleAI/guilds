@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useCancelBuilder, usePostBuilderMessage } from "../../api/queries/builder";
 import type { LiveTurn } from "../../api/liveTurn";
-import type { StudioMessage } from "../../api/types/studio";
+import type { CoachContinuation, StudioMessage } from "../../api/types/studio";
 import type { BuilderMessageInput, BuilderSession, BuilderWidget } from "../../api/types/builder";
 import { Button, Composer, Banner, toast, type SendOutcome } from "@guildsrun/ui";
 import type { FlowSegment } from "../agent/runs/runFlowModel";
@@ -50,10 +50,10 @@ export function BuilderChat({ session, messages, live }: BuilderChatProps) {
   const refused = (error: Error) =>
     toast({ kind: "error", title: "Couldn't message the coach", description: error.message });
   /**
-   * A message or a card's reply: the coach has it once the post succeeds; a refused post shows
-   * its error.
+   * A message, a card's reply or a continuation: the coach has it once the post succeeds; a refused
+   * post shows its error.
    */
-  const deliver = (message: BuilderMessageInput): Promise<SendOutcome> =>
+  const deliver = (message: BuilderMessageInput | CoachContinuation): Promise<SendOutcome> =>
     post.mutateAsync(message).then(
       (): SendOutcome => "delivered",
       (error: Error): SendOutcome => {

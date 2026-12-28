@@ -16,7 +16,7 @@ import type { McpPool } from "../../src/mcp/pool.js";
 import { HEX_MASTER_KEY } from "../helpers/env.js";
 import { TEST_MODEL } from "../helpers/models.js";
 import {
-  inBox, OPERATOR, overWire, PAGE, READ_TOOL, REQUEST_TOOL, SURFACES, TOKEN, type Box, type Json, type NotionMcp, type Surface,
+  CREATED, inBox, OPERATOR, overWire, PAGE, PROPOSE_TOOL, READ_TOOL, REQUEST_TOOL, SURFACES, TOKEN, type Box, type CoachCall, type Json, type NotionMcp, type Surface,
 } from "../helpers/notion-box.js";
 
 const NOTHING_WRITTEN = "Access unavailable. Nothing was written.";
@@ -101,6 +101,28 @@ async function rewriteResult(
   });
 }
 
+const post = (box: Box, surface: Surface, id: string, message: Json) =>
+  box.send("POST", `/api/${surface}/sessions/${id}/messages`, message);
+
+/** Asserts that `message` is refused with `status`, and leaves the session as it was: its log, and no generation. */
+async function assertRefused(box: Box, surface: Surface, id: string, message: Json, status: number): Promise<void> {
+  const state = async () => {
+    const { generation_state, generation_number } = await box.ok("GET", `/api/${surface}/sessions/${id}`);
+    return { generation_state, generation_number, log: await listConversationMessages(box.db, surface, id) };
+  };
+  const before = await state();
+  const refused = await post(box, surface, id, message);
+  assert.equal(refused.statusCode, status, refused.body);
+  assert.deepEqual(await state(), before);
+}
+
+/** The operator's last message as the session's log holds it: its text and its source. */
+async function lastMessage(box: Box, surface: Surface, id: string): Promise<Json> {
+  const row = (await listConversationMessages(box.db, surface, id)).findLast(({ payload }) => payload.role === "user");
+  assert.ok(row);
+  return { content: row.payload.content, source: row.metadata.source };
+}
+
 const BOUND_KEYS = ["request_seq", "org_id", "login_generation", "grant_seq"];
 
 /** A card as a release that bound none of them wrote it. */
@@ -127,13 +149,103 @@ for (const surface of SURFACES) {
       assert.equal(await shownCard(box, surface, id, card.seq), "pending");
     }));
 
-  test(`${surface}: a message that follows no decision is a new request, whatever it says it is`, { timeout: 90_000 }, () =>
+  test(`${surface}: a continuation that carries text is refused, and that text as a message is a new request`, { timeout: 90_000 }, () =>
+    inBox(async (box) => {
+      const id = await box.newSession(surface);
+      await box.grant(surface, id);
+      await assertRefused(box, surface, id, { content: "now read page X", continuation: true }, 422);
+
+      const read = await box.ask(surface, id, READ_TOOL[surface], readOf(box), "now read page X");
+      assert.equal(read.body.error, "access_required");
+      assert.deepEqual(await lastMessage(box, surface, id), { content: "now read page X", source: "ui" });
+      assert.equal(box.calls.length, 0);
+    }));
+
+  test(`${surface}: a continuation that follows no decision is refused`, { timeout: 90_000 }, () =>
+    inBox(async (box) => {
+      const id = await box.newSession(surface);
+      await assertRefused(box, surface, id, { continuation: true }, 409);
+      await box.ask(surface, id, READ_TOOL[surface], readOf(box));
+      await assertRefused(box, surface, id, { continuation: true }, 409);
+    }));
+
+  test(`${surface}: a continuation is refused while a card of the turn waits or is being sent`, { timeout: 90_000 }, () =>
+    inBox(async (box) => {
+      const id = await box.newSession(surface);
+      const card = await box.ask(surface, id, REQUEST_TOOL[surface], requestOf(box));
+      await assertRefused(box, surface, id, { continuation: true }, 409);
+      assert.equal((await answerCard(box, surface, id, card.seq)).statusCode, 200);
+
+      const [first, second] = await box.proposeEach(surface, id, [{}, {}]);
+      assert.ok(first && second);
+      await box.decide(surface, id, first.seq, "decline");
+      await assertRefused(box, surface, id, { continuation: true }, 409);
+      const { answer } = box.provider;
+      box.provider.answer = async (call) => {
+        await assertRefused(box, surface, id, { continuation: true }, 409);
+        return answer(call);
+      };
+      assert.equal((await box.decide(surface, id, second.seq)).json().state, "succeeded");
+      const read = await box.coach(surface, id, READ_TOOL[surface], readOf(box));
+      assert.match(String(read.body.content), /source="connection_tool"/);
+    }));
+
+  test(`${surface}: a continuation is refused once its turn was continued or followed by a message`, { timeout: 90_000 }, () =>
     inBox(async (box) => {
       const id = await box.newSession(surface);
       await box.grant(surface, id);
       await box.coach(surface, id, READ_TOOL[surface], readOf(box));
-      assert.equal((await box.coach(surface, id, READ_TOOL[surface], readOf(box))).body.error, "access_required");
+      await assertRefused(box, surface, id, { continuation: true }, 409);
+
+      await box.grant(surface, id);
+      await box.ask(surface, id, READ_TOOL[surface], readOf(box));
+      await assertRefused(box, surface, id, { continuation: true }, 409);
       assert.equal(box.calls.length, 1);
+    }));
+
+  test(`${surface}: one decision continues the request in the server's words`, { timeout: 90_000 }, () =>
+    inBox(async (box) => {
+      const id = await box.newSession(surface);
+      await box.grant(surface, id);
+      const read = await box.coach(surface, id, READ_TOOL[surface], readOf(box));
+      assert.match(String(read.body.content), /source="connection_tool"/);
+      assert.deepEqual(await lastMessage(box, surface, id), {
+        content: "Granted read access to Notion · Acme. Continue.",
+        source: "continuation",
+      });
+      assert.equal((await box.ask(surface, id, READ_TOOL[surface], readOf(box))).body.error, "access_required");
+    }));
+
+  test(`${surface}: a turn's decisions continue the request in one reply`, { timeout: 90_000 }, () =>
+    inBox(async (box) => {
+      const platformLogin = await box.login(box.notionId, "platform", null);
+      const outcomes = [
+        ["allow_once", `Allowed the Notion write (a page under ${PAGE}); it succeeded. The new page is ${CREATED}. Continue.`],
+        ["decline", `Declined the Notion write (a page under ${PAGE}). Continue without what I declined.`],
+      ] as const;
+      for (const [decision, told] of outcomes) {
+        const id = await box.newSession(surface);
+        await box.grant(surface, id);
+        const [card, write] = await box.turn(
+          surface,
+          id,
+          [
+            [REQUEST_TOOL[surface], { connection_id: platformLogin, reason: "Read the notes." }],
+            [PROPOSE_TOOL[surface], box.writeInput({})],
+          ],
+          { continuation: true },
+        );
+        assert.ok(card && write);
+        assert.equal((await answerCard(box, surface, id, card.seq)).statusCode, 200);
+        assert.equal((await box.decide(surface, id, write.seq, decision)).statusCode, 200);
+        const read = await box.coach(surface, id, READ_TOOL[surface], { ...readOf(box), connection_id: platformLogin });
+        assert.match(String(read.body.content), /source="connection_tool"/);
+        assert.deepEqual(await lastMessage(box, surface, id), {
+          content: `Granted read access to Notion · Acme. ${told}`,
+          source: "continuation",
+        });
+        assert.equal((await box.ask(surface, id, READ_TOOL[surface], readOf(box))).body.error, "access_required");
+      }
     }));
 
   test(`${surface}: the operator's next message expires the cards that wait`, { timeout: 90_000 }, () =>
@@ -215,8 +327,13 @@ for (const surface of SURFACES) {
       if (surface === "studio") {
         await box.db.query("UPDATE studio_sessions SET granted_connection_ids = $2::jsonb WHERE id = $1", [id, JSON.stringify([box.orgLogin])]);
       }
-      assert.equal((await box.coach(surface, id, READ_TOOL[surface], readOf(box))).body.error, "access_required");
-      assert.equal((await box.propose(surface, id)).body.error, "access_required");
+      const unread = await box.turn(
+        surface,
+        id,
+        [[READ_TOOL[surface], readOf(box)], [PROPOSE_TOOL[surface], box.writeInput({})]],
+        { continuation: true },
+      );
+      assert.deepEqual(unread.map(({ body }) => body.error), ["access_required", "access_required"]);
 
       const { id: writing, seq } = await box.waiting(surface);
       await rewriteResult(box, { surface, id: writing, seq }, (content) => unbound(content, 1));
@@ -317,7 +434,7 @@ for (const surface of SURFACES) {
 
       const { seq } = await box.propose(surface, id);
       assert.equal((await box.decide(surface, id, seq, "allow_once", outsider)).statusCode, 404);
-      const message = await box.send("POST", `/api/${surface}/sessions/${id}/messages`, { content: "go on", continuation: true }, outsider);
+      const message = await box.send("POST", `/api/${surface}/sessions/${id}/messages`, { continuation: true }, outsider);
       assert.equal(message.statusCode, 404);
       assert.equal((await box.shown(surface, id, seq)).state, "pending");
       assert.equal(box.calls.length, 0);
@@ -342,12 +459,16 @@ for (const surface of SURFACES) {
     }));
 }
 
-test("a turn that follows a decided Task draft goes on with the request, and one that follows an open draft does not", { timeout: 90_000 }, () =>
+test("a decided Task draft continues the request, and an open one refuses the continuation", { timeout: 90_000 }, () =>
   inBox(async (box) => {
     await box.ok("POST", `/api/guilds/${box.guildId}/agents`, { name: "writer", config: { model: TEST_MODEL, browser: false } });
     const id = await box.newSession("studio");
     await box.grant("studio", id);
-    for (const decision of ["publish", "discard"]) {
+    const outcomes = [
+      ["publish", "Published the draft for writer. Continue."],
+      ["discard", "Discarded the draft for writer. Continue without it."],
+    ] as const;
+    for (const [decision, told] of outcomes) {
       const draft = await box.coach("studio", id, "studio_create_task_draft", {
         agent_id: "writer",
         proposed_content: `Write the plan, then ${decision} it.\n`,
@@ -357,6 +478,7 @@ test("a turn that follows a decided Task draft goes on with the request, and one
       await box.ok("POST", `/api/studio/drafts/${String(draft.body.draft_id)}/${decision}`);
       const read = await box.coach("studio", id, READ_TOOL.studio, readOf(box));
       assert.match(String(read.body.content), /source="connection_tool"/);
+      assert.deepEqual(await lastMessage(box, "studio", id), { content: told, source: "continuation" });
       await box.grant("studio", id);
     }
     await box.coach("studio", id, "studio_create_task_draft", {
@@ -364,8 +486,33 @@ test("a turn that follows a decided Task draft goes on with the request, and one
       proposed_content: "Write nothing.\n",
       rationale: "The plan is done.",
     });
-    assert.equal((await box.coach("studio", id, READ_TOOL.studio, readOf(box))).body.error, "access_required");
+    await assertRefused(box, "studio", id, { continuation: true }, 409);
     assert.equal(box.calls.length, 2);
+  }));
+
+test("Studio's edits and drafts of one turn are told in one reply", { timeout: 90_000 }, () =>
+  inBox(async (box) => {
+    await box.ok("POST", `/api/guilds/${box.guildId}/agents`, { name: "writer", config: { model: TEST_MODEL, browser: false } });
+    const id = await box.newSession("studio");
+    const draft = (content: string): CoachCall => [
+      "studio_create_task_draft",
+      { agent_id: "writer", proposed_content: content, rationale: "The Task has no plan." },
+    ];
+    const [, second, edit] = await box.turn(
+      "studio",
+      id,
+      [draft("Write.\n"), draft("Write the plan.\n"), ["studio_edit_guild", { about: "A desk.", reason: "It has none." }]],
+      { content: "go on" },
+    );
+    assert.ok(second && edit);
+    await box.ok("POST", `/api/studio/drafts/${String(second.body.draft_id)}/publish`);
+    await assertRefused(box, "studio", id, { continuation: true }, 409);
+    await box.ok("POST", `/api/studio/sessions/${id}/edits/${edit.seq}`, { decision: "decline" });
+    await box.coach("studio", id, READ_TOOL.studio, readOf(box));
+    assert.deepEqual(await lastMessage(box, "studio", id), {
+      content: "Published the draft for writer. Declined the edit to desk · about. Continue without what I declined.",
+      source: "continuation",
+    });
   }));
 
 test("a login taken back expires the writes proposed under it, and granting it again does not bring them back", { timeout: 90_000 }, () =>
@@ -373,6 +520,7 @@ test("a login taken back expires the writes proposed under it, and granting it a
     const { id, seq } = await box.waiting("studio");
     const permission = `/api/studio/sessions/${id}/connections/${box.orgLogin}`;
     await box.ok("PUT", permission, { granted: false });
+    assert.equal((await box.shown("studio", id, seq)).state, "expired");
     const card = await box.coach("studio", id, REQUEST_TOOL.studio, requestOf(box));
     assert.equal(card.body.widget, "studio_connection_access");
     await box.ok("PUT", permission, { granted: true });

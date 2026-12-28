@@ -8,7 +8,7 @@ import { coachPollMs, endedGeneration } from "./coachPoll";
 import { api } from "../client";
 import { generatingPollMs } from "./runs";
 import { recipeKeys } from "./recipes";
-import type { StudioMessage } from "../types/studio";
+import type { CoachContinuation, StudioMessage } from "../types/studio";
 import type {
   RecipeRow,
   AccessEdit,
@@ -122,7 +122,7 @@ function useBuilderRefresh(id: string) {
 export function usePostBuilderMessage(id: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: BuilderMessageInput) =>
+    mutationFn: (input: BuilderMessageInput | CoachContinuation) =>
       api<BuilderSession>(`${builderPath(id)}/messages`, { method: "POST", body: input }),
     onMutate: async () => {
       await client.cancelQueries({ queryKey: builderKeys.builder(id) });

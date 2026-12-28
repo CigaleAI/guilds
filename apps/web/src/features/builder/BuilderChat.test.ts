@@ -242,10 +242,7 @@ test("a_refused_message_stays_in_the_composer_a_delivered_one_leaves_it_and_deci
     );
     await settle(() => carryOn?.click());
     await until(() => posted.length === 3, "the coach is carried on");
-    assert.deepEqual(JSON.parse(posted[2] ?? ""), {
-      content: "Granted read access to Notion. Continue.",
-      continuation: true,
-    });
+    assert.deepEqual(JSON.parse(posted[2] ?? ""), { continuation: true });
 
     // Unmounted inside act, React has no work left that would outlive the window.
     await settle(() => mounted.unmount());

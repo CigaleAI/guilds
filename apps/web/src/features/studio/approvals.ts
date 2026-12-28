@@ -31,7 +31,7 @@ export type Approvals = {
   applyAll: () => Promise<number>;
   /** Declines every open request; rejects at the first one refused. */
   declineAll: () => Promise<void>;
-  /** The reply that would carry on the coach, once every request is answered. */
+  /** Every answer in the coach's words, once every request is answered and the coach can be carried on. */
   reply: string | null;
   carryOn: () => void;
   replying: boolean;
@@ -64,7 +64,7 @@ export function useApprovals(
   const live = session?.status === "active" && session.generation_state === "idle";
   const carryOn = () =>
     post.mutate(
-      { content: reply ?? "", continuation: true },
+      { continuation: true },
       {
         onError: (error) =>
           toast({ kind: "error", title: "Couldn't message the coach", description: error.message }),

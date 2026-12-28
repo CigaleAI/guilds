@@ -98,11 +98,7 @@ export type AnyConnectWidget = ConnectWidgetFields & {
 export type ConnectWidget = OrgConnectWidget | AnyConnectWidget;
 
 /** The operator's message to the coach. */
-export type BuilderMessageInput = {
-  content: string;
-  /** Set on the reply that carries the coach on with the request whose cards were answered. */
-  continuation?: true;
-};
+export type BuilderMessageInput = { content: string };
 
 /** One choice of a question card (builder/widgets.ts). */
 export type QuestionOption = { id: string; label: string; description: string };

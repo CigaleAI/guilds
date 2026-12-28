@@ -78,7 +78,7 @@ export async function proposeNotionWrite(
 }
 
 /** The proposal `message` keeps, or null when it keeps none of this session's at this seq. */
-function storedNotionWrite(surface: ConversationKind, message: ConversationMessageRow): StoredNotionWrite | null {
+export function storedNotionWrite(surface: ConversationKind, message: ConversationMessageRow): StoredNotionWrite | null {
   if (message.payload.role !== "tool" || message.metadata.tool_name !== NOTION_WRITE_TOOLS[surface]) {
     return null;
   }
