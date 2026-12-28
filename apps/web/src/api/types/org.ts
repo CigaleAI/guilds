@@ -89,3 +89,31 @@ export type OrgUsage = UsageTotals & {
   archived: UsageTotals | null;
   guilds: (UsageTotals & { id: string; name: string; agents: (UsageTotals & AgentBrief)[] })[];
 };
+
+/**
+ * What a day of the usage trend counts. Tokens are model and `browse` calls' together, `cost_usd` is
+ * the known cost, and each `*_reports` field counts the messages that leave a figure short: on a
+ * subscription, with no known price, with part of their tokens, and with none of them.
+ */
+export type UsageDayCounts = {
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  failed_runs: number;
+  subscription_reports: number;
+  unpriced_reports: number;
+  partial_reports: number;
+  missing_token_reports: number;
+};
+
+/**
+ * One UTC date of the usage trend, `YYYY-MM-DD`: without figures before the server began to count
+ * daily usage, `partial` on the date it began.
+ */
+export type UsageDay = { date: string; in_progress: boolean } & (
+  | ({ coverage: "unavailable" } & { [F in keyof UsageDayCounts]: null })
+  | ({ coverage: "partial" | "complete" } & UsageDayCounts)
+);
+
+/** The usage of the guilds the operator can see over the last 30 UTC dates, oldest first, and when daily counting began. */
+export type UsageTrend = { collection_started_at: string; days: UsageDay[] };

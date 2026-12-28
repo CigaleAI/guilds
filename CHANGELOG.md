@@ -156,6 +156,12 @@ instance's removal resumes only with an `instance_id` in the same request;
 the routine form has an **Instance** select.
 Removing an instance shows the routines it paused without a reload.
 
+**Added.** An extension can import
+`@guildsrun/orchestrator/lib/instance-ids.js`: the `AgentId` and
+`InstanceId` types, and the functions that validate an id and give an
+agent's primary instance
+([Extension points](docs/architecture/extension-points.md#how-an-extending-repository-holds-core)).
+
 **Fixed.** A machine's reserved disk counts an agent's disk cap once per
 instance, each instance having its own home: `allocated_workspace_mib`
 in `GET /api/orgs/:org/machines` and the **Reserved disk** meter count
@@ -351,6 +357,12 @@ start Off, are stored in a few database statements instead of several
 for each tool. The two are stored together: when either cannot be, or
 is stored only in part, the login keeps its previous tools and
 switches and lists its tools again on its next use.
+
+**Added.** **Settings › Usage** charts the last 30 UTC days of the
+guilds you can see: tokens in and out, known spend, and failed runs,
+each with its daily values as a table. `GET /api/usage/daily` returns
+the same figures. Counting starts when the box takes this version;
+earlier days read as unavailable.
 
 **Added.** A **Koyeb** connector reads what runs on Koyeb with a
 Koyeb API token: it lists services, shows a service's status with its

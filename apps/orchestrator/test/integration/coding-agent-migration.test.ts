@@ -71,6 +71,8 @@ async function rewindAgentInstancesMigration(pool: Parameters<typeof applyMigrat
 }
 
 async function rewindSubscriptionOnlyMigration(pool: Parameters<typeof applyMigrations>[0]): Promise<void> {
+  await pool.query("DROP TABLE public.guild_daily_usage");
+  await pool.query("DROP TABLE public.daily_usage_collection");
   await rewindAgentInstancesMigration(pool);
   await pool.query("DROP TABLE public.machine_cleanup");
   await pool.query("DROP TABLE public.video_jobs");

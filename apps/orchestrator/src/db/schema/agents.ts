@@ -279,6 +279,8 @@ export type RunMetadata = {
   browse_integration_off_at?: string;
   /** The Memory versions the run tracks: the one it saw and the one a refusal showed it. */
   memory?: { tracked?: boolean; seen_version?: number; conflict_version?: number };
+  /** Set once the run's failure is counted in its guild's daily usage, so no later completion counts it again. */
+  usage_failure_counted?: true;
 };
 
 export const agents = pgTable(

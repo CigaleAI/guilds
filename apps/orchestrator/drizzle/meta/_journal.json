@@ -281,6 +281,13 @@
       "when": 1797609600000,
       "tag": "0040_agent_instances",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797613200000,
+      "tag": "0041_guild_daily_usage",
+      "breakpoints": true
     }
   ]
 }

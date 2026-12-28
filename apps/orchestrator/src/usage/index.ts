@@ -112,7 +112,7 @@ function countedValue(value: UsageCount | undefined): number {
 }
 
 /** A cost in dollars, rounded to the 8 decimal places a cost is recorded with. */
-function roundedCost(value: number): number {
+export function roundedCost(value: number): number {
   return Number(value.toFixed(8));
 }
 

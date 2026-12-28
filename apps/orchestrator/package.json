@@ -45,6 +45,7 @@
     "./llm/credentials.js": "./src/llm/credentials.ts",
     "./lib/blob-store.js": "./src/lib/blob-store.ts",
     "./lib/ids.js": "./src/lib/ids.ts",
+    "./lib/instance-ids.js": "./src/lib/instance-ids.ts",
     "./lib/lock.js": "./src/lib/lock.ts",
     "./lib/names.js": "./src/lib/names.ts",
     "./machines/index.js": "./src/machines/index.ts",

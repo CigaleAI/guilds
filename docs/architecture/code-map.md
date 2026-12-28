@@ -94,7 +94,7 @@ A repository that extends core holds this one as a submodule
 | `avatars/` | SVG avatars in seven styles: six from [DiceBear](https://www.dicebear.com/) and the clay default (`clay.ts`); `looks.ts` assigns a guild a mascot set and each builder role a look |
 | `issues/` | Guild issues from `report_issue`, their severities, and the statuses an operator sets, each announced to the guild (`operator.ts`). An open blocking issue disables its agent (`db/blocking-issues.ts`) |
 | `notifications/` | The inbox view and its per-user stream |
-| `usage/` | Usage counter keys, deltas, and tree (`index.ts`), and the organisation, guild, and agent listings (`view.ts`) |
+| `usage/` | Usage counter keys, deltas, and tree (`index.ts`), the 30-day series (`daily.ts`), and the organisation, guild, and agent listings and the organisation's trend (`view.ts`) |
 | `studio/` | Prompt Studio: sessions, the coach's tools, drafts and edits, the guild focus, focus pins, the activity ledger, and the runs and routines the inspector reads (`inspector.ts`) ([Prompt Studio](../concepts/prompt-studio.md)) |
 | `builder/` | The guild builder: sessions, tools, widgets, and workspace search ([Guild builder](../concepts/guild-builder.md)) |
 | `recipes/` | The `guilds.recipe` schema, capture, rewrite, validation, and apply ([Recipes](../concepts/recipes.md)) |
@@ -107,7 +107,7 @@ A repository that extends core holds this one as a submodule
 | `cli/` | `seed:system`, `seed:operator`, `migrate`, and `pnpm connector` |
 | `observability/` | Logs, request ids, client-error intake, Sentry, and runtime metrics ([Observability](orchestrator.md#observability)) |
 | `net/` | Outbound HTTP and endpoint validation |
-| `lib/` | Shared helpers with no domain of their own: ids, paths, locks, the clock, JSON and schema decoding, names, emails, numbers, the event queue and the stream event, change actors, an agent's home files, the blob store under attachments and shared files (`blob-store.ts`), and what a forwarding proxy sends upstream (`forwarding.ts`) |
+| `lib/` | Shared helpers with no domain of their own: ids, the branded agent and instance ids (`instance-ids.ts`, [exported to extensions](extension-points.md#how-an-extending-repository-holds-core)), paths, locks, the clock, JSON and schema decoding, names, emails, numbers, the event queue and the stream event, change actors, an agent's home files, the blob store under attachments and shared files (`blob-store.ts`), and what a forwarding proxy sends upstream (`forwarding.ts`) |
 
 ## `apps/web/`
 
