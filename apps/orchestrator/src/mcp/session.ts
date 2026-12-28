@@ -5,7 +5,7 @@ import { keepMatching } from "../lib/decode.js";
 import { isJsonObject, isObjectNode, type JsonObject, type JsonValue } from "../lib/json.js";
 import { assertPublicHost, EndpointError, type HostLookup } from "../net/endpoints.js";
 import { proxyFetch, type FetchFn } from "../net/http.js";
-import { McpError, McpSessionGoneError } from "./errors.js";
+import { McpError, McpReplyBodyError, McpSessionGoneError } from "./errors.js";
 
 export const PROTOCOL_VERSION = "2025-03-26";
 export const LIST_TOOLS_TIMEOUT_MS = 15_000;
@@ -90,13 +90,12 @@ function jsonObjectOf(text: string): JsonObject | null {
   return isJsonObject(parsed) ? parsed : null;
 }
 
-/** The body as a JSON-RPC message, or an `McpError` with the status and the start of the body when it is not JSON. */
+/** The body as a JSON-RPC message, or an `McpReplyBodyError` when it is not JSON. */
 function parsedPayload(contentType: string, response: RpcResponse): JsonRpcMessage | null {
   try {
     return parseMessage(contentType, response.body);
   } catch {
-    const said = response.body.trim().slice(0, 200);
-    throw new McpError(`mcp ${response.status}: ${said || "a body that is not JSON"}`, response.status);
+    throw new McpReplyBodyError(response.status, response.body);
   }
 }
 
