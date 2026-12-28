@@ -21,7 +21,7 @@ export type BuilderTurn = {
 const undecided = (error: Error) =>
   toast({ kind: "error", title: "Couldn't record the decision", description: error.message });
 
-/** The messages the turn is read from, and whether they are read and not being read again. */
+/** The messages the turn is read from, and whether they were read since the page opened and are not being read again. */
 type Conversation = { messages: readonly StudioMessage[]; loaded: boolean };
 
 /** Decides the turn's logins and Notion writes, and carries the coach on once the last is decided. */

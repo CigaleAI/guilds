@@ -116,11 +116,3 @@ test("a turn decided while its inputs are read again is carried on once they are
     assert.equal(await show(settled, true, false), 1);
     assert.equal(await show(settled), 1);
   }));
-
-test("a turn's inputs are loaded once each has data and none is being read", async () => {
-  const { turnInputsLoaded } = await import("./useCarryOnWhenSettled");
-  const read = { data: [], isFetching: false };
-  assert.equal(turnInputsLoaded([read, read]), true);
-  assert.equal(turnInputsLoaded([read, { data: undefined, isFetching: false }]), false);
-  assert.equal(turnInputsLoaded([read, { data: [], isFetching: true }]), false);
-});

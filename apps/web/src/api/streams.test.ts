@@ -499,19 +499,18 @@ function coachRows(count: number): StudioMessage[] {
 type Coach = "builder" | "studio";
 
 /**
- * Mounts a coach session's queries and stream with two rows and a generating session cached,
- * while the server holds four rows and an idle session, runs `check`, and unmounts it.
+ * Mounts a coach session's queries and stream with two rows and a generating session, runs `check`
+ * once the server holds four rows and an idle session, and unmounts it.
  */
 async function withCoachStream(
   coach: Coach,
   check: (mounted: MountedStream<unknown>) => Promise<void>,
 ): Promise<void> {
   const session = { id: "s_1", generation_state: "generating", generation_number: 1 };
+  const held = { rows: coachRows(2), session };
   const nodeFetch = globalThis.fetch;
   globalThis.fetch = async (input) =>
-    Response.json(
-      String(input).endsWith("/messages") ? coachRows(4) : { ...session, generation_state: "idle" },
-    );
+    Response.json(String(input).endsWith("/messages") ? held.rows : held.session);
   try {
     await withStream(
       `/api/${coach}/sessions/s_1/stream`,
@@ -535,7 +534,12 @@ async function withCoachStream(
         };
         return coach === "builder" ? useBuilder : useStudio;
       },
-      check,
+      async (mounted) => {
+        await mounted.settle(() => undefined);
+        held.rows = coachRows(4);
+        held.session = { ...session, generation_state: "idle" };
+        await check(mounted);
+      },
     );
   } finally {
     globalThis.fetch = nodeFetch;

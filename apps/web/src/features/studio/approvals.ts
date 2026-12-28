@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import {
+  studioKeys,
   useDecideEdit,
   useDecideStudioNotionWrite,
   useDraftAction,
@@ -10,6 +11,7 @@ import type { StudioDraft, StudioMessage, StudioSession } from "../../api/types/
 import { toast } from "@guildsrun/ui";
 import { isTurnReady } from "../coach/decisions";
 import { useCarryOnWhenSettled } from "../coach/useCarryOnWhenSettled";
+import { useReadSinceMount } from "../coach/useReadSinceMount";
 import { turnProposals, type Proposal } from "./pendingModel";
 
 /** The coach's open turn, and how the operator answers it from anywhere in the workspace. */
@@ -43,9 +45,17 @@ type ApprovalInputs = {
   session: StudioSession | undefined;
   messages: readonly StudioMessage[] | undefined;
   drafts: readonly StudioDraft[] | undefined;
-  /** Whether all three are read, and none is being read again. */
+  /** Whether all three were read since the page opened, and none is being read again. */
   loaded: boolean;
 };
+
+/** Whether the session, its messages and its drafts were each read since the page opened, and none is being read again. */
+export function useApprovalInputsRead(sessionId: string): boolean {
+  const sessionRead = useReadSinceMount(studioKeys.studio(sessionId));
+  const messagesRead = useReadSinceMount(studioKeys.studioMessages(sessionId));
+  const draftsRead = useReadSinceMount(studioKeys.studioDrafts(sessionId));
+  return sessionRead && messagesRead && draftsRead;
+}
 
 /**
  * One set of answers for the whole workspace: a request decided in the tray, a tab, the chat or

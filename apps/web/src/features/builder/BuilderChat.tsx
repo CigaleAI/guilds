@@ -27,7 +27,7 @@ const noMessages: readonly StudioMessage[] = [];
 type BuilderChatProps = {
   session: BuilderSession;
   messages: StudioMessage[] | undefined;
-  /** Whether the messages are read, and not being read again. */
+  /** Whether the messages were read since the page opened, and are not being read again. */
   loaded: boolean;
   live: LiveTurn | null;
 };

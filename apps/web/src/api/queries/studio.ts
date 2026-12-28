@@ -83,12 +83,13 @@ export function useStudioSessions() {
   });
 }
 
-/** While the coach works, the session is re-read every few seconds; once it reads idle, its conversation and logins are re-read. */
+/** Read each time a page opens it. While the coach works, the session is re-read every few seconds; once it reads idle, its conversation and logins are re-read. */
 export function useStudioSession(id: string) {
   const client = useQueryClient();
   const session = useQuery({
     queryKey: studioKeys.studio(id),
     queryFn: () => api<StudioSession>(studioPath(id)),
+    refetchOnMount: "always",
     refetchInterval: (query) =>
       query.state.data && query.state.data.generation_state !== "idle" ? generatingPollMs : false,
   });
@@ -147,10 +148,12 @@ export function useCreateStudioSession() {
   });
 }
 
+/** The conversation, read each time a page opens it. */
 export function useStudioMessages(id: string, generating: boolean) {
   return useQuery({
     queryKey: studioKeys.studioMessages(id),
     queryFn: () => api<StudioMessage[]>(`${studioPath(id)}/messages`),
+    refetchOnMount: "always",
     refetchInterval: (query) => coachPollMs(query.state.data, generating),
   });
 }
@@ -241,10 +244,12 @@ export function useStudioInspector(id: string, agentId: string | null) {
   });
 }
 
+/** The session's drafts, read each time a page opens them. */
 export function useStudioDrafts(id: string) {
   return useQuery({
     queryKey: studioKeys.studioDrafts(id),
     queryFn: () => api<StudioDraft[]>(`${studioPath(id)}/drafts`),
+    refetchOnMount: "always",
   });
 }
 

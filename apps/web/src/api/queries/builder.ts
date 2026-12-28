@@ -103,10 +103,12 @@ export function useBuilderSession(id: string) {
   return session;
 }
 
+/** The conversation, read each time a page opens it. */
 export function useBuilderMessages(id: string, generating: boolean) {
   return useQuery({
     queryKey: builderKeys.builderMessages(id),
     queryFn: () => api<StudioMessage[]>(`${builderPath(id)}/messages`),
+    refetchOnMount: "always",
     refetchInterval: (query) => coachPollMs(query.state.data, generating),
   });
 }

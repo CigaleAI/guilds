@@ -37,7 +37,9 @@ type ShownTurn = {
   page: CoachPage;
   turn: () => BuilderTurn;
   /** Sets the answer the server keeps on the login request. */
-  keepAnswer: (status: LoginAnswer) => void;
+  keepAnswer: (status: LoginAnswer | null) => void;
+  /** Makes the server fail to answer with the conversation, until an answer is kept. */
+  failReads: () => void;
   sent: CoachContinuation[];
 };
 
@@ -52,14 +54,14 @@ function withLoginTurn(check: (shown: ShownTurn) => Promise<void>): Promise<void
     sent.push(message);
   };
   const loadView = async () => {
-    const { useBuilderMessages } = await import("../../api/queries/builder");
-    const { turnInputsLoaded } = await import("../coach/useCarryOnWhenSettled");
+    const { builderKeys, useBuilderMessages } = await import("../../api/queries/builder");
+    const { useReadSinceMount } = await import("../coach/useReadSinceMount");
     const { useBuilderTurn } = await import("./useBuilderTurn");
     return () => {
       const messages = useBuilderMessages("s_1", false);
       const conversation = {
         messages: messages.data ?? [],
-        loaded: turnInputsLoaded([messages]),
+        loaded: useReadSinceMount(builderKeys.builderMessages("s_1")),
       };
       shown.turn = useBuilderTurn("s_1", conversation, true, send);
       return null;
@@ -74,6 +76,9 @@ function withLoginTurn(check: (shown: ShownTurn) => Promise<void>): Promise<void
       },
       keepAnswer: (status) => {
         replies[messagesPath] = () => Response.json([loginRequest(status)]);
+      },
+      failReads: () => {
+        replies[messagesPath] = () => Response.json({}, { status: 500 });
       },
       sent,
     }),
@@ -97,5 +102,54 @@ test("the last open login answered on the page carries the coach on once", () =>
     await page.settle(() => turn().answerLogin(2, true));
     assert.deepEqual(sent, [{ continuation: true }]);
     await page.settle();
+    assert.deepEqual(sent, [{ continuation: true }]);
+  }));
+
+test("a login decided while the page was closed waits for Continue after a refresh", () =>
+  withLoginTurn(async ({ page, turn, keepAnswer, sent }) => {
+    await page.reopen(() => keepAnswer("declined"));
+    await page.settle(() => page.client.invalidateQueries());
+    assert.deepEqual(sent, []);
+    assert.equal(turn().ready, true);
+
+    await page.settle(() => turn().carryOn());
+    assert.deepEqual(sent, [{ continuation: true }]);
+  }));
+
+test("a login decided elsewhere waits for Continue when the conversation was not read since the page opened", () =>
+  withLoginTurn(async ({ page, turn, keepAnswer, failReads, sent }) => {
+    await page.reopen(failReads);
+    await page.settle(() => page.client.invalidateQueries());
+    assert.equal(turn().ready, false);
+
+    keepAnswer("declined");
+    await page.settle(() => page.client.invalidateQueries());
+    assert.deepEqual(sent, []);
+    assert.equal(turn().ready, true);
+
+    await page.settle(() => turn().carryOn());
+    assert.deepEqual(sent, [{ continuation: true }]);
+  }));
+
+test("an open login read again after a failed read carries the coach on once when it is answered", () =>
+  withLoginTurn(async ({ page, turn, keepAnswer, failReads, sent }) => {
+    await page.reopen(failReads);
+    keepAnswer(null);
+    await page.settle(() => page.client.invalidateQueries());
+
+    keepAnswer("granted");
+    await page.settle(() => turn().answerLogin(2, true));
+    assert.deepEqual(sent, [{ continuation: true }]);
+    await page.settle(() => page.client.invalidateQueries());
+    assert.deepEqual(sent, [{ continuation: true }]);
+  }));
+
+test("an open login answered on a page just reopened carries the coach on once", () =>
+  withLoginTurn(async ({ page, turn, keepAnswer, sent }) => {
+    await page.reopen(() => {});
+    keepAnswer("granted");
+    await page.settle(() => turn().answerLogin(2, true));
+    assert.deepEqual(sent, [{ continuation: true }]);
+    await page.settle(() => page.client.invalidateQueries());
     assert.deepEqual(sent, [{ continuation: true }]);
   }));

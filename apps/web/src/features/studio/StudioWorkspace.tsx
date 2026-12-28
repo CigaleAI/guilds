@@ -27,11 +27,10 @@ import {
 } from "@guildsrun/ui";
 import { AgentsSection } from "./AgentsSection";
 import { ApprovalTray } from "./ApprovalTray";
-import { useApprovals } from "./approvals";
+import { useApprovalInputsRead, useApprovals } from "./approvals";
 import { clearPin, readPin, type StudioPin } from "./investigate";
 import { studioSectionLabel, type StudioSearch } from "./location";
 import { Splitter, useSplitShare } from "../coach/Splitter";
-import { turnInputsLoaded } from "../coach/useCarryOnWhenSettled";
 import { LoginsPopover } from "./LoginsPopover";
 import { SectionBar } from "./SectionBar";
 import { StateSection } from "./state/StateSection";
@@ -72,11 +71,12 @@ function Workspace({ sessionId }: WorkspaceProps) {
   const [pin, setPin] = useState<StudioPin | null>(() => readPin(sessionId));
   const split = useMediaQuery(splitScreen);
   const [pane, setPane] = useState<WorkspacePane>("inspect");
+  const loaded = useApprovalInputsRead(sessionId);
   const approvals = useApprovals(sessionId, {
     session: session.data,
     messages: messages.data,
     drafts: drafts.data,
-    loaded: turnInputsLoaded([session, messages, drafts]),
+    loaded,
   });
 
   const agents = inventory.data ?? [];

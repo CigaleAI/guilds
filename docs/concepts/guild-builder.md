@@ -167,7 +167,10 @@ Once every read access and Notion write card of a turn is decided, the
 coach continues with one reply, which the server writes from the
 decisions. **Continue** carries the coach on when it did not continue by
 itself, as when the turn was settled before the page opened, however
-late the page loads the conversation.
+late the page loads the conversation. The page reads the conversation
+from the server each time it opens. Until that read succeeds, a
+decision it learns of waits for **Continue**: a copy kept from an
+earlier visit, or a refresh that failed, never sends the reply.
 
 Open questions the coach recorded in the design show as a question
 card above the message box. While a card waits for an answer, the

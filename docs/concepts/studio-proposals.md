@@ -128,6 +128,10 @@ every open request. When the last request is decided in the open
 page, the coach's reply goes out by itself. If it fails to send, or
 the turn was settled before the page opened, **Continue** sends it,
 however late the page loads the session, its messages, or its drafts.
+The page reads all three from the server each time it opens. Until
+each read succeeds, a decision it learns of waits for **Continue**: a
+copy kept from an earlier visit, or a refresh that failed, never sends
+the reply.
 
 ### Cards
 

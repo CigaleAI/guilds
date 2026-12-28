@@ -9,21 +9,11 @@ export type CoachTurn = { key: number | null; open: number; ready: boolean };
 /** The turn as last loaded, and whether the coach was carried on from it. */
 type SeenTurn = { key: number | null; open: number; sent: boolean };
 
-/** A query a turn's decisions are read from. */
-type TurnInput = { data: unknown; isFetching: boolean };
-
-/**
- * Whether every query a turn's decisions are read from has its data and none is being read, so an
- * answer missing from them was not given.
- */
-export function turnInputsLoaded(inputs: readonly TurnInput[]): boolean {
-  return inputs.every(({ data, isFetching }) => data !== undefined && !isFetching);
-}
-
 /**
  * Carries the coach on once the turn's last open request is decided while this page watches. A turn
- * already settled when its inputs first load waits for **Continue** instead; what a turn reads
- * while they are not `loaded` is left out of account.
+ * already settled when its inputs are first `loaded` waits for **Continue** instead; what a turn
+ * reads while they are not is left out of account. Inputs are loaded once each was read since the
+ * page opened, and none is being read again.
  */
 export function useCarryOnWhenSettled(
   { key, open, ready }: CoachTurn,

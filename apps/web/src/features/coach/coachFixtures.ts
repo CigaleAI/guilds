@@ -1,3 +1,4 @@
+import type { QueryClient as QueryCacheClient } from "@tanstack/react-query";
 import { Window } from "happy-dom";
 import type { ComponentType } from "react";
 import type { Root } from "react-dom/client";
@@ -28,9 +29,10 @@ export type CoachServer = { replies: Record<string, () => Response>; held: Set<s
 /** A mounted coach page, and what it posted. */
 export type CoachPage = {
   posted: { path: string; body: string }[];
+  client: QueryCacheClient;
   /** Runs `change`, then lets the page's requests and renders finish. */
   settle: (change?: () => unknown) => Promise<void>;
-  /** Unmounts the view and mounts it again over the same query cache. */
+  /** Unmounts the view and mounts it again over the same query cache, while its data is still fresh. */
   reopen: (whileClosed: () => void) => Promise<void>;
 };
 
@@ -80,7 +82,7 @@ export async function withCoachPage(
     // A finite gcTime leaves a timer after the view unmounts that keeps the test running.
     const client = new QueryClient({
       defaultOptions: {
-        queries: { retry: false, gcTime: Infinity },
+        queries: { retry: false, gcTime: Infinity, staleTime: 15_000 },
         mutations: { gcTime: Infinity },
       },
     });
@@ -104,6 +106,7 @@ export async function withCoachPage(
       await open();
       await check({
         posted,
+        client,
         settle,
         reopen: async (whileClosed) => {
           await close();
