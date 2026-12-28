@@ -6,7 +6,7 @@ import { deleteAgent } from "../../src/db/agents.js";
 import type { Database } from "../../src/db/client.js";
 import { deleteGuild, insertGuild, updateGuild } from "../../src/db/guilds.js";
 import { addInstance, detachInstance, setInstanceState } from "../../src/db/instances.js";
-import { insertMember } from "../../src/db/orgs.js";
+import { insertMember, insertOrg } from "../../src/db/orgs.js";
 import {
   appendRunError,
   completeGroupDelivery,
@@ -77,17 +77,20 @@ after(async () => {
 /** A guild with one agent and an active direct run of it. */
 type SeededGuild = { guildId: string; agentId: string; runId: string };
 
-async function seedGuild(visibility: "org" | "private" = "org"): Promise<SeededGuild> {
+async function seedGuild(
+  visibility: "org" | "private" = "org",
+  { orgId, userId } = { orgId: "org_home", userId: "user_operator" },
+): Promise<SeededGuild> {
   created += 1;
   const seeded = { guildId: `guild_daily_${created}`, agentId: `a_daily_${created}`, runId: `r_daily_${created}` };
   await insertGuild(
     database.pool,
-    { guildId: seeded.guildId, name: `daily-${created}`, orgId: "org_home", visibility, creatorUserId: "user_operator" },
+    { guildId: seeded.guildId, name: `daily-${created}`, orgId, visibility, creatorUserId: userId },
     NOON,
   );
   await addTestAgent(
     database.pool,
-    "org_home",
+    orgId,
     { agentId: seeded.agentId, guildId: seeded.guildId, name: `daily-agent-${created}`, config: agentConfig({ browser: false }) },
     NOON,
   );
@@ -428,12 +431,17 @@ describe("daily usage", { concurrency: 1 }, () => {
   });
 
   test("a trend leaves out the dates before counting began and those older than its window", async () => {
-    const { runId } = await seedGuild();
+    const owner = { orgId: "org_daily_trend", userId: "user_daily_trend" };
+    await insertUser(database.pool, { userId: owner.userId, name: "daily-trend-owner" }, NOON);
+    await insertOrg(database.pool, { ...owner, name: "daily-trend", slug: "daily-trend" }, NOON);
+    const { runId } = await seedGuild("org", owner);
     await reply(runId, priced(1, 1, 1), new Date("2027-02-01T12:00:00.000Z"));
     await reply(runId, priced(3, 1, 1), new Date("2027-02-02T12:00:00.000Z"));
     await reply(runId, priced(5, 1, 1), new Date("2027-03-03T12:00:00.000Z"));
     const readTrend = () =>
-      usageTrendForOrg({ db: database.pool }, { id: "org_home" }, "user_operator", new Date("2027-03-03T13:00:00.000Z"));
+      usageTrendForOrg({ db: database.pool }, { id: owner.orgId }, owner.userId, new Date("2027-03-03T13:00:00.000Z"));
+
+    await database.pool.query("UPDATE daily_usage_collection SET started_at = '2027-01-01T00:00:00Z'");
     const whole = await readTrend();
     assert.equal(whole.days[0]?.date, "2027-02-02");
     assert.equal(whole.days[0]?.input_tokens, 3);
