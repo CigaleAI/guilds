@@ -3,7 +3,7 @@
 A preview ([CI](development.md#ci)) can carry a fake Notion and a
 scripted coach model, so a reviewer can walk the Studio and Builder
 Notion flows in the browser: grant a read, allow one write, decline
-one, lose an answer.
+one, lose an answer, connect the login to another workspace.
 
 Both run in one container, `fake-notion`
 (`scripts/preview/fake-notion/`). It belongs to the preview and goes
@@ -30,16 +30,25 @@ proxy, and no seed.
 | Coach model | `local/fake-coach`, on the **local** provider. It is never the organisation's default: choose it when you start a session |
 | Notion login | `conn_previewfakenotion`, account `test-fake-workspace`, an organisation login of the platform's Notion connector |
 | Second login | `conn_previewspoofnotion`, account `test-spoof-workspace`, of the organisation's own server `notion_hq`, which is also named Notion |
-| Parent page | `7e570000-0000-4000-8000-000000000001`, `test-preview-parent` |
+| Parent page | `7e570000-0000-4000-8000-000000000001`, `test-preview-parent`, in `test-fake-workspace` |
 | Notes page | `7e570000-0000-4000-8000-000000000002`, `test-preview-notes`, under the parent page |
+| Second workspace | `test-fake-workspace-b`, with the page `7e570000-0000-4000-8000-0000000000b1`, `test-preview-parent-b`. No login is connected to it at first |
 
 The orchestrator's connector traffic goes through the container's
 proxy (`ADAPTER_PROXY_URL`). The proxy answers
-`http://notion.fake.invalid/mcp` itself and tunnels other hosts. It
+`http://notion.fake.invalid:8084/mcp` itself and tunnels other hosts. It
 refuses private, loopback, and link-local addresses, and Notion's own
 hosts.
 
-The logins hold a random token made for this preview. Page links in
+The fake is also the authorization server of its logins. The
+orchestrator's OAuth requests use no proxy. They reach the fake on a
+network that only the two containers share, where `notion.fake.invalid`
+is its name. The sign-in page opens in the browser at
+`/__fake-notion/authorize` and offers the two workspaces. A login's token
+opens the pages of the workspace it was issued for and no others.
+
+The seeded logins hold a random token made for this preview, and each
+sign-in gets one of its own. The fake issues no refresh token. Page links in
 the cards are shaped like Notion's and open no page.
 
 A restart of the orchestrator gives the platform's Notion connector
@@ -86,6 +95,7 @@ fake: fetch 7e570000-0000-4000-8000-000000000001
 | `fake: create <parent page id> <title> \| <markdown content>` | Proposes a child page |
 | `fake: append <page id> \| <markdown content>` | Proposes text at the end of a page |
 | `fake: write-tool` | Calls Notion's create tool through the read grant |
+| `fake: connect` | In the Builder, shows the card that connects Notion to the organisation |
 | Anything else | Lists the directives and the page ids |
 
 `fake[<connection id>]: …` does the same with another login. After
@@ -100,20 +110,20 @@ applies the write, then:
   after 90 seconds;
 - `test-drop`: closes the connection at once.
 
-## Call log
+## Call log and controls
 
-Open these on the preview's URL, behind its password:
+Open `/__fake-notion/` on the preview's URL, behind its password. The
+page links to the call log and the workspaces, and has a button for each
+`POST` below:
 
 | Request | Does |
 | --- | --- |
-| `GET /__fake-notion/calls` | Shows each tool call that arrived, in order: `total`, `by_tool`, and per call its tool, arguments, and `outcome` (`answered`, `error`, `held`, `dropped`). `tools_list` counts tool listings apart |
+| `GET /__fake-notion/calls` | Shows each tool call that arrived, in order: `total`, `by_tool`, and per call its `workspace` (`null` when its token was refused), tool, arguments, and `outcome` (`answered`, `error`, `held`, `dropped`). `tools_list` counts tool listings apart |
 | `POST /__fake-notion/calls/reset` | Empties the log |
+| `GET /__fake-notion/workspaces` | Shows each workspace's pages, with their content |
+| `POST /__fake-notion/sign-out` | Takes back every token of one workspace, those of both seeded logins included for `test-fake-workspace` |
 
 A call sent twice is in the log twice. The log holds no token.
-
-```bash
-curl -u preview -X POST <preview URL>/__fake-notion/calls/reset
-```
 
 ## Walk
 
@@ -212,10 +222,49 @@ button is **Approve and apply**.
 3. **The apply calls nothing.** Before you grant the login in step 2,
    the log's `total` is 0.
 
+### Connect to another workspace
+
+Do this part after the ones above: it signs out both seeded logins.
+
+1. **Leave an edit pending on each surface.** Open two windows side by
+   side: a Studio session with the guild `preview`, and a Builder session
+   whose recipe was not applied. In each, with a grant, send
+   `fake: create 7e570000-0000-4000-8000-000000000001 test-reconnected | No.`
+   Decide neither card, and keep both windows visible until step 5.
+2. **Sign the login out.** In a third window, open `/__fake-notion/` and
+   choose **Sign out test-fake-workspace**. Then open
+   **Settings › Tools** and choose **Test** on the Notion card with the
+   account `test-fake-workspace`. Pick the search function, enter the
+   query `test`, and choose **Call**: it fails with "connection is
+   disconnected". The login keeps its id, `conn_previewfakenotion`.
+3. **Connect it to the second workspace.** In the third window, start
+   another Builder session with `local/fake-coach` and send
+   `fake: connect`. On the card, choose **Connect Notion**, then
+   **Open sign-in window**, and pick `test-fake-workspace-b`. The card
+   says that Notion is connected, and **Settings › Tools** shows the
+   account `test-fake-workspace-b`.
+4. Open `/__fake-notion/workspaces` and note the pages. On
+   `/__fake-notion/`, choose **Empty the call log**.
+5. **Click the old approvals.** Choose **Allow once** on the Studio
+   card, then on the Builder card. Each reads "Access unavailable.
+   Nothing was written." (state `expired`).
+6. Open `/__fake-notion/calls`: `total` is 0. Open
+   `/__fake-notion/workspaces`: neither workspace has a page named
+   `test-reconnected`, and the pages are those of step 4.
+7. **New access works.** In either session, send `fake: request` with
+   `fake: fetch 7e570000-0000-4000-8000-0000000000b1` on the next line,
+   and grant the read. The coach replies with the second workspace's
+   page.
+
+To walk it again the other way, sign out `test-fake-workspace-b`, use
+its page in step 1, and pick `test-fake-workspace` in step 3.
+
 ### Disconnect
 
 Do this part last: it ends the fake login for the rest of the preview.
-Start the preview again to restore it.
+Start the preview again to restore it. The steps name the workspace the
+login starts with. While it is connected to `test-fake-workspace-b`, use
+that account and its page `7e570000-0000-4000-8000-0000000000b1`.
 
 1. Open two windows side by side: a Studio session, and a Builder
    session whose recipe was not applied. In each, with a grant, send
@@ -230,8 +279,8 @@ Start the preview again to restore it.
    change.
 
 Keep both sessions visible until step 3. A page that reads its
-conversation again after the disconnect shows the card already
-expired, without **Allow once**.
+conversation again after the login was disconnected, or connected again,
+shows the card already expired, without **Allow once**.
 
 ## What needs a live model
 
@@ -252,4 +301,5 @@ container's server and the orchestrator from source, on a database it
 creates on the PostgreSQL at `127.0.0.1:5432`
 (`R1_ADMIN_DATABASE_URL` names another) and drops at the end. It
 takes about two minutes, since one write waits out the 90 seconds. It
-covers neither the browser nor the Compose and Caddy files.
+covers neither the browser nor the Compose and Caddy files, and its
+orchestrator reaches the fake's authorization server through the proxy.

@@ -9,13 +9,14 @@ import {
   nextConversationSeq,
   updateConversationMessage,
 } from "../../src/db/conversations.js";
+import { connectMcp, deleteMcpConnection, getMcpConnection, type McpConnectionRow } from "../../src/db/mcp.js";
 import type { ConversationMessageMetadata } from "../../src/db/schema/index.js";
 import { encryptPayload } from "../../src/credentials/crypto.js";
 import type { McpPool } from "../../src/mcp/pool.js";
 import { HEX_MASTER_KEY } from "../helpers/env.js";
 import { TEST_MODEL } from "../helpers/models.js";
 import {
-  inBox, OPERATOR, overWire, PAGE, READ_TOOL, REQUEST_TOOL, SURFACES, TOKEN, type Box, type Json, type Surface,
+  inBox, OPERATOR, overWire, PAGE, READ_TOOL, REQUEST_TOOL, SURFACES, TOKEN, type Box, type Json, type NotionMcp, type Surface,
 } from "../helpers/notion-box.js";
 
 const NOTHING_WRITTEN = "Access unavailable. Nothing was written.";
@@ -27,6 +28,36 @@ const requestOf = (box: Box): Json => ({ connection_id: box.orgLogin, reason: "R
 /** Connects the organisation's Notion login again, on the row it has. */
 async function reconnect(box: Box): Promise<void> {
   assert.equal(await box.login(box.notionId, "org", "org_home"), box.orgLogin);
+}
+
+/** Makes the organisation's Notion login hold an access token that has expired, in the generation it is in. */
+async function expireAccessToken(box: Box): Promise<void> {
+  const expired = { access_token: TOKEN, refresh_token: "notion-refresh-token", expires_at: "2026-01-01T00:00:00.000Z" };
+  const [ciphertext, nonce] = encryptPayload(expired, Buffer.from(HEX_MASTER_KEY, "hex"));
+  await box.db.query("UPDATE mcp_connections SET ciphertext = $2, nonce = $3 WHERE id = $1", [box.orgLogin, ciphertext, nonce]);
+}
+
+/** Makes the token endpoint refuse every refresh token. */
+function refuseRefreshes(notion: NotionMcp): void {
+  notion.refreshStatus = 400;
+  notion.refreshError = "invalid_grant";
+}
+
+async function storedLogin(box: Box): Promise<McpConnectionRow> {
+  const login = await getMcpConnection(box.db, box.orgLogin);
+  assert.ok(login);
+  return login;
+}
+
+/** Connects the organisation's Notion login to the account `hint` names, on the row it has; the row as stored. */
+async function reconnectTo(box: Box, hint: string): Promise<McpConnectionRow> {
+  const [ciphertext, nonce] = encryptPayload({ access_token: `token of ${hint}` }, Buffer.from(HEX_MASTER_KEY, "hex"));
+  const login = {
+    connectionId: "conn_unused", bindingId: "bind_unused", serverId: box.notionId, ownerScope: "org" as const, ownerId: "org_home",
+    ciphertext, nonce, status: "connected" as const, accountHint: hint,
+  };
+  await connectMcp(box.db, login, new Date());
+  return storedLogin(box);
 }
 
 const answerCard = (box: Box, surface: Surface, id: string, seq: number, headers = OPERATOR) =>
@@ -198,15 +229,68 @@ for (const surface of SURFACES) {
       const id = await box.newSession(surface);
       await box.grant(surface, id);
       const { seq } = await box.propose(surface, id);
-      const expired = { access_token: TOKEN, refresh_token: "notion-refresh-token", expires_at: "2026-01-01T00:00:00.000Z" };
-      const [ciphertext, nonce] = encryptPayload(expired, Buffer.from(HEX_MASTER_KEY, "hex"));
-      await box.db.query("UPDATE mcp_connections SET ciphertext = $2, nonce = $3 WHERE id = $1", [box.orgLogin, ciphertext, nonce]);
+      await expireAccessToken(box);
       notion.revokeToken();
       assert.equal((await box.decide(surface, id, seq)).json().state, "succeeded");
       assert.equal(notion.refreshes, 1);
       const read = await box.coach(surface, id, READ_TOOL[surface], readOf(box));
       assert.match(String(read.body.content), /The plan\./);
       assert.equal(notion.calls(), 2);
+    }));
+
+  test(`${surface}: a refresh refused after its login was connected again leaves the new sign-in as it is`, { timeout: 90_000 }, () =>
+    overWire(async (box, notion) => {
+      const { id, seq } = await box.waiting(surface);
+      await expireAccessToken(box);
+      refuseRefreshes(notion);
+      const before = await storedLogin(box);
+      const reconnected: McpConnectionRow[] = [];
+      notion.duringRefresh = async () => {
+        reconnected.push(await reconnectTo(box, "Beta"));
+      };
+      const decided = await box.decide(surface, id, seq);
+      assert.equal(notion.refreshes, 1);
+      const [beta] = reconnected;
+      assert.ok(beta);
+      assert.notEqual(beta.login_generation, before.login_generation);
+      assert.equal(beta.status, "connected");
+      const stored = await storedLogin(box);
+      assert.equal(stored.account_hint, "Beta");
+      assert.deepEqual(stored, beta);
+      assert.equal(decided.json().state, "failed", decided.body);
+      assert.match(decided.json().outcome.evidence, /connection was reconnected after this call was allowed/);
+      assert.equal(notion.calls(), 0);
+    }));
+
+  test(`${surface}: a refused refresh disconnects the login it was for`, { timeout: 90_000 }, () =>
+    overWire(async (box, notion) => {
+      const { id, seq } = await box.waiting(surface);
+      await expireAccessToken(box);
+      refuseRefreshes(notion);
+      const before = await storedLogin(box);
+      const decided = await box.decide(surface, id, seq);
+      assert.equal(decided.json().state, "failed", decided.body);
+      const after = await storedLogin(box);
+      assert.equal(after.status, "disconnected");
+      assert.deepEqual(after.ciphertext, before.ciphertext);
+      assert.equal(after.account_hint, before.account_hint);
+      assert.equal(after.login_generation, before.login_generation);
+      assert.equal(notion.refreshes, 1);
+      assert.equal(notion.calls(), 0);
+    }));
+
+  test(`${surface}: a refresh refused after its login was deleted fails the write as disconnected`, { timeout: 90_000 }, () =>
+    overWire(async (box, notion) => {
+      const { id, seq } = await box.waiting(surface);
+      await expireAccessToken(box);
+      refuseRefreshes(notion);
+      notion.duringRefresh = async () => {
+        await deleteMcpConnection(box.db, box.orgLogin);
+      };
+      const decided = await box.decide(surface, id, seq);
+      assert.equal(decided.json().state, "failed", decided.body);
+      assert.match(decided.json().outcome.evidence, /connection is disconnected/);
+      assert.equal(notion.calls(), 0);
     }));
 
   test(`${surface}: a write waiting across a restart is allowed once`, { timeout: 90_000 }, () =>

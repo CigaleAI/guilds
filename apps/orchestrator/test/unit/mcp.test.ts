@@ -870,9 +870,11 @@ test("GitHub refusing a GitHub App login's installation disconnects the login", 
     expiry: () => Date.now() + 3_600_000,
     mint: () => new Response(JSON.stringify({ message: "Not Found" }), { status: 404 }),
   });
+  const login = githubLogin(PICKED);
+  db.connections = [login];
   try {
     await assert.rejects(
-      pool.call(githubLogin(PICKED), GITHUB_SERVER, { tool: "list_issues", arguments: {}, caller: OPERATOR_CALLER }),
+      pool.call(login, GITHUB_SERVER, { tool: "list_issues", arguments: {}, caller: OPERATOR_CALLER }),
       McpDisconnectedError,
     );
     assert.deepEqual(db.saved, ["conn_gh:disconnected"]);

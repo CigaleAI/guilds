@@ -130,6 +130,7 @@ remove_preview`,
   assert.ok(removed.includes("network rm guilds-preview-1_instances-hold"));
   assert.ok(removed.includes("network rm guilds-preview-1_runs-history"));
   assert.ok(removed.includes("network rm guilds-preview-1_stale-mcp"));
+  assert.ok(removed.includes("network rm guilds-preview-1_fake-notion"));
 });
 
 /** Runs the script's `up` with these labels and every command it starts with stubbed; the calls of the stubs. */

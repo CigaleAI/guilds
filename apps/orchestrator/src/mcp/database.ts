@@ -1,10 +1,10 @@
 import { getMcpServer, saveOauthClient, type LoadedConnector } from "../connectors/servers.js";
 import { countConnectorCalls, recordConnectorCall } from "../db/connectors.js";
 import {
-  deleteMcpConnection,
+  deleteNeverConnectedMcpConnection,
   getMcpConnection,
   listMcpTools,
-  saveMcpConnection,
+  markMcpConnectionDisconnected,
   saveRefreshedMcpConnection,
   storeMcpToolListing,
   type McpConnectionRow,
@@ -24,9 +24,9 @@ export type McpDatabase = GithubRepositoryRecorder & {
   countConnectorCalls: BoundQuery<typeof countConnectorCalls>;
   recordConnectorCall: BoundQuery<typeof recordConnectorCall>;
   storeMcpToolListing: BoundQuery<typeof storeMcpToolListing>;
-  saveMcpConnection: BoundQuery<typeof saveMcpConnection>;
   saveRefreshedMcpConnection: BoundQuery<typeof saveRefreshedMcpConnection>;
-  deleteMcpConnection: BoundQuery<typeof deleteMcpConnection>;
+  markMcpConnectionDisconnected: BoundQuery<typeof markMcpConnectionDisconnected>;
+  deleteNeverConnectedMcpConnection: BoundQuery<typeof deleteNeverConnectedMcpConnection>;
   saveOauthClient: BoundQuery<typeof saveOauthClient>;
 };
 
@@ -40,9 +40,9 @@ export function mcpDatabase(db: Queryable): McpDatabase {
     countConnectorCalls: bindQuery(db, countConnectorCalls),
     recordConnectorCall: bindQuery(db, recordConnectorCall),
     storeMcpToolListing: bindQuery(db, storeMcpToolListing),
-    saveMcpConnection: bindQuery(db, saveMcpConnection),
     saveRefreshedMcpConnection: bindQuery(db, saveRefreshedMcpConnection),
-    deleteMcpConnection: bindQuery(db, deleteMcpConnection),
+    markMcpConnectionDisconnected: bindQuery(db, markMcpConnectionDisconnected),
+    deleteNeverConnectedMcpConnection: bindQuery(db, deleteNeverConnectedMcpConnection),
     saveOauthClient: bindQuery(db, saveOauthClient),
   };
 }
@@ -82,18 +82,4 @@ export async function authorisedLogin(
     throw new McpLoginReplacedError();
   }
   return login;
-}
-
-export async function markDisconnected(db: Pick<McpDatabase, "saveMcpConnection">, connection: McpConnectionRow): Promise<void> {
-  await db.saveMcpConnection(
-    connection.id,
-    {
-      ciphertext: connection.ciphertext,
-      nonce: connection.nonce,
-      status: "disconnected",
-      accountHint: String(connection.account_hint ?? ""),
-      oauthState: null,
-    },
-    new Date(),
-  );
 }

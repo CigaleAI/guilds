@@ -6,7 +6,7 @@
 #
 #   scripts/preview/fake-notion/smoke.sh
 #
-# Ports 3128, 8082 and 18095 to 18097 must be free. It reads:
+# Ports 3128, 8082, 8084 and 18095 to 18097 must be free. It reads:
 #   R1_ADMIN_DATABASE_URL  the PostgreSQL to create the database on;
 #                          postgresql://agent_platform:agent_platform@127.0.0.1:5432/postgres by default
 set -euo pipefail
@@ -42,7 +42,7 @@ wait_for() { # url
 
 FAKE_NOTION_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
 export FAKE_NOTION_TOKEN
-FAKE_NOTION_BIND=127.0.0.1 node "$here/server.mjs" >"$work/fake-notion.log" 2>&1 &
+FAKE_NOTION_BIND=127.0.0.1 FAKE_NOTION_PUBLIC_URL=http://127.0.0.1:8082 node "$here/server.mjs" >"$work/fake-notion.log" 2>&1 &
 pids+=($!)
 wait_for http://127.0.0.1:8082/calls
 
@@ -69,7 +69,10 @@ pids+=($!)
 export OPENSANDBOX_URL=http://127.0.0.1:18097 OPENSANDBOX_API_KEY=unused SANDBOX_IMAGE=unused
 export HOST=127.0.0.1 PORT=18095 HARNESS_MCP_PORT=18096 MODELS_DEV_URL=
 cd "$repo/apps/orchestrator"
-node --import tsx src/server.ts >"$work/orchestrator.log" 2>&1 &
+# The fake's host has no address here, so the orchestrator's OAuth requests, which use no proxy in the
+# preview, reach it through the fake's proxy too.
+NODE_USE_ENV_PROXY=1 HTTP_PROXY=http://127.0.0.1:3128 NO_PROXY=127.0.0.1,localhost \
+  node --import tsx src/server.ts >"$work/orchestrator.log" 2>&1 &
 pids+=($!)
 base="http://127.0.0.1:$PORT"
 wait_for "$base/health"

@@ -1,5 +1,5 @@
 import { mcpSchema } from "./tools.js";
-import { authorisedLogin, markDisconnected, mcpDatabase, type McpDatabase } from "./database.js";
+import { authorisedLogin, mcpDatabase, type McpDatabase } from "./database.js";
 import type { UsedCredentials } from "./login-auth.js";
 import type { McpPool, McpToolCall } from "./pool.js";
 import { isReadOnlyRemote, type LoadedConnector } from "../connectors/servers.js";
@@ -130,7 +130,8 @@ export async function redactionsAfterCall(
 
 /**
  * Retires a login that stopped working: disconnected, or deleted when it never connected, as
- * `failure` says, and forgotten by the pool when the box has one.
+ * `failure` says, and forgotten by the pool when the box has one. A login that has left the
+ * generation of `connection` is left as it is.
  */
 export async function retireLogin(
   pool: Pick<McpPool, "forget"> | null,
@@ -139,12 +140,13 @@ export async function retireLogin(
   failure: LoginFailure,
 ): Promise<void> {
   const database = mcpDatabase(db);
-  if (RETIRED_AS[failure] === "deleted") {
-    await database.deleteMcpConnection(connection.id);
-  } else {
-    await markDisconnected(database, connection);
+  const retired =
+    RETIRED_AS[failure] === "deleted"
+      ? await database.deleteNeverConnectedMcpConnection(connection)
+      : await database.markMcpConnectionDisconnected(connection, new Date());
+  if (retired !== null) {
+    pool?.forget(connection.id);
   }
-  pool?.forget(connection.id);
 }
 
 /** What a login that stopped working is retired through, built once from the app's services. */

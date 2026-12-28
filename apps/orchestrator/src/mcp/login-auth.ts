@@ -11,9 +11,9 @@ import { mintLoginToken, RepositoryAccessError, type RepositoryToken } from "../
 import type { JsonObject, JsonValue } from "../lib/json.js";
 import type { FetchFn } from "../net/http.js";
 import { accessExpired, isGithubApp, OAuthReauthError, refreshConnection, TOKEN_FIELDS } from "../oauth/index.js";
-import { McpDisconnectedError, McpError } from "./errors.js";
+import { McpDisconnectedError, McpError, McpLoginReplacedError } from "./errors.js";
 import type { McpSession, SessionHeaders } from "./session.js";
-import { markDisconnected, type McpDatabase } from "./database.js";
+import type { McpDatabase } from "./database.js";
 
 /**
  * What a login's session sends: the headers, and the credential one of them carries, empty when none
@@ -165,9 +165,15 @@ async function mintGithubAppToken(pool: SessionPool, connection: McpConnectionRo
   }
 }
 
-/** Disconnects the login and throws the disconnected error. */
+/**
+ * Disconnects the login and throws the disconnected error. A login that has left the generation of
+ * `connection` keeps its row and its session, and `McpLoginReplacedError` is thrown.
+ */
 async function disconnectLogin(pool: SessionPool, connection: McpConnectionRow): Promise<never> {
-  await markDisconnected(pool.database, connection);
+  const disconnected = await pool.database.markMcpConnectionDisconnected(connection, new Date());
+  if (disconnected === null && (await pool.database.getMcpConnection(connection.id)) !== null) {
+    throw new McpLoginReplacedError();
+  }
   pool.drop(connection.id);
   throw new McpDisconnectedError("connection is disconnected");
 }

@@ -27,6 +27,7 @@ import {
   FAKE_NOTION_URL,
   NOTION_CONNECTION_ID,
   SPOOF_CONNECTION_ID,
+  WORKSPACE_ID,
 } from "./fixture.mjs";
 
 /** A login to seed: its fixed id, the account it shows, and the payload its connector's auth stores. */
@@ -92,7 +93,7 @@ async function connectToFake(server: LoadedConnector | null, login: SeededLogin)
 // No expiry and no refresh token: the orchestrator sends the token as it is and never renews it.
 await connectToFake(await getMcpServerBySlug(db, "notion"), {
   connectionId: NOTION_CONNECTION_ID,
-  accountHint: "test-fake-workspace",
+  accountHint: WORKSPACE_ID,
   credentials: tokenPayload({ access_token: token }, now),
 });
 

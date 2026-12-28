@@ -7,6 +7,7 @@ import {
   connectMcp,
   getMcpConnection,
   INITIAL_LOGIN_GENERATION,
+  markMcpConnectionDisconnected,
   saveMcpConnection,
   saveMcpSignIn,
   saveRefreshedMcpConnection,
@@ -67,6 +68,10 @@ test("a login's generation changes when it is connected again, and not when its 
     assert.equal(await saveRefreshedMcpConnection(db, again, { ...SIGN_IN, ciphertext: Buffer.from("late") }, now), null);
     const stored = await getMcpConnection(db, first.id);
     assert.deepEqual(stored?.ciphertext, SIGN_IN.ciphertext);
+    assert.equal(await markMcpConnectionDisconnected(db, again, now), null);
+    assert.deepEqual(await getMcpConnection(db, first.id), stored);
+    const disconnected = await markMcpConnectionDisconnected(db, signedIn, now);
+    assert.deepEqual(disconnected, { ...stored, status: "disconnected" });
 
     await db.query("UPDATE mcp_connections SET settings = '{}'::jsonb WHERE id = $1", [first.id]);
     assert.equal((await getMcpConnection(db, first.id))?.login_generation, INITIAL_LOGIN_GENERATION);

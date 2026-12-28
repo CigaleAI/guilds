@@ -403,7 +403,8 @@ For an OAuth connector, the pool refreshes an expired access token
 before any adapter code runs. A 401 gets one refresh and one retry,
 from an adapter or a remote, except on the `tools/call` of `callOnce`.
 A refresh that needs a new authorization
-marks the login disconnected.
+marks the login disconnected, while it is still in the generation that
+was refreshed ([Login generation](#login-generation)).
 
 ### State hooks
 
@@ -473,7 +474,7 @@ is used, which is enough for loopback. Notion rejects a non-loopback
    bindings intact.
 
 A refresh uses the stored client. `invalid_grant` marks the login
-disconnected.
+disconnected and keeps its stored credentials and account hint.
 
 ### Login generation
 
@@ -488,8 +489,12 @@ two apart. It is an opaque value under the key `login_generation` of
 | A new login, or one connected or signed in again | A new one, in the same statement as the credentials |
 | A token refresh, a settings save, a repository or folder pick | Unchanged |
 
-A refresh is stored only while the login is still in the generation that
-was refreshed, so a late one does not overwrite a new sign-in. The key is
+What an operation on a login leads to is stored only while the login is
+still in the generation the operation read, so a late one does not change
+a new sign-in. This holds for a refresh's tokens, for the disconnection
+of a login that stopped working, and for the deletion of one whose first
+sign-in failed. A call whose refresh is refused after the login was
+connected again fails without being sent. The key is
 never in what the API returns, and a settings save that names it does not
 change it. The coaches' Notion grants and write proposals are bound to it
 ([Notion authority](../concepts/studio-proposals.md#notion-authority)).

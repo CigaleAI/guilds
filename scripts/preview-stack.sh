@@ -72,6 +72,7 @@ remove_preview() {
   docker network rm "${project}_instances-hold" >/dev/null 2>&1 || true
   docker network rm "${project}_runs-history" >/dev/null 2>&1 || true
   docker network rm "${project}_stale-mcp" >/dev/null 2>&1 || true
+  docker network rm "${project}_fake-notion" >/dev/null 2>&1 || true
   docker image rm "$ORCHESTRATOR_IMAGE" >/dev/null 2>&1 || true
   rm -f "$tree/$hash_file"
   # PostgreSQL's files can belong to another user on Linux.

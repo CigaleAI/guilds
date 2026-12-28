@@ -1,10 +1,10 @@
-// The fake Notion MCP server: an in-memory workspace, the four tools the coaches reach, and a log of
-// every tools/call that arrives. It gives out no MCP session, and an unauthorised call is logged like
+// The fake Notion MCP server: in-memory workspaces, the four tools the coaches reach, and a log of
+// every tools/call that arrives, with the workspace it reached. It gives out no MCP session, and an unauthorised call is logged like
 // any other, so a call sent twice always shows as two entries.
 
 import { randomUUID } from "node:crypto";
 import { text } from "node:stream/consumers";
-import { SEEDED_PAGES } from "./fixture.mjs";
+import { WORKSPACES } from "./fixture.mjs";
 
 const PAGE_ID = { type: "string", description: "Notion page id." };
 
@@ -73,10 +73,8 @@ function pageKey(id) {
   return String(id).replaceAll("-", "").toLowerCase();
 }
 
-/** The workspace's tools by name, over pages of its own. */
-function workspaceTools() {
-  const pages = new Map(SEEDED_PAGES.map((page) => [pageKey(page.id), { ...page }]));
-
+/** A workspace's tools by name, over its `pages`. */
+function workspaceTools(pages) {
   function requirePage(id) {
     const page = pages.get(pageKey(id));
     if (!page) {
@@ -143,13 +141,18 @@ function sendJson(res, status, body) {
   res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
 }
 
-/** The fake server for logins that hold `token`: its HTTP handler, and its call log. */
-export function fakeNotion(token) {
-  const tools = workspaceTools();
+/** The fake server for logins that hold one of `tokens`, each with its workspace: its HTTP handler, its call log, and its pages. */
+export function fakeNotion(tokens) {
+  const workspaces = new Map(
+    WORKSPACES.map(({ id, pages: seeded }) => {
+      const pages = new Map(seeded.map((page) => [pageKey(page.id), { ...page }]));
+      return [id, { pages, tools: workspaceTools(pages) }];
+    }),
+  );
   let calls = [];
   let listings = 0;
 
-  function runTool(tool, args) {
+  function runTool(tools, tool, args) {
     try {
       if (!Object.hasOwn(tools, tool)) {
         throw new ToolError(`unknown tool ${tool}`);
@@ -165,21 +168,22 @@ export function fakeNotion(token) {
   }
 
   /** Logs the call and runs it; a write whose answer is lost still changes the workspace. */
-  function answerCall(message, authorised, res) {
+  function answerCall(message, workspace, res) {
     const { name: tool, arguments: args = {} } = message.params;
     const call = {
       seq: calls.length + 1,
       at: new Date().toISOString(),
+      workspace,
       tool,
       arguments: args,
       outcome: "error",
     };
     calls.push(call);
-    if (!authorised) {
+    if (workspace === null) {
       sendJson(res, 401, { error: "unauthorized" });
       return;
     }
-    const result = runTool(tool, args);
+    const result = runTool(workspaces.get(workspace).tools, tool, args);
     call.outcome = lostAnswer(tool, args) ?? (result.isError ? "error" : "answered");
     if (call.outcome === "dropped") {
       res.destroy();
@@ -207,10 +211,10 @@ export function fakeNotion(token) {
         return;
       }
       const message = JSON.parse(await text(req));
-      const authorised = req.headers.authorization === `Bearer ${token}`;
+      const workspace = tokens.get(req.headers.authorization?.replace(/^Bearer /, "")) ?? null;
       if (message.method === "tools/call") {
-        answerCall(message, authorised, res);
-      } else if (!authorised) {
+        answerCall(message, workspace, res);
+      } else if (workspace === null) {
         sendJson(res, 401, { error: "unauthorized" });
       } else if (message.id === undefined) {
         res.writeHead(202).end();
@@ -228,6 +232,9 @@ export function fakeNotion(token) {
         byTool[tool] = (byTool[tool] ?? 0) + 1;
       }
       return { total: calls.length, by_tool: byTool, tools_list: listings, calls };
+    },
+    readWorkspaces() {
+      return [...workspaces].map(([id, { pages }]) => ({ id, pages: [...pages.values()] }));
     },
     resetCalls() {
       calls = [];

@@ -26,6 +26,11 @@ back to an earlier version, first follow
 ([SEC-108](docs/architecture/security-register.md#sec-108--a-notion-grant-or-card-could-outlive-the-request-it-was-given-for),
 [SEC-109](docs/architecture/security-register.md#sec-109--connecting-a-login-again-could-send-an-approved-notion-call-to-another-workspace)).
 
+**Fixed.** Connecting a login again while a token refresh of its old
+sign-in is under way keeps the new sign-in. A refused refresh put the old
+account back and disconnected the login
+([SEC-110](docs/architecture/security-register.md#sec-110--a-late-failure-could-overwrite-a-login-connected-again)).
+
 **Fixed.** What a login's server answers a Studio or Builder coach, an
 error included, is redacted against every credential the call used, as
 well as the tokens the login holds before and after it. The log line of

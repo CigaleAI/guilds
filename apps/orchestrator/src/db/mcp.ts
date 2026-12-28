@@ -454,6 +454,26 @@ export async function saveRefreshedMcpConnection(
 }
 
 /**
+ * Marks a login that stopped working disconnected, with its credentials and account hint kept. A
+ * login that is gone, or whose generation is no longer `stopped`'s, is left as it is: null.
+ */
+export async function markMcpConnectionDisconnected(
+  pool: Queryable,
+  stopped: Pick<McpConnectionRow, "id" | "login_generation">,
+  now: Date,
+): Promise<McpConnectionRow | null> {
+  const result = await pool.query<McpConnectionRow>(
+    `UPDATE mcp_connections
+     SET status = 'disconnected', oauth_state = NULL, updated_at = $2
+     WHERE id = $1
+       AND COALESCE(settings->>'${LOGIN_GENERATION_KEY}', '${INITIAL_LOGIN_GENERATION}') = $3
+     RETURNING ${MCP_CONNECTION_COLUMNS}`,
+    [stopped.id, stamp(now), stopped.login_generation],
+  );
+  return result.rows[0] ?? null;
+}
+
+/**
  * Stores a login's settings, with the status and the account hint the patch gives; an absent
  * status, or an absent or empty hint, keeps the stored one. The login stays in its generation, whatever
  * the settings say.
@@ -576,6 +596,21 @@ export async function deleteMcpConnection(
   const result = await pool.query<DeletedMcpConnectionRow>(
     `DELETE FROM mcp_connections WHERE id = $1 RETURNING id`,
     [connectionId],
+  );
+  return result.rows[0] ?? null;
+}
+
+/** Deletes a login whose first sign-in failed. One whose generation is no longer `failed`'s is left as it is: null. */
+export async function deleteNeverConnectedMcpConnection(
+  pool: Queryable,
+  failed: Pick<McpConnectionRow, "id" | "login_generation">,
+): Promise<DeletedMcpConnectionRow | null> {
+  const result = await pool.query<DeletedMcpConnectionRow>(
+    `DELETE FROM mcp_connections
+     WHERE id = $1
+       AND COALESCE(settings->>'${LOGIN_GENERATION_KEY}', '${INITIAL_LOGIN_GENERATION}') = $2
+     RETURNING id`,
+    [failed.id, failed.login_generation],
   );
   return result.rows[0] ?? null;
 }

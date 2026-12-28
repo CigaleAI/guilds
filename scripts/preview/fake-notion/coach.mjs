@@ -6,7 +6,7 @@ import {
   COACH_MODEL,
   NOTION_CONNECTION_ID,
   PARENT_PAGE_ID,
-  SEEDED_PAGES,
+  WORKSPACES,
 } from "./fixture.mjs";
 
 const RESULT_MAX_CHARS = 600;
@@ -23,14 +23,18 @@ const HELP = [
   "- `fake: create <parent page id> <title> | <markdown content>`",
   "- `fake: append <page id> | <markdown content>`",
   "- `fake: write-tool`",
+  "- `fake: connect`, in the Builder",
   "",
   "A message can hold several, one per line. After a card, the next runs once you decide it.",
   "",
   `\`fake[<connection id>]: ...\` names another login than \`${NOTION_CONNECTION_ID}\`.`,
   "",
-  "Pages:",
-  "",
-  ...SEEDED_PAGES.map((page) => `- \`${page.id}\` ${page.title}`),
+  ...WORKSPACES.flatMap(({ id, pages }) => [
+    `Pages of \`${id}\`:`,
+    "",
+    ...pages.map((page) => `- \`${page.id}\` ${page.title}`),
+    "",
+  ]),
 ].join("\n");
 
 function readCall(tool, args) {
@@ -68,6 +72,7 @@ const DIRECTIVES = new Map([
         pages: [{ properties: { title: "test-write-tool" }, content: "Never written." }],
       }),
   ],
+  ["connect", () => ({ tool: "ask_org_connection", arguments: { server_ref: "notion", reason: REASON } })],
 ]);
 
 function textOf(content) {

@@ -10,6 +10,7 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-110](#sec-110--a-late-failure-could-overwrite-a-login-connected-again) | A late failure could overwrite a login connected again | Fixed 2026-12-28 |
 | [SEC-109](#sec-109--connecting-a-login-again-could-send-an-approved-notion-call-to-another-workspace) | Connecting a login again could send an approved Notion call to another workspace | Fixed 2026-12-28 |
 | [SEC-108](#sec-108--a-notion-grant-or-card-could-outlive-the-request-it-was-given-for) | A Notion grant or card could outlive the request it was given for | Fixed 2026-12-28 |
 | [SEC-94](#sec-94--a-coachs-notion-call-could-store-or-show-a-secret-its-redaction-missed) | A coach's Notion call could store or show a secret its redaction missed | Fixed 2026-12-26 |
@@ -106,6 +107,42 @@ its date (the code that held the issue is removed).
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
 
+## SEC-110 — A late failure could overwrite a login connected again
+
+**Status:** fixed 2026-12-28.
+
+**Found:** 2026-12-28, in the review of the coaches' Notion access.
+
+**Exposure:** a login that stops working is disconnected, from the row
+an operation read before it failed. The write named the login by id
+alone and stored that row's credentials and account hint. When the
+operator connected the login to another account in between, a refused
+token refresh of the old sign-in put the old credentials and account
+back over the new ones and disconnected the login, in the new sign-in's
+generation. A failed first sign-in could delete the login the same way.
+
+**Fix:** disconnecting a login that stopped working changes its status
+alone, and only while the login is in the generation of the row that
+failed (`markMcpConnectionDisconnected` in
+`apps/orchestrator/src/db/mcp.ts`). Deleting a login whose first sign-in
+failed has the same condition (`deleteNeverConnectedMcpConnection`). This
+covers a refused refresh, a GitHub App installation that is gone, a
+sign-in that did not finish, and a new token login its server refuses. A
+login in another generation keeps its row and its pooled session. The
+call that failed ends with `McpLoginReplacedError` and is not sent.
+
+**Residual risk:** two refreshes of one sign-in at the same time can
+still end with the login disconnected, when the provider refuses the
+second. The login then has to be connected once more.
+
+**Regression test:** "a refresh refused after its login was connected
+again leaves the new sign-in as it is", "a refused refresh disconnects
+the login it was for", and "a refresh refused after its login was deleted
+fails the write as disconnected", each for Studio and the Builder, in
+`apps/orchestrator/test/integration/notion-request-scope.test.ts`;
+"leaves_a_login_that_was_connected_again_when_retiring_it_as_…", for each
+failure, in `apps/orchestrator/test/integration/mcp-service.test.ts`.
+
 ## SEC-109 — Connecting a login again could send an approved Notion call to another workspace
 
 **Status:** fixed 2026-12-28.
@@ -133,9 +170,6 @@ sign-in is discarded instead of overwriting it.
 - A login connected again after the call's row was read does not stop the
   call. It goes out with the credentials that were approved, to the
   workspace that was approved.
-- A refresh refused with `invalid_grant` while the login is connected
-  again can mark the new sign-in disconnected. The login then has to be
-  connected once more.
 - Access a workspace's owner changes inside Notion does not change the
   generation.
 - Code older than this fix connects a login again without a new

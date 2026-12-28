@@ -1,6 +1,6 @@
 # scripts/preview/Caddyfile for a preview with the fake Notion
 # (docker-compose.preview-fake-notion.yml): the same site and password, and under /__fake-notion/ the
-# fake Notion's call log.
+# fake Notion's pages: its controls, call log, workspaces and sign-in.
 :80 {
 	basic_auth {
 		preview {$PREVIEW_PASSWORD_HASH}

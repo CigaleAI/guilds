@@ -33,6 +33,10 @@ export async function startNotionMcp(accessToken: string, answer: (call: RpcRequ
     refreshes: 0,
     /** The status a token refresh is answered with. */
     refreshStatus: 200,
+    /** The OAuth error a token refresh is answered with when its status is not 200. */
+    refreshError: "temporarily_unavailable",
+    /** What happens between a token refresh's arrival and its answer. */
+    duringRefresh: async (): Promise<void> => {},
     /** What `initialize` is answered with instead of a new session, when set. */
     initializeReply: null as CallReply | null,
     accessToken,
@@ -99,8 +103,9 @@ export async function startNotionMcp(accessToken: string, answer: (call: RpcRequ
       answerRpc(request, response, JSON.parse(body) as RpcRequest);
     } else if (pathname === "/token") {
       state.refreshes += 1;
+      await state.duringRefresh();
       if (state.refreshStatus !== 200) {
-        sendJson(response, state.refreshStatus, { error: "temporarily_unavailable" });
+        sendJson(response, state.refreshStatus, { error: state.refreshError });
         return;
       }
       state.accessToken = randomUUID();

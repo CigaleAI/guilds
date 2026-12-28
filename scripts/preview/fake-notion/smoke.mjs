@@ -9,10 +9,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   COACH_MODEL,
   FAKE_NOTION_HOST,
+  FAKE_NOTION_PORT,
   NOTES_PAGE_ID,
   NOTION_CONNECTION_ID,
+  OTHER_PARENT_PAGE_ID,
+  OTHER_WORKSPACE_ID,
   PARENT_PAGE_ID,
   SPOOF_CONNECTION_ID,
+  WORKSPACE_ID,
 } from "./fixture.mjs";
 
 const [base, log] = process.argv.slice(2);
@@ -127,6 +131,7 @@ async function walkWrites(surface, session) {
   });
   assert.deepEqual(calls.by_tool, { "notion-create-pages": 1, "notion-update-page": 1 });
   assert.equal(calls.total, 2);
+  assert.deepEqual(calls.calls.map((call) => call.workspace), [WORKSPACE_ID, WORKSPACE_ID]);
   step(`${surface} call log`, JSON.stringify(calls.by_tool));
 }
 
@@ -170,6 +175,70 @@ function connectStatus(target) {
   });
 }
 
+/** A write each of `sessions` waits on the operator with: a page `title` under `parentId`. */
+async function stageWrites(sessions, parentId, title) {
+  const staged = [];
+  for (const [surface, session] of Object.entries(sessions)) {
+    const seq = await session.propose(`fake: create ${parentId} test-${surface}-${title} | No.`);
+    staged.push({ surface, session, seq });
+  }
+  return staged;
+}
+
+/** Allows each of the `staged` writes, and checks that it expired and that no call arrived. */
+async function expectExpired(staged, when) {
+  const lapsed = await callsOf(async () => {
+    for (const { surface, session, seq } of staged) {
+      const { state, outcome } = await session.settle(seq, "allow_once");
+      assert.equal(state, "expired");
+      assert.equal(outcome.message, "Access unavailable. Nothing was written.");
+      step(`${surface} create, allowed after the ${when}`, `${state}, ${outcome.message}`);
+    }
+  });
+  assert.equal(lapsed.total, 0);
+  step(`call log after the ${when}`, `${lapsed.total} calls`);
+}
+
+/** The Notion login as the operator app reads it. */
+const readLogin = () => send("GET", `${base}/api/mcp/connections/${NOTION_CONNECTION_ID}`);
+
+/** Has the fake take back the tokens of `workspace`, and a test call on the login find out. */
+async function signOut(workspace) {
+  const signedOut = await fetch(`${log}/sign-out`, { method: "POST", body: new URLSearchParams({ workspace }) });
+  assert.equal(signedOut.status, 200);
+  const tested = await fetch(`${base}/api/mcp/connections/${NOTION_CONNECTION_ID}/call`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tool: "notion-search", arguments: { query: "test" } }),
+  });
+  assert.equal(tested.status, 409, await tested.text());
+  assert.equal((await readLogin()).status, "disconnected");
+  step(`sign-out of ${workspace}`, "the login is disconnected");
+}
+
+/** Connects the login to `workspace` from the Builder's connect card, through the fake's sign-in page. */
+async function reconnect(orgId, workspace) {
+  const connecting = await openSession("builder");
+  const { result } = await connecting.say("fake: connect");
+  assert.equal(result.connect_now, true, JSON.stringify(result));
+  const started = await send("POST", `${base}/api/mcp/connections`, {
+    mcp_server_id: result.server.id,
+    owner_scope: "org",
+    owner_id: orgId,
+  });
+  assert.equal(started.id, NOTION_CONNECTION_ID);
+  const page = await (await fetch(started.authorization_url)).text();
+  const links = [...page.matchAll(/href="([^"]+)"/g)].map(([, href]) => new URL(href, started.authorization_url));
+  const picked = links.find((link) => link.searchParams.get("workspace") === workspace);
+  const returned = await fetch(picked);
+  assert.equal(returned.status, 200, await returned.text());
+  assert.ok(returned.url.startsWith(`${base}/api/mcp/oauth/callback`), returned.url);
+  const login = await readLogin();
+  assert.equal(login.status, "connected");
+  assert.equal(login.account_hint, workspace);
+  step("reconnected through the connect card", `${login.id}, ${login.account_hint}`);
+}
+
 for (const [target, status] of [
   [`${FAKE_NOTION_HOST}:80`, 200],
   ["127.0.0.1:5432", 403],
@@ -179,6 +248,10 @@ for (const [target, status] of [
   assert.equal(await connectStatus(target), status, target);
   step(`proxy CONNECT ${target}`, status);
 }
+
+const direct = await fetch(`http://127.0.0.1:${FAKE_NOTION_PORT}/.well-known/oauth-protected-resource/mcp`);
+assert.equal(direct.status, 200);
+step("the authorization server without the proxy", direct.status);
 
 const guild = await send("POST", `${base}/api/guilds`, { name: "preview" });
 const studio = await openSession("studio", guild.id);
@@ -250,21 +323,22 @@ const unread = await appliedStudio.say(`fake: fetch ${PARENT_PAGE_ID}`);
 assert.equal(unread.result.error, "access_required");
 step("the Builder grant in the applied guild's Studio", unread.result.error);
 
-// Last: nothing brings the login back.
-const staged = [];
+const [org] = await send("GET", `${base}/api/orgs`);
+const beforeReconnect = await stageWrites({ studio, builder }, PARENT_PAGE_ID, "reconnected");
+await signOut(WORKSPACE_ID);
+await reconnect(org.id, OTHER_WORKSPACE_ID);
+const untouched = await send("GET", `${log}/workspaces`);
+await expectExpired(beforeReconnect, "reconnect");
+assert.deepEqual(await send("GET", `${log}/workspaces`), untouched);
+step("workspaces after the reconnect", "unchanged");
 for (const [surface, session] of Object.entries({ studio, builder })) {
-  const seq = await session.propose(`fake: create ${PARENT_PAGE_ID} test-${surface}-disconnected | No.`);
-  staged.push({ surface, session, seq });
+  const read = await session.sayGranted(`fake: fetch ${OTHER_PARENT_PAGE_ID}`);
+  assert.match(read.result.content, /test-preview-parent-b/);
+  step(`${surface} reads after a new grant`, OTHER_WORKSPACE_ID);
 }
+
+// Last: nothing brings the login back.
+const beforeDisconnect = await stageWrites({ studio, builder }, OTHER_PARENT_PAGE_ID, "disconnected");
 const disconnected = await fetch(`${base}/api/mcp/connections/${NOTION_CONNECTION_ID}`, { method: "DELETE" });
 assert.equal(disconnected.status, 204);
-const lapsed = await callsOf(async () => {
-  for (const { surface, session, seq } of staged) {
-    const { state, outcome } = await session.settle(seq, "allow_once");
-    assert.equal(state, "expired");
-    assert.equal(outcome.message, "Access unavailable. Nothing was written.");
-    step(`${surface} create, allowed after the disconnect`, `${state}, ${outcome.message}`);
-  }
-});
-assert.equal(lapsed.total, 0);
-step("call log after the disconnect", `${lapsed.total} calls`);
+await expectExpired(beforeDisconnect, "disconnect");
