@@ -174,8 +174,11 @@ one's `workspace_mib`.
   **Unavailable**, and the day it began is partial. Partial tokens
   read **at least**; missing ones **incomplete data**, or **tokens not
   reported** when the day has no others. Usage without a price reads
-  **price unavailable** or **no subscription price**, never $0. Each
-  chart holds its **Daily values** as a table.
+  **price unavailable** or **no subscription price**, never $0. The
+  highest day's figure above a chart's bars reads **at least** when any
+  day's tokens or prices are incomplete, or **tokens not reported** or
+  **no known spend** when nothing is known. Each chart holds its
+  **Daily values** as a table.
 - The **run flow** in a run's transcript shows the tokens and cost of
   each step and of the whole generation, and a reply its own. A harness
   turn's partial tokens read **at least**, and a turn with none

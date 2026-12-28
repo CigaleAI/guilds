@@ -120,7 +120,7 @@ test("the spend chart marks the days that hold usage without a price", () => {
     countedDay("2026-12-25", { unpriced_reports: 1 }),
   ]);
   assert.deepEqual(chart.days.map((day) => day.isIncomplete), [false, true, true]);
-  assert.equal(chart.peakText, "$0.25");
+  assert.equal(chart.peakText, "at least $0.25");
   assert.equal(
     chart.summary,
     "Known spend: $0.25, price unavailable for 1 call, no subscription price for 1 turn.",
@@ -144,6 +144,31 @@ test("the spend chart marks the days that hold a turn that reported no tokens", 
   assert.equal(chart.summary, "Known spend: $0.25, no subscription price for 2 turns.");
 });
 
+test("a peak of nothing known is not a zero", () => {
+  const days = [
+    countedDay("2026-12-24"),
+    countedDay("2026-12-25", { subscription_reports: 1, missing_token_reports: 1 }),
+  ];
+  assert.equal(tokensChart(days).peakText, "tokens not reported");
+  assert.equal(spendChart(days).peakText, "no known spend");
+});
+
+test("a peak beside an incomplete day is a lower bound", () => {
+  const days = [
+    countedDay("2026-12-24", { input_tokens: 123, cost_usd: 1.23 }),
+    countedDay("2026-12-25", { subscription_reports: 1, missing_token_reports: 1 }),
+  ];
+  assert.equal(tokensChart(days).peakText, "at least 123");
+  assert.equal(spendChart(days).peakText, "at least $1.23");
+});
+
+test("the peak of an idle window is a plain zero", () => {
+  const days = [unavailable, countedDay("2026-12-24"), countedDay("2026-12-25")];
+  assert.equal(tokensChart(days).peakText, "0");
+  assert.equal(spendChart(days).peakText, "$0");
+  assert.equal(failedRunsChart(days).peakText, "0");
+});
+
 test("the failed runs chart counts failures alone", () => {
   const chart = failedRunsChart([
     countedDay("2026-12-23", { failed_runs: 2, partial_reports: 1, unpriced_reports: 1 }),
@@ -152,4 +177,5 @@ test("the failed runs chart counts failures alone", () => {
   assert.equal(chart.summary, "Failed runs: 3.");
   assert.equal(chart.incompleteNote, null);
   assert.equal(chart.peak, 2);
+  assert.equal(chart.peakText, "2");
 });

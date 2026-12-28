@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Window } from "happy-dom";
 import type { Root } from "react-dom/client";
 import type { Identity } from "../../api/identity";
-import type { Org, UsageTotals, UsageTrend } from "../../api/types/org";
+import type { Org, UsageDayCounts, UsageTotals, UsageTrend } from "../../api/types/org";
 
 const now = "2026-01-01T00:00:00.000Z";
 
@@ -234,4 +234,86 @@ test("a trend that fails to load leaves the totals, is retried alone, and is kep
     }
     await window.happyDOM.close();
   }
+});
+
+const idle: UsageDayCounts = {
+  input_tokens: 0,
+  output_tokens: 0,
+  cost_usd: 0,
+  failed_runs: 0,
+  subscription_reports: 0,
+  unpriced_reports: 0,
+  partial_reports: 0,
+  missing_token_reports: 0,
+};
+
+/** The peak each chart shows above its bars and the one its description names, by chart title. */
+async function renderedPeaks(days: Partial<UsageDayCounts>[]) {
+  const { default: React, createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+  const { orgKeys } = await import("../../api/queries/org");
+  const { IdentityContext } = await import("../../app/identity");
+  const { UsageTrendCharts } = await import("./UsageTrendCharts");
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+  const trend: UsageTrend = {
+    collection_started_at: "2026-12-20T10:00:00+00:00",
+    days: days.map((counts, index) => ({
+      date: `2026-12-${24 + index}`,
+      in_progress: index === days.length - 1,
+      coverage: "complete",
+      ...idle,
+      ...counts,
+    })),
+  };
+  client.setQueryData(orgKeys.usageTrend("o1", "u1"), trend);
+  // Components are compiled here, outside Vite, with the classic JSX transform.
+  Object.defineProperty(globalThis, "React", { value: React, configurable: true });
+  try {
+    const markup = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(
+          IdentityContext.Provider,
+          { value: identityIn("o1") },
+          createElement(UsageTrendCharts),
+        ),
+      ),
+    );
+    const charts = markup.matchAll(
+      /role="img" aria-label="(.+?) per UTC day, .*?Highest day: (.*?)\. [^"]*"[^>]*><span[^>]*>(.*?)<\/span>/g,
+    );
+    return Object.fromEntries(
+      [...charts].map(([, title, described, visible]) => [title, { described, visible }]),
+    );
+  } finally {
+    Reflect.deleteProperty(globalThis, "React");
+  }
+}
+
+function peak(text: string) {
+  return { described: text, visible: text };
+}
+
+test("each chart shows and describes the same peak, qualified when a day is incomplete", async () => {
+  const unreportedTurn = { subscription_reports: 1, missing_token_reports: 1 };
+  assert.deepEqual(await renderedPeaks([{}, unreportedTurn]), {
+    Tokens: peak("tokens not reported"),
+    "Known spend (USD)": peak("no known spend"),
+    "Failed runs": peak("0"),
+  });
+  assert.deepEqual(await renderedPeaks([{ input_tokens: 1234, cost_usd: 1.23 }, unreportedTurn]), {
+    Tokens: peak(`at least ${new Intl.NumberFormat().format(1234)}`),
+    "Known spend (USD)": peak("at least $1.23"),
+    "Failed runs": peak("0"),
+  });
+});
+
+test("the charts of an idle window show and describe zeros", async () => {
+  assert.deepEqual(await renderedPeaks([{}, {}]), {
+    Tokens: peak("0"),
+    "Known spend (USD)": peak("$0"),
+    "Failed runs": peak("0"),
+  });
 });

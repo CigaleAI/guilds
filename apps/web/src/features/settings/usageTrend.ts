@@ -42,6 +42,7 @@ export type TrendChart = {
   days: TrendChartDay[];
   /** The highest value of any day, which the bars are scaled to; 0 when nothing was counted. */
   peak: number;
+  /** The peak in words: a lower bound when a day is incomplete, and never a zero then. */
   peakText: string;
   /** Each series over every day with figures. */
   summary: string;
@@ -143,6 +144,17 @@ function peakOf(days: TrendChartDay[]): number {
   return Math.max(0, ...days.flatMap((day) => day.values ?? []));
 }
 
+/** The peak as `format` writes it; when a day is incomplete, "at least" that, or `nothingKnown` for a peak of 0. */
+function peakTextOf(
+  days: TrendChartDay[],
+  format: (value: number) => string,
+  nothingKnown: string,
+): string {
+  const peak = peakOf(days);
+  if (!days.some((day) => day.isIncomplete)) return format(peak);
+  return peak > 0 ? `at least ${format(peak)}` : nothingKnown;
+}
+
 function summaryOf(days: UsageDay[], series: TrendSeries[]): string {
   const total = sumCounts(days.filter(isCounted));
   return series.map((item) => `${item.label}: ${item.text(total)}.`).join(" ");
@@ -169,13 +181,12 @@ export function tokensChart(days: UsageDay[]): TrendChart {
     series,
     (counts) => counts.partial_reports > 0 || counts.missing_token_reports > 0,
   );
-  const peak = peakOf(chartDays);
   return {
     title: "Tokens",
     series,
     days: chartDays,
-    peak,
-    peakText: count.format(peak),
+    peak: peakOf(chartDays),
+    peakText: peakTextOf(chartDays, count.format, "tokens not reported"),
     summary: summaryOf(days, series),
     incompleteNote: chartDays.some((day) => day.isIncomplete) ? "Some tokens not reported" : null,
   };
@@ -191,13 +202,12 @@ export function spendChart(days: UsageDay[]): TrendChart {
     series,
     (counts) => counts.unpriced_reports > 0 || counts.subscription_reports > 0,
   );
-  const peak = peakOf(chartDays);
   return {
     title: "Known spend (USD)",
     series,
     days: chartDays,
-    peak,
-    peakText: formatCost(peak),
+    peak: peakOf(chartDays),
+    peakText: peakTextOf(chartDays, formatCost, "no known spend"),
     summary: summaryOf(days, series),
     incompleteNote: chartDays.some((day) => day.isIncomplete) ? "Some usage has no price" : null,
   };
