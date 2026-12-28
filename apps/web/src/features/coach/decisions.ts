@@ -1,6 +1,6 @@
 import type { ConversationMessageMetadata, LoginAnswer } from "../../api/types/studio";
 
-/** The operator's answers to a coach's requests, in the words the coach reads. */
+/** Where a coach's requests stand, and the words their cards show. */
 
 /** A login as a request names it: its server and its account, each when known. */
 export type NamedLogin = {
@@ -14,8 +14,19 @@ export function connectionLabel(connection: NamedLogin): string {
   return connection.account_hint ? `${name} · ${connection.account_hint}` : name;
 }
 
-/** The operator's answer to one request, in the words the coach reads. */
-export type RequestDecision = { accepted: boolean; line: string };
+/** How a decided request ended. */
+export type RequestOutcome = { accepted: boolean };
+
+/**
+ * Where a request stands. `open` waits on the operator; `sending` was allowed and waits on Notion;
+ * `decided` carries its outcome; `replaced` was superseded in the same turn and needs no answer.
+ */
+export type RequestStanding = {
+  state: "open" | "sending" | "decided" | "replaced";
+  outcome: RequestOutcome | null;
+};
+
+export const openStanding: RequestStanding = { state: "open", outcome: null };
 
 /** The answer kept on a request to read a login; null while it waits. */
 export function loginAnswer(metadata: ConversationMessageMetadata | null): LoginAnswer | null {
@@ -30,16 +41,10 @@ export const loginAnswerLabel: Record<LoginAnswer, string> = {
   expired: "Expired: ask the coach again",
 };
 
-const loginLines: Record<LoginAnswer, (login: string) => string> = {
-  granted: (login) => `Granted read access to ${login}.`,
-  declined: (login) => `Declined read access to ${login}.`,
-  withdrawn: (login) => `Took back read access to ${login}.`,
-  expired: (login) => `The request to read ${login} expired.`,
-};
-
-/** The answer to a login the coach asked to read through. */
-export function loginDecision(connection: NamedLogin, answer: LoginAnswer): RequestDecision {
-  return { accepted: answer === "granted", line: loginLines[answer](connectionLabel(connection)) };
+/** Where a request to read a login stands, by the answer kept on it. */
+export function loginStanding(answer: LoginAnswer | null): RequestStanding {
+  if (answer === null) return openStanding;
+  return { state: "decided", outcome: { accepted: answer === "granted" } };
 }
 
 /** How long a grant from an access card lasts, by the card's version. */
@@ -49,17 +54,10 @@ export function readGrantTerm(version: number | undefined): string {
     : "This session only.";
 }
 
-/**
- * The one reply that answers every request a turn made, so the coach continues once with all of
- * them decided; null while any request is still open.
- */
-export function batchReply(decisions: readonly (RequestDecision | null)[]): string | null {
-  const all = decisions.filter((decision) => decision !== null);
-  if (!all.length || all.length < decisions.length) return null;
-  const next = all.some((decision) => !decision.accepted)
-    ? all.length === 1
-      ? "Continue without it."
-      : "Continue without what I declined."
-    : "Continue.";
-  return [...all.map((decision) => decision.line), next].join(" ");
+/** Whether the coach can continue: a request of its turn is decided, and none is open or sending. */
+export function isTurnReady(requests: readonly Pick<RequestStanding, "state">[]): boolean {
+  return (
+    requests.some(({ state }) => state === "decided") &&
+    requests.every(({ state }) => state === "decided" || state === "replaced")
+  );
 }

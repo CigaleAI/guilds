@@ -164,8 +164,9 @@ for them:
   writes](studio-proposals.md#notion-writes)).
 
 Once every read access and Notion write card of a turn is decided, the
-coach continues with one reply. **Continue** sends that reply when it
-did not go out by itself.
+coach continues with one reply, which the server writes from the
+decisions. **Continue** carries the coach on when it did not continue by
+itself.
 
 Open questions the coach recorded in the design show as a question
 card above the message box. While a card waits for an answer, the

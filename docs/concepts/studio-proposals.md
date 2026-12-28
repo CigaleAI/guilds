@@ -414,7 +414,9 @@ Notion write. The app sends `{ "continuation": true }` to
 `POST …/messages`, without `content`. Under the session's lock the server
 writes the reply the coach reads from the decisions stored for the cards
 after the last user message, one line each, and stores it as the user
-message. It is refused, and nothing is recorded or started:
+message. The server alone writes that reply; the app tracks each card's
+outcome and whether the turn is ready to continue. A continuation is
+refused, and nothing is recorded or started:
 
 | Status | When |
 |---|---|
@@ -637,7 +639,7 @@ those of the row.
 | `apps/orchestrator/src/studio/notion-writes.ts` | Allowing and declining a Studio session's Notion writes |
 | `apps/orchestrator/src/connectors/servers.ts` | `isReadOnlyRemote`, `isPlatformNotion`, `isVerifiedNotion` |
 | `apps/web/src/api/types/studio.ts`, `apps/web/src/api/wire.ts` | Each request as the app reads it from its tool result, and `parseStudioWidget`, which reads it from the result's text |
-| `apps/web/src/features/studio/pendingModel.ts` | The turn's requests: where each lands and what was answered |
+| `apps/web/src/features/studio/pendingModel.ts` | The turn's requests: where each lands, where it stands, and its outcome |
 | `apps/web/src/features/studio/approvals.ts` | Deciding requests from anywhere, and continuing the coach once they are decided |
 | `apps/web/src/features/studio/ProposalCards.tsx`, `ApprovalTray.tsx`, `chatModel.ts` | The cards and the header tray, and each request's title and apply button by kind |
-| `apps/web/src/features/coach/NotionWriteReview.tsx`, `notionWriteModel.ts` | The review of a Notion write both coaches show, its words, and what the coach is told |
+| `apps/web/src/features/coach/NotionWriteReview.tsx`, `notionWriteModel.ts` | The review of a Notion write both coaches show, its words, and where the write stands |

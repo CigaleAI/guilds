@@ -233,10 +233,10 @@ type EditStatusProps = { proposal: Proposal; view: StudioEdit | undefined };
 
 /** How an edit was answered, or, while it waits, that the live content changed under it. */
 function EditStatus({ proposal, view }: EditStatusProps) {
-  if (proposal.decision) {
+  if (proposal.outcome) {
     return (
-      <Outcome accepted={proposal.decision.accepted}>
-        {proposal.decision.accepted
+      <Outcome accepted={proposal.outcome.accepted}>
+        {proposal.outcome.accepted
           ? `Applied${view?.applied_version ? ` as v${view.applied_version}` : ""}`
           : "Declined"}
       </Outcome>

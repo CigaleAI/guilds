@@ -1,5 +1,4 @@
 import type {
-  DraftWidget,
   EditKind,
   EditTarget,
   EditWidget,
@@ -8,7 +7,6 @@ import type {
   StudioWidget,
 } from "../../api/types/studio";
 import { parseStudioWidget } from "../../api/wire";
-import type { RequestDecision } from "../coach/decisions";
 
 /**
  * What an edit changes, in words: "wallet · Memory", "wallet · access", "wallet · Daily sweep", a
@@ -41,30 +39,6 @@ export function applyLabel(edit: EditWidget["edit"]): string {
   if (edit.action === "create") return `Create ${noun}`;
   if (edit.action === "delete") return `Delete ${noun}`;
   return "Apply edit";
-}
-
-/** What became of a draft: the outcome of the last version the operator saw. */
-export type DraftOutcome = "published" | "edited" | "discarded";
-
-const DRAFT_LINES: Record<DraftOutcome, (agent: string) => string> = {
-  published: (agent) => `Published the draft for ${agent}.`,
-  edited: (agent) => `Edited and published the draft for ${agent}.`,
-  discarded: (agent) => `Discarded the draft for ${agent}.`,
-};
-
-/** A draft's answer in the words the coach reads. */
-export function draftDecision(widget: DraftWidget, outcome: DraftOutcome): RequestDecision {
-  return { accepted: outcome !== "discarded", line: DRAFT_LINES[outcome](widget.agent.name) };
-}
-
-/** An edit's answer when it was applied. */
-export function acceptedDecision(widget: EditWidget): RequestDecision {
-  return { accepted: true, line: `Applied the edit to ${editTargetLabel(widget.edit)}.` };
-}
-
-/** An edit's answer when it was turned down. */
-export function declinedDecision(widget: EditWidget): RequestDecision {
-  return { accepted: false, line: `Declined the edit to ${editTargetLabel(widget.edit)}.` };
 }
 
 /** A tool result that asks the operator to decide: an edit to apply, a login to grant, a draft. */

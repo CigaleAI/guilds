@@ -8,8 +8,9 @@ import {
 } from "../../api/queries/studio";
 import type { StudioDraft, StudioMessage, StudioSession } from "../../api/types/studio";
 import { toast } from "@guildsrun/ui";
+import { isTurnReady } from "../coach/decisions";
 import { useCarryOnWhenSettled } from "../coach/useCarryOnWhenSettled";
-import { turnProposals, turnReply, type Proposal } from "./pendingModel";
+import { turnProposals, type Proposal } from "./pendingModel";
 
 /** The coach's open turn, and how the operator answers it from anywhere in the workspace. */
 export type Approvals = {
@@ -31,8 +32,8 @@ export type Approvals = {
   applyAll: () => Promise<number>;
   /** Declines every open request; rejects at the first one refused. */
   declineAll: () => Promise<void>;
-  /** Every answer in the coach's words, once every request is answered and the coach can be carried on. */
-  reply: string | null;
+  /** Whether a request of the turn is decided and none is open or sending, so the coach can be carried on. */
+  ready: boolean;
   carryOn: () => void;
   replying: boolean;
 };
@@ -60,7 +61,7 @@ export function useApprovals(
     [messages, allDrafts, granted],
   );
   const open = proposals.filter((proposal) => proposal.state === "open");
-  const reply = turnReply(proposals);
+  const ready = isTurnReady(proposals);
   const live = session?.status === "active" && session.generation_state === "idle";
   const carryOn = () =>
     post.mutate(
@@ -71,7 +72,7 @@ export function useApprovals(
       },
     );
   useCarryOnWhenSettled(
-    { key: proposals[0]?.seq ?? null, open: open.length, reply },
+    { key: proposals[0]?.seq ?? null, open: open.length, ready },
     live && !post.isPending,
     carryOn,
   );
@@ -115,7 +116,7 @@ export function useApprovals(
       return alone.length;
     },
     declineAll: () => settleEach(open, false),
-    reply,
+    ready,
     carryOn,
     replying: post.isPending,
   };

@@ -144,7 +144,7 @@ One directory per area. The screens are in the
 | `tables/` | The Tables page and the State › Tables sub-tabs |
 | `studio/` | Prompt Studio: the workspace and its sections, with `activity/`, `state/`, `tabs/`, and `tools/` |
 | `builder/` | The guild builder |
-| `coach/` | What Studio and Builder share: the coach log, the split, the reply that answers a turn's requests (`decisions.ts`, `useCarryOnWhenSettled.ts`), and the review of a Notion write (`NotionWriteReview.tsx`) |
+| `coach/` | What Studio and Builder share: the coach log, the split, where a turn's requests stand and when the coach continues (`decisions.ts`, `useCarryOnWhenSettled.ts`), and the review of a Notion write (`NotionWriteReview.tsx`) |
 | `recipes/` | Recipe library, recipe page, apply preview, checklist, and the plan a recipe is reviewed as (`plan/`) |
 | `admin/` | Connector catalog and registry, platform keys, and users |
 | `settings/` | Organisation settings and its members |

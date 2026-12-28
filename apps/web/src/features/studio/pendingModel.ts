@@ -1,4 +1,3 @@
-import type { NotionWriteProposal } from "../../api/types/notionWrites";
 import type {
   AccessWidget,
   ConversationMessageMetadata,
@@ -10,36 +9,27 @@ import type {
   StudioMessage,
   StudioWidget,
 } from "../../api/types/studio";
+import { editTargetLabel, widgetOf } from "./chatModel";
 import {
-  acceptedDecision,
-  declinedDecision,
-  draftDecision,
-  editTargetLabel,
-  widgetOf,
-} from "./chatModel";
-import {
-  batchReply,
   connectionLabel,
   loginAnswer,
-  loginDecision,
-  type RequestDecision,
+  loginStanding,
+  openStanding,
+  type RequestStanding,
 } from "../coach/decisions";
-import { notionWriteDecision, notionWriteLabel } from "../coach/notionWriteModel";
+import { notionWriteLabel, notionWriteStanding } from "../coach/notionWriteModel";
 import type { StudioSearch, StudioSection } from "./location";
 
 /** Where a proposal is decided in the workspace: a section, the Logins popover, or its own card for a Notion write. */
 export type ProposalPlace = StudioSection | "logins" | "notion";
 
 /**
- * One request of the coach's latest turn. `open` waits on the operator; `decided` carries the
- * answer the coach reads; `sending` was allowed and waits on Notion; `replaced` is a draft the
- * coach superseded in the same turn, which needs no answer of its own.
+ * One request of a coach's turn: where it stands, and where the operator decides it. Only a draft
+ * is ever `replaced`, by a later one the coach wrote.
  */
-export type Proposal = {
+export type Proposal = RequestStanding & {
   seq: number;
   widget: StudioWidget;
-  state: "open" | "sending" | "decided" | "replaced";
-  decision: RequestDecision | null;
   place: ProposalPlace;
   agentId: string | null;
   /** Where Show opens it; null for a login or a Notion write, which change nothing in the workspace. */
@@ -53,12 +43,10 @@ export type Proposal = {
   login: LoginAnswer | null;
 };
 
-type Settled = Pick<Proposal, "state" | "decision"> & {
+type Settled = RequestStanding & {
   draft?: StudioDraft | null;
-  login?: LoginAnswer;
+  login?: LoginAnswer | null;
 };
-
-const open: Settled = { state: "open", decision: null };
 
 /** The tool messages after the operator's last message: the requests the turn is waiting on. */
 function turnRequests(messages: readonly StudioMessage[]): ProposalRequest[] {
@@ -72,13 +60,10 @@ function turnRequests(messages: readonly StudioMessage[]): ProposalRequest[] {
   });
 }
 
-function editState(widget: EditWidget, metadata: ConversationMessageMetadata): Settled {
+function editState(metadata: ConversationMessageMetadata): Settled {
   const status = metadata.edit_status;
-  if (status === undefined) return open;
-  return {
-    state: "decided",
-    decision: status === "applied" ? acceptedDecision(widget) : declinedDecision(widget),
-  };
+  if (status === undefined) return openStanding;
+  return { state: "decided", outcome: { accepted: status === "applied" } };
 }
 
 function loginState(
@@ -89,8 +74,7 @@ function loginState(
   const id = widget.connection.id;
   const inSession = widget.version === undefined && id !== undefined && granted.includes(id);
   const login = loginAnswer(metadata) ?? (inSession ? "granted" : null);
-  if (login === null) return open;
-  return { state: "decided", decision: loginDecision(widget.connection, login), login };
+  return { ...loginStanding(login), login };
 }
 
 /**
@@ -112,20 +96,10 @@ export function draftHead(drafts: readonly StudioDraft[], draftId: string): Stud
 function draftState(widget: DraftWidget, drafts: readonly StudioDraft[]): Settled {
   const head = draftHead(drafts, widget.draft_id);
   if (!head || head.status === "draft" || head.status === "conflicted") {
-    return { ...open, draft: head };
+    return { ...openStanding, draft: head };
   }
-  if (head.status === "superseded") return { state: "replaced", decision: null, draft: head };
-  if (head.status === "discarded") {
-    return { state: "decided", decision: draftDecision(widget, "discarded"), draft: head };
-  }
-  const outcome = head.id === widget.draft_id ? "published" : "edited";
-  return { state: "decided", decision: draftDecision(widget, outcome), draft: head };
-}
-
-function notionWriteState(proposal: NotionWriteProposal): Settled {
-  if (proposal.state === "pending") return open;
-  if (proposal.state === "approved_sending") return { state: "sending", decision: null };
-  return { state: "decided", decision: notionWriteDecision(proposal) };
+  if (head.status === "superseded") return { state: "replaced", outcome: null, draft: head };
+  return { state: "decided", outcome: { accepted: head.status !== "discarded" }, draft: head };
 }
 
 type Placed = Pick<Proposal, "place" | "agentId" | "location">;
@@ -216,8 +190,8 @@ function settle(
 ): Settled {
   if (widget.kind === "draft") return draftState(widget, drafts);
   if (widget.kind === "access") return loginState(widget, metadata, granted);
-  if (widget.kind === "notion_write") return notionWriteState(widget.proposal);
-  return editState(widget, metadata);
+  if (widget.kind === "notion_write") return notionWriteStanding(widget.proposal.state);
+  return editState(metadata);
 }
 
 /** A request the coach made: its tool message seq, what it asks, and what is stored on it. */
@@ -252,17 +226,11 @@ export function proposalsOf(
       widget,
       ...placeOf(widget),
       state: settled.state,
-      decision: settled.decision,
+      outcome: settled.outcome,
       draft: settled.draft ?? null,
       login: settled.login ?? null,
     };
   });
-}
-
-/** The one reply that tells the coach every answer; null while any proposal is open. */
-export function turnReply(proposals: readonly Proposal[]): string | null {
-  const answered = proposals.filter((proposal) => proposal.state !== "replaced");
-  return batchReply(answered.map((proposal) => proposal.decision));
 }
 
 /** How many open proposals each key holds, such as each section or each agent. */

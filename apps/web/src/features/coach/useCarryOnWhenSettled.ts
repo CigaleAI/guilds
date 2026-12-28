@@ -1,18 +1,18 @@
 import { useEffect, useRef } from "react";
 
 /**
- * The requests of a coach's latest turn: the seq of the first, how many wait on the operator, and
- * the reply that answers them all, null until every one is decided.
+ * The requests of a coach's latest turn: the seq of the first, how many are still to be decided,
+ * and whether the coach can continue: one is decided and none is open or sending.
  */
-export type CoachTurn = { key: number | null; open: number; reply: string | null };
+export type CoachTurn = { key: number | null; open: number; ready: boolean };
 
 /**
- * Sends the reply once the turn's last open request is decided while this page watches. A turn
+ * Carries the coach on once the turn's last open request is decided while this page watches. A turn
  * that was already settled when the page opened waits for **Continue** instead.
  */
 export function useCarryOnWhenSettled(
-  { key, open, reply }: CoachTurn,
-  ready: boolean,
+  { key, open, ready }: CoachTurn,
+  idle: boolean,
   carryOn: () => void,
 ) {
   const seen = useRef<{ key: number | null; open: number; sent: boolean }>({
@@ -24,7 +24,7 @@ export function useCarryOnWhenSettled(
     const previous = seen.current;
     const sameTurn = previous.key === key;
     const settledNow = sameTurn && previous.open > 0 && open === 0;
-    const send = settledNow && !previous.sent && reply !== null && ready;
+    const send = settledNow && !previous.sent && ready && idle;
     if (send) carryOn();
     seen.current = {
       key,

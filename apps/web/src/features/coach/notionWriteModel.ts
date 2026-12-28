@@ -1,5 +1,5 @@
 import type { NotionWriteProposal, NotionWriteState } from "../../api/types/notionWrites";
-import type { RequestDecision } from "./decisions";
+import { openStanding, type RequestStanding } from "./decisions";
 
 /** What the operator is told before allowing a write, by the coach that proposed it. */
 export const notionWriteWarning: Record<NotionWriteProposal["surface"], string> = {
@@ -45,39 +45,17 @@ export function notionWriteStatus(state: NotionWriteState): NotionWriteStatus | 
   return statuses[state];
 }
 
-/** The new page's id for the coach; its log may hold a stub in the place of the proposal. */
-function createdPage(proposal: NotionWriteProposal): string {
-  const id = proposal.write.operation === "create_page" ? proposal.outcome?.page_id : null;
-  return id ? ` The new page is ${id}.` : "";
-}
+const standings: Record<NotionWriteState, RequestStanding> = {
+  pending: openStanding,
+  approved_sending: { state: "sending", outcome: null },
+  succeeded: { state: "decided", outcome: { accepted: true } },
+  failed: { state: "decided", outcome: { accepted: false } },
+  uncertain: { state: "decided", outcome: { accepted: true } },
+  declined: { state: "decided", outcome: { accepted: false } },
+  expired: { state: "decided", outcome: { accepted: false } },
+};
 
-/**
- * How a proposed write ended, in the words the coach reads; null until it ended. Nothing Notion
- * wrote goes in but the id of a page it created.
- */
-export function notionWriteDecision(proposal: NotionWriteProposal): RequestDecision | null {
-  const { operation, target_id: target } = proposal.write;
-  const what = operation === "create_page" ? `a page under ${target}` : `an append to ${target}`;
-  const ends: Record<NotionWriteState, RequestDecision | null> = {
-    pending: null,
-    approved_sending: null,
-    succeeded: {
-      accepted: true,
-      line: `Allowed the Notion write (${what}); it succeeded.${createdPage(proposal)}`,
-    },
-    failed: {
-      accepted: false,
-      line: `Allowed the Notion write (${what}); it was not written.`,
-    },
-    uncertain: {
-      accepted: true,
-      line: `Allowed the Notion write (${what}); its outcome is uncertain. It may have happened: re-read Notion before proposing it again.`,
-    },
-    declined: { accepted: false, line: `Declined the Notion write (${what}).` },
-    expired: {
-      accepted: false,
-      line: `The Notion write (${what}) expired: access unavailable. Nothing was written.`,
-    },
-  };
-  return ends[proposal.state];
+/** Where a proposed write stands among its turn's requests; one that may have happened is accepted. */
+export function notionWriteStanding(state: NotionWriteState): RequestStanding {
+  return standings[state];
 }
