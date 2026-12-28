@@ -22,6 +22,8 @@
 #   PREVIEW_FAKE_COACH     1 gives the preview a scripted model in place of PREVIEW_MODEL, and the users
 #                          and guilds of a Studio walk (docs/contributing/preview-fake-coach.md); any
 #                          other value leaves them out
+#   PREVIEW_FAKE_MCP       1 adds a rotating connector and a scripted model to the preview
+#                          (docs/contributing/preview-fake-mcp.md); any other value leaves them out
 #   PREVIEW_INSTANCES_HOLD 1 adds agents on a scripted model that holds their runs until a tester releases them
 #                          (docs/contributing/preview-instances-hold.md); any other value leaves them out
 #   PREVIEW_RUNS_HISTORY   1 adds agents on a scripted model with a history of runs
@@ -29,14 +31,15 @@
 #   PREVIEW_STALE_MCP      1 adds a connector with stale tool listings to the preview
 #                          (docs/contributing/preview-stale-mcp.md); any other value leaves it out
 #
+# `up` refuses any two of PREVIEW_FAKE_COACH, PREVIEW_FAKE_MCP, PREVIEW_INSTANCES_HOLD and
+# PREVIEW_RUNS_HISTORY together: each sets the organisation's Local model provider.
+#
 # The preview's agents may have two instances each (MAX_INSTANCES_PER_AGENT=2, written to the copy's
 # .env only), so a reviewer can add a second instance; an install keeps its default of one.
 #
-# Unset in the preview workflow (.github/workflows/preview.yml), each of the last four is 1 when the
-# pull request whose event started the job carries its label (`preview-fake-coach`,
+# Unset in the preview workflow (.github/workflows/preview.yml), each of the last five is 1 when the
+# pull request whose event started the job carries its label (`preview-fake-coach`, `preview-fake-mcp`,
 # `preview-instances-hold`, `preview-runs-history`, `preview-stale-mcp`), read from GITHUB_EVENT_PATH.
-# PREVIEW_FAKE_COACH, PREVIEW_INSTANCES_HOLD and PREVIEW_RUNS_HISTORY each set the organisation's
-# Local model provider, so `up` refuses any two of them.
 set -euo pipefail
 
 # The stack takes its values from the copy's .env, never from the caller's shell or a Makefile's exports.
@@ -70,6 +73,7 @@ remove_preview() {
   fi
   # `down` reads no optional Compose file, so it leaves the network each of them adds.
   docker network rm "${project}_fake-coach" >/dev/null 2>&1 || true
+  docker network rm "${project}_fake-mcp" >/dev/null 2>&1 || true
   docker network rm "${project}_instances-hold" >/dev/null 2>&1 || true
   docker network rm "${project}_runs-history" >/dev/null 2>&1 || true
   docker network rm "${project}_stale-mcp" >/dev/null 2>&1 || true
@@ -156,6 +160,43 @@ wants_fake_coach() {
   fi
   [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] || return 1
   python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-fake-coach" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
+}
+
+# Whether this preview carries the rotating connector: PREVIEW_FAKE_MCP when set, else the label on
+# the pull request of the workflow event that started the job.
+wants_fake_mcp() {
+  if [[ -n "${PREVIEW_FAKE_MCP+set}" ]]; then
+    [[ "$PREVIEW_FAKE_MCP" == 1 ]]
+    return
+  fi
+  [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] || return 1
+  python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-fake-mcp" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
+}
+
+# Adds the rotating connector's container to the preview. The tokens its login starts with are this
+# preview's own and are written to no file.
+add_fake_mcp() {
+  FAKE_MCP_ACCESS_TOKEN="$(python3 -c 'import secrets; print("fake_" + secrets.token_hex(16))')"
+  FAKE_MCP_REFRESH_TOKEN="$(python3 -c 'import secrets; print("fake_" + secrets.token_hex(16))')"
+  export FAKE_MCP_ACCESS_TOKEN FAKE_MCP_REFRESH_TOKEN
+  compose+=(-f docker-compose.preview-fake-mcp.yml)
+  logged+=(fake-mcp)
+}
+
+# Connects the organisation $1 to the rotating connector and the scripted model, with an agent in the
+# guild $2. The seed runs in the orchestrator's container, on a copy that is no part of its image,
+# with the tokens on stdin.
+seed_fake_mcp() {
+  local folder=scripts/preview/fake-mcp
+  if ! {
+    "${compose[@]}" exec -T orchestrator mkdir -p "/app/$folder" </dev/null &&
+      "${compose[@]}" cp "$folder/fixture.mjs" "orchestrator:/app/$folder/fixture.mjs" &&
+      "${compose[@]}" cp "$folder/seed.ts" "orchestrator:/app/$folder/seed.ts" &&
+      printf '%s\n' "$FAKE_MCP_ACCESS_TOKEN" "$FAKE_MCP_REFRESH_TOKEN" |
+      "${compose[@]}" exec -T orchestrator node --import tsx "/app/$folder/seed.ts" "$1" "$2" http://fake-mcp:8082/v1
+  } >&2; then
+    fail "the rotating connector could not be seeded"
+  fi
 }
 
 # Fails unless the preview agent may have two instances and its machine has a free slot for the
@@ -314,18 +355,23 @@ up() {
   local provider="${PREVIEW_MODEL%%/*}"
   [[ -n "$provider" && "$PREVIEW_MODEL" == "$provider"/?* ]] || fail "PREVIEW_MODEL must be a {provider}/{model} id"
   export PREVIEW_MODEL_KEY PREVIEW_MODEL
+  local fake_mcp=""
+  if wants_fake_mcp; then fake_mcp=1; fi
   local instances_hold=""
   if wants_instances_hold; then instances_hold=1; fi
   local runs_history=""
   if wants_runs_history; then runs_history=1; fi
   local stale_mcp=""
   if wants_stale_mcp; then stale_mcp=1; fi
-  local scripted=()
-  if [[ -n "$fake_coach" ]]; then scripted+=(preview-fake-coach); fi
-  if [[ -n "$instances_hold" ]]; then scripted+=(preview-instances-hold); fi
-  if [[ -n "$runs_history" ]]; then scripted+=(preview-runs-history); fi
-  if ((${#scripted[@]} > 1)); then
-    fail "${scripted[*]}: each sets the organisation's Local model provider, use one per preview"
+  local scripted_models=()
+  if [[ -n "$fake_coach" ]]; then scripted_models+=(preview-fake-coach); fi
+  if [[ -n "$fake_mcp" ]]; then scripted_models+=(preview-fake-mcp); fi
+  if [[ -n "$instances_hold" ]]; then scripted_models+=(preview-instances-hold); fi
+  if [[ -n "$runs_history" ]]; then scripted_models+=(preview-runs-history); fi
+  if [[ ${#scripted_models[@]} -gt 1 ]]; then
+    local refused
+    refused="$(printf '%s and ' "${scripted_models[@]}")"
+    fail "${refused% and } each set the organisation's Local model provider: use one per preview"
   fi
 
   remove_preview
@@ -352,6 +398,7 @@ up() {
     set_env SANDBOX_IMAGE "$runtime_image"
   fi
   set_env MAX_INSTANCES_PER_AGENT 2
+  if [[ -n "$fake_mcp" ]]; then add_fake_mcp; fi
 
   local caddy_image
   caddy_image="$("${compose[@]}" config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["caddy"]["image"])')"
@@ -401,6 +448,7 @@ up() {
   fi
 
   if [[ -n "$fake_coach" ]]; then seed_fake_coach "$org"; fi
+  if [[ -n "$fake_mcp" ]]; then seed_fake_mcp "$org" "$guild"; fi
   if [[ -n "$instances_hold" ]]; then seed_instances_hold "$org"; fi
   if [[ -n "$runs_history" ]]; then seed_runs_history "$org"; fi
 

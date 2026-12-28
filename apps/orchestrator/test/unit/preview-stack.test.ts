@@ -106,14 +106,45 @@ echo "\${compose[*]} | \${logged[*]}"`,
   assert.ok(existsSync(path.join(repoRoot(import.meta.url), "docker-compose.preview-runs-history.yml")));
 });
 
-test("the scripted coach is seeded first, then the held instances and the run history, and the stale connector after every other seed", () => {
+test("the scripted coach is seeded first, then the rotating connector, the held instances and the run history, and the stale connector after every other seed", () => {
   const seeds = readStackFunction("up").match(/^.*\bseed_\w+.*$/gm)?.map((line) => line.trim()) ?? [];
   assert.deepEqual(seeds, [
     'if [[ -n "$fake_coach" ]]; then seed_fake_coach "$org"; fi',
+    'if [[ -n "$fake_mcp" ]]; then seed_fake_mcp "$org" "$guild"; fi',
     'if [[ -n "$instances_hold" ]]; then seed_instances_hold "$org"; fi',
     'if [[ -n "$runs_history" ]]; then seed_runs_history "$org"; fi',
     'if [[ -n "$stale_mcp" ]]; then seed_stale_mcp; fi',
   ]);
+});
+
+/** `up` and the script's functions it calls before it removes the last preview. */
+const UP_FUNCTIONS = [
+  "fail",
+  "wants_fake_coach",
+  "use_fake_coach_model",
+  "wants_fake_mcp",
+  "wants_instances_hold",
+  "wants_runs_history",
+  "wants_stale_mcp",
+  "up",
+];
+
+test("a preview with two scripted-model fixtures is refused before anything is removed, built or started", () => {
+  const startUp = (env: Record<string, string>) =>
+    runBash(
+      `${UP_FUNCTIONS.map(readStackFunction).join("\n")}
+remove_preview() { echo "the preview starts"; exit 0; }
+(up) 2>&1 || true`,
+      { PREVIEW_PASSWORD: "test", PREVIEW_MODEL_KEY: "test", PREVIEW_MODEL: "test/model", ...env },
+    );
+  const refusal =
+    "preview: preview-fake-mcp and preview-runs-history each set the organisation's Local model provider: use one per preview";
+  assert.equal(startUp({ GITHUB_EVENT_PATH: writeLabelEvent(["preview-fake-mcp", "preview-runs-history"]) }), refusal);
+  assert.equal(startUp({ PREVIEW_FAKE_MCP: "1", PREVIEW_RUNS_HISTORY: "1" }), refusal);
+  for (const label of ["preview-fake-mcp", "preview-runs-history"]) {
+    const env = { GITHUB_EVENT_PATH: writeLabelEvent([label, "preview-stale-mcp"]) };
+    assert.equal(startUp(env), "the preview starts");
+  }
 });
 
 test("removing a preview removes the networks of its optional Compose files", () => {
@@ -128,6 +159,7 @@ remove_preview`,
   );
   const removed = readFileSync(calls, "utf8").split("\n");
   assert.ok(removed.includes("network rm guilds-preview-1_fake-coach"));
+  assert.ok(removed.includes("network rm guilds-preview-1_fake-mcp"));
   assert.ok(removed.includes("network rm guilds-preview-1_instances-hold"));
   assert.ok(removed.includes("network rm guilds-preview-1_runs-history"));
   assert.ok(removed.includes("network rm guilds-preview-1_stale-mcp"));
@@ -137,11 +169,10 @@ remove_preview`,
 function runUpUntilRemoval(env: Record<string, string>): { status: number | null; stdout: string; stderr: string; calls: string[] } {
   const calls = path.join(tempDir("guilds-preview-up-"), "calls");
   writeFileSync(calls, "");
-  const functions = ["fail", "wants_fake_coach", "use_fake_coach_model", "wants_instances_hold", "wants_runs_history", "wants_stale_mcp", "up"];
   const stubs = ["docker", "curl", "git", "tar", "mkdir"].map((name) => `${name}() { echo ${name} >>"$CALLS"; }`);
   const script = `set -euo pipefail
 ${stubs.join("\n")}
-${functions.map(readStackFunction).join("\n")}
+${UP_FUNCTIONS.map(readStackFunction).join("\n")}
 remove_preview() { echo remove_preview >>"$CALLS"; exit 0; }
 up`;
   const { status, stdout, stderr } = spawnSync("bash", ["-c", script], {
@@ -161,6 +192,7 @@ up`;
 /** The labels that add a scripted model, each with the variable that adds it without a label. */
 const SCRIPTED_MODELS = [
   { label: "preview-fake-coach", variable: "PREVIEW_FAKE_COACH" },
+  { label: "preview-fake-mcp", variable: "PREVIEW_FAKE_MCP" },
   { label: "preview-instances-hold", variable: "PREVIEW_INSTANCES_HOLD" },
   { label: "preview-runs-history", variable: "PREVIEW_RUNS_HISTORY" },
 ];
@@ -171,7 +203,7 @@ for (const [index, first] of SCRIPTED_MODELS.entries()) {
       const refused = {
         status: 1,
         stdout: "",
-        stderr: `preview: ${first.label} ${second.label}: each sets the organisation's Local model provider, use one per preview\n`,
+        stderr: `preview: ${first.label} and ${second.label} each set the organisation's Local model provider: use one per preview\n`,
         calls: [],
       };
       const labels = ["preview", first.label, second.label];
@@ -180,6 +212,16 @@ for (const [index, first] of SCRIPTED_MODELS.entries()) {
     });
   }
 }
+
+test("a preview with every label that adds a scripted model is refused with all of them named", () => {
+  const labels = SCRIPTED_MODELS.map(({ label }) => label);
+  assert.deepEqual(runUpUntilRemoval({ GITHUB_EVENT_PATH: writeLabelEvent(labels) }), {
+    status: 1,
+    stdout: "",
+    stderr: `preview: ${labels.join(" and ")} each set the organisation's Local model provider: use one per preview\n`,
+    calls: [],
+  });
+});
 
 for (const { label } of SCRIPTED_MODELS) {
   test(`${label} is accepted beside the stale connector's label`, () => {

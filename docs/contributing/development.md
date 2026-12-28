@@ -258,6 +258,11 @@ model alone and carries test users and guilds, to walk Studio across
 guilds
 ([Preview with a scripted Studio coach](preview-fake-coach.md)).
 
+With the label `preview-fake-mcp`, a preview also carries a fake
+connector whose credential is renewed during a call, and a scripted
+model that calls it
+([Preview with a rotating connector](preview-fake-mcp.md)).
+
 With the label `preview-instances-hold`, a preview also carries a
 scripted model that holds runs until a tester releases them, with an
 agent of two instances for each tester
@@ -269,7 +274,7 @@ runs, one of them a routine's
 ([Preview an agent with a run history](preview-runs-history.md)).
 
 A preview takes one label that adds a scripted model:
-`preview-fake-coach`, `preview-instances-hold`, or
+`preview-fake-coach`, `preview-fake-mcp`, `preview-instances-hold`, or
 `preview-runs-history`. Each sets the organisation's **Local
 endpoint** provider, so `up` refuses any two of them before it starts
 anything. Each goes with `preview-stale-mcp`.

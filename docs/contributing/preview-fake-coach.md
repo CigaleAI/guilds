@@ -28,7 +28,8 @@ network, or seed.
 
 Use one label that sets the organisation's **Local endpoint** provider
 per preview. A preview with this label and
-[`preview-instances-hold`](preview-instances-hold.md) or
+[`preview-fake-mcp`](preview-fake-mcp.md),
+[`preview-instances-hold`](preview-instances-hold.md), or
 [`preview-runs-history`](preview-runs-history.md) is refused before
 anything starts. [`preview-stale-mcp`](preview-stale-mcp.md) can be
 added to this label.
