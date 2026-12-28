@@ -8,6 +8,7 @@ import { newId } from "../lib/ids.js";
 import { RowMissing } from "./errors.js";
 import { type Queryable, stamp, withTransaction } from "./pg.js";
 import { agentInstances, type AgentMoveWorker, type InstanceState } from "./schema/index.js";
+import { countTerminalFailure } from "./usage.js";
 
 import { asInstanceId, type InstanceId } from "../lib/instance-ids.js";
 
@@ -308,10 +309,10 @@ export type DetachRefusal = "missing" | "primary" | "video_pending";
 
 /**
  * Detaches an instance for its removal, in one transaction with its row locked: its active runs
- * complete; the routines that name it are paused with the reason and the instance kept as
- * history; the pending wake-ups of its runs are cancelled `instance_removed`; its runs lose their
- * instance, keeping its ordinal; and it becomes `removing`. Refused while a run of it has a video
- * job `pending` or `settled`.
+ * complete, each that ended in failure counted in its guild's daily usage; the routines that name
+ * it are paused with the reason and the instance kept as history; the pending wake-ups of its runs
+ * are cancelled `instance_removed`; its runs lose their instance, keeping its ordinal; and it
+ * becomes `removing`. Refused while a run of it has a video job `pending` or `settled`.
  */
 export async function detachInstance(
   db: Queryable,
@@ -340,10 +341,13 @@ export async function detachInstance(
       return "video_pending";
     }
     const at = stamp(now);
-    await client.query(
-      `UPDATE runs SET status = 'completed', updated_at = $2 WHERE instance_id = $1 AND status = 'active'`,
+    const completed = await client.query<{ id: string }>(
+      `UPDATE runs SET status = 'completed', updated_at = $2 WHERE instance_id = $1 AND status = 'active' RETURNING id`,
       [instanceId, at],
     );
+    for (const run of completed.rows) {
+      await countTerminalFailure(client, run.id, now);
+    }
     await client.query(
       `UPDATE schedules SET paused = TRUE, paused_reason = 'instance_removed', paused_instance_id = instance_id, instance_id = NULL
         WHERE instance_id = $1`,

@@ -3,9 +3,11 @@ import { listAgents, listAllAgents } from "../db/agents.js";
 import { listGuilds, type GuildRow } from "../db/guilds.js";
 import type { Queryable } from "../db/pg.js";
 import { listOrgs, type OrgRow } from "../db/orgs.js";
-import { getUsage, listUsageCounters } from "../db/usage.js";
+import { formatColumnTimestamp } from "../db/codecs.js";
+import { getDailyUsageStart, getUsage, listUsageCounters, sumDailyUsage, utcDay } from "../db/usage.js";
 import { canSeeGuild } from "../guilds/operators.js";
 import { studioUsageByOrg } from "../studio/session.js";
+import { dailySeries, TREND_DAYS, utcDayBefore, type UsageTrend } from "./daily.js";
 import {
   orgUsage,
   usageCounterKey,
@@ -42,18 +44,41 @@ async function recordedUsage(services: UsageServices): Promise<RecordedUsage> {
   };
 }
 
+/** The organisation's guilds `userId` may see; every one when null. */
+async function visibleOrgGuilds(db: Queryable, orgId: string, userId: string | null): Promise<GuildRow[]> {
+  return (await listGuilds(db)).filter(
+    (guild) => guild.org_id === orgId && (userId === null || canSeeGuild(guild, userId)),
+  );
+}
+
 /** One organisation's usage by guild and agent, limited to the guilds `userId` may see; every guild when null. */
 export async function usageForOrg(
   services: UsageServices,
   org: Pick<OrgRow, "id" | "name" | "slug">,
   userId: string | null,
 ): Promise<OrgUsage> {
-  const guilds = (await listGuilds(services.db)).filter(
-    (guild) => guild.org_id === org.id && (userId === null || canSeeGuild(guild, userId)),
-  );
+  const guilds = await visibleOrgGuilds(services.db, org.id, userId);
   const guildIds = new Set(guilds.map((guild) => guild.id));
   const agents = (await listAllAgents(services.db)).filter((agent) => guildIds.has(agent.guild_id));
   return orgUsage(org, guilds, agents, await recordedUsage(services));
+}
+
+/** The last `TREND_DAYS` UTC dates' usage of the organisation's guilds `userId` may see, summed over those guilds alone. */
+export async function usageTrendForOrg(
+  services: Pick<UsageServices, "db">,
+  org: Pick<OrgRow, "id">,
+  userId: string,
+  now: Date,
+): Promise<UsageTrend> {
+  const { db } = services;
+  const today = utcDay(now);
+  const guildIds = (await visibleOrgGuilds(db, org.id, userId)).map((guild) => guild.id);
+  const startedAt = await getDailyUsageStart(db);
+  const rows = await sumDailyUsage(db, guildIds, utcDayBefore(today, TREND_DAYS - 1), today);
+  return {
+    collection_started_at: formatColumnTimestamp(startedAt),
+    days: dailySeries(rows, startedAt, today),
+  };
 }
 
 /** Every organisation's usage plus the server total, for the instance admin. */

@@ -14,6 +14,7 @@ its date (the code that held the issue is removed).
 | [SEC-100](#sec-100--a-state-hooks-failure-text-entered-state-and-the-logs-and-its-value-kept-a-renewed-credential) | A State hook's failure text entered State and the logs, and its value kept a renewed credential | Fixed 2026-12-26 |
 | [SEC-99](#sec-99--a-failed-connector-calls-raw-exception-was-logged) | A failed connector call's raw exception was logged | Fixed 2026-12-26 |
 | [SEC-98](#sec-98--a-credential-renewed-during-a-connector-call-was-not-redacted-from-its-outcome) | A credential renewed during a connector call was not redacted from its outcome | Fixed 2026-12-26 |
+| [SEC-87](#sec-87--daily-usage-sums-could-show-a-member-a-hidden-guilds-activity) | Daily usage sums could show a member a hidden guild's activity | Fixed 2026-12-25 |
 | [SEC-86](#sec-86--studios-effective-prompt-shows-every-repository-variant-instead-of-the-agents) | Studio's effective prompt shows every repository variant instead of the agent's | Fixed 2026-12-25 |
 | [SEC-85](#sec-85--guilds-that-relied-on-the-platforms-branch-and-pull-request-convention-lose-it) | Guilds that relied on the platform's branch and pull request convention lose it | Open, accepted |
 | [SEC-84](#sec-84--a-removed-instances-browser-could-survive-into-the-next-instances-slot) | A removed instance's browser could survive into the next instance's slot | Fixed 2026-12-24 |
@@ -235,6 +236,39 @@ calls still apply after the pool's.
   recognised.
 - A withheld call may have taken effect at its provider.
 - Results stored before the fix are unchanged.
+
+## SEC-87 — Daily usage sums could show a member a hidden guild's activity
+
+**Status:** fixed 2026-12-25.
+
+**Found:** 2026-12-25, in the design of the daily usage trend.
+
+**Where:** `GET /api/usage/daily`
+(`apps/orchestrator/src/usage/view.ts`), and the trend the operator
+app keeps for **Settings › Usage**
+(`apps/web/src/api/queries/org.ts`).
+
+**Exposure:** a private guild shows only to its operators. A daily sum
+over every guild of the organisation would tell any member when a
+guild they cannot see was active, what it spent, and how many of its
+runs failed. The counts of partial, missing, unpriced, and
+subscription reports would tell it as well, even with the figures
+themselves left out. A trend cached under one key could show one
+operator's or organisation's sums to the next.
+
+**Fix:** the route lists the guilds of the current organisation the
+caller can see, by the rule `GET /api/usage` uses, and the query sums
+the rows of those guilds alone, their report counts included. A caller
+who can see no guild gets zeros, never the organisation's total. The
+app keys the trend by organisation and user. The regression test is
+"a member's trend holds nothing of a guild they cannot see, and
+follows its visibility" in
+[`daily-usage.test.ts`](../../apps/orchestrator/test/integration/daily-usage.test.ts).
+
+**Residual risk:** the lifetime totals of `GET /api/usage` count the
+whole organisation, and their `archived` entry holds the guilds the
+caller cannot see ([Usage](../concepts/usage.md#counters)). A member
+who reads them over time still learns that such guilds are active.
 
 ## SEC-86 — Studio's effective prompt shows every repository variant instead of the agent's
 
