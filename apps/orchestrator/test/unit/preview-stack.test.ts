@@ -106,13 +106,32 @@ echo "\${compose[*]} | \${logged[*]}"`,
   assert.ok(existsSync(path.join(repoRoot(import.meta.url), "docker-compose.preview-runs-history.yml")));
 });
 
-test("the held instances are seeded before the run history, and the stale connector after every other seed", () => {
+test("the rotating connector is seeded first, the held instances before the run history, and the stale connector after every other seed", () => {
   const seeds = readStackFunction("up").match(/^.*\bseed_\w+.*$/gm)?.map((line) => line.trim()) ?? [];
   assert.deepEqual(seeds, [
+    'if [[ -n "$fake_mcp" ]]; then seed_fake_mcp "$org" "$guild"; fi',
     'if [[ -n "$instances_hold" ]]; then seed_instances_hold "$org"; fi',
     'if [[ -n "$runs_history" ]]; then seed_runs_history "$org"; fi',
     'if [[ -n "$stale_mcp" ]]; then seed_stale_mcp; fi',
   ]);
+});
+
+test("a preview with two scripted-model fixtures is refused before anything is removed, built or started", () => {
+  const startUp = (env: Record<string, string>) =>
+    runBash(
+      `${["fail", "wants_fake_mcp", "wants_instances_hold", "wants_runs_history", "wants_stale_mcp", "up"].map(readStackFunction).join("\n")}
+remove_preview() { echo "the preview starts"; exit 0; }
+(up) 2>&1 || true`,
+      { PREVIEW_PASSWORD: "test", PREVIEW_MODEL_KEY: "test", PREVIEW_MODEL: "test/model", ...env },
+    );
+  const refusal =
+    "preview: preview-fake-mcp and preview-runs-history each set the organisation's Local model provider: use one per preview";
+  assert.equal(startUp({ GITHUB_EVENT_PATH: writeLabelEvent(["preview-fake-mcp", "preview-runs-history"]) }), refusal);
+  assert.equal(startUp({ PREVIEW_FAKE_MCP: "1", PREVIEW_RUNS_HISTORY: "1" }), refusal);
+  for (const label of ["preview-fake-mcp", "preview-runs-history"]) {
+    const env = { GITHUB_EVENT_PATH: writeLabelEvent([label, "preview-stale-mcp"]) };
+    assert.equal(startUp(env), "the preview starts");
+  }
 });
 
 test("removing a preview removes the networks of its optional Compose files", () => {
@@ -126,6 +145,7 @@ remove_preview`,
     { DOCKER_CALLS: calls, FOLDER: folder, ORCHESTRATOR_IMAGE: "guilds-preview-1:local" },
   );
   const removed = readFileSync(calls, "utf8").split("\n");
+  assert.ok(removed.includes("network rm guilds-preview-1_fake-mcp"));
   assert.ok(removed.includes("network rm guilds-preview-1_instances-hold"));
   assert.ok(removed.includes("network rm guilds-preview-1_runs-history"));
   assert.ok(removed.includes("network rm guilds-preview-1_stale-mcp"));
@@ -135,7 +155,7 @@ remove_preview`,
 function runUpUntilRemoval(labels: string[]): { status: number | null; stderr: string; calls: string[] } {
   const calls = path.join(tempDir("guilds-preview-up-"), "calls");
   writeFileSync(calls, "");
-  const functions = ["fail", "wants_instances_hold", "wants_runs_history", "wants_stale_mcp", "up"];
+  const functions = ["fail", "wants_fake_mcp", "wants_instances_hold", "wants_runs_history", "wants_stale_mcp", "up"];
   const stubs = ["docker", "curl", "git", "tar", "mkdir"].map((name) => `${name}() { echo ${name} >>"$CALLS"; }`);
   const script = `set -euo pipefail
 ${stubs.join("\n")}
@@ -156,17 +176,22 @@ up`;
   return { status, stderr, calls: readFileSync(calls, "utf8").split("\n").filter(Boolean) };
 }
 
-test("a preview with both labels that add a scripted model is refused before anything starts", () => {
-  assert.deepEqual(runUpUntilRemoval(["preview", "preview-instances-hold", "preview-runs-history"]), {
-    status: 1,
-    stderr:
-      "preview: preview-instances-hold and preview-runs-history each set the organisation's Local model provider: use one per preview\n",
-    calls: [],
-  });
+test("a preview with two labels that add a scripted model is refused before anything starts", () => {
+  for (const [first, second] of [
+    ["preview-fake-mcp", "preview-instances-hold"],
+    ["preview-fake-mcp", "preview-runs-history"],
+    ["preview-instances-hold", "preview-runs-history"],
+  ] as const) {
+    assert.deepEqual(runUpUntilRemoval(["preview", first, second]), {
+      status: 1,
+      stderr: `preview: ${first} and ${second} each set the organisation's Local model provider: use one per preview\n`,
+      calls: [],
+    });
+  }
 });
 
 test("a label that adds a scripted model is accepted beside the stale connector's", () => {
-  for (const label of ["preview-instances-hold", "preview-runs-history"]) {
+  for (const label of ["preview-fake-mcp", "preview-instances-hold", "preview-runs-history"]) {
     assert.deepEqual(runUpUntilRemoval(["preview", label, "preview-stale-mcp"]), {
       status: 0,
       stderr: "",
