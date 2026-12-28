@@ -62,6 +62,18 @@ function wantsRunsHistory(env: Record<string, string>): boolean {
   return wantsFixture("wants_runs_history", env);
 }
 
+/** The script's `up` and the functions it calls before its first step that changes the machine. */
+const UP_FUNCTIONS = [
+  "fail",
+  "wants_fake_mcp",
+  "wants_routines_upgrade",
+  "wants_routines_chat",
+  "wants_instances_hold",
+  "wants_runs_history",
+  "wants_stale_mcp",
+  "up",
+];
+
 /**
  * Runs the script's `up` for a pull request with these labels, up to its first step that changes
  * the machine: each such command prints its name and ends the script.
@@ -70,16 +82,7 @@ function startLabelledPreview(labels: string[]) {
   const stubs = ["remove_preview", "docker", "git", "tar", "mkdir", "curl"].map(
     (name) => `${name}() { echo "reached ${name}"; exit 0; }`,
   );
-  const functions = [
-    "fail",
-    "wants_routines_upgrade",
-    "wants_routines_chat",
-    "wants_instances_hold",
-    "wants_runs_history",
-    "wants_stale_mcp",
-    "up",
-  ].map(readStackFunction);
-  return spawnBash([...functions, ...stubs, "up"].join("\n"), {
+  return spawnBash([...UP_FUNCTIONS.map(readStackFunction), ...stubs, "up"].join("\n"), {
     PREVIEW_PASSWORD: "test-password",
     PREVIEW_MODEL_KEY: "test-key",
     PREVIEW_MODEL: "test/model",
@@ -189,9 +192,10 @@ echo "\${compose[*]} | \${logged[*]}"`,
   assert.ok(existsSync(path.join(repoRoot(import.meta.url), "docker-compose.preview-runs-history.yml")));
 });
 
-test("the held instances are seeded after the routines and before the run history, and the stale connector after every other seed", () => {
+test("the rotating connector is seeded first, the held instances after the routines and before the run history, and the stale connector after every other seed", () => {
   const seeds = readStackFunction("up").match(/^.*\bseed_\w+.*$/gm)?.map((line) => line.trim()) ?? [];
   assert.deepEqual(seeds, [
+    'if [[ -n "$fake_mcp" ]]; then seed_fake_mcp "$org" "$guild"; fi',
     'seed_routines_upgrade "$org"',
     'if [[ -n "$routines_chat" ]]; then seed_routines_chat "$org"; fi',
     'if [[ -n "$instances_hold" ]]; then seed_instances_hold "$org"; fi',
@@ -201,7 +205,7 @@ test("the held instances are seeded after the routines and before the run histor
 });
 
 /** The labels that each set the organisation's Local model provider, in the order a refusal names them. */
-const SCRIPTED_LABELS = ["preview-routines-chat", "preview-instances-hold", "preview-runs-history"];
+const SCRIPTED_LABELS = ["preview-fake-mcp", "preview-routines-chat", "preview-instances-hold", "preview-runs-history"];
 
 for (const [index, first] of SCRIPTED_LABELS.entries()) {
   for (const second of SCRIPTED_LABELS.slice(index + 1)) {
@@ -211,7 +215,7 @@ for (const [index, first] of SCRIPTED_LABELS.entries()) {
       assert.equal(stdout, "");
       assert.equal(
         stderr,
-        `preview: ${first} ${second}: each sets the organisation's Local model provider, use one per preview\n`,
+        `preview: ${first} and ${second} each set the organisation's Local model provider: use one per preview\n`,
       );
     });
   }
@@ -226,6 +230,24 @@ for (const label of SCRIPTED_LABELS) {
   });
 }
 
+test("a preview with two scripted-model fixtures is refused before anything is removed, built or started", () => {
+  const startUp = (env: Record<string, string>) =>
+    runBash(
+      `${UP_FUNCTIONS.map(readStackFunction).join("\n")}
+remove_preview() { echo "the preview starts"; exit 0; }
+(up) 2>&1 || true`,
+      { PREVIEW_PASSWORD: "test", PREVIEW_MODEL_KEY: "test", PREVIEW_MODEL: "test/model", ...env },
+    );
+  const refusal =
+    "preview: preview-fake-mcp and preview-runs-history each set the organisation's Local model provider: use one per preview";
+  assert.equal(startUp({ GITHUB_EVENT_PATH: writeLabelEvent(["preview-fake-mcp", "preview-runs-history"]) }), refusal);
+  assert.equal(startUp({ PREVIEW_FAKE_MCP: "1", PREVIEW_RUNS_HISTORY: "1" }), refusal);
+  for (const label of ["preview-fake-mcp", "preview-runs-history"]) {
+    const env = { GITHUB_EVENT_PATH: writeLabelEvent([label, "preview-stale-mcp"]) };
+    assert.equal(startUp(env), "the preview starts");
+  }
+});
+
 test("removing a preview removes the networks of its optional Compose files", () => {
   const folder = tempDir("guilds-preview-remove-");
   const calls = path.join(folder, "docker-calls");
@@ -237,8 +259,60 @@ remove_preview`,
     { DOCKER_CALLS: calls, FOLDER: folder, ORCHESTRATOR_IMAGE: "guilds-preview-1:local" },
   );
   const removed = readFileSync(calls, "utf8").split("\n");
+  assert.ok(removed.includes("network rm guilds-preview-1_fake-mcp"));
   assert.ok(removed.includes("network rm guilds-preview-1_routines-chat"));
   assert.ok(removed.includes("network rm guilds-preview-1_instances-hold"));
   assert.ok(removed.includes("network rm guilds-preview-1_runs-history"));
   assert.ok(removed.includes("network rm guilds-preview-1_stale-mcp"));
+});
+
+/** Runs the script's `up` with these labels and every command it starts with stubbed; the calls of the stubs. */
+function runUpUntilRemoval(labels: string[]): { status: number | null; stderr: string; calls: string[] } {
+  const calls = path.join(tempDir("guilds-preview-up-"), "calls");
+  writeFileSync(calls, "");
+  const stubs = ["docker", "curl", "git", "tar", "mkdir"].map((name) => `${name}() { echo ${name} >>"$CALLS"; }`);
+  const script = `set -euo pipefail
+${stubs.join("\n")}
+${UP_FUNCTIONS.map(readStackFunction).join("\n")}
+remove_preview() { echo remove_preview >>"$CALLS"; exit 0; }
+up`;
+  const { status, stderr } = spawnSync("bash", ["-c", script], {
+    encoding: "utf8",
+    env: {
+      PATH: process.env.PATH,
+      CALLS: calls,
+      GITHUB_EVENT_PATH: writeLabelEvent(labels),
+      PREVIEW_PASSWORD: "password",
+      PREVIEW_MODEL_KEY: "key",
+      PREVIEW_MODEL: "provider/model",
+    },
+  });
+  return { status, stderr, calls: readFileSync(calls, "utf8").split("\n").filter(Boolean) };
+}
+
+test("a preview with two labels that add a scripted model is refused before anything starts", () => {
+  for (const [first, second] of [
+    ["preview-fake-mcp", "preview-routines-chat"],
+    ["preview-fake-mcp", "preview-instances-hold"],
+    ["preview-fake-mcp", "preview-runs-history"],
+    ["preview-routines-chat", "preview-instances-hold"],
+    ["preview-routines-chat", "preview-runs-history"],
+    ["preview-instances-hold", "preview-runs-history"],
+  ] as const) {
+    assert.deepEqual(runUpUntilRemoval(["preview", first, second]), {
+      status: 1,
+      stderr: `preview: ${first} and ${second} each set the organisation's Local model provider: use one per preview\n`,
+      calls: [],
+    });
+  }
+});
+
+test("a label that adds a scripted model is accepted beside the stale connector's", () => {
+  for (const label of SCRIPTED_LABELS) {
+    assert.deepEqual(runUpUntilRemoval(["preview", label, "preview-stale-mcp"]), {
+      status: 0,
+      stderr: "",
+      calls: ["remove_preview"],
+    });
+  }
 });

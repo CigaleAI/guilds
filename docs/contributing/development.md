@@ -253,6 +253,11 @@ without the model and the agent. `scripts/preview-stack.sh down`
 (`make preview-down`) removes the containers, the built image, and
 the state directory.
 
+With the label `preview-fake-mcp`, a preview also carries a fake
+connector whose credential is renewed during a call, and a scripted
+model that calls it
+([Preview with a rotating connector](preview-fake-mcp.md)).
+
 With the label `preview-routines-upgrade`, a preview also holds Studio
 access requests recorded before the routine tools were renamed
 ([Preview the routines rename upgrade](preview-routines-upgrade.md)).
@@ -273,8 +278,8 @@ runs, one of them a routine's
 ([Preview an agent with a run history](preview-runs-history.md)).
 
 A preview takes one label that adds a scripted model:
-`preview-routines-chat`, `preview-instances-hold` or
-`preview-runs-history`. Each sets the organisation's **Local
+`preview-fake-mcp`, `preview-routines-chat`, `preview-instances-hold`,
+or `preview-runs-history`. Each sets the organisation's **Local
 endpoint** provider, so `up` refuses any two of them together before
 it starts anything. Each goes with `preview-routines-upgrade` and
 `preview-stale-mcp`.

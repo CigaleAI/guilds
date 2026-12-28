@@ -28,8 +28,8 @@ fixture is left out with a line in the log.
 
 Use one label that sets the organisation's **Local endpoint** provider
 per preview. This label cannot be combined with another one that sets
-it: with `preview-routines-chat` or `preview-runs-history`, the preview
-is refused before anything starts.
+it: with `preview-fake-mcp`, `preview-routines-chat`, or
+`preview-runs-history`, the preview is refused before anything starts.
 
 ## What it holds
 
