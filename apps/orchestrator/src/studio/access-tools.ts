@@ -7,7 +7,7 @@ import { ScriptError } from "../scripts/validation.js";
 import { NATIVE_TOOLS } from "../seed/catalog.js";
 import { studioTool } from "./arguments.js";
 import { EditAccessArguments } from "./edit-arguments.js";
-import { liveGrantedConnectionIds } from "./connection-tools.js";
+import { reachableConnection, sessionReadGrants } from "./connections.js";
 import { accessEditRequest } from "./edits.js";
 import { StudioUnprocessableError } from "./errors.js";
 import { sliceStudioBytes, truncatePayload } from "./paging.js";
@@ -24,12 +24,19 @@ type GetAgentAccessArguments = Static<typeof GetAgentAccessArguments>;
 export const studioGetAgentAccess: StudioTool = studioTool({
   name: "studio_get_agent_access",
   description:
-    "Inspect what one source-guild agent is offered at run start: native tools, scripts, secret names, and MCP connections with their listed tools. Withheld lists name what the agent could be offered but is not. Each connection says whether this Studio session may read through it (studio_granted).",
+    "Inspect what one source-guild agent is offered at run start: native tools, scripts, secret names, and MCP connections with their listed tools. Withheld lists name what the agent could be offered but is not. Each connection says whether you may read through it now (studio_granted).",
   parameters: GetAgentAccessArguments,
   async run(deps, call, input: GetAgentAccessArguments) {
     const agent = await resolveHandle(deps, call, input.agent_id);
     const access = await projectAgentAccess(deps.preview, agent);
-    const granted = await liveGrantedConnectionIds(deps, call);
+    const holdsGrant = await sessionReadGrants(deps.db, call.session, call.user);
+    const granted = new Set<string>();
+    for (const { id } of access.connections) {
+      const login = await reachableConnection(deps.db, call.orgId, call.sourceGuildId, id);
+      if (login && holdsGrant(login)) {
+        granted.add(id);
+      }
+    }
     return truncatePayload({
       agent_id: agent.id,
       name: agent.name,

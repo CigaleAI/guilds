@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type {
   ConversationMessageMetadata,
+  LoginAnswer,
   StudioDraft,
   StudioMessage,
 } from "../../api/types/studio";
-import { countOpen, draftHead, turnProposals, turnReply } from "./pendingModel";
+import { isTurnReady } from "../coach/decisions";
+import { countOpen, draftHead, turnProposals } from "./pendingModel";
 
 function message(
   seq: number,
@@ -118,7 +120,7 @@ test("an edit is open until it is applied or declined, and lands where it change
     [],
   );
   assert.deepEqual(
-    proposals.map((proposal) => [proposal.state, proposal.decision?.accepted ?? null]),
+    proposals.map((proposal) => [proposal.state, proposal.outcome?.accepted ?? null]),
     [
       ["decided", true],
       ["decided", false],
@@ -169,9 +171,35 @@ test("a login is granted by its answer or by the Logins popover, and is decided 
   assert.equal(open?.alone, true);
   assert.equal(open?.place, "logins");
   assert.equal(open?.location, null);
-  assert.equal(granted?.decision?.accepted, true);
-  assert.equal(declined?.decision?.accepted, false);
-  assert.equal(popover?.decision?.accepted, true);
+  assert.equal(granted?.outcome?.accepted, true);
+  assert.equal(declined?.outcome?.accepted, false);
+  assert.equal(popover?.outcome?.accepted, true);
+});
+
+const notionLogin = (seq: number, status: LoginAnswer | null) =>
+  tool(
+    seq,
+    {
+      widget: "studio_connection_access",
+      version: 2,
+      connection: { id: "conn_1", server: { display_name: "Notion" } },
+    },
+    status && {
+      notion_access: { version: 2, status, decided_by_user_id: null, decided_at: null },
+    },
+  );
+
+test("a request to read Notion waits whatever the session was granted, and one that expired waits no more", () => {
+  const [waiting] = turnProposals([notionLogin(4, null)], [], ["conn_1"]);
+  assert.equal(waiting?.state, "open");
+  assert.equal(waiting?.login, null);
+
+  const expired = turnProposals([notionLogin(4, "expired")], [], []);
+  assert.equal(expired[0]?.state, "decided");
+  assert.equal(expired[0]?.login, "expired");
+  assert.equal(expired[0]?.outcome?.accepted, false);
+  assert.equal(turnProposals([notionLogin(4, "granted")], [], [])[0]?.outcome?.accepted, true);
+  assert.equal(turnProposals([notionLogin(4, "withdrawn")], [], [])[0]?.outcome?.accepted, false);
 });
 
 test("a draft's head follows the operator's edits, not a later coach draft", () => {
@@ -200,20 +228,14 @@ test("a draft is open until published or discarded; one the coach replaced needs
   assert.equal(state([])?.state, "open");
   assert.equal(state([draft("d1", { status: "conflicted" })])?.state, "open");
   assert.equal(state([draft("d1", { status: "superseded" })])?.state, "replaced");
-  assert.equal(
-    state([draft("d1", { status: "discarded" })])?.decision?.line,
-    "Discarded the draft for wallet.",
-  );
-  assert.equal(
-    state([draft("d1", { status: "published" })])?.decision?.line,
-    "Published the draft for wallet.",
-  );
+  assert.equal(state([draft("d1", { status: "discarded" })])?.outcome?.accepted, false);
+  assert.equal(state([draft("d1", { status: "published" })])?.outcome?.accepted, true);
   assert.equal(
     state([
       draft("d1", { status: "superseded" }),
       draft("d2", { status: "unchanged", draft_number: 2 }),
-    ])?.decision?.line,
-    "Edited and published the draft for wallet.",
+    ])?.outcome?.accepted,
+    true,
   );
   const open = state([draft("d1")]);
   assert.deepEqual(open?.location, { section: "agents", agent: "a_1", tab: "draft" });
@@ -221,25 +243,37 @@ test("a draft is open until published or discarded; one the coach replaced needs
   assert.equal(open?.draft?.id, "d1");
 });
 
-test("the turn's reply waits on every open request and skips a replaced draft", () => {
+test("a turn of accepted and declined requests is ready, a replaced draft aside", () => {
   const drafts = [
     draft("d1", { status: "superseded" }),
     draft("d2", { created_message_seq: 6, status: "published" }),
   ];
   const settled = turnProposals(
-    [
-      draftRequest(5, "d1"),
-      draftRequest(6, "d2"),
-      edit(7, { kind: "guild", target: { guild_name: "degen" } }, { edit_status: "declined" }),
-    ],
+    [draftRequest(5, "d1"), draftRequest(6, "d2"), edit(7, {}, { edit_status: "declined" })],
     drafts,
     [],
   );
-  assert.equal(
-    turnReply(settled),
-    "Published the draft for wallet. Declined the edit to degen · description. Continue without what I declined.",
+  assert.deepEqual(
+    settled.map((proposal) => [proposal.state, proposal.outcome?.accepted ?? null]),
+    [
+      ["replaced", null],
+      ["decided", true],
+      ["decided", false],
+    ],
   );
-  assert.equal(turnReply(turnProposals([login(4)], [], [])), null);
+  assert.equal(isTurnReady(settled), true);
+  assert.equal(isTurnReady(turnProposals([draftRequest(5, "d1")], drafts, [])), false);
+});
+
+test("a turn with a request still open is not ready", () => {
+  const waiting = turnProposals([edit(4, {}, { edit_status: "applied" }), login(5)], [], []);
+  assert.equal(isTurnReady(waiting), false);
+});
+
+test("a turn the operator wrote after has nothing waiting and is not ready", () => {
+  const continued = turnProposals([edit(4, {}, { edit_status: "applied" }), user(5)], [], []);
+  assert.deepEqual(continued, []);
+  assert.equal(isTurnReady(continued), false);
 });
 
 test("open requests are counted per key, leaving the decided and keyless out", () => {
@@ -261,4 +295,42 @@ test("open requests are counted per key, leaving the decided and keyless out", (
     countOpen(proposals, (proposal) => proposal.agentId),
     { a_1: 2 },
   );
+});
+
+const notionWrite = (seq: number, state: string) =>
+  tool(seq, {
+    widget: "notion_write_proposal",
+    version: 1,
+    await_operator: true,
+    surface: "studio",
+    session_id: "stu_1",
+    seq,
+    connection: {
+      id: "conn_1",
+      server: { id: "mcp_notion", slug: "notion", display_name: "Notion" },
+      owner_scope: "org",
+      account_hint: null,
+      status: "connected",
+    },
+    write: { operation: "append", target_id: "11111111222233334444555555555555", content: "More" },
+    reason: "Keep the plan.",
+    state,
+    decided_at: null,
+    outcome: null,
+  });
+
+test("a Notion write is decided on its own, even with read access to its login granted", () => {
+  const [proposal] = turnProposals([notionWrite(5, "pending")], [], ["conn_1"]);
+  assert.equal(proposal?.state, "open");
+  assert.equal(proposal?.alone, true);
+  assert.equal(proposal?.place, "notion");
+});
+
+test("a Notion write being sent is no longer open, and holds the turn until it ends", () => {
+  const sending = turnProposals([notionWrite(5, "approved_sending")], [], []);
+  assert.equal(sending[0]?.state, "sending");
+  assert.equal(isTurnReady(sending), false);
+  for (const state of ["succeeded", "failed", "uncertain", "declined", "expired"]) {
+    assert.equal(isTurnReady(turnProposals([notionWrite(5, state)], [], [])), true, state);
+  }
 });

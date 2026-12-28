@@ -6,6 +6,8 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { coachPollMs, endedGeneration } from "./coachPoll";
 import { api } from "../client";
 import { downloadPath } from "../files";
 import { generatingPollMs } from "./runs";
@@ -13,6 +15,7 @@ import { tableKeys } from "./tables";
 import { accessKeys } from "./access";
 import type { MemoryTimeline } from "../types/notes";
 import type {
+  CoachContinuation,
   StudioAgent,
   StudioConnection,
   StudioDraft,
@@ -35,6 +38,7 @@ import type {
   StudioConnectionGrant,
   StudioToolCallsPage,
 } from "../types/studio";
+import type { NotionWriteDecision, NotionWriteProposal } from "../types/notionWrites";
 
 /** Query keys of Studio. Identity is fixed for the page's life, so keys carry no user or org. */
 export const studioKeys = {
@@ -79,13 +83,24 @@ export function useStudioSessions() {
   });
 }
 
+/** Read each time a page opens it. While the coach works, the session is re-read every few seconds; once it reads idle, its conversation and logins are re-read. */
 export function useStudioSession(id: string) {
-  return useQuery({
+  const client = useQueryClient();
+  const session = useQuery({
     queryKey: studioKeys.studio(id),
     queryFn: () => api<StudioSession>(studioPath(id)),
+    refetchOnMount: "always",
     refetchInterval: (query) =>
       query.state.data && query.state.data.generation_state !== "idle" ? generatingPollMs : false,
   });
+  const ended = endedGeneration(session.data);
+  useEffect(() => {
+    // The last poll of the conversation can precede the generation's last rows.
+    if (ended === null) return;
+    void client.invalidateQueries({ queryKey: studioKeys.studioMessages(id) });
+    void client.invalidateQueries({ queryKey: studioKeys.studioConnections(id) });
+  }, [client, id, ended]);
+  return session;
 }
 
 /**
@@ -133,11 +148,13 @@ export function useCreateStudioSession() {
   });
 }
 
+/** The conversation, read each time a page opens it. */
 export function useStudioMessages(id: string, generating: boolean) {
   return useQuery({
     queryKey: studioKeys.studioMessages(id),
     queryFn: () => api<StudioMessage[]>(`${studioPath(id)}/messages`),
-    refetchInterval: generating ? generatingPollMs : false,
+    refetchOnMount: "always",
+    refetchInterval: (query) => coachPollMs(query.state.data, generating),
   });
 }
 
@@ -146,11 +163,11 @@ function useStudioRefresh(id: string) {
   return () => void client.invalidateQueries({ queryKey: studioKeys.studio(id) });
 }
 
-/** Sends the operator's message, pinned to what `focus` names when given. */
+/** Sends the operator's message, pinned to what `focus` names when given, or carries the coach on. */
 export function usePostStudioMessage(id: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: StudioMessageInput) =>
+    mutationFn: (input: StudioMessageInput | CoachContinuation) =>
       api<StudioSession>(`${studioPath(id)}/messages`, { method: "POST", body: input }),
     onMutate: async () => {
       await client.cancelQueries({ queryKey: studioKeys.studio(id) });
@@ -166,6 +183,7 @@ export function usePostStudioMessage(id: string) {
     onSuccess: (session) => {
       client.setQueryData(studioKeys.studio(id), session);
       void client.invalidateQueries({ queryKey: studioKeys.studioMessages(id) });
+      void client.invalidateQueries({ queryKey: studioKeys.studioConnections(id) });
     },
   });
 }
@@ -226,10 +244,12 @@ export function useStudioInspector(id: string, agentId: string | null) {
   });
 }
 
+/** The session's drafts, read each time a page opens them. */
 export function useStudioDrafts(id: string) {
   return useQuery({
     queryKey: studioKeys.studioDrafts(id),
     queryFn: () => api<StudioDraft[]>(`${studioPath(id)}/drafts`),
+    refetchOnMount: "always",
   });
 }
 
@@ -289,7 +309,20 @@ export function useResolveStudioLogin(id: string) {
   return useMutation({
     mutationFn: ({ seq, decision }: StudioLoginDecision) =>
       api<StudioSession>(`${studioPath(id)}/logins/${seq}`, { method: "POST", body: { decision } }),
-    onSuccess: refresh,
+    onSettled: refresh,
+  });
+}
+
+/** Allows a Notion write the coach proposed once, or declines it; how it ended is kept on its request. */
+export function useDecideStudioNotionWrite(id: string) {
+  const refresh = useStudioRefresh(id);
+  return useMutation({
+    mutationFn: ({ seq, decision }: NotionWriteDecision) =>
+      api<NotionWriteProposal>(`${studioPath(id)}/notion-writes/${seq}`, {
+        method: "POST",
+        body: { decision },
+      }),
+    onSettled: refresh,
   });
 }
 
@@ -301,7 +334,7 @@ export function useGrantStudioConnection(id: string) {
         method: "PUT",
         body: { granted },
       }),
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }
 

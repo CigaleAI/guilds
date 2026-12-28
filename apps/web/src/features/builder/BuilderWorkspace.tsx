@@ -2,6 +2,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Check, Rocket } from "lucide-react";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import {
+  builderKeys,
   useBuilderAccess,
   useBuilderMessages,
   useBuilderReview,
@@ -36,6 +37,7 @@ import {
   type PendingAccess,
 } from "../recipes/plan/pendingAccess";
 import { PlanView } from "../recipes/plan/PlanView";
+import { useReadSinceMount } from "../coach/useReadSinceMount";
 import { BuilderChat, openRequest } from "./BuilderChat";
 import { accessCutMessage } from "./widgets";
 
@@ -72,6 +74,7 @@ type WorkspaceProps = { session: BuilderSession };
 
 function Workspace({ session }: WorkspaceProps) {
   const messages = useBuilderMessages(session.id, session.generation_state !== "idle");
+  const messagesRead = useReadSinceMount(builderKeys.builderMessages(session.id));
   const live = useBuilderStream(session.id, (detail) =>
     toast({ kind: "error", title: "The coach stopped", description: detail }),
   );
@@ -120,7 +123,12 @@ function Workspace({ session }: WorkspaceProps) {
         ) : null}
         {split || pane === "coach" ? (
           <section aria-label="Coach" className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <BuilderChat session={session} messages={messages.data} live={live} />
+            <BuilderChat
+              session={session}
+              messages={messages.data}
+              loaded={messagesRead}
+              live={live}
+            />
           </section>
         ) : null}
       </div>
@@ -238,7 +246,7 @@ function BlueprintPane({ session, pending, onPendingChange, width }: BlueprintPa
       onSuccess: () => {
         onPendingChange(emptyPendingAccess());
         const message = accessCutMessage(edits);
-        if (message) post.mutate(message);
+        if (message) post.mutate({ content: message });
       },
       onError: (error) =>
         toast({ kind: "error", title: "Couldn't save the access", description: error.message }),

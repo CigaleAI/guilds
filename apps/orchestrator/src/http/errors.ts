@@ -22,6 +22,7 @@ import { CatalogError } from "../mcp/catalog.js";
 import { OperatorCallError } from "../mcp/operator-call.js";
 import { ConnectionError } from "../mcp/visibility.js";
 import { NotesError } from "../notes/errors.js";
+import { NotionWriteError } from "../notion-writes/errors.js";
 import { OrgValidationError } from "../organisations/index.js";
 import { OrgError } from "../organisations/service.js";
 import { PolicyError } from "../policy/index.js";
@@ -169,6 +170,7 @@ const REFUSALS = [
   RepositoryValidationError,
   StudioError,
   ConversationError,
+  NotionWriteError,
   RecipeError,
   ModelsError,
   RegistryError,

@@ -14,8 +14,20 @@ import { formatJsonb } from "./codecs.js";
 import { type Queryable, stamp, withTransaction } from "./pg.js";
 import { guildRepositories, mcpConnections, mcpTools, type ConnectionSettings, type RepositorySelection, type ToolInputSchema } from "./schema/index.js";
 
+/** The key of a login's stored settings that holds its generation. No row read here carries it in `settings`. */
+const LOGIN_GENERATION_KEY = "login_generation";
+
+/** The generation of a login whose stored settings name none. */
+export const INITIAL_LOGIN_GENERATION = "initial";
+
+/**
+ * Which sign-in a login's credentials come from: a new value each time the login is connected or
+ * reconnected, the same one across token refreshes and settings saves.
+ */
+type LoginGeneration = { login_generation: string };
+
 /** A connection with the guild, agent and organisation its owner resolves to. */
-export type ScopedMcpConnectionRow = InferSelectModel<typeof mcpConnections>;
+export type ScopedMcpConnectionRow = InferSelectModel<typeof mcpConnections> & LoginGeneration;
 
 const MCP_CONNECTION_KEYS = [
   "id",
@@ -27,13 +39,15 @@ const MCP_CONNECTION_KEYS = [
   "ciphertext",
   "nonce",
   "oauth_state",
-  "settings",
   "created_at",
   "updated_at",
   "rotated_at",
 ] as const;
 
-export type McpConnectionRow = Pick<ScopedMcpConnectionRow, (typeof MCP_CONNECTION_KEYS)[number]>;
+export type McpConnectionRow = Pick<
+  ScopedMcpConnectionRow,
+  (typeof MCP_CONNECTION_KEYS)[number] | "settings" | "login_generation"
+>;
 
 export type DeletedMcpConnectionRow = Pick<McpConnectionRow, "id">;
 
@@ -106,7 +120,15 @@ export type ConnectionGuildRepository = {
 /** Rows one INSERT of tools holds: far below PostgreSQL's 65,535 parameters, and a statement of moderate size. */
 const MCP_TOOL_INSERT_ROWS = 200;
 
-const MCP_CONNECTION_COLUMNS = pickColumns(mcpConnections, MCP_CONNECTION_KEYS);
+/** A login's settings without its generation, and the generation beside them. */
+const LOGIN_SETTINGS_COLUMNS = `settings - '${LOGIN_GENERATION_KEY}' AS settings,
+            COALESCE(settings->>'${LOGIN_GENERATION_KEY}', '${INITIAL_LOGIN_GENERATION}') AS login_generation`;
+
+const MCP_CONNECTION_COLUMNS = `${pickColumns(mcpConnections, MCP_CONNECTION_KEYS)}, ${LOGIN_SETTINGS_COLUMNS}`;
+
+function newLoginGeneration(): string {
+  return newId("logingen");
+}
 
 export async function listMcpConnections(
   pool: Queryable,
@@ -115,7 +137,7 @@ export async function listMcpConnections(
   const result = await pool.query<ScopedMcpConnectionRow>(
     `SELECT id, mcp_server_id, owner_scope, owner_id, guild_id, agent_id,
             account_hint, status, ciphertext, nonce, oauth_state, org_id,
-            settings, created_at, updated_at, rotated_at
+            ${LOGIN_SETTINGS_COLUMNS}, created_at, updated_at, rotated_at
      FROM mcp_connections
      WHERE owner_scope = 'platform'
         OR (owner_scope = 'org' AND owner_id = $1)
@@ -186,6 +208,7 @@ export async function getMcpConnectionForOwner(
   return result.rows[0] ?? null;
 }
 
+/** Stores a login of an owner on a connector, in place of the one the owner has, in a new generation. */
 export async function connectMcp(
   pool: Queryable,
   connection: NewMcpConnection,
@@ -219,7 +242,7 @@ export async function connectMcp(
          )
          VALUES (
            $1, $2, $3, $4, $5, $6, $7, $13, $12, $8, $9, $11, $10, $10, $10,
-           COALESCE($14::jsonb, '{}'::jsonb)
+           COALESCE($14::jsonb, '{}'::jsonb) || jsonb_build_object('${LOGIN_GENERATION_KEY}', $15::text)
          )
          RETURNING ${MCP_CONNECTION_COLUMNS}`,
         [
@@ -237,6 +260,7 @@ export async function connectMcp(
           status,
           accountHint,
           settings,
+          newLoginGeneration(),
         ],
       );
       row = inserted.rows[0] ?? null;
@@ -244,7 +268,8 @@ export async function connectMcp(
       const updated = await client.query<McpConnectionRow>(
         `UPDATE mcp_connections
          SET ciphertext = $2, nonce = $3, account_hint = $7,
-             status = $6, oauth_state = $5, settings = COALESCE($8::jsonb, settings),
+             status = $6, oauth_state = $5,
+             settings = COALESCE($8::jsonb, settings) || jsonb_build_object('${LOGIN_GENERATION_KEY}', $9::text),
              updated_at = $4, rotated_at = $4
          WHERE id = $1
          RETURNING ${MCP_CONNECTION_COLUMNS}`,
@@ -257,6 +282,7 @@ export async function connectMcp(
           status,
           accountHint,
           settings,
+          newLoginGeneration(),
         ],
       );
       row = updated.rows[0] ?? null;
@@ -342,6 +368,7 @@ export async function getPendingGithubConnectionForUser(
   return result.rows[0] ?? null;
 }
 
+/** Stores a login's credentials and where its sign-in stands, in the generation it is in. */
 export async function saveMcpConnection(
   pool: Queryable,
   connectionId: string,
@@ -367,9 +394,89 @@ export async function saveMcpConnection(
   return result.rows[0] ?? null;
 }
 
+/** Stores the credentials an operator's sign-in gave a login, in a new generation. */
+export async function saveMcpSignIn(
+  pool: Queryable,
+  connectionId: string,
+  login: McpConnectionLogin,
+  now: Date,
+): Promise<McpConnectionRow | null> {
+  const result = await pool.query<McpConnectionRow>(
+    `UPDATE mcp_connections
+     SET ciphertext = $2, nonce = $3, status = $4, account_hint = $5,
+         oauth_state = $6, updated_at = $7, rotated_at = $7,
+         settings = settings || jsonb_build_object('${LOGIN_GENERATION_KEY}', $8::text)
+     WHERE id = $1
+     RETURNING ${MCP_CONNECTION_COLUMNS}`,
+    [
+      connectionId,
+      login.ciphertext,
+      login.nonce,
+      login.status,
+      login.accountHint,
+      login.oauthState,
+      stamp(now),
+      newLoginGeneration(),
+    ],
+  );
+  return result.rows[0] ?? null;
+}
+
+/**
+ * Stores the tokens a refresh of `refreshed` gave. A login that is gone, or whose generation is no
+ * longer the one that was refreshed, is left as it is: null.
+ */
+export async function saveRefreshedMcpConnection(
+  pool: Queryable,
+  refreshed: Pick<McpConnectionRow, "id" | "login_generation">,
+  login: McpConnectionLogin,
+  now: Date,
+): Promise<McpConnectionRow | null> {
+  const result = await pool.query<McpConnectionRow>(
+    `UPDATE mcp_connections
+     SET ciphertext = $2, nonce = $3, status = $4, account_hint = $5,
+         oauth_state = $6, updated_at = $7, rotated_at = $7
+     WHERE id = $1
+       AND COALESCE(settings->>'${LOGIN_GENERATION_KEY}', '${INITIAL_LOGIN_GENERATION}') = $8
+     RETURNING ${MCP_CONNECTION_COLUMNS}`,
+    [
+      refreshed.id,
+      login.ciphertext,
+      login.nonce,
+      login.status,
+      login.accountHint,
+      login.oauthState,
+      stamp(now),
+      refreshed.login_generation,
+    ],
+  );
+  return result.rows[0] ?? null;
+}
+
+/**
+ * Marks a login that stopped working disconnected, with its credentials and account hint kept. A
+ * login that is gone, or whose generation is no longer `stopped`'s, is left as it is: null.
+ */
+export async function markMcpConnectionDisconnected(
+  pool: Queryable,
+  stopped: Pick<McpConnectionRow, "id" | "login_generation">,
+  now: Date,
+): Promise<McpConnectionRow | null> {
+  const result = await pool.query<McpConnectionRow>(
+    `UPDATE mcp_connections
+     SET status = 'disconnected', oauth_state = NULL, updated_at = $2
+     WHERE id = $1
+       AND COALESCE(settings->>'${LOGIN_GENERATION_KEY}', '${INITIAL_LOGIN_GENERATION}') = $3
+     RETURNING ${MCP_CONNECTION_COLUMNS}`,
+    [stopped.id, stamp(now), stopped.login_generation],
+  );
+  return result.rows[0] ?? null;
+}
+
 /**
  * Stores a login's settings, with the status and the account hint the patch gives; an absent
- * status, or an absent or empty hint, keeps the stored one.
+ * status, or an absent or empty hint, keeps the stored one. The login stays in its generation, whatever
+ * the settings say.
  */
 export async function updateMcpConnectionSettings(
   pool: Queryable,
@@ -379,7 +486,8 @@ export async function updateMcpConnectionSettings(
 ): Promise<McpConnectionRow | null> {
   const result = await pool.query<McpConnectionRow>(
     `UPDATE mcp_connections
-     SET settings = $2::jsonb,
+     SET settings = ($2::jsonb - '${LOGIN_GENERATION_KEY}')
+           || jsonb_strip_nulls(jsonb_build_object('${LOGIN_GENERATION_KEY}', settings->'${LOGIN_GENERATION_KEY}')),
          status = COALESCE($4, status),
          account_hint = COALESCE(NULLIF($5, ''), account_hint),
          updated_at = $3
@@ -488,6 +596,21 @@ export async function deleteMcpConnection(
   const result = await pool.query<DeletedMcpConnectionRow>(
     `DELETE FROM mcp_connections WHERE id = $1 RETURNING id`,
     [connectionId],
+  );
+  return result.rows[0] ?? null;
+}
+
+/** Deletes a login whose first sign-in failed. One whose generation is no longer `failed`'s is left as it is: null. */
+export async function deleteNeverConnectedMcpConnection(
+  pool: Queryable,
+  failed: Pick<McpConnectionRow, "id" | "login_generation">,
+): Promise<DeletedMcpConnectionRow | null> {
+  const result = await pool.query<DeletedMcpConnectionRow>(
+    `DELETE FROM mcp_connections
+     WHERE id = $1
+       AND COALESCE(settings->>'${LOGIN_GENERATION_KEY}', '${INITIAL_LOGIN_GENERATION}') = $2
+     RETURNING id`,
+    [failed.id, failed.login_generation],
   );
   return result.rows[0] ?? null;
 }

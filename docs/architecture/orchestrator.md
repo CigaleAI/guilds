@@ -1063,8 +1063,9 @@ through `ADAPTER_PROXY_URL` when it is set and direct otherwise.
 ### Connector calls
 
 Every connector tool call, whether an agent, an operator, or a coach
-makes it, goes through `McpPool.call` (`src/mcp/pool.ts`), which answers
-text and errors already redacted:
+makes it, goes through `McpPool.call` or, when it must be sent once,
+`McpPool.callOnce` (`src/mcp/pool.ts`). Both answer text and errors
+already redacted:
 
 1. A login whose payload cannot be decrypted is refused with an
    `McpError` 502, and nothing is sent.
@@ -1075,8 +1076,9 @@ text and errors already redacted:
    set belongs to that call and is never stored or logged.
 3. When the call ends, the login is read again and what it stores now
    joins the set. A login that is gone adds nothing. One that cannot be
-   read withholds the outcome behind an `McpError` 502; the call is not
-   repeated.
+   read withholds the outcome of `call` behind an `McpError` 502; the
+   call is not repeated. `callOnce` keeps its outcome, redacted of the
+   secrets the call ran with, as a write that was sent must be told.
 4. The result is redacted as `[REDACTED:mcp_<connection id>_used_<n>]`,
    each secret matched as it is and as JSON text escapes it
    (`withJsonEscapes`, `src/secrets/index.ts`). A failure is a new error

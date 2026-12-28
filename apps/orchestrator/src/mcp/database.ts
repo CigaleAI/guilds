@@ -1,15 +1,17 @@
-import { getMcpServer, saveOauthClient } from "../connectors/servers.js";
+import { getMcpServer, saveOauthClient, type LoadedConnector } from "../connectors/servers.js";
 import { countConnectorCalls, recordConnectorCall } from "../db/connectors.js";
 import {
-  deleteMcpConnection,
+  deleteNeverConnectedMcpConnection,
   getMcpConnection,
   listMcpTools,
-  saveMcpConnection,
+  markMcpConnectionDisconnected,
+  saveRefreshedMcpConnection,
   storeMcpToolListing,
   type McpConnectionRow,
 } from "../db/mcp.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
 import { githubRepositoryRecorder, type GithubRepositoryRecorder } from "../github/tokens.js";
+import { McpDisconnectedError, McpError, McpLoginReplacedError } from "./errors.js";
 
 /** A db/ function with its connection bound. */
 type BoundQuery<F> = F extends (db: Queryable, ...args: infer A) => infer R ? (...args: A) => R : never;
@@ -22,8 +24,9 @@ export type McpDatabase = GithubRepositoryRecorder & {
   countConnectorCalls: BoundQuery<typeof countConnectorCalls>;
   recordConnectorCall: BoundQuery<typeof recordConnectorCall>;
   storeMcpToolListing: BoundQuery<typeof storeMcpToolListing>;
-  saveMcpConnection: BoundQuery<typeof saveMcpConnection>;
-  deleteMcpConnection: BoundQuery<typeof deleteMcpConnection>;
+  saveRefreshedMcpConnection: BoundQuery<typeof saveRefreshedMcpConnection>;
+  markMcpConnectionDisconnected: BoundQuery<typeof markMcpConnectionDisconnected>;
+  deleteNeverConnectedMcpConnection: BoundQuery<typeof deleteNeverConnectedMcpConnection>;
   saveOauthClient: BoundQuery<typeof saveOauthClient>;
 };
 
@@ -37,22 +40,46 @@ export function mcpDatabase(db: Queryable): McpDatabase {
     countConnectorCalls: bindQuery(db, countConnectorCalls),
     recordConnectorCall: bindQuery(db, recordConnectorCall),
     storeMcpToolListing: bindQuery(db, storeMcpToolListing),
-    saveMcpConnection: bindQuery(db, saveMcpConnection),
-    deleteMcpConnection: bindQuery(db, deleteMcpConnection),
+    saveRefreshedMcpConnection: bindQuery(db, saveRefreshedMcpConnection),
+    markMcpConnectionDisconnected: bindQuery(db, markMcpConnectionDisconnected),
+    deleteNeverConnectedMcpConnection: bindQuery(db, deleteNeverConnectedMcpConnection),
     saveOauthClient: bindQuery(db, saveOauthClient),
   };
 }
 
-export async function markDisconnected(db: Pick<McpDatabase, "saveMcpConnection">, connection: McpConnectionRow): Promise<void> {
-  await db.saveMcpConnection(
-    connection.id,
-    {
-      ciphertext: connection.ciphertext,
-      nonce: connection.nonce,
-      status: "disconnected",
-      accountHint: String(connection.account_hint ?? ""),
-      oauthState: null,
-    },
-    new Date(),
-  );
+/**
+ * The login `connectionId` names and its connector, as stored now. A login that is gone throws
+ * `McpDisconnectedError`; a connector that is gone throws `McpError`.
+ */
+export async function storedLogin(
+  db: Pick<McpDatabase, "getMcpConnection" | "getMcpServer">,
+  connectionId: string,
+): Promise<{ connection: McpConnectionRow; server: LoadedConnector }> {
+  const connection = await db.getMcpConnection(connectionId);
+  if (connection === null) {
+    throw new McpDisconnectedError("connection not found");
+  }
+  const server = await db.getMcpServer(connection.mcp_server_id);
+  if (server === null) {
+    throw new McpError("mcp server not found");
+  }
+  return { connection, server };
+}
+
+/** The login a call is authorised on: its id, and the generation the authority is for, when it is for one alone. */
+export type CalledLogin = { connectionId: string; loginGeneration?: string | undefined };
+
+/**
+ * The stored login a call is signed with, and its connector. A login that has left the generation
+ * the call is authorised for throws `McpLoginReplacedError`; otherwise as `storedLogin`.
+ */
+export async function authorisedLogin(
+  db: Pick<McpDatabase, "getMcpConnection" | "getMcpServer">,
+  { connectionId, loginGeneration }: CalledLogin,
+): Promise<{ connection: McpConnectionRow; server: LoadedConnector }> {
+  const login = await storedLogin(db, connectionId);
+  if (loginGeneration !== undefined && login.connection.login_generation !== loginGeneration) {
+    throw new McpLoginReplacedError();
+  }
+  return login;
 }

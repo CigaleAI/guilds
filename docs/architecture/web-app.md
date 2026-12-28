@@ -214,7 +214,9 @@ falls silent. When the stream or that read reports the end of a run's
 generation, the streamed turn and progress lines are dropped and the
 run is re-read, so its messages hold everything the generation
 committed. Reasoning and text that arrive after that are ignored until
-the run generates again.
+the run generates again. Once a coach's session reads idle, its
+messages are read again, so they hold everything the generation
+committed.
 
 Re-reading a run (`reconcileRun` in `src/api/queries/runs.ts`) reads the
 run, its messages, its agent, and the agent's runs once each, and drops

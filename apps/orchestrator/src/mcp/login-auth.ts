@@ -10,10 +10,11 @@ import { GithubInstallationGoneError } from "../github/index.js";
 import { mintLoginToken, RepositoryAccessError, type RepositoryToken } from "../github/tokens.js";
 import type { JsonObject, JsonValue } from "../lib/json.js";
 import type { FetchFn } from "../net/http.js";
+import type { Redactions } from "../secrets/index.js";
 import { accessExpired, isGithubApp, OAuthReauthError, refreshConnection, TOKEN_FIELDS } from "../oauth/index.js";
-import { McpDisconnectedError, McpError } from "./errors.js";
+import { McpDisconnectedError, McpError, McpLoginReplacedError } from "./errors.js";
 import type { McpSession, SessionHeaders } from "./session.js";
-import { markDisconnected, type McpDatabase } from "./database.js";
+import type { McpDatabase } from "./database.js";
 
 /**
  * What a login's session sends: the headers, and the credential one of them carries, empty when none
@@ -57,6 +58,13 @@ function connectionPayload(connection: McpConnectionRow): JsonObject | null {
 /** Whether a login's payload can be decrypted, so the secrets it holds are known. */
 export function isLoginReadable(connection: McpConnectionRow): boolean {
   return connectionPayload(connection) !== null;
+}
+
+/** Why a call on `connection` is refused before anything is sent: secrets that cannot be read cannot be redacted. Null when they can. */
+export function unreadableLoginRefusal(connection: McpConnectionRow): McpError | null {
+  return connection.status === "connected" && !isLoginReadable(connection)
+    ? new McpError("the call was refused because its credentials could not be read", 502)
+    : null;
 }
 
 /** Whether a payload field holds a credential: text. A payload's other fields, such as an installation's id, do not. */
@@ -103,6 +111,11 @@ export function recordLoginSecrets(login: Login, server: LoadedConnector): void 
   for (const secret of Object.values(loginSecrets(login.connection, serverManifest(server)))) {
     login.used.add(secret);
   }
+}
+
+/** The secrets of `used`, each by the name its redaction mark shows. */
+export function namedRedactions(connectionId: string, used: UsedCredentials): Redactions {
+  return Object.fromEntries([...used].map((secret, index) => [`mcp_${connectionId}_used_${index + 1}`, secret]));
 }
 
 /** What an endpoint session sends: an OAuth access token, else the login's `token`, else its first credential field. */
@@ -170,9 +183,15 @@ async function mintGithubAppToken(pool: SessionPool, connection: McpConnectionRo
   }
 }
 
-/** Disconnects the login and throws the disconnected error. */
+/**
+ * Disconnects the login and throws the disconnected error. A login that has left the generation of
+ * `connection` keeps its row and its session, and `McpLoginReplacedError` is thrown.
+ */
 async function disconnectLogin(pool: SessionPool, connection: McpConnectionRow): Promise<never> {
-  await markDisconnected(pool.database, connection);
+  const disconnected = await pool.database.markMcpConnectionDisconnected(connection, new Date());
+  if (disconnected === null && (await pool.database.getMcpConnection(connection.id)) !== null) {
+    throw new McpLoginReplacedError();
+  }
   pool.drop(connection.id);
   throw new McpDisconnectedError("connection is disconnected");
 }
@@ -218,6 +237,10 @@ async function reauthorizeLogin(pool: SessionPool, connection: McpConnectionRow,
   return refreshLogin(pool, connection, server);
 }
 
+/**
+ * Runs `action` on the login's session, and once more after a 401 to an OAuth login, which gets a new
+ * credential first. An action that must not reach the server twice does not run in it.
+ */
 export async function withAuthRetry<T>(
   pool: SessionPool,
   login: Login,

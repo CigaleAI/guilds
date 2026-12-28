@@ -112,6 +112,10 @@ const MALFORMED: Record<string, [JsonObject, RegExp]> = {
   studio_list_file_changes: [{ limit: 5 }, /^display_path is required$/],
   studio_get_script: [{ agent_id: "a_1" }, /^name is required$/],
   studio_get_agent_access: [{ cursor: "0" }, /^agent_id is required$/],
+  studio_propose_notion_write: [
+    { connection_id: "conn_1", operation: "delete_page", target_id: "p", content: "x", reason: "r" },
+    /operation/,
+  ],
   studio_request_connection_access: [{ connection_id: "c_1" }, /^reason is required$/],
   studio_call_connection_tool: [{ connection_id: "c_1" }, /^tool is required$/],
   studio_create_task_draft: [{ agent_id: "a_1", proposed_content: "x" }, /^rationale is required$/],

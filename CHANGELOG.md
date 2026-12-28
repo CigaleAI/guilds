@@ -8,6 +8,38 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Added.** The Studio and Builder coaches can propose one write to
+Notion at a time: a new child page, or text at the end of a page. A
+card shows the whole write. **Allow once** sends it one time, and read
+access to a login never includes writes.
+
+**Added.** The Builder coach can ask to read through a Notion login of
+the organisation or the platform while it designs. Only the user who
+started the session can use a login in it; a session whose creator is
+gone uses none
+([SEC-111](docs/architecture/security-register.md#sec-111--a-builder-session-without-a-verifiable-owner-could-start-notion-authority)).
+
+**Changed.** Permission to read Notion now lasts for your current request
+in Studio and the Builder: your next message to the coach ends it, and
+the coach asks again. Connecting a Notion login again expires its
+outstanding cards. Notion grants and cards made before this version count
+for nothing. Grants on other connectors still last for the session. To go
+back to an earlier version, first follow
+[Go back to an earlier version](docs/operations/maintain.md#go-back-to-an-earlier-version)
+([SEC-108](docs/architecture/security-register.md#sec-108--a-notion-grant-or-card-could-outlive-the-request-it-was-given-for),
+[SEC-109](docs/architecture/security-register.md#sec-109--connecting-a-login-again-could-send-an-approved-notion-call-to-another-workspace)).
+
+**Fixed.** Connecting a login again while a token refresh of its old
+sign-in is under way keeps the new sign-in. A refused refresh put the old
+account back and disconnected the login
+([SEC-110](docs/architecture/security-register.md#sec-110--a-late-failure-could-overwrite-a-login-connected-again)).
+
+**Fixed.** What a login's server answers a Studio or Builder coach, an
+error included, is redacted against every credential the call used, as
+well as the tokens the login holds before and after it. The log line of
+a failed connector call no longer holds the server's words
+([SEC-94](docs/architecture/security-register.md#sec-94--a-coachs-notion-call-could-store-or-show-a-secret-its-redaction-missed)).
+
 **Fixed.** An agent's **Chat** shows the final reply, or the failed tool
 call, of a run that finishes quickly or whose live stream falls silent,
 and stops showing it as running, without reloading the page.
@@ -339,6 +371,10 @@ switches and lists its tools again on its next use.
 Koyeb API token: it lists services, shows a service's status with its
 deployments and instances, and reads build and runtime logs.
 
+**Added.** For developers: a pull request's preview can carry a fake
+Notion and a scripted coach model, with the label
+`preview-fake-notion`.
+
 **Fixed.** The Koyeb connector reads the build logs of a service:
 it asks Koyeb for those of the service's latest deployment.
 
@@ -349,6 +385,10 @@ open it.
 **Fixed.** Completing a browser sign-in, such as Notion's, updates the
 connector's card in place: it reads connected, or shows the settings
 it still needs, without reloading the page.
+
+**Fixed.** The Studio and Builder chats show the coach's last messages
+when a turn ends while the page's live updates are interrupted,
+without reloading the page.
 
 **Fixed.** An agent's chat shows the final reply, with no partly
 streamed copy below it, when a run ends while the page's live updates

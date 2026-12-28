@@ -223,6 +223,17 @@ export type ConversationStepMetadata = CompletionMetadata & {
   stubbed_message_seqs: number[];
 };
 
+/**
+ * Where a Notion read access card stands once it no longer waits: the operator's answer, a grant they
+ * took back, or `expired`, which a reader is shown and no message stores.
+ */
+export type NotionAccessMetadata = {
+  version: 2;
+  status: "granted" | "declined" | "withdrawn" | "expired";
+  decided_by_user_id: string | null;
+  decided_at: string | null;
+};
+
 /** How the operator answered a Studio edit request or login request, kept on the tool result that made it. */
 export type ConversationResolutionMetadata = {
   edit_status: "applied" | "declined";
@@ -231,6 +242,7 @@ export type ConversationResolutionMetadata = {
   access_status: "granted" | "declined";
   access_resolved_at: string;
   resolved_by_user_id: string | null;
+  notion_access: NotionAccessMetadata;
 };
 
 /**

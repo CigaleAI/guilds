@@ -1,13 +1,15 @@
 import { useMemo, useState } from "react";
 import { useCancelBuilder, usePostBuilderMessage } from "../../api/queries/builder";
 import type { LiveTurn } from "../../api/liveTurn";
-import type { StudioMessage } from "../../api/types/studio";
-import type { BuilderSession } from "../../api/types/builder";
-import { Composer, Banner, toast, type SendOutcome } from "@guildsrun/ui";
+import type { CoachContinuation, StudioMessage } from "../../api/types/studio";
+import type { BuilderMessageInput, BuilderSession, BuilderWidget } from "../../api/types/builder";
+import { Button, Composer, Banner, toast, type SendOutcome } from "@guildsrun/ui";
 import type { FlowSegment } from "../agent/runs/runFlowModel";
 import { CoachLog, type CoachRow } from "../coach/CoachLog";
 import { answered } from "../coach/coachRows";
-import { ConnectCard, QuestionCard } from "./BuilderWidgets";
+import { loginAnswer } from "../coach/decisions";
+import { AccessCard, ConnectCard, NotionWriteCard, QuestionCard } from "./BuilderWidgets";
+import { useBuilderTurn } from "./useBuilderTurn";
 import { pendingQuestions, widgetOf } from "./widgets";
 
 const coach = { name: "coach", tone: "signal" as const };
@@ -20,9 +22,13 @@ export function openRequest(messages: readonly StudioMessage[]): boolean {
   });
 }
 
+const noMessages: readonly StudioMessage[] = [];
+
 type BuilderChatProps = {
   session: BuilderSession;
   messages: StudioMessage[] | undefined;
+  /** Whether the messages were read since the page opened, and are not being read again. */
+  loaded: boolean;
   live: LiveTurn | null;
 };
 
@@ -30,7 +36,7 @@ type BuilderChatProps = {
  * The Builder coach: the operator describes the guild, the coach designs it into the draft, asks
  * questions and for logins on the way, and the operator answers before it carries on.
  */
-export function BuilderChat({ session, messages, live }: BuilderChatProps) {
+export function BuilderChat({ session, messages, loaded, live }: BuilderChatProps) {
   const post = usePostBuilderMessage(session.id);
   const cancel = useCancelBuilder(session.id);
   const [answeredHere, setAnsweredHere] = useState<ReadonlySet<string>>(() => new Set());
@@ -46,11 +52,11 @@ export function BuilderChat({ session, messages, live }: BuilderChatProps) {
   const refused = (error: Error) =>
     toast({ kind: "error", title: "Couldn't message the coach", description: error.message });
   /**
-   * A message or a card's reply: the coach has it once the post succeeds; a refused post shows
-   * its error.
+   * A message, a card's reply or a continuation: the coach has it once the post succeeds; a refused
+   * post shows its error.
    */
-  const send = (content: string): Promise<SendOutcome> =>
-    post.mutateAsync(content).then(
+  const deliver = (message: BuilderMessageInput | CoachContinuation): Promise<SendOutcome> =>
+    post.mutateAsync(message).then(
       (): SendOutcome => "delivered",
       (error: Error): SendOutcome => {
         refused(error);
@@ -58,20 +64,54 @@ export function BuilderChat({ session, messages, live }: BuilderChatProps) {
       },
     );
 
+  const send = (content: string) => deliver({ content });
+
+  const turn = useBuilderTurn(
+    session.id,
+    { messages: messages ?? noMessages, loaded },
+    idle,
+    deliver,
+  );
+
+  const widgetOfCall = (result: CoachRow, widget: BuilderWidget, rows: readonly CoachRow[]) => {
+    const seq = result.seq;
+    const key = `${widget.widget}-${seq}`;
+    const done = answered(rows, seq);
+    const reply = { answered: done, live: idle, onReply: send };
+    const decide = { actionable: !done, disabled: !idle || turn.deciding };
+    switch (widget.widget) {
+      case "connect":
+        return <ConnectCard key={key} {...reply} widget={widget} />;
+      case "question":
+        return <QuestionCard key={key} {...reply} widget={widget} />;
+      case "builder_connection_access":
+        return (
+          <AccessCard
+            key={key}
+            {...decide}
+            widget={widget}
+            login={loginAnswer(result.metadata)}
+            onAnswer={(accept) => turn.answerLogin(seq, accept)}
+          />
+        );
+      case "notion_write_proposal":
+        return (
+          <NotionWriteCard
+            key={key}
+            {...decide}
+            proposal={widget}
+            onAnswer={(accept) => turn.answerWrite(seq, accept)}
+          />
+        );
+    }
+  };
+
   const widgetsAfter = (segment: FlowSegment<CoachRow>, rows: readonly CoachRow[]) =>
     segment.steps.flatMap((step) =>
       step.calls.flatMap((call) => {
         const widget = widgetOf(call.result);
         if (!widget || !call.result) return [];
-        const key = `${widget.widget}-${call.result.seq}`;
-        const props = { answered: answered(rows, call.result.seq), live: idle, onReply: send };
-        return [
-          widget.widget === "connect" ? (
-            <ConnectCard key={key} {...props} widget={widget} />
-          ) : (
-            <QuestionCard key={key} {...props} widget={widget} />
-          ),
-        ];
+        return [widgetOfCall(call.result, widget, rows)];
       }),
     );
 
@@ -113,6 +153,11 @@ export function BuilderChat({ session, messages, live }: BuilderChatProps) {
               }
             />
           </div>
+        ) : null}
+        {turn.ready ? (
+          <Button size="sm" className="self-start" onClick={turn.carryOn}>
+            Continue
+          </Button>
         ) : null}
         <Composer
           label="Message the coach"

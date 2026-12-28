@@ -10,7 +10,7 @@ import {
   type IntegrationSources,
 } from "../instance/integrations.js";
 import { saveOauthClient, type LoadedConnector } from "../connectors/servers.js";
-import { saveMcpConnection, type McpConnectionRow } from "../db/mcp.js";
+import { saveRefreshedMcpConnection, type McpConnectionRow } from "../db/mcp.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
 import { keepMatching } from "../lib/decode.js";
 import { isJsonObject, type JsonObject } from "../lib/json.js";
@@ -703,7 +703,7 @@ export async function refreshTokens(
 function oauthDatabase(db: Queryable) {
   return {
     saveOauthClient: bindQuery(db, saveOauthClient),
-    saveMcpConnection: bindQuery(db, saveMcpConnection),
+    saveRefreshedMcpConnection: bindQuery(db, saveRefreshedMcpConnection),
   };
 }
 
@@ -784,8 +784,8 @@ export async function refreshConnection(
   );
   const stored = tokenPayload(tokens, now, payload);
   const [ciphertext, nonce] = (services.encrypt ?? encryptPayload)(stored);
-  const row = await db.saveMcpConnection(
-    connection.id,
+  const row = await db.saveRefreshedMcpConnection(
+    connection,
     {
       ciphertext,
       nonce,
@@ -796,7 +796,7 @@ export async function refreshConnection(
     now,
   );
   if (row === null) {
-    throw new OAuthError("connection was deleted");
+    throw new OAuthError("connection was deleted or reconnected");
   }
   return row;
 }

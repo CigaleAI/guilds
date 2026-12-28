@@ -106,10 +106,11 @@ echo "\${compose[*]} | \${logged[*]}"`,
   assert.ok(existsSync(path.join(repoRoot(import.meta.url), "docker-compose.preview-runs-history.yml")));
 });
 
-test("the rotating connector is seeded first, the held instances before the run history, and the stale connector after every other seed", () => {
+test("the rotating connector is seeded first, the fake Notion and the held instances before the run history, and the stale connector after every other seed", () => {
   const seeds = readStackFunction("up").match(/^.*\bseed_\w+.*$/gm)?.map((line) => line.trim()) ?? [];
   assert.deepEqual(seeds, [
     'if [[ -n "$fake_mcp" ]]; then seed_fake_mcp "$org" "$guild"; fi',
+    'if [[ -n "$fake_notion" ]]; then seed_fake_notion "$org"; fi',
     'if [[ -n "$instances_hold" ]]; then seed_instances_hold "$org"; fi',
     'if [[ -n "$runs_history" ]]; then seed_runs_history "$org"; fi',
     'if [[ -n "$stale_mcp" ]]; then seed_stale_mcp; fi',
@@ -119,7 +120,7 @@ test("the rotating connector is seeded first, the held instances before the run 
 test("a preview with two scripted-model fixtures is refused before anything is removed, built or started", () => {
   const startUp = (env: Record<string, string>) =>
     runBash(
-      `${["fail", "wants_fake_mcp", "wants_instances_hold", "wants_runs_history", "wants_stale_mcp", "up"].map(readStackFunction).join("\n")}
+      `${["fail", "wants_fake_mcp", "wants_fake_notion", "wants_instances_hold", "wants_runs_history", "wants_stale_mcp", "up"].map(readStackFunction).join("\n")}
 remove_preview() { echo "the preview starts"; exit 0; }
 (up) 2>&1 || true`,
       { PREVIEW_PASSWORD: "test", PREVIEW_MODEL_KEY: "test", PREVIEW_MODEL: "test/model", ...env },
@@ -149,13 +150,14 @@ remove_preview`,
   assert.ok(removed.includes("network rm guilds-preview-1_instances-hold"));
   assert.ok(removed.includes("network rm guilds-preview-1_runs-history"));
   assert.ok(removed.includes("network rm guilds-preview-1_stale-mcp"));
+  assert.ok(removed.includes("network rm guilds-preview-1_fake-notion"));
 });
 
 /** Runs the script's `up` with these labels and every command it starts with stubbed; the calls of the stubs. */
 function runUpUntilRemoval(labels: string[]): { status: number | null; stderr: string; calls: string[] } {
   const calls = path.join(tempDir("guilds-preview-up-"), "calls");
   writeFileSync(calls, "");
-  const functions = ["fail", "wants_fake_mcp", "wants_instances_hold", "wants_runs_history", "wants_stale_mcp", "up"];
+  const functions = ["fail", "wants_fake_mcp", "wants_fake_notion", "wants_instances_hold", "wants_runs_history", "wants_stale_mcp", "up"];
   const stubs = ["docker", "curl", "git", "tar", "mkdir"].map((name) => `${name}() { echo ${name} >>"$CALLS"; }`);
   const script = `set -euo pipefail
 ${stubs.join("\n")}
@@ -178,8 +180,11 @@ up`;
 
 test("a preview with two labels that add a scripted model is refused before anything starts", () => {
   for (const [first, second] of [
+    ["preview-fake-mcp", "preview-fake-notion"],
     ["preview-fake-mcp", "preview-instances-hold"],
     ["preview-fake-mcp", "preview-runs-history"],
+    ["preview-fake-notion", "preview-instances-hold"],
+    ["preview-fake-notion", "preview-runs-history"],
     ["preview-instances-hold", "preview-runs-history"],
   ] as const) {
     assert.deepEqual(runUpUntilRemoval(["preview", first, second]), {
@@ -191,7 +196,7 @@ test("a preview with two labels that add a scripted model is refused before anyt
 });
 
 test("a label that adds a scripted model is accepted beside the stale connector's", () => {
-  for (const label of ["preview-fake-mcp", "preview-instances-hold", "preview-runs-history"]) {
+  for (const label of ["preview-fake-mcp", "preview-fake-notion", "preview-instances-hold", "preview-runs-history"]) {
     assert.deepEqual(runUpUntilRemoval(["preview", label, "preview-stale-mcp"]), {
       status: 0,
       stderr: "",

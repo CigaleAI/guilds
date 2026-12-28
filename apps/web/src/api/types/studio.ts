@@ -1,3 +1,4 @@
+import type { NotionWriteProposal } from "./notionWrites";
 import type { Harness } from "./agents";
 import type { CompletionMetadata, MessagePayload, RunError, RunKind } from "./runs";
 import type { Schedule } from "./schedules";
@@ -68,7 +69,16 @@ export type StudioFocusRequest = {
 };
 
 /** The operator's message to the coach, pinned to what `focus` names when given. */
-export type StudioMessageInput = { content: string; focus?: StudioFocusRequest };
+export type StudioMessageInput = {
+  content: string;
+  focus?: StudioFocusRequest;
+};
+
+/**
+ * Carries a coach on with the request whose cards were all decided. The server writes the reply the
+ * coach reads from the decisions it keeps.
+ */
+export type CoachContinuation = { continuation: true };
 
 /** What the operator does with a Task draft; `content` is the revised text of a revision. */
 export type StudioDraftAction = {
@@ -231,6 +241,17 @@ export type ConversationResolutionMetadata = {
   resolved_by_user_id: string | null;
 };
 
+/** Where a request to read a login stands once it no longer waits. */
+export type LoginAnswer = "granted" | "declined" | "withdrawn" | "expired";
+
+/** How the operator answered a request to read Notion, which lasts for the request it was made in. */
+export type NotionAccessMetadata = {
+  version: 2;
+  status: LoginAnswer;
+  decided_by_user_id: string | null;
+  decided_at: string | null;
+};
+
 /**
  * The metadata of a Studio or Builder message. A system message records its prompt's hash, a
  * user message its source and, pinned, its focus, an assistant message the completion, a tool
@@ -249,6 +270,7 @@ export type ConversationMessageMetadata = {
     tool_error?: boolean;
     interrupted?: boolean;
     detail?: string;
+    notion_access?: NotionAccessMetadata;
   } & Partial<ConversationResolutionMetadata>;
 
 /** One row of the coach conversation, shaped like a run's rows. */
@@ -346,6 +368,8 @@ export type AccessWidget = {
   kind: "access";
   title?: string;
   reason?: string;
+  /** 2 when a grant lasts for the operator's current request; without it, for the session. */
+  version?: number;
   connection: {
     id?: string;
     server?: { id?: string; slug?: string; display_name?: string };
@@ -354,8 +378,11 @@ export type AccessWidget = {
   };
 };
 
-/** A request the coach made in its turn: an edit, a login, or a Task draft. */
-export type StudioWidget = EditWidget | AccessWidget | DraftWidget;
+/** A Notion write the coach asks the operator to allow once. */
+export type NotionWriteWidget = { kind: "notion_write"; proposal: NotionWriteProposal };
+
+/** A request the coach made in its turn: an edit, a login, a Task draft, or a Notion write. */
+export type StudioWidget = EditWidget | AccessWidget | DraftWidget | NotionWriteWidget;
 
 /** `message.committed` on a coach session's stream: the row the session committed. */
 export type StudioMessageCommit = { message: StudioMessage };
@@ -466,6 +493,10 @@ export type StudioConnection = {
   account_hint: string;
   status: McpConnectionStatus;
   granted: boolean;
+  /** How long a grant on this login lasts. */
+  grant_lasts: "request" | "session";
+  /** Whether the operator can grant it now; a login granted per request waits for the coach to ask. */
+  grantable: boolean;
   readable_tools: string[];
   tool_count: number;
 };

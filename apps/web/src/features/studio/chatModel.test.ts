@@ -5,17 +5,8 @@ import type {
   StudioFocus,
   StudioMessage,
 } from "../../api/types/studio";
-import {
-  applyLabel,
-  batchReply,
-  connectionLabel,
-  acceptedDecision,
-  declinedDecision,
-  draftDecision,
-  editTargetLabel,
-  focusOf,
-  widgetOf,
-} from "./chatModel";
+import { applyLabel, editTargetLabel, focusOf, widgetOf } from "./chatModel";
+import { connectionLabel } from "../coach/decisions";
 
 function message(
   seq: number,
@@ -124,32 +115,6 @@ test("a focused message names what it was pinned to", () => {
   assert.equal(focusOf(message(2, { role: "user", content: "" }, { source: "ui" })), null);
 });
 
-test("a turn's requests are answered by one reply once each is decided", () => {
-  const memory = {
-    kind: "edit" as const,
-    edit: { kind: "memory" as const, target: { agent_name: "wallet" } },
-  };
-  const note = {
-    kind: "edit" as const,
-    edit: { kind: "note" as const, target: { title: "Playbook" } },
-  };
-  const login = { kind: "access" as const, connection: { server: { display_name: "X" } } };
-  assert.equal(batchReply([]), null);
-  assert.equal(batchReply([acceptedDecision(memory), null]), null);
-  assert.equal(
-    batchReply([acceptedDecision(memory), acceptedDecision(note)]),
-    "Applied the edit to wallet · Memory. Applied the edit to Playbook. Continue.",
-  );
-  assert.equal(
-    batchReply([acceptedDecision(memory), declinedDecision(note), acceptedDecision(login)]),
-    "Applied the edit to wallet · Memory. Declined the edit to Playbook. Granted read access to X. Continue without what I declined.",
-  );
-  assert.equal(
-    batchReply([declinedDecision(login)]),
-    "Declined read access to X. Continue without it.",
-  );
-});
-
 test("the apply button names what a create or delete makes", () => {
   assert.equal(applyLabel({ kind: "note", action: "create" }), "Create note");
   assert.equal(applyLabel({ kind: "note", action: "delete" }), "Delete note");
@@ -162,7 +127,7 @@ test("the apply button names what a create or delete makes", () => {
   assert.equal(applyLabel({ kind: "routine", action: "edit" }), "Apply edit");
 });
 
-test("a Task draft is read from its tool result and answered in the coach's words", () => {
+test("a Task draft is read from its tool result", () => {
   const draft = widgetOf(
     message(6, {
       role: "tool",
@@ -180,19 +145,6 @@ test("a Task draft is read from its tool result and answered in the coach's word
     agent: { id: "a_1", name: "wallet" },
     draft_id: "std_1",
     rationale: "No stop rule.",
-  });
-  assert.ok(draft?.kind === "draft");
-  assert.deepEqual(draftDecision(draft, "published"), {
-    accepted: true,
-    line: "Published the draft for wallet.",
-  });
-  assert.deepEqual(draftDecision(draft, "edited"), {
-    accepted: true,
-    line: "Edited and published the draft for wallet.",
-  });
-  assert.deepEqual(draftDecision(draft, "discarded"), {
-    accepted: false,
-    line: "Discarded the draft for wallet.",
   });
   assert.equal(
     widgetOf(

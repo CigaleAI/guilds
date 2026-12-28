@@ -39,6 +39,8 @@ import { inventoryItem } from "./inventory.js";
 import { studioToolSchemas } from "./tools.js";
 import { previewDatabase, type PreviewDeps } from "./preview.js";
 import type { StudioMcpClient } from "./connections.js";
+import { CONTINUATION_CARRIES_TEXT } from "../notion-writes/continuation.js";
+import { studioContinuationReply } from "./continuation.js";
 import { resolveStudioFocus, STUDIO_FOCUS_SOURCE, type StudioFocusRequest } from "./focus.js";
 import type { ResolvedFocus } from "./focus-evidence.js";
 import type { RoutineChange } from "../schedules/operator.js";
@@ -110,6 +112,14 @@ export function parseStudioMode(value: string): StudioOpenMode {
   }
   return value;
 }
+
+/**
+ * What an operator's turn is taken from: a message that makes a new request, with the evidence it
+ * pins, or a continuation, whose words are derived from the operator's decisions as it is recorded.
+ */
+type StudioOperatorMessage =
+  | { source: "ui"; content: string; focus: StudioFocusRequest | null }
+  | { source: "continuation" };
 
 /**
  * An operator's turn as it is recorded under the session's lock: the session as it now generates,
@@ -334,19 +344,35 @@ export class StudioService {
     });
   }
 
+  /** Takes the operator's message as a turn of a new request, pinned to `focus` when it names evidence. */
+  postMessage(
+    session: StudioSessionRow,
+    user: UserRow,
+    content: string,
+    focus?: StudioFocusRequest | null,
+  ): Promise<StudioSession> {
+    return this.takeTurn(session, user, { content, focus: focus ?? null, source: "ui" });
+  }
+
+  /**
+   * Takes the operator's decisions on the last turn's cards as a turn of the request the cards were
+   * made in. `content` must be empty: the coach is told the decisions as they are stored.
+   */
+  async postContinuation(session: StudioSessionRow, user: UserRow, content: string): Promise<StudioSession> {
+    if (content !== "") {
+      throw new StudioUnprocessableError(CONTINUATION_CARRIES_TEXT);
+    }
+    return this.takeTurn(session, user, { source: "continuation" });
+  }
+
   /**
    * Records the operator's message as a turn and starts the coach's generation of it. The session's
    * generation slot is taken first: a refused slot is a ConversationConflictError and records
    * nothing, and a turn that fails to record or start gives the slot back.
    */
-  async postMessage(
-    session: StudioSessionRow,
-    user: UserRow,
-    content: string,
-    focusInput?: StudioFocusRequest | null,
-  ): Promise<StudioSession> {
+  private async takeTurn(session: StudioSessionRow, user: UserRow, message: StudioOperatorMessage): Promise<StudioSession> {
     assertLive(session);
-    if (!content.trim()) {
+    if (message.source === "ui" && !message.content.trim()) {
       throw new StudioUnprocessableError("content must not be empty");
     }
     // The pin and every tool call of the generation read as the user, without the private guilds
@@ -358,11 +384,11 @@ export class StudioService {
       hidden: await hiddenGuildsFor(this.deps.db, session.org_id, user.id),
     };
     // Resolve the pin before taking the lock: it reads guild data only.
-    const focus = await this.resolvePin(operator, focusInput ?? null);
+    const focus = message.source === "ui" ? await this.resolvePin(operator, message.focus) : null;
     await this.runner.admit(session.id, session.org_id);
     let turn: StudioTurn;
     try {
-      turn = await this.recordTurn(session, content, focus);
+      turn = await this.recordTurn(session, user, message, focus);
       await this.startGeneration(turn, operator);
     } catch (error) {
       this.runner.release(session.id);
@@ -382,9 +408,14 @@ export class StudioService {
   /**
    * Records the operator's turn on an active, idle session under its lock: claims a coach run,
    * refreshes the system message from the live roster, stores the pin and the message, and marks
-   * the session generating.
+   * the session generating. A continuation the turn's cards do not allow is a StudioConflictError.
    */
-  private async recordTurn(session: LiveStudioSession, content: string, focus: ResolvedFocus | null): Promise<StudioTurn> {
+  private async recordTurn(
+    session: LiveStudioSession,
+    user: UserRow,
+    message: StudioOperatorMessage,
+    focus: ResolvedFocus | null,
+  ): Promise<StudioTurn> {
     return withLockedSession(this.deps.db, session.id, async (client, locked) => {
       if (locked.status !== "active") {
         throw new StudioConflictError("session cannot generate");
@@ -392,6 +423,7 @@ export class StudioService {
       if (locked.generation_state !== "idle") {
         throw new StudioConflictError("studio session is already generating");
       }
+      const content = message.source === "ui" ? message.content : await studioContinuationReply(client, locked, user);
       const now = new Date();
       await claimCoachRun(this.policy, client, locked.org_id, now);
       const rows = await studioInventory(this.deps.db, session.source_guild_id, locked.id);
@@ -423,7 +455,7 @@ export class StudioService {
           seq,
           generation,
           payload: { role: "user", content },
-          metadata: { generation, source: "ui" },
+          metadata: { generation, source: message.source },
         },
         now,
       );

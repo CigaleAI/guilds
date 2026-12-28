@@ -25,9 +25,10 @@ else, with every check on.
 With any other value, or none, the preview has no such container,
 network, or seed.
 
-This label cannot be combined with `preview-instances-hold` or
-`preview-runs-history`, which also set the organisation's **Local
-endpoint** provider: the preview is refused before anything starts.
+This label cannot be combined with `preview-fake-notion`,
+`preview-instances-hold`, or `preview-runs-history`, which also set the
+organisation's **Local endpoint** provider: the preview is refused
+before anything starts.
 
 ## What it holds
 

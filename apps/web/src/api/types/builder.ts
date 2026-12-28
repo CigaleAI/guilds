@@ -1,5 +1,6 @@
 import type { ConnectorAuthField, ConnectorFacts } from "./access";
 import type { OrgModels } from "./models";
+import type { ConnectionSummary, NotionWriteProposal } from "./notionWrites";
 import type { RecipeRow } from "./recipes";
 
 /**
@@ -96,6 +97,9 @@ export type AnyConnectWidget = ConnectWidgetFields & {
 /** A widget that asks the operator for a login (builder/widgets.ts). */
 export type ConnectWidget = OrgConnectWidget | AnyConnectWidget;
 
+/** The operator's message to the coach. */
+export type BuilderMessageInput = { content: string };
+
 /** One choice of a question card (builder/widgets.ts). */
 export type QuestionOption = { id: string; label: string; description: string };
 
@@ -117,5 +121,19 @@ export type QuestionWidget = {
   questions: Question[];
 };
 
-/** A widget a Builder tool result carries, which pauses the coach on the operator (builder/widgets.ts). */
-export type BuilderWidget = ConnectWidget | QuestionWidget;
+/** A login the coach asks to read through during design (builder/connections.ts). */
+export type BuilderAccessWidget = {
+  widget: "builder_connection_access";
+  /** 2 when a grant lasts for the operator's current request; without it, for the session. */
+  version?: number;
+  await_operator: true;
+  title: string;
+  reason: string;
+  connection: ConnectionSummary;
+};
+
+/** A widget a Builder tool result carries, which pauses the coach on the operator. */
+export type BuilderWidget = ConnectWidget | QuestionWidget | BuilderAccessWidget | NotionWriteProposal;
+
+/** The operator's answer to a login the coach asked to read through: `POST …/logins/:seq`. */
+export type BuilderLoginDecision = { seq: number; decision: "grant" | "decline" };

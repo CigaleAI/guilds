@@ -526,10 +526,12 @@ test("sync Gmail disconnects a login with no token to refresh", async () => {
   process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
   const [ciphertext, nonce] = encryptPayload({}, KEY);
   const db = new MemoryMcpDatabase();
+  const login = connectionRow({ id: "conn_gmail", status: "connected", ciphertext, nonce });
+  db.connections = [login];
   await assert.rejects(
     () =>
       new McpPool(db).syncTools(
-        connectionRow({ id: "conn_gmail", status: "connected", ciphertext, nonce }),
+        login,
         serverRow("gmail", { id: "mcp_gmail", auth: "oauth" }),
         { force: true },
       ),

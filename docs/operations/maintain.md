@@ -96,6 +96,19 @@ checkout.
 The server applies new database migrations at boot, before it
 listens ([Orchestrator](../architecture/orchestrator.md)).
 
+### Go back to an earlier version
+
+A version without [SEC-108](../architecture/security-register.md#sec-108--a-notion-grant-or-card-could-outlive-the-request-it-was-given-for)
+in its security register reads Notion grants that last for a whole
+session. Grants stored that way on Studio and Builder sessions count
+again once it runs. Before you go back to one:
+
+1. Disconnect each Notion login under **Settings › Tools**, or switch the
+   Notion connector off under **Admin**, **Connector catalog**.
+2. Go back to the earlier version.
+3. Connect the logins again only when every session with such a grant may
+   read them.
+
 ## Back up
 
 PostgreSQL holds notes, records, memory, scripts, runs, and every
@@ -276,8 +289,9 @@ docker compose logs --follow orchestrator
 Each line carries `timestamp`, `level`, `run_id`, `guild_id`,
 `agent_id`, `operation`, `error_type`, `message`, and `traceback`. It
 also carries `machine_id`, `source`, `request_id`, `session_id`,
-`path`, `method`, `connection_id`, and `status` when they apply. Warnings and errors
-are also written to stderr as one readable line.
+`path`, `method`, `connection_id`, `status`, and `rpc_code` (the code
+of a JSON-RPC error) when they apply. Warnings and errors are also
+written to stderr as one readable line.
 
 Secrets never reach the log. Every value of an environment variable
 whose name ends in `API_KEY`, `SECRET`, `TOKEN`, `PASSWORD`, or

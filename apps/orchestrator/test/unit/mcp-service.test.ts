@@ -3,7 +3,10 @@ import { test } from "node:test";
 import { McpDisconnectedError, McpError } from "../../src/mcp/errors.js";
 import { mcpSchema, type ListedTool } from "../../src/mcp/tools.js";
 import { OPERATOR_CALLER, type RemoteCall } from "../../src/mcp/pool.js";
-import { callTool, currentTools, resolveConnectionTool } from "../../src/mcp/service.js";
+import { callTool, currentTools, redactionsAfterCall, resolveConnectionTool } from "../../src/mcp/service.js";
+import { redact } from "../../src/secrets/index.js";
+import { encryptPayload } from "../../src/credentials/crypto.js";
+import { HEX_MASTER_KEY } from "../helpers/env.js";
 import { MemoryMcpDatabase, storedTool } from "../helpers/mcp-database.js";
 import { connectionRow, serverRow } from "../helpers/servers.js";
 
@@ -90,4 +93,42 @@ test("throws_an_mcp_error_when_the_connector_is_gone", async () => {
     (error: unknown) => error instanceof McpError && !(error instanceof McpDisconnectedError) && /server not found/.test(error.message),
   );
   assert.deepEqual(calls, []);
+});
+
+/** The login `conn_1` holding `accessToken`. */
+function loginHolding(accessToken: string) {
+  process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
+  const [ciphertext, nonce] = encryptPayload({ access_token: accessToken }, Buffer.from(HEX_MASTER_KEY, "hex"));
+  return connectionRow({ id: "conn_1", ciphertext, nonce });
+}
+
+test("redacts_the_tokens_a_login_held_before_a_call_and_those_it_holds_after", async () => {
+  const database = new MemoryMcpDatabase();
+  database.connections = [loginHolding("renewed-token")];
+  const redactions = await redactionsAfterCall(database, loginHolding("first-token"), new Set());
+  assert.equal(
+    redact("first-token renewed-token", redactions),
+    "[REDACTED:mcp_conn_1_access_token_before_call] [REDACTED:mcp_conn_1_access_token]",
+  );
+});
+
+test("redacts_the_tokens_held_before_a_call_when_the_login_is_gone_or_cannot_be_read", async () => {
+  const unreadable = { getMcpConnection: () => Promise.reject(new Error("the database is gone")) };
+  for (const database of [new MemoryMcpDatabase(), unreadable]) {
+    const redactions = await redactionsAfterCall(database, loginHolding("first-token"), new Set());
+    assert.equal(redact("first-token", redactions), "[REDACTED:mcp_conn_1_access_token_before_call]");
+  }
+});
+
+test("redacts_every_secret_a_call_ran_with_whatever_the_login_stores_after_it", async () => {
+  const unreadable = { getMcpConnection: () => Promise.reject(new Error("the database is gone")) };
+  const superseded = new MemoryMcpDatabase();
+  superseded.connections = [loginHolding("later-token")];
+  for (const database of [new MemoryMcpDatabase(), unreadable, superseded]) {
+    const redactions = await redactionsAfterCall(database, loginHolding("first-token"), new Set(["first-token", "used-token"]));
+    assert.equal(
+      redact("first-token used-token", redactions),
+      "[REDACTED:mcp_conn_1_access_token_before_call] [REDACTED:mcp_conn_1_used_2]",
+    );
+  }
 });

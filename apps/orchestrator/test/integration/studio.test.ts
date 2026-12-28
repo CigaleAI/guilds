@@ -536,8 +536,9 @@ test("studio reads agent access, script source, and granted connections", { time
     database: mcpDatabase(db),
     async call(_connection: unknown, _server: unknown, call: RemoteCall) {
       calls.push({ remote: call.tool, args: call.arguments });
-      return JSON.stringify({ remote: call.tool, echo: call.arguments, leaked: "notion-secret-token" });
+      return JSON.stringify({ remote: call.tool, echo: call.arguments, leaked: "sentry-secret-token" });
     },
+    callOnce: () => Promise.reject(new Error("this test sends no write")),
   };
   const studio = new StudioService({
     db,
@@ -590,9 +591,9 @@ test("studio reads agent access, script source, and granted connections", { time
     "print('tally')\n",
   );
 
-  const server = await getMcpServerBySlug(db, "notion");
-  assert.ok(server, "seeded Notion catalog row");
-  const [ciphertext, nonce] = encryptPayload({ token: "notion-secret-token" }, Buffer.from(HEX_MASTER_KEY, "hex"));
+  const server = await getMcpServerBySlug(db, "sentry");
+  assert.ok(server, "seeded Sentry catalog row");
+  const [ciphertext, nonce] = encryptPayload({ token: "sentry-secret-token" }, Buffer.from(HEX_MASTER_KEY, "hex"));
   const connection = await connectMcp(db,
     {
       connectionId: newId("conn"),
@@ -609,8 +610,8 @@ test("studio reads agent access, script source, and granted connections", { time
   await storeMcpToolListing(db,
     String(connection.id),
     { tools: [
-      { remote_name: "notion-search", namespaced_name: "notion_notion-search", description: "Search", input_schema: { type: "object" } },
-      { remote_name: "notion-create-pages", namespaced_name: "notion_notion-create-pages", description: "Create", input_schema: { type: "object" } },
+      { remote_name: "search_issues", namespaced_name: "sentry_search", description: "Search", input_schema: { type: "object" } },
+      { remote_name: "create_project", namespaced_name: "sentry_create-pages", description: "Create", input_schema: { type: "object" } },
     ], startOff: null },
     now,
   );
@@ -672,8 +673,8 @@ test("studio reads agent access, script source, and granted connections", { time
     const seen = access.connections.find((row) => row.id === String(connection.id));
     assert.ok(seen, JSON.stringify(access.connections));
     assert.equal(seen?.studio_granted, false);
-    assert.deepEqual(seen?.studio_readable_tools, ["notion_notion-search"]);
-    assert.ok(seen?.offered_tools.includes("notion_notion-search"));
+    assert.deepEqual(seen?.studio_readable_tools, ["sentry_search"]);
+    assert.ok(seen?.offered_tools.includes("sentry_search"));
 
     const script = (await studioGetScript.handler(toolDeps, await toolContext(), { agent_id: "a_access", name: "tally" })) as {
       name: string;
@@ -686,13 +687,13 @@ test("studio reads agent access, script source, and granted connections", { time
 
     const blocked = (await studioCallConnectionTool.handler(toolDeps, await toolContext(), {
       connection_id: String(connection.id),
-      tool: "notion-search",
+      tool: "search_issues",
       arguments: { query: "roadmap" },
     })) as { error?: string };
     assert.equal(blocked.error, "access_required");
     assert.equal(calls.length, 0);
     await assert.rejects(
-      studioCallConnectionTool.handler(toolDeps, await toolContext(), { connection_id: String(connection.id), tool: "notion-search", arguments: ["roadmap"] }),
+      studioCallConnectionTool.handler(toolDeps, await toolContext(), { connection_id: String(connection.id), tool: "search_issues", arguments: ["roadmap"] }),
       /\/arguments: must be object/,
     );
     await assert.rejects(
@@ -745,7 +746,7 @@ test("studio reads agent access, script source, and granted connections", { time
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.id, String(connection.id));
     assert.equal(rows[0]?.granted, true);
-    assert.deepEqual(rows[0]?.readable_tools, ["notion_notion-search"]);
+    assert.deepEqual(rows[0]?.readable_tools, ["sentry_search"]);
 
     const alreadyGranted = (await studioRequestConnectionAccess.handler(toolDeps, await toolContext(), {
       connection_id: String(connection.id),
@@ -756,20 +757,20 @@ test("studio reads agent access, script source, and granted connections", { time
 
     const read = (await studioCallConnectionTool.handler(toolDeps, await toolContext(), {
       connection_id: String(connection.id),
-      tool: "notion-search",
+      tool: "search_issues",
       arguments: { query: "roadmap" },
     })) as { tool: string; content: string };
-    assert.equal(read.tool, "notion_notion-search");
-    assert.deepEqual(calls, [{ remote: "notion-search", args: { query: "roadmap" } }]);
+    assert.equal(read.tool, "sentry_search");
+    assert.deepEqual(calls, [{ remote: "search_issues", args: { query: "roadmap" } }]);
     assert.match(read.content, /source="connection_tool"/);
     assert.match(read.content, /"query":"roadmap"/);
-    assert.doesNotMatch(read.content, /notion-secret-token/);
+    assert.doesNotMatch(read.content, /sentry-secret-token/);
     assert.match(read.content, /\[REDACTED:mcp_/);
 
     await assert.rejects(
       studioCallConnectionTool.handler(toolDeps, await toolContext(), {
         connection_id: String(connection.id),
-        tool: "notion-create-pages",
+        tool: "create_project",
         arguments: {},
       }),
       /not read-only/,
@@ -786,7 +787,7 @@ test("studio reads agent access, script source, and granted connections", { time
     assert.deepEqual((revoked.json() as { granted_connection_ids: string[] }).granted_connection_ids, []);
     const blockedAgain = (await studioCallConnectionTool.handler(toolDeps, await toolContext(), {
       connection_id: String(connection.id),
-      tool: "notion-search",
+      tool: "search_issues",
       arguments: {},
     })) as { error?: string };
     assert.equal(blockedAgain.error, "access_required");

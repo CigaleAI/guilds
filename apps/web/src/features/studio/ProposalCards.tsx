@@ -6,11 +6,14 @@ import type {
   DraftWidget,
   EditWidget,
   GuildText,
+  NotionWriteWidget,
   StudioDraft,
   StudioEdit,
 } from "../../api/types/studio";
 import { Button, DiffView, diffLines, Icon, Tag, cn, toast } from "@guildsrun/ui";
-import { applyLabel, connectionLabel, editTargetLabel } from "./chatModel";
+import { connectionLabel, loginAnswerLabel, readGrantTerm } from "../coach/decisions";
+import { NotionWriteReview } from "../coach/NotionWriteReview";
+import { applyLabel, editTargetLabel } from "./chatModel";
 import type { Proposal } from "./pendingModel";
 import { useStudio } from "./StudioContext";
 
@@ -27,6 +30,7 @@ export function ProposalCard(props: CardProps) {
   const widget = props.proposal.widget;
   if (widget.kind === "draft") return <DraftCard {...props} widget={widget} />;
   if (widget.kind === "access") return <AccessCard {...props} widget={widget} />;
+  if (widget.kind === "notion_write") return <NotionWriteCard {...props} widget={widget} />;
   return <EditCard {...props} widget={widget} />;
 }
 
@@ -47,8 +51,8 @@ export function ProposalPanel({ proposals }: ProposalPanelProps) {
 type SettleAllProps = { open: readonly Proposal[]; disabled: boolean };
 
 /**
- * Apply all and Decline all over the open requests. Apply all leaves a login grant or an access
- * change that widens to be decided on its own, and says how many it left.
+ * Apply all and Decline all over the open requests. Apply all leaves a login grant, a Notion
+ * write, or an access change that widens to be decided on its own, and says how many it left.
  */
 export function SettleAll({ open, disabled }: SettleAllProps) {
   const { approvals } = useStudio();
@@ -59,7 +63,8 @@ export function SettleAll({ open, disabled }: SettleAllProps) {
       toast({
         kind: "info",
         title: `Left ${left} to decide on ${left === 1 ? "its" : "their"} own`,
-        description: "A login grant or a change that widens access needs its own Apply.",
+        description:
+          "A login grant, a Notion write, or a change that widens access needs its own answer.",
       });
     }
   };
@@ -228,10 +233,10 @@ type EditStatusProps = { proposal: Proposal; view: StudioEdit | undefined };
 
 /** How an edit was answered, or, while it waits, that the live content changed under it. */
 function EditStatus({ proposal, view }: EditStatusProps) {
-  if (proposal.decision) {
+  if (proposal.outcome) {
     return (
-      <Outcome accepted={proposal.decision.accepted}>
-        {proposal.decision.accepted
+      <Outcome accepted={proposal.outcome.accepted}>
+        {proposal.outcome.accepted
           ? `Applied${view?.applied_version ? ` as v${view.applied_version}` : ""}`
           : "Declined"}
       </Outcome>
@@ -315,7 +320,7 @@ type AccessCardProps = CardProps & { widget: AccessWidget };
 function AccessCard({ proposal, actionable, widget }: AccessCardProps) {
   const { disabled, answer } = useAnswer(proposal);
   const connection = widget.connection;
-  const decision = proposal.decision;
+  const login = proposal.login;
 
   return (
     <RequestCard title={widget.title ?? "Grant read access"} reason={widget.reason} show={null}>
@@ -323,20 +328,40 @@ function AccessCard({ proposal, actionable, widget }: AccessCardProps) {
         {connectionLabel(connection)}
         {connection.owner_scope ? ` · ${connection.owner_scope} login` : ""}
       </span>
-      {decision ? (
-        <Outcome accepted={decision.accepted}>{decision.accepted ? "Granted" : "Declined"}</Outcome>
+      {login ? (
+        <Outcome accepted={login === "granted"}>{loginAnswerLabel[login]}</Outcome>
       ) : !actionable ? (
         <Outcome accepted={false}>Answered</Outcome>
       ) : (
-        <div className="flex gap-2">
-          <Button size="sm" disabled={disabled || !connection.id} onClick={() => answer(true)}>
-            Grant read access
-          </Button>
-          <Button variant="ghost" size="sm" disabled={disabled} onClick={() => answer(false)}>
-            Decline
-          </Button>
-        </div>
+        <>
+          <p className="text-xs text-muted">{readGrantTerm(widget.version)}</p>
+          <div className="flex gap-2">
+            <Button size="sm" disabled={disabled || !connection.id} onClick={() => answer(true)}>
+              Grant read access
+            </Button>
+            <Button variant="ghost" size="sm" disabled={disabled} onClick={() => answer(false)}>
+              Decline
+            </Button>
+          </div>
+        </>
       )}
+    </RequestCard>
+  );
+}
+
+type NotionWriteCardProps = CardProps & { widget: NotionWriteWidget };
+
+/** One Notion write, shown whole and decided on its own. */
+function NotionWriteCard({ proposal, actionable, widget }: NotionWriteCardProps) {
+  const { disabled, answer } = useAnswer(proposal);
+  return (
+    <RequestCard title={proposal.label} reason={undefined} show={null}>
+      <NotionWriteReview
+        proposal={widget.proposal}
+        actionable={actionable}
+        disabled={disabled}
+        onAnswer={answer}
+      />
     </RequestCard>
   );
 }

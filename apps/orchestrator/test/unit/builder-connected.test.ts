@@ -108,6 +108,7 @@ test("builder_search_connected returns databases from the org workspace", async 
             results: [{ id: "db1", title: "Projects", object: "database" }],
           });
         },
+        callOnce: () => Promise.reject(new Error("a search sends no write")),
       },
     },
     "org_1",

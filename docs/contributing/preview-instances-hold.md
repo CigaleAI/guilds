@@ -26,9 +26,10 @@ With any other value, or none, the preview has no such container,
 network, or seed. When the orchestrator refuses the scripted model, the
 fixture is left out with a line in the log.
 
-This label cannot be combined with `preview-fake-mcp` or
-`preview-runs-history`, which also set the organisation's **Local
-endpoint** provider: the preview is refused before anything starts.
+This label cannot be combined with `preview-fake-mcp`,
+`preview-fake-notion`, or `preview-runs-history`, which also set the
+organisation's **Local endpoint** provider: the preview is refused
+before anything starts.
 
 ## What it holds
 

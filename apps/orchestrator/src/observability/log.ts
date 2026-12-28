@@ -27,7 +27,7 @@ const TEXT_EXTRA_KEYS = [
   "connection_id",
 ] as const satisfies readonly (keyof LogExtras & keyof LogFields)[];
 
-export const LOG_EXTRA_KEYS = [...TEXT_EXTRA_KEYS, "status"] as const satisfies readonly (keyof LogExtras)[];
+export const LOG_EXTRA_KEYS = [...TEXT_EXTRA_KEYS, "status", "rpc_code"] as const satisfies readonly (keyof LogExtras)[];
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -49,6 +49,8 @@ export type LogFields = {
   method?: string | null;
   connection_id?: string | null;
   status?: number | null;
+  /** The code of the JSON-RPC error a server answered. */
+  rpc_code?: number | null;
 };
 
 /** The fields a line carries after its `LOG_KEYS` when they are set, redacted, in `LOG_EXTRA_KEYS` order. */
@@ -62,6 +64,7 @@ type LogExtras = {
   method?: string;
   connection_id?: string;
   status?: number;
+  rpc_code?: number;
 };
 
 /** A log line as written to stdout: the fields every line has, in `LOG_KEYS` order, then its extras. */
@@ -107,7 +110,7 @@ function formatTimestamp(date: Date): string {
   return date.toISOString();
 }
 
-/** The extras `fields` sets, text redacted; an empty text or a status that is not finite is left out. */
+/** The extras `fields` sets, text redacted; an empty text or a number that is not finite is left out. */
 function lineExtras(fields: LogFields): LogExtras {
   const extras: LogExtras = {};
   for (const key of TEXT_EXTRA_KEYS) {
@@ -118,6 +121,9 @@ function lineExtras(fields: LogFields): LogExtras {
   }
   if (fields.status != null && Number.isFinite(fields.status)) {
     extras.status = fields.status;
+  }
+  if (fields.rpc_code != null && Number.isFinite(fields.rpc_code)) {
+    extras.rpc_code = fields.rpc_code;
   }
   return extras;
 }

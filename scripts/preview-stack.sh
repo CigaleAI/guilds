@@ -27,16 +27,19 @@
 #                          (docs/contributing/preview-runs-history.md); any other value leaves them out
 #   PREVIEW_STALE_MCP      1 adds a connector with stale tool listings to the preview
 #                          (docs/contributing/preview-stale-mcp.md); any other value leaves it out
+#   PREVIEW_FAKE_NOTION    1 adds a fake Notion and a scripted coach model to the preview
+#                          (docs/contributing/preview-fake-notion.md); any other value leaves them out
 #
-# `up` refuses any two of PREVIEW_FAKE_MCP, PREVIEW_INSTANCES_HOLD and PREVIEW_RUNS_HISTORY together:
-# each sets the organisation's Local model provider.
+# `up` refuses any two of PREVIEW_FAKE_MCP, PREVIEW_FAKE_NOTION, PREVIEW_INSTANCES_HOLD and
+# PREVIEW_RUNS_HISTORY together: each sets the organisation's Local model provider.
 #
 # The preview's agents may have two instances each (MAX_INSTANCES_PER_AGENT=2, written to the copy's
 # .env only), so a reviewer can add a second instance; an install keeps its default of one.
 #
-# Unset in the preview workflow (.github/workflows/preview.yml), each of the last four is 1 when the
+# Unset in the preview workflow (.github/workflows/preview.yml), each of the last five is 1 when the
 # pull request whose event started the job carries its label (`preview-fake-mcp`,
-# `preview-instances-hold`, `preview-runs-history`, `preview-stale-mcp`), read from GITHUB_EVENT_PATH.
+# `preview-instances-hold`, `preview-runs-history`, `preview-stale-mcp`, `preview-fake-notion`), read
+# from GITHUB_EVENT_PATH.
 set -euo pipefail
 
 # The stack takes its values from the copy's .env, never from the caller's shell or a Makefile's exports.
@@ -73,6 +76,7 @@ remove_preview() {
   docker network rm "${project}_instances-hold" >/dev/null 2>&1 || true
   docker network rm "${project}_runs-history" >/dev/null 2>&1 || true
   docker network rm "${project}_stale-mcp" >/dev/null 2>&1 || true
+  docker network rm "${project}_fake-notion" >/dev/null 2>&1 || true
   docker image rm "$ORCHESTRATOR_IMAGE" >/dev/null 2>&1 || true
   rm -f "$tree/$hash_file"
   # PostgreSQL's files can belong to another user on Linux.
@@ -293,7 +297,45 @@ seed_stale_mcp() {
   fi
 }
 
+# Adds the fake Notion's container to the preview and sends the orchestrator's connector traffic
+# through its proxy. The token its login holds is this preview's own and is written to no file.
+add_fake_notion() {
+  FAKE_NOTION_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+  export FAKE_NOTION_TOKEN
+  compose+=(-f docker-compose.preview-fake-notion.yml)
+  logged+=(fake-notion)
+  set_env ADAPTER_PROXY_URL http://fake-notion:3128
+}
+
+# Connects the organisation $1 to the fake Notion and the scripted coach. The seed runs in the
+# orchestrator's container, on a copy that is no part of its image, with the token on stdin.
+seed_fake_notion() {
+  local folder=scripts/preview/fake-notion
+  if ! {
+    "${compose[@]}" exec -T orchestrator mkdir -p "/app/$folder" </dev/null &&
+      "${compose[@]}" cp "$folder/fixture.mjs" "orchestrator:/app/$folder/fixture.mjs" &&
+      "${compose[@]}" cp "$folder/seed.ts" "orchestrator:/app/$folder/seed.ts" &&
+      printf '%s' "$FAKE_NOTION_TOKEN" |
+      "${compose[@]}" exec -T orchestrator node --import tsx "/app/$folder/seed.ts" "$1" http://fake-notion:8082/v1
+  } >&2; then
+    fail "the fake Notion could not be seeded"
+  fi
+}
+
+# Whether this preview carries the fake Notion: PREVIEW_FAKE_NOTION when set, else the label on the
+# pull request of the workflow event that started the job.
+wants_fake_notion() {
+  if [[ -n "${PREVIEW_FAKE_NOTION+set}" ]]; then
+    [[ "$PREVIEW_FAKE_NOTION" == 1 ]]
+    return
+  fi
+  [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] || return 1
+  python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-fake-notion" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
+}
+
 up() {
+  local fake_notion=""
+  if wants_fake_notion; then fake_notion=1; fi
   for name in PREVIEW_PASSWORD PREVIEW_MODEL_KEY PREVIEW_MODEL; do
     [[ -n "${!name:-}" ]] || fail "$name is required"
   done
@@ -310,6 +352,7 @@ up() {
   if wants_stale_mcp; then stale_mcp=1; fi
   local scripted_models=()
   if [[ -n "$fake_mcp" ]]; then scripted_models+=(preview-fake-mcp); fi
+  if [[ -n "$fake_notion" ]]; then scripted_models+=(preview-fake-notion); fi
   if [[ -n "$instances_hold" ]]; then scripted_models+=(preview-instances-hold); fi
   if [[ -n "$runs_history" ]]; then scripted_models+=(preview-runs-history); fi
   if [[ ${#scripted_models[@]} -gt 1 ]]; then
@@ -340,6 +383,7 @@ up() {
   fi
   set_env MAX_INSTANCES_PER_AGENT 2
   if [[ -n "$fake_mcp" ]]; then add_fake_mcp; fi
+  if [[ -n "$fake_notion" ]]; then add_fake_notion; fi
 
   local caddy_image
   caddy_image="$("${compose[@]}" config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["caddy"]["image"])')"
@@ -388,6 +432,7 @@ up() {
   fi
 
   if [[ -n "$fake_mcp" ]]; then seed_fake_mcp "$org" "$guild"; fi
+  if [[ -n "$fake_notion" ]]; then seed_fake_notion "$org"; fi
   if [[ -n "$instances_hold" ]]; then seed_instances_hold "$org"; fi
   if [[ -n "$runs_history" ]]; then seed_runs_history "$org"; fi
 

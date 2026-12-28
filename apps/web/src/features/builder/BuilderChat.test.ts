@@ -5,6 +5,7 @@ import { Window } from "happy-dom";
 import type { Root } from "react-dom/client";
 import type { Identity } from "../../api/identity";
 import type { BuilderSession } from "../../api/types/builder";
+import type { StudioMessage } from "../../api/types/studio";
 
 const identity: Identity = {
   mode: "compat-cookie",
@@ -83,7 +84,7 @@ const session: BuilderSession = {
   },
 };
 
-test("a_refused_message_stays_in_the_composer_and_a_delivered_one_leaves_it", async () => {
+test("a_refused_message_stays_in_the_composer_a_delivered_one_leaves_it_and_decided_cards_continue_the_request", async () => {
   const window = new Window({ url: "http://localhost/" });
   const globals = {
     window,
@@ -151,7 +152,7 @@ test("a_refused_message_stays_in_the_composer_and_a_delivered_one_leaves_it", as
       for (let tick = 0; tick < 20 && !shown(); tick++) await settle(() => undefined);
       assert.ok(shown(), what);
     };
-    await settle(() =>
+    const show = (messages: StudioMessage[]) =>
       mounted.render(
         createElement(
           QueryClientProvider,
@@ -159,11 +160,11 @@ test("a_refused_message_stays_in_the_composer_and_a_delivered_one_leaves_it", as
           createElement(
             IdentityContext.Provider,
             { value: identity },
-            createElement(BuilderChat, { session, messages: [], live: null }),
+            createElement(BuilderChat, { session, messages, loaded: true, live: null }),
           ),
         ),
-      ),
-    );
+      );
+    await settle(() => show([]));
     const box = () => {
       const found = document.querySelector<HTMLTextAreaElement>(
         'textarea[aria-label="Message the coach"]',
@@ -199,6 +200,49 @@ test("a_refused_message_stays_in_the_composer_and_a_delivered_one_leaves_it", as
       '{"content":"Design a research desk"}',
     ]);
     assert.equal(box().value, "");
+
+    // The last card of the turn decided, the coach is carried on within the same request.
+    const granted: StudioMessage = {
+      id: 2,
+      session_id: "b_1",
+      seq: 2,
+      generation: 1,
+      payload: {
+        role: "tool",
+        tool_call_id: "c1",
+        content: JSON.stringify({
+          widget: "builder_connection_access",
+          version: 2,
+          await_operator: true,
+          title: "Grant read access to Notion",
+          reason: "Check the schema.",
+          connection: {
+            id: "conn_1",
+            server: { id: "mcp_notion", slug: "notion", display_name: "Notion" },
+            owner_scope: "org",
+            account_hint: null,
+            status: "connected",
+          },
+        }),
+      },
+      metadata: {
+        notion_access: {
+          version: 2,
+          status: "granted",
+          decided_by_user_id: "u1",
+          decided_at: null,
+        },
+      },
+      cost_usd: null,
+      created_at: "2026-01-01T00:00:00.000Z",
+    };
+    await settle(() => show([granted]));
+    const carryOn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (button) => button.textContent === "Continue",
+    );
+    await settle(() => carryOn?.click());
+    await until(() => posted.length === 3, "the coach is carried on");
+    assert.deepEqual(JSON.parse(posted[2] ?? ""), { continuation: true });
 
     // Unmounted inside act, React has no work left that would outlive the window.
     await settle(() => mounted.unmount());

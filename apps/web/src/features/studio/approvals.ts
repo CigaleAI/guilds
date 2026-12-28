@@ -1,13 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import {
+  studioKeys,
   useDecideEdit,
+  useDecideStudioNotionWrite,
   useDraftAction,
   usePostStudioMessage,
   useResolveStudioLogin,
 } from "../../api/queries/studio";
 import type { StudioDraft, StudioMessage, StudioSession } from "../../api/types/studio";
 import { toast } from "@guildsrun/ui";
-import { turnProposals, turnReply, type Proposal } from "./pendingModel";
+import { isTurnReady } from "../coach/decisions";
+import { useCarryOnWhenSettled } from "../coach/useCarryOnWhenSettled";
+import { useReadSinceMount } from "../coach/useReadSinceMount";
+import { turnProposals, type Proposal } from "./pendingModel";
 
 /** The coach's open turn, and how the operator answers it from anywhere in the workspace. */
 export type Approvals = {
@@ -20,7 +25,7 @@ export type Approvals = {
   /** Whether answers can be given now: the session is live and the coach is not writing. */
   live: boolean;
   busy: boolean;
-  /** Applies, grants or publishes one request; or declines or discards it. */
+  /** Applies, grants, publishes or allows one request; or declines or discards it. */
   decide: (proposal: Proposal, accept: boolean) => Promise<void>;
   /**
    * Applies every open request that may go with others; returns how many it left, and rejects at
@@ -29,11 +34,28 @@ export type Approvals = {
   applyAll: () => Promise<number>;
   /** Declines every open request; rejects at the first one refused. */
   declineAll: () => Promise<void>;
-  /** The reply that would carry on the coach, once every request is answered. */
-  reply: string | null;
+  /** Whether a request of the turn is decided and none is open or sending, so the coach can be carried on. */
+  ready: boolean;
   carryOn: () => void;
   replying: boolean;
 };
+
+/** What the turn's requests and their answers are read from. */
+type ApprovalInputs = {
+  session: StudioSession | undefined;
+  messages: readonly StudioMessage[] | undefined;
+  drafts: readonly StudioDraft[] | undefined;
+  /** Whether all three were read since the page opened, and none is being read again. */
+  loaded: boolean;
+};
+
+/** Whether the session, its messages and its drafts were each read since the page opened, and none is being read again. */
+export function useApprovalInputsRead(sessionId: string): boolean {
+  const sessionRead = useReadSinceMount(studioKeys.studio(sessionId));
+  const messagesRead = useReadSinceMount(studioKeys.studioMessages(sessionId));
+  const draftsRead = useReadSinceMount(studioKeys.studioDrafts(sessionId));
+  return sessionRead && messagesRead && draftsRead;
+}
 
 /**
  * One set of answers for the whole workspace: a request decided in the tray, a tab, the chat or
@@ -41,13 +63,12 @@ export type Approvals = {
  */
 export function useApprovals(
   sessionId: string,
-  session: StudioSession | undefined,
-  messages: readonly StudioMessage[] | undefined,
-  drafts: readonly StudioDraft[] | undefined,
+  { session, messages, drafts, loaded }: ApprovalInputs,
 ): Approvals {
   const decideEdit = useDecideEdit(sessionId);
   const resolveLogin = useResolveStudioLogin(sessionId);
   const draftAction = useDraftAction(sessionId);
+  const decideWrite = useDecideStudioNotionWrite(sessionId);
   const post = usePostStudioMessage(sessionId);
   const [settling, setSettling] = useState(false);
   const allDrafts = drafts ?? noDrafts;
@@ -57,17 +78,22 @@ export function useApprovals(
     [messages, allDrafts, granted],
   );
   const open = proposals.filter((proposal) => proposal.state === "open");
-  const reply = turnReply(proposals);
+  const ready = isTurnReady(proposals);
   const live = session?.status === "active" && session.generation_state === "idle";
   const carryOn = () =>
     post.mutate(
-      { content: reply ?? "" },
+      { continuation: true },
       {
         onError: (error) =>
           toast({ kind: "error", title: "Couldn't message the coach", description: error.message }),
       },
     );
-  useCarryOnWhenSettled(proposals, reply, live && !post.isPending, carryOn);
+  useCarryOnWhenSettled(
+    { key: proposals[0]?.seq ?? null, open: open.length, ready },
+    live && !post.isPending,
+    carryOn,
+    loaded,
+  );
 
   const decide = async (proposal: Proposal, accept: boolean) => {
     const widget = proposal.widget;
@@ -76,6 +102,9 @@ export function useApprovals(
       await draftAction.mutateAsync({ draftId, action: accept ? "publish" : "discard" });
     } else if (widget.kind === "access") {
       await resolveLogin.mutateAsync({ seq: proposal.seq, decision: accept ? "grant" : "decline" });
+    } else if (widget.kind === "notion_write") {
+      const decision = accept ? "allow_once" : "decline";
+      await decideWrite.mutateAsync({ seq: proposal.seq, decision });
     } else {
       await decideEdit.mutateAsync({ seq: proposal.seq, decision: accept ? "apply" : "decline" });
     }
@@ -95,7 +124,9 @@ export function useApprovals(
     drafts: allDrafts,
     granted,
     live,
-    busy: settling || decideEdit.isPending || resolveLogin.isPending || draftAction.isPending,
+    busy:
+      settling ||
+      [decideEdit, resolveLogin, draftAction, decideWrite].some((answer) => answer.isPending),
     decide,
     applyAll: async () => {
       const [alone, together] = partition(open, (proposal) => proposal.alone);
@@ -103,7 +134,7 @@ export function useApprovals(
       return alone.length;
     },
     declineAll: () => settleEach(open, false),
-    reply,
+    ready,
     carryOn,
     replying: post.isPending,
   };
@@ -114,35 +145,4 @@ const noGrants: readonly string[] = [];
 
 function partition<T>(items: readonly T[], test: (item: T) => boolean): [T[], T[]] {
   return [items.filter(test), items.filter((item) => !test(item))];
-}
-
-/**
- * Sends the reply once the turn's last open request is decided while this page watches. A turn
- * that was already settled when the page opened waits for **Continue** instead.
- */
-function useCarryOnWhenSettled(
-  proposals: readonly Proposal[],
-  reply: string | null,
-  ready: boolean,
-  carryOn: () => void,
-) {
-  const key = proposals[0]?.seq ?? null;
-  const open = proposals.filter((proposal) => proposal.state === "open").length;
-  const seen = useRef<{ key: number | null; open: number; sent: boolean }>({
-    key,
-    open,
-    sent: false,
-  });
-  useEffect(() => {
-    const previous = seen.current;
-    const sameTurn = previous.key === key;
-    const settledNow = sameTurn && previous.open > 0 && open === 0;
-    const send = settledNow && !previous.sent && reply !== null && ready;
-    if (send) carryOn();
-    seen.current = {
-      key,
-      open: send || !settledNow ? open : previous.open,
-      sent: (sameTurn && previous.sent) || send,
-    };
-  });
 }

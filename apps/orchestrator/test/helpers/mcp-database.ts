@@ -94,28 +94,48 @@ export class MemoryMcpDatabase implements McpDatabase {
     }
   }
 
-  async saveMcpConnection(connectionId: string, login: McpConnectionLogin, now: Date): Promise<McpConnectionRow | null> {
-    this.saved.push(`${connectionId}:${login.status}`);
-    const found = this.connections.find((row) => row.id === connectionId);
+  /** Stores `change` on the login `held` names while it is in that generation. */
+  private saveInGeneration(
+    held: Pick<McpConnectionRow, "id" | "login_generation">,
+    change: Partial<McpConnectionRow> & Pick<McpConnectionRow, "status">,
+  ): McpConnectionRow | null {
+    const found = this.connections.find((row) => row.id === held.id && row.login_generation === held.login_generation);
     if (!found) {
       return null;
     }
-    const saved: McpConnectionRow = {
-      ...found,
+    this.saved.push(`${held.id}:${change.status}`);
+    const saved = { ...found, ...change };
+    this.connections = this.connections.map((row) => (row.id === held.id ? saved : row));
+    return saved;
+  }
+
+  async saveRefreshedMcpConnection(
+    refreshed: Pick<McpConnectionRow, "id" | "login_generation">,
+    login: McpConnectionLogin,
+    now: Date,
+  ): Promise<McpConnectionRow | null> {
+    return this.saveInGeneration(refreshed, {
       ciphertext: login.ciphertext,
       nonce: login.nonce,
       status: login.status,
       account_hint: login.accountHint,
       oauth_state: login.oauthState,
       updated_at: now.toISOString(),
-    };
-    this.connections = this.connections.map((row) => (row.id === connectionId ? saved : row));
-    return saved;
+    });
   }
 
-  async deleteMcpConnection(connectionId: string): Promise<DeletedMcpConnectionRow | null> {
-    this.deleted.push(connectionId);
-    return { id: connectionId };
+  async markMcpConnectionDisconnected(
+    stopped: Pick<McpConnectionRow, "id" | "login_generation">,
+    now: Date,
+  ): Promise<McpConnectionRow | null> {
+    return this.saveInGeneration(stopped, { status: "disconnected", oauth_state: null, updated_at: now.toISOString() });
+  }
+
+  async deleteNeverConnectedMcpConnection(
+    failed: Pick<McpConnectionRow, "id" | "login_generation">,
+  ): Promise<DeletedMcpConnectionRow | null> {
+    this.deleted.push(failed.id);
+    return { id: failed.id };
   }
 
   async countConnectorCalls(orgId: string, connectorId: string, month: string): Promise<number> {

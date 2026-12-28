@@ -5,6 +5,7 @@ import { getMcpServer } from "../connectors/servers.js";
 import {
   getMcpConnectionByOauthState,
   saveMcpConnection,
+  saveMcpSignIn,
   type McpConnectionRow,
 } from "../db/mcp.js";
 import {
@@ -65,7 +66,7 @@ async function applyGithubInstallation(
     accountHint: installation.account,
     oauthState: null,
   };
-  const connected = await saveMcpConnection(services.db, row.id, login, new Date());
+  const connected = await saveMcpSignIn(services.db, row.id, login, new Date());
   if (connected === null) {
     throw new OAuthError("the pending connection was removed");
   }

@@ -6,7 +6,7 @@ import { requireVisibleGuild } from "../guilds/access.js";
 import type { AppDeps, RouteApp } from "./deps.js";
 import { HttpError } from "./errors.js";
 import { currentOrg, currentUser } from "./identity.js";
-import { GuildParams } from "./params.js";
+import { ContinuationSchema, GuildParams, LoginDecisionSchema, NotionWriteDecisionSchema, SessionSeqParams } from "./params.js";
 import { pipeSse } from "./sse.js";
 import {
   activityWindow,
@@ -35,7 +35,8 @@ import {
 import { listGuildInventory, listSessionInventory } from "../studio/inventory.js";
 import { exportFileName, loadGuildExport, renderGuildExport } from "../studio/export.js";
 import { attachmentDisposition } from "../attachments/store.js";
-import { assertLive, listSessionMessages, viewSession } from "../studio/session.js";
+import { allowStudioNotionWrite, declineStudioNotionWrite, readStudioConversation } from "../studio/notion-writes.js";
+import { assertLive, viewSession } from "../studio/session.js";
 import { requireGuildAgent } from "../studio/source-guild.js";
 import { findOrgDraft, listOrphanDrafts, listSessionDrafts, publishDraft, viewDraft } from "../studio/drafts.js";
 import { applyEditRequest, declineEditRequest, viewEditRequest } from "../studio/edit-answers.js";
@@ -63,9 +64,6 @@ const SessionConnectionParams = Type.Object({
   session_id: Type.String(),
   connection_id: Type.String(),
 });
-
-/** The path of a session's login request or proposed edit, by the sequence of its message. */
-const SessionSeqParams = Type.Object({ session_id: Type.String(), seq: Type.String() });
 
 /** The path of one agent of a session's guild. */
 const SessionAgentParams = Type.Object({ session_id: Type.String(), agent_id: Type.String() });
@@ -96,11 +94,6 @@ const SessionDraftSchema = Type.Object({
 /** Whether a session may use a connection; left out is granted. */
 const ConnectionGrantSchema = Type.Object({ granted: Type.Optional(Type.Boolean()) });
 
-/** The operator's answer to the coach's login request. */
-const LoginDecisionSchema = Type.Object({
-  decision: Type.Union([Type.Literal("grant"), Type.Literal("decline")]),
-});
-
 /** The operator's answer to an edit the coach proposed. */
 const EditDecisionSchema = Type.Object({
   decision: Type.Union([Type.Literal("apply"), Type.Literal("decline")]),
@@ -111,10 +104,11 @@ const TargetSchema = Type.Object({
   agent_id: Type.Optional(Type.Union([Type.String(), Type.Null()])),
 });
 
-/** The operator's message to the coach, and the evidence it is pinned to. */
+/** The operator's message to the coach, and the evidence it is pinned to; or a continuation, which carries no content. */
 const MessageSchema = Type.Object({
   content: Type.Optional(Type.String()),
   focus: Type.Optional(Type.Union([StudioFocusRequestSchema, Type.Null()])),
+  continuation: ContinuationSchema,
 });
 
 /** A draft's new content, over the head it was edited from; the draft itself when left out. */
@@ -214,7 +208,7 @@ export async function registerStudioRoutes(app: RouteApp, deps: AppDeps): Promis
       const org = await currentOrg(db, request, user);
       const studio: StudioService = studioOf(deps);
       const session = await studio.openSession(request.params.session_id, user, org);
-      return { connections: await listSessionConnections(studio.deps.preview, session) };
+      return { connections: await listSessionConnections(studio.deps, session, user) };
     },
   );
 
@@ -228,8 +222,8 @@ export async function registerStudioRoutes(app: RouteApp, deps: AppDeps): Promis
       const session = await studio.openSession(request.params.session_id, user, org);
       const connectionId = request.params.connection_id;
       return request.body.granted === false
-        ? await withdrawSessionConnection(studio.deps.db, session, connectionId)
-        : await grantSessionConnection(studio.deps.db, session, connectionId);
+        ? await withdrawSessionConnection(studio.deps.db, session, user, connectionId)
+        : await grantSessionConnection(studio.deps.db, session, user, connectionId);
     },
   );
 
@@ -245,6 +239,21 @@ export async function registerStudioRoutes(app: RouteApp, deps: AppDeps): Promis
       return request.body.decision === "grant"
         ? await grantLoginRequest(studio.deps.db, session, user, seq)
         : await declineLoginRequest(studio.deps.db, session, user, seq);
+    },
+  );
+
+  app.post(
+    "/api/studio/sessions/:session_id/notion-writes/:seq",
+    { schema: { params: SessionSeqParams, body: NotionWriteDecisionSchema } },
+    async (request) => {
+      const user = await currentUser(db, request, deps);
+      const org = await currentOrg(db, request, user);
+      const studio: StudioService = studioOf(deps);
+      const session = await studio.openSession(request.params.session_id, user, org);
+      const seq = Number(request.params.seq);
+      return request.body.decision === "allow_once"
+        ? await allowStudioNotionWrite(studio.deps, session, user, seq)
+        : await declineStudioNotionWrite(studio.deps.db, session, user, seq);
     },
   );
 
@@ -345,7 +354,7 @@ export async function registerStudioRoutes(app: RouteApp, deps: AppDeps): Promis
       const org = await currentOrg(db, request, user);
       const studio: StudioService = studioOf(deps);
       const session = await studio.openSession(request.params.session_id, user, org);
-      return await listSessionMessages(studio.deps.db, session.id);
+      return await readStudioConversation(studio.deps.db, session, user);
     },
   );
 
@@ -357,8 +366,10 @@ export async function registerStudioRoutes(app: RouteApp, deps: AppDeps): Promis
       const org = await currentOrg(db, request, user);
       const studio: StudioService = studioOf(deps);
       const session = await studio.openSession(request.params.session_id, user, org);
-      const body = request.body;
-      return await studio.postMessage(session, user, body.content ?? "", body.focus);
+      const { content = "", focus, continuation } = request.body;
+      return continuation === true
+        ? await studio.postContinuation(session, user, content)
+        : await studio.postMessage(session, user, content, focus);
     },
   );
 

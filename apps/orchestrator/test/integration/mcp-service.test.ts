@@ -93,6 +93,35 @@ test("retires_login_by_deleting_it_when_it_never_connected", { timeout: 60_000 }
   assert.deepEqual(forgotten, ["conn_org_new"]);
 });
 
+for (const failure of ["unauthorised", "installation_gone", "never_connected"] as const) {
+  test(`leaves_a_login_that_was_connected_again_when_retiring_it_as_${failure}`, { timeout: 60_000 }, async () => {
+    const db = (await opened).pool;
+    const forgotten: string[] = [];
+    const owner = `org_again_${failure}`;
+    const stale = await notionLogin(owner);
+    const again = await connectMcp(
+      db,
+      {
+        connectionId: "conn_unused",
+        bindingId: "bind_unused",
+        serverId: stale.mcp_server_id,
+        ownerScope: "org",
+        ownerId: owner,
+        ciphertext: Buffer.from([3]),
+        nonce: Buffer.from([4]),
+        status: "connected",
+        accountHint: "another account",
+      },
+      new Date(),
+    );
+    assert.equal(again.id, stale.id);
+    const before = await getMcpConnection(db, stale.id);
+    await retireLogin({ forget: (connectionId) => forgotten.push(connectionId) }, db, stale, failure);
+    assert.deepEqual(await getMcpConnection(db, stale.id), before);
+    assert.deepEqual(forgotten, []);
+  });
+}
+
 test("retires_login_without_a_pool_on_a_box_that_calls_no_connector", { timeout: 60_000 }, async () => {
   const db = (await opened).pool;
   const connection = await notionLogin("org_alone");

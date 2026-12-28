@@ -4,7 +4,7 @@ import { decodeMasterKey } from "../../src/config/index.js";
 import { decryptPayload } from "../../src/credentials/crypto.js";
 import { CONNECTORS } from "../../src/connectors/index.js";
 import { ConnectorError } from "../../src/connectors/types.js";
-import type { McpConnectionRow, NewMcpConnection } from "../../src/db/mcp.js";
+import { INITIAL_LOGIN_GENERATION, type McpConnectionRow, type NewMcpConnection } from "../../src/db/mcp.js";
 import {
   connect,
   ConnectError,
@@ -47,6 +47,7 @@ class ConnectRepoStub extends MemoryMcpDatabase {
       account_hint: input.accountHint ?? "",
       oauth_state: input.oauthState ?? null,
       settings: input.settings ?? {},
+      login_generation: INITIAL_LOGIN_GENERATION,
       created_at: stamp,
       updated_at: stamp,
       rotated_at: stamp,

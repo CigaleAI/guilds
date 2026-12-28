@@ -32,3 +32,14 @@ export function keepMatching<T extends TObject>(schema: T, value: JsonObject): S
   }
   return Value.Check(schema, kept) ? kept : null;
 }
+
+/** The JSON `text` holds when it is the type `schema` describes; null when it is not JSON or does not match. */
+export function matchingJson<T extends TSchema>(schema: T, text: string): Static<T> | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  return Value.Check(schema, parsed) ? parsed : null;
+}

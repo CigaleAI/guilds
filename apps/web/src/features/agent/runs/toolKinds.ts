@@ -99,6 +99,7 @@ const TABLE: Readonly<Record<string, ToolEntry>> = Object.freeze({
   studio_get_agent_access: { kind: "read" },
   studio_request_connection_access: { kind: "write" },
   studio_call_connection_tool: { kind: "connected" },
+  studio_propose_notion_write: { kind: "post" },
   studio_create_task_draft: { kind: "write", level: "local" },
   studio_get_guild: { kind: "read" },
   studio_list_guilds: { kind: "read", level: "org" },
@@ -118,6 +119,9 @@ const TABLE: Readonly<Record<string, ToolEntry>> = Object.freeze({
   builder_ask_org_connection: { kind: "post" },
   builder_ask_connection: { kind: "post" },
   builder_ask_question: { kind: "post" },
+  builder_request_connection_access: { kind: "write" },
+  builder_call_connection_tool: { kind: "connected" },
+  builder_propose_notion_write: { kind: "post" },
 });
 
 // Each harness's own tools, by the name its rows give them: Claude Code's by their names, Codex's

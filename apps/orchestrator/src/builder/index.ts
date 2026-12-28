@@ -1,4 +1,4 @@
-import { getBuilderSession, insertBuilderSession, listBuilderSessions, listGeneratingBuilderSessions, lockBuilderSession, markBuilderSessionCancelling, updateBuilderSession, type BuilderSessionRow } from "../db/builder.js";
+import { insertBuilderSession, listBuilderSessions, listGeneratingBuilderSessions, lockBuilderSession, markBuilderSessionCancelling, updateBuilderSession, type BuilderSessionRow } from "../db/builder.js";
 import type { RecipeDocument } from "../db/schema/index.js";
 import {
   type ConversationMessageRow,
@@ -51,6 +51,12 @@ import { builderConversationTools, builderToolSchemas, type BuilderToolContext }
 import type { BuilderMcpClient } from "./connected.js";
 import { composeBuilderGenerationContext, composeBuilderSystemMessage, type CoachSettings } from "./system.js";
 import { connectedDatabase } from "./connected.js";
+import { answerBuilderAccess, type BuilderAccessAnswer } from "./connections.js";
+import { CONTINUATION_CARRIES_TEXT } from "../notion-writes/continuation.js";
+import { builderContinuationReply } from "./continuation.js";
+import { allowBuilderNotionWrite, declineBuilderNotionWrite, readBuilderConversation } from "./notion-writes.js";
+import type { NotionWriteProposal } from "../notion-writes/proposal.js";
+import { readOwnedBuilderSession } from "./session.js";
 import { type Queryable, withTransaction } from "../db/pg.js";
 import type { UserRow } from "../db/users.js";
 import type { OrgMembershipRow } from "../db/orgs.js";
@@ -91,6 +97,12 @@ function sessionState(session: BuilderSessionRow): BuilderSessionState {
     updated_at: session.updated_at,
   };
 }
+
+/**
+ * What an operator's turn is taken from: a message that makes a new request, or a continuation,
+ * whose words are derived from the operator's decisions as it is recorded.
+ */
+type BuilderOperatorMessage = { source: "ui"; content: string } | { source: "continuation" };
 
 /**
  * An operator's turn as it is recorded under the session's lock: the session as it now generates,
@@ -155,14 +167,7 @@ export class BuilderService {
     user: UserRow,
     org: OrgMembershipRow,
   ): Promise<BuilderSessionRow> {
-    const session = await getBuilderSession(this.deps.db, sessionId);
-    if (!session || session.org_id !== org.id) {
-      throw new ConversationError(404, "builder session not found");
-    }
-    if (session.created_by_user_id && session.created_by_user_id !== user.id) {
-      throw new ConversationError(404, "builder session not found");
-    }
-    return session;
+    return readOwnedBuilderSession(this.deps.db, sessionId, user.id, org.id);
   }
 
   async listSessions(orgId: string, userId: string): Promise<BuilderSessionSummary[]> {
@@ -297,17 +302,33 @@ export class BuilderService {
     };
   }
 
+  /** Takes the operator's message as a turn of a new request. */
+  postMessage(session: BuilderSessionRow, user: UserRow, content: string): Promise<BuilderSessionView> {
+    return this.takeTurn(session, user, { content, source: "ui" });
+  }
+
+  /**
+   * Takes the operator's decisions on the last turn's cards as a turn of the request the cards were
+   * made in. `content` must be empty: the coach is told the decisions as they are stored.
+   */
+  async postContinuation(session: BuilderSessionRow, user: UserRow, content: string): Promise<BuilderSessionView> {
+    if (content !== "") {
+      throw new ConversationError(422, CONTINUATION_CARRIES_TEXT);
+    }
+    return this.takeTurn(session, user, { source: "continuation" });
+  }
+
   /**
    * Records the operator's message as a turn and starts the coach's generation of it. The session's
    * generation slot is taken first: a refused slot is a ConversationConflictError and records
    * nothing, and a turn that fails to record or start gives the slot back.
    */
-  async postMessage(
+  private async takeTurn(
     session: BuilderSessionRow,
     user: UserRow,
-    content: string,
+    message: BuilderOperatorMessage,
   ): Promise<BuilderSessionView> {
-    if (!content.trim()) {
+    if (message.source === "ui" && !message.content.trim()) {
       throw new ConversationError(422, "content must not be empty");
     }
     if (session.status !== "active") {
@@ -316,7 +337,7 @@ export class BuilderService {
     await this.runner.admit(session.id, session.org_id);
     let turn: BuilderTurn;
     try {
-      turn = await this.recordTurn(session, content);
+      turn = await this.recordTurn(session, user, message);
       await this.startGeneration(turn, user);
     } catch (error) {
       this.runner.release(session.id);
@@ -328,9 +349,9 @@ export class BuilderService {
   /**
    * Records the operator's turn on an idle session under its lock: claims a coach run, refreshes the
    * system message from the recipe, stores the message, marks the session generating, and announces
-   * the message.
+   * the message. A continuation the turn's cards do not allow is a ConversationConflictError.
    */
-  private async recordTurn(session: BuilderSessionRow, content: string): Promise<BuilderTurn> {
+  private async recordTurn(session: BuilderSessionRow, user: UserRow, message: BuilderOperatorMessage): Promise<BuilderTurn> {
     const turn = await withTransaction(this.deps.db, async (client): Promise<BuilderTurn> => {
       const locked = await lockBuilderSession(client, session.id);
       if (!locked) {
@@ -339,6 +360,7 @@ export class BuilderService {
       if (locked.generation_state !== "idle") {
         throw new ConversationConflictError("builder session is already generating");
       }
+      const content = message.source === "ui" ? message.content : await builderContinuationReply(client, locked, user);
       const now = new Date();
       await claimCoachRun(this.policy, client, locked.org_id, now);
       const recipe = await getRecipe(client, String(locked.recipe_id));
@@ -362,7 +384,7 @@ export class BuilderService {
           seq,
           generation,
           payload: { role: "user", content },
-          metadata: { generation, source: "ui" },
+          metadata: { generation, source: message.source },
         },
         now,
       );
@@ -401,7 +423,10 @@ export class BuilderService {
       generationContext: composeBuilderGenerationContext(turn.recipe, turn.expectedBodyVersion),
       systemContent: turn.systemContent,
       tools: builderConversationTools(),
-      toolContext: () => toolContext,
+      toolContext: (messageSeq) => ({
+        ...toolContext,
+        call: { session: turn.session, user, generation: turn.generation, messageSeq },
+      }),
       maxTokens: limits.max_tokens,
       maxSteps: BUILDER_MAX_STEPS,
       maxToolCalls: limits.max_tool_calls,
@@ -422,6 +447,27 @@ export class BuilderService {
   /** The session's conversation, in order. */
   messages(session: BuilderSessionRow): Promise<ConversationMessageRow[]> {
     return listConversationMessages(this.deps.db, "builder", session.id);
+  }
+
+  /** The conversation as `user` reads it, the Notion writes that can no longer be decided closed first. */
+  readConversation(session: BuilderSessionRow, user: UserRow): Promise<ConversationMessageRow[]> {
+    return readBuilderConversation(this.deps.db, session, user);
+  }
+
+  /** Answers the coach's request to read through a login, at `seq` of the session's log. */
+  async answerAccess(session: BuilderSessionRow, seq: number, answer: BuilderAccessAnswer): Promise<BuilderSessionView> {
+    await answerBuilderAccess(this.deps.db, session, seq, answer);
+    return this.loadSessionView(session);
+  }
+
+  /** Allows the Notion write proposed at `seq` once, and says how it ended. */
+  allowNotionWrite(session: BuilderSessionRow, user: UserRow, seq: number): Promise<NotionWriteProposal> {
+    return allowBuilderNotionWrite({ db: this.deps.db, mcp: this.deps.mcp ?? null }, session, user, seq);
+  }
+
+  /** Declines the Notion write proposed at `seq`; nothing is sent. */
+  declineNotionWrite(session: BuilderSessionRow, user: UserRow, seq: number): Promise<NotionWriteProposal> {
+    return declineBuilderNotionWrite(this.deps.db, session, user, seq);
   }
 
   /** What Builder sessions spent, per organisation. */

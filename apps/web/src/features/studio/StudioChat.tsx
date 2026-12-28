@@ -196,7 +196,7 @@ type RequestBatchProps = {
 
 /**
  * The requests one coach turn made, each on its own card, with Apply all and Decline all while
- * several are open. The coach continues with one reply once every request is answered.
+ * several are open. The coach continues once every request is answered.
  */
 function RequestBatch({ requests, answered: done }: RequestBatchProps) {
   const { approvals } = useStudio();
@@ -213,7 +213,7 @@ function RequestBatch({ requests, answered: done }: RequestBatchProps) {
         <ProposalCard key={proposal.seq} proposal={proposal} actionable={!done} showable />
       ))}
       <BatchProgress open={open} total={proposals.length} disabled={!idle} />
-      {!done && approvals.reply && idle && !approvals.replying ? (
+      {!done && approvals.ready && idle && !approvals.replying ? (
         <Button size="sm" className="self-start" onClick={approvals.carryOn}>
           Continue
         </Button>

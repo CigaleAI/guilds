@@ -258,8 +258,9 @@ UTC month in `connector_calls`. `OrgLimits.monthlyConnectorCalls`
 caps them by connector slug. A slug it does not name is uncapped, and
 core's open policy names none. A call past the cap does not reach the
 provider. Its result is `ERROR: <source> limit reached: <slug> calls
-this month`. Calls on an organisation's own login are neither counted
-nor capped.
+this month`; `callOnce` throws it instead. Calls on an organisation's
+own login, and calls no agent makes, such as a coach's, are neither
+counted nor capped.
 
 ## Tools of a login
 
@@ -337,6 +338,14 @@ the server said: the whole body is redacted, then cut to at most 200
 characters and never within a word. Any other request's error, such as
 a listing's, has no text of the body.
 
+A call that must not reach a server twice, such as a
+[Notion write](../concepts/studio-proposals.md#notion-write-proposals),
+goes through `McpPool.callOnce`. It reads the login again by id and
+starts a new session, then sends one `tools/call` that nothing repeats
+and whose redirect is not followed. It refuses a connector whose adapter
+has a `call` of its own. A failure before the `tools/call` is sent is an
+`McpCallNotSentError`.
+
 The pool knows no connector by name. It asks the connector lookup
 (`src/connectors/registry.ts`) for the server's entry and dispatches
 to its adapter (`src/connectors/types.ts`). Where the adapter has no
@@ -399,8 +408,10 @@ with a status, which the pool answers as an `McpError`.
 
 For an OAuth connector, the pool refreshes an expired access token
 before any adapter code runs. A 401 gets one refresh and one retry,
-from an adapter or a remote. A refresh that needs a new authorization
-marks the login disconnected.
+from an adapter or a remote, except on the `tools/call` of `callOnce`.
+A refresh that needs a new authorization
+marks the login disconnected, while it is still in the generation that
+was refreshed ([Login generation](#login-generation)).
 
 ### State hooks
 
@@ -485,7 +496,30 @@ is used, which is enough for loopback. Notion rejects a non-loopback
    bindings intact.
 
 A refresh uses the stored client. `invalid_grant` marks the login
-disconnected.
+disconnected and keeps its stored credentials and account hint.
+
+### Login generation
+
+A login keeps its id when it is connected again, though its credentials
+may then belong to another account or workspace. Its generation tells the
+two apart. It is an opaque value under the key `login_generation` of
+`mcp_connections.settings`; a login without the key is in the generation
+`initial`.
+
+| Write | Generation |
+| --- | --- |
+| A new login, or one connected or signed in again | A new one, in the same statement as the credentials |
+| A token refresh, a settings save, a repository or folder pick | Unchanged |
+
+What an operation on a login leads to is stored only while the login is
+still in the generation the operation read, so a late one does not change
+a new sign-in. This holds for a refresh's tokens, for the disconnection
+of a login that stopped working, and for the deletion of one whose first
+sign-in failed. A call whose refresh is refused after the login was
+connected again fails without being sent. The key is
+never in what the API returns, and a settings save that names it does not
+change it. The coaches' Notion grants and write proposals are bound to it
+([Notion authority](../concepts/studio-proposals.md#notion-authority)).
 
 ## The catalog in Admin
 

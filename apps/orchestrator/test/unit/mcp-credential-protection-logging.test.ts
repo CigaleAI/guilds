@@ -3,7 +3,14 @@ import { afterEach, beforeEach, test } from "node:test";
 import { ConnectorError } from "../../src/connectors/types.js";
 import { GithubError } from "../../src/github/index.js";
 import { AgentFileError } from "../../src/lib/agent-file.js";
-import { McpCallError, McpDisconnectedError, McpError, McpSessionGoneError } from "../../src/mcp/errors.js";
+import {
+  McpCallError,
+  McpDisconnectedError,
+  McpError,
+  McpLoginReplacedError,
+  McpRpcError,
+  McpSessionGoneError,
+} from "../../src/mcp/errors.js";
 import { McpPool } from "../../src/mcp/pool.js";
 import { CALL_TOOL_TIMEOUT_MS } from "../../src/mcp/session.js";
 import { proxyFetch } from "../../src/net/http.js";
@@ -105,6 +112,8 @@ const ERROR_CLASSES = [
   { thrown: () => new McpError("no", 422), name: "McpError", kind: McpError, status: 422, level: "warn" },
   { thrown: () => new McpSessionGoneError(404), name: "McpSessionGoneError", kind: McpSessionGoneError, status: 404, level: "warn" },
   { thrown: () => new McpDisconnectedError("no"), name: "McpDisconnectedError", kind: McpDisconnectedError, status: undefined, level: "warn" },
+  { thrown: () => new McpLoginReplacedError(), name: "McpLoginReplacedError", kind: McpLoginReplacedError, status: 409, level: "warn" },
+  { thrown: () => new McpRpcError(-32603, "no"), name: "McpRpcError", kind: McpRpcError, status: undefined, level: "error" },
   { thrown: () => new ConnectorError("no", 503), name: "McpError", kind: McpError, status: 503, level: "error" },
   { thrown: () => new McpCallError("TypeError", "no"), name: "TypeError", kind: McpCallError, status: undefined, level: "error" },
   { thrown: () => new OAuthReauthError("no"), name: "OAuthReauthError", kind: McpCallError, status: undefined, level: "error" },

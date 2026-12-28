@@ -75,6 +75,7 @@ test("json logs append optional extras after LOG_KEYS", () => {
         method: "POST",
         connection_id: "conn_1",
         status: 500,
+        rpc_code: -32603,
       },
       new Error("boom"),
     );
@@ -92,6 +93,7 @@ test("json logs append optional extras after LOG_KEYS", () => {
   assert.equal(payload.method, "POST");
   assert.equal(payload.connection_id, "conn_1");
   assert.equal(payload.status, 500);
+  assert.equal(payload.rpc_code, -32603);
   assert.equal(payload.error_type, "Error");
   assert.equal(typeof payload.traceback, "string");
 });

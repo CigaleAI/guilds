@@ -3,10 +3,12 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { coachPollMs, endedGeneration } from "./coachPoll";
 import { api } from "../client";
 import { generatingPollMs } from "./runs";
 import { recipeKeys } from "./recipes";
-import type { StudioMessage } from "../types/studio";
+import type { CoachContinuation, StudioMessage } from "../types/studio";
 import type {
   RecipeRow,
   AccessEdit,
@@ -14,8 +16,11 @@ import type {
   RecipeValidation,
   RecipeFieldReview,
 } from "../types/recipes";
+import type { NotionWriteDecision, NotionWriteProposal } from "../types/notionWrites";
 import type {
   BuilderCapabilities,
+  BuilderLoginDecision,
+  BuilderMessageInput,
   BuilderSession,
   BuilderSessionSummary,
   NewBuilderSession,
@@ -78,21 +83,33 @@ export function useStartBuilder() {
   });
 }
 
-/** While the coach works, the session and its conversation are re-read every few seconds, in case the stream falls silent. */
+/**
+ * While the coach works, the session and its conversation are re-read every few seconds, in case
+ * the stream falls silent. Once the session reads idle, its conversation is re-read.
+ */
 export function useBuilderSession(id: string) {
-  return useQuery({
+  const client = useQueryClient();
+  const session = useQuery({
     queryKey: builderKeys.builder(id),
     queryFn: () => api<BuilderSession>(builderPath(id)),
     refetchInterval: (query) =>
       query.state.data && query.state.data.generation_state !== "idle" ? generatingPollMs : false,
   });
+  const ended = endedGeneration(session.data);
+  useEffect(() => {
+    // The last poll of the conversation can precede the generation's last rows.
+    if (ended !== null) void client.invalidateQueries({ queryKey: builderKeys.builderMessages(id) });
+  }, [client, id, ended]);
+  return session;
 }
 
+/** The conversation, read each time a page opens it. */
 export function useBuilderMessages(id: string, generating: boolean) {
   return useQuery({
     queryKey: builderKeys.builderMessages(id),
     queryFn: () => api<StudioMessage[]>(`${builderPath(id)}/messages`),
-    refetchInterval: generating ? generatingPollMs : false,
+    refetchOnMount: "always",
+    refetchInterval: (query) => coachPollMs(query.state.data, generating),
   });
 }
 
@@ -107,8 +124,8 @@ function useBuilderRefresh(id: string) {
 export function usePostBuilderMessage(id: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (content: string) =>
-      api<BuilderSession>(`${builderPath(id)}/messages`, { method: "POST", body: { content } }),
+    mutationFn: (input: BuilderMessageInput | CoachContinuation) =>
+      api<BuilderSession>(`${builderPath(id)}/messages`, { method: "POST", body: input }),
     onMutate: async () => {
       await client.cancelQueries({ queryKey: builderKeys.builder(id) });
       const previous = client.getQueryData<BuilderSession>(builderKeys.builder(id));
@@ -117,7 +134,7 @@ export function usePostBuilderMessage(id: string) {
       }
       return { previous };
     },
-    onError: (_error, _content, context) => {
+    onError: (_error, _input, context) => {
       if (context?.previous) client.setQueryData(builderKeys.builder(id), context.previous);
     },
     onSuccess: (session) => {
@@ -171,5 +188,31 @@ export function usePublishBuilder(id: string) {
   return useMutation({
     mutationFn: () => api<RecipeRow>(`${builderPath(id)}/publish`, { method: "POST" }),
     onSuccess: refresh,
+  });
+}
+
+/** Grants or declines a login the coach asked to read through; the answer is kept on its request. */
+export function useAnswerBuilderLogin(id: string) {
+  const refresh = useBuilderRefresh(id);
+  return useMutation({
+    mutationFn: ({ seq, decision }: BuilderLoginDecision) =>
+      api<BuilderSession>(`${builderPath(id)}/logins/${seq}`, {
+        method: "POST",
+        body: { decision },
+      }),
+    onSettled: refresh,
+  });
+}
+
+/** Allows a Notion write the coach proposed once, or declines it; how it ended is kept on its request. */
+export function useDecideBuilderNotionWrite(id: string) {
+  const refresh = useBuilderRefresh(id);
+  return useMutation({
+    mutationFn: ({ seq, decision }: NotionWriteDecision) =>
+      api<NotionWriteProposal>(`${builderPath(id)}/notion-writes/${seq}`, {
+        method: "POST",
+        body: { decision },
+      }),
+    onSettled: refresh,
   });
 }

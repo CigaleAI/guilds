@@ -268,9 +268,13 @@ scripted model and, for each tester, an agent with thirteen finished
 runs, one of them a routine's
 ([Preview an agent with a run history](preview-runs-history.md)).
 
+With `PREVIEW_FAKE_NOTION=1`, or the label `preview-fake-notion` beside
+`preview`, the preview also carries a fake Notion and a scripted coach
+model ([Preview with a fake Notion](preview-fake-notion.md)).
+
 A preview takes one label that adds a scripted model:
-`preview-fake-mcp`, `preview-instances-hold`, or
-`preview-runs-history`. Each sets the organisation's **Local
+`preview-fake-mcp`, `preview-fake-notion`, `preview-instances-hold`,
+or `preview-runs-history`. Each sets the organisation's **Local
 endpoint** provider, so `up` refuses any two together before it starts
 anything. Each goes with `preview-stale-mcp`.
 
