@@ -10,6 +10,7 @@ import { GithubInstallationGoneError } from "../github/index.js";
 import { mintLoginToken, RepositoryAccessError, type RepositoryToken } from "../github/tokens.js";
 import type { JsonObject, JsonValue } from "../lib/json.js";
 import type { FetchFn } from "../net/http.js";
+import type { Redactions } from "../secrets/index.js";
 import { accessExpired, isGithubApp, OAuthReauthError, refreshConnection, TOKEN_FIELDS } from "../oauth/index.js";
 import { McpDisconnectedError, McpError, McpLoginReplacedError } from "./errors.js";
 import type { McpSession, SessionHeaders } from "./session.js";
@@ -54,6 +55,18 @@ function connectionPayload(connection: McpConnectionRow): JsonObject | null {
   }
 }
 
+/** Whether a login's payload can be decrypted, so the secrets it holds are known. */
+export function isLoginReadable(connection: McpConnectionRow): boolean {
+  return connectionPayload(connection) !== null;
+}
+
+/** Why a call on `connection` is refused before anything is sent: secrets that cannot be read cannot be redacted. Null when they can. */
+export function unreadableLoginRefusal(connection: McpConnectionRow): McpError | null {
+  return connection.status === "connected" && !isLoginReadable(connection)
+    ? new McpError("the call was refused because its credentials could not be read", 502)
+    : null;
+}
+
 /** Whether a payload field holds a credential: text. A payload's other fields, such as an installation's id, do not. */
 function isCredential(value: JsonValue | undefined): value is string {
   return typeof value === "string";
@@ -71,7 +84,7 @@ export function connectionCredentials(connection: McpConnectionRow): Credentials
 }
 
 /**
- * The values a login's State is redacted against: the token fields runs redact, each credential
+ * The values what a login answers is redacted against: the token fields runs redact, each credential
  * field its manifest does not mark `secret: false`, and the instance key serving a platform login.
  * The rest of its payload, such as the account a login names, is not secret.
  */
@@ -98,6 +111,11 @@ export function recordLoginSecrets(login: Login, server: LoadedConnector): void 
   for (const secret of Object.values(loginSecrets(login.connection, serverManifest(server)))) {
     login.used.add(secret);
   }
+}
+
+/** The secrets of `used`, each by the name its redaction mark shows. */
+export function namedRedactions(connectionId: string, used: UsedCredentials): Redactions {
+  return Object.fromEntries([...used].map((secret, index) => [`mcp_${connectionId}_used_${index + 1}`, secret]));
 }
 
 /** What an endpoint session sends: an OAuth access token, else the login's `token`, else its first credential field. */

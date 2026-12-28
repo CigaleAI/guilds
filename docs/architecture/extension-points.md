@@ -242,6 +242,15 @@ operator app.
   (`app/identity`), formatting (`app/format`), the tool-call
   formatting of a run (`features/agent/runs/toolFormat`), and the
   member role helpers (`features/settings/members`).
+- **Agent and instance ids.**
+  `@guildsrun/orchestrator/lib/instance-ids.js` exports `AgentId` and
+  `InstanceId`, branded string types that are not assignable to each
+  other. `asAgentId` and `asInstanceId` validate a string and throw
+  `NotAnAgentId` or `NotAnInstanceId`; `isAgentId`, `isInstanceId`
+  and `isExtraInstanceId` test one. `primaryInstanceId` gives an
+  agent's primary instance id, which equals the agent id. An extra
+  instance's id is `inst_<ULID>`, never an agent id. Every valid id
+  is path-safe: one path segment of letters, digits, `_` and `-`.
 - **Boundary lint.** `lint/boundary.js` is an Oxlint plugin a core
   package loads from its `.oxlintrc.json` with the packages it may
   not import and the repository its relative imports must stay inside.

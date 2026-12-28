@@ -8,6 +8,7 @@ import {
   type ConnectorCode,
   type LoadedConnector,
   type ListedServerTool,
+  type StateHook,
 } from "../connectors/servers.js";
 import {
   ConnectorError,
@@ -24,13 +25,23 @@ import type { ConnectionSettings } from "../db/schema/index.js";
 import type { Queryable } from "../db/pg.js";
 import { utcMonth } from "../db/usage.js";
 import { TOKEN_REFRESH_MS } from "../github/tokens.js";
-import { isJsonValue, type JsonObject, type JsonValue } from "../lib/json.js";
+import type { JsonObject, JsonValue } from "../lib/json.js";
+import { parseWrittenJson } from "../lib/parse-json.js";
 import { omitEmptyOptionalStrings } from "../lib/tool-schema.js";
 import { proxyFetch, type FetchFn } from "../net/http.js";
-import { errorName, writeLog } from "../observability/log.js";
+import { writeLog } from "../observability/log.js";
 import type { OrgPolicy } from "../policy/index.js";
-import { redact } from "../secrets/index.js";
-import { McpCallNotSentError, McpDisconnectedError, McpError, McpRpcError } from "./errors.js";
+import { redact, redactJson, withJsonEscapes, type RedactionForms, type Redactions } from "../secrets/index.js";
+import {
+  McpCallNotSentError,
+  McpDisconnectedError,
+  McpError,
+  mcpErrorClass,
+  logCallFailure,
+  parseCallFailure,
+  redactedCallError,
+  type McpErrorClass,
+} from "./errors.js";
 import { listedFromRows, remoteConnectorTool, type ListedTool } from "./tools.js";
 import { CALL_TOOL_TIMEOUT_MS, McpSession, publicOnly, type ToolAnswer } from "./session.js";
 import { authorisedLogin, mcpDatabase, type CalledLogin, type McpDatabase } from "./database.js";
@@ -38,12 +49,15 @@ import {
   connectionCredentials,
   credentialToken,
   headersFor,
+  isLoginReadable,
   isOauth,
   loginSecrets,
+  namedRedactions,
   readyLogin,
   recordLoginSecrets,
   refreshLogin,
   resolveSessionAuth,
+  unreadableLoginRefusal,
   withAuthRetry,
   type Login,
   type UsedCredentials,
@@ -112,7 +126,7 @@ export type ToolListing = { force?: boolean; validate?: boolean };
 /** A search for a settings property's values: the property marked `x-lookup`, and the text searched for. */
 export type SettingsLookup = { property: string; q: string };
 
-/** A pooled session, the credential it sends, when that expires, and the login generation it was opened in. */
+/** A pooled session, the credential it sends, empty when it sends none, when that expires, and the login generation it was opened in. */
 type PooledSession = { session: McpSession; token: string; expiresAt: number | null; loginGeneration: string };
 
 /** Whether `pooled` still speaks for `connection`: opened in the generation the login is in, on a credential that is not about to expire. */
@@ -121,10 +135,24 @@ function sessionServes(pooled: PooledSession, connection: McpConnectionRow): boo
   return fresh && pooled.loginGeneration === connection.login_generation;
 }
 
-/** What a failure of adapter code leaves as: `cause`, the value thrown, as an `McpError` when it is a `ConnectorError`. */
-function translateConnectorError(cause: unknown): unknown {
-  return isConnectorError(cause) ? new McpError(cause.message, cause.status) : cause;
-}
+/** The login a call or a State hook runs on, with every secret it has run with. */
+type TrackedLogin = Login & { used: UsedCredentials };
+
+/** Why a State hook gave no value: the only words State and the logs carry about it. */
+type StateUnavailableReason =
+  | "state hook failed"
+  | `timed out after ${typeof STATE_TIMEOUT_MS} ms`
+  | "credentials could not be read"
+  | "value is not JSON"
+  | `value exceeds ${typeof STATE_MAX_BYTES} bytes`;
+
+/**
+ * What reading a State hook came to: its value, null when it has none, or why there is none, with
+ * the class of what was thrown, null when nothing was.
+ */
+type StateOutcome =
+  | { kind: "value"; value: JsonValue | null }
+  | { kind: "unavailable"; reason: StateUnavailableReason; errorClass: McpErrorClass | null };
 
 /** The organisation a call on `connection` counts against: the caller's on a platform login; null for a call that is not counted. */
 function meteredOrg(connection: McpConnectionRow, caller: McpCaller): string | null {
@@ -137,36 +165,22 @@ const NO_REMOTE: RemoteSession = {
   call: () => Promise.reject(new ConnectorError("connector has no endpoint")),
 };
 
-async function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
+/** The outcome of `work`, or the timed-out one once a State hook's budget passes. */
+async function withinStateBudget(work: Promise<StateOutcome>): Promise<StateOutcome> {
   let timer: NodeJS.Timeout | undefined;
   try {
     return await Promise.race([
       work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new McpError(message)), ms);
+      new Promise<StateOutcome>((resolve) => {
+        timer = setTimeout(
+          () => resolve({ kind: "unavailable", reason: `timed out after ${STATE_TIMEOUT_MS} ms`, errorClass: null }),
+          STATE_TIMEOUT_MS,
+        );
       }),
     ]);
   } finally {
     clearTimeout(timer);
   }
-}
-
-/**
- * Logs a failed tool call on a login, `cause` being the value thrown: a warning for a login that is
- * not connected or a refusal below 500, an error otherwise. What was thrown may hold the server's
- * words, which may echo a credential, so the line names its class and codes and never its message.
- */
-function logCallFailure(connectionId: string, cause: unknown): void {
-  const status = cause instanceof McpError ? cause.status : null;
-  const level = cause instanceof McpDisconnectedError || (status !== null && status < 500) ? "warn" : "error";
-  writeLog(level, "a connector tool call failed", {
-    source: "backend",
-    operation: "mcp.call",
-    error_type: errorName(cause),
-    connection_id: connectionId,
-    status,
-    rpc_code: cause instanceof McpRpcError ? cause.code : null,
-  });
 }
 
 /** Studio's stand-in for `McpPool.state`: each key the connectors of an agent's logins fill, without calling them. */
@@ -337,7 +351,7 @@ export class McpPool {
         return await attempt();
       }
     } catch (error) {
-      throw translateConnectorError(error);
+      throw isConnectorError(error) ? new McpError(error.message, error.status) : error;
     }
   }
 
@@ -353,7 +367,7 @@ export class McpPool {
     try {
       return await work(resolved, this.context(remote, resolved, "", settings));
     } catch (error) {
-      throw translateConnectorError(error);
+      throw isConnectorError(error) ? new McpError(error.message, error.status) : error;
     }
   }
 
@@ -477,61 +491,126 @@ export class McpPool {
 
   /**
    * Calls one of a login's remote tools and answers its result as text. A call on a platform
-   * login counts against the caller's organisation, whose cap may refuse it. Every secret the call
-   * runs with is added to `used`.
+   * login counts against the caller's organisation, whose cap may refuse it. The result, and the
+   * message of an error, are redacted of every secret the call ran with and of those the login
+   * holds once it ends, as they are and as JSON text escapes them. A login whose secrets cannot be
+   * read is refused before anything is sent; when they cannot be read afterwards, the outcome is
+   * withheld and the call is not repeated. Every secret redacted is added to `used`.
    */
   async call(
     connection: McpConnectionRow,
     server: LoadedConnector,
     call: RemoteCall,
-    used?: UsedCredentials,
+    used: UsedCredentials = new Set(),
   ): Promise<string> {
     const metered = meteredOrg(connection, call.caller);
     const refusal = await this.overCap(metered, server);
     if (refusal !== null) {
       return refusal;
     }
+    const refused = unreadableLoginRefusal(connection);
+    if (refused !== null) {
+      logCallFailure(connection.id, parseCallFailure(refused));
+      throw refused;
+    }
+    const login: TrackedLogin = { connection, used };
+    let text: string;
     try {
       const listed = listedFromRows(await this.database.listMcpTools(connection.id));
       const tool = listed.find((item) => item.remote_name === call.tool);
       const argumentsForCall = tool === undefined ? call.arguments : omitEmptyOptionalStrings(call.arguments, tool.input_schema);
       try {
-        return await this.invokeCall({ connection, used }, server, { ...call, arguments: argumentsForCall });
+        text = await this.invokeCall(login, server, { ...call, arguments: argumentsForCall });
       } finally {
         await this.recordCall(metered, server);
       }
     } catch (error) {
-      logCallFailure(connection.id, error);
-      throw error;
+      logCallFailure(connection.id, parseCallFailure(error));
+      throw redactedCallError(error, withJsonEscapes(await this.usedRedactions(login, server)));
+    }
+    return redact(text, withJsonEscapes(await this.usedRedactions(login, server)));
+  }
+
+  /**
+   * What the outcome of work on `login` is redacted of: every secret it ran with, and those the
+   * stored login holds now, which other work may have renewed. A login that is gone holds none.
+   */
+  private async usedRedactions(login: TrackedLogin, server: LoadedConnector): Promise<Redactions> {
+    recordLoginSecrets(login, server);
+    const connectionId = login.connection.id;
+    const stored = await this.latestLogin(connectionId);
+    if (stored !== null) {
+      recordLoginSecrets({ connection: stored, used: login.used }, server);
+    }
+    return namedRedactions(connectionId, login.used);
+  }
+
+  /** The login as stored now, null when it is gone. One that cannot be read is the `McpError` that withholds an outcome. */
+  private async latestLogin(connectionId: string): Promise<McpConnectionRow | null> {
+    try {
+      const stored = await this.database.getMcpConnection(connectionId);
+      if (stored !== null && !isLoginReadable(stored)) {
+        throw new McpError("the stored credentials could not be decrypted");
+      }
+      return stored;
+    } catch (error) {
+      writeLog("error", "a login's credentials could not be read to redact an outcome", {
+        source: "backend",
+        operation: "mcp.redact",
+        error_type: mcpErrorClass(error),
+        connection_id: connectionId,
+      });
+      throw new McpError("the result was withheld because its credentials could not be verified", 502);
     }
   }
 
   /**
    * Calls a connection's tool with a single `tools/call`, and answers its result with its error
-   * status. The login is read again, its generation and its cap checked, its credential refreshed and its session
-   * started anew before the call; a failure up to there is an `McpCallNotSentError`. Once the call
-   * is sent, no answer or failure sends it again, and it counts as `call` counts it. Every secret
-   * the call runs with is added to `used`.
+   * status. The login is read again, its generation, its secrets and its cap checked, its credential
+   * refreshed and its session started anew before the call; a failure up to there is an
+   * `McpCallNotSentError`. Once the call is sent, no answer or failure sends it again, and it counts as
+   * `call` counts it. The result and an error are redacted as those of `call` are, except that a login
+   * that cannot be read afterwards withholds neither. Every secret redacted is added to `used`.
    */
-  async callOnce(call: McpToolCall, used?: UsedCredentials): Promise<ToolAnswer> {
+  async callOnce(call: McpToolCall, used: UsedCredentials = new Set()): Promise<ToolAnswer> {
     try {
       const { session, server, metered } = await this.prepareCallOnce(call, used);
+      let answer: ToolAnswer;
       try {
-        return await session.callToolOnce(call.tool, call.arguments);
+        answer = await session.callToolOnce(call.tool, call.arguments);
       } finally {
         await this.recordSentCall(metered, server);
       }
+      return { ...answer, text: redact(answer.text, await this.callOnceRedactions(call.connectionId, used)) };
     } catch (error) {
       this.drop(call.connectionId);
-      logCallFailure(call.connectionId, error instanceof McpCallNotSentError ? error.cause : error);
-      throw error;
+      logCallFailure(call.connectionId, parseCallFailure(error instanceof McpCallNotSentError ? error.cause : error));
+      throw redactedCallError(error, await this.callOnceRedactions(call.connectionId, used));
+    }
+  }
+
+  /**
+   * What the outcome of `callOnce` is redacted of: every secret the call ran with, and those the login
+   * stores now. A login that is gone or cannot be read adds none, as what the call did must still be told.
+   */
+  private async callOnceRedactions(connectionId: string, used: UsedCredentials): Promise<RedactionForms> {
+    await Promise.allSettled([this.recordStoredSecrets(connectionId, used)]);
+    return withJsonEscapes(namedRedactions(connectionId, used));
+  }
+
+  /** Adds the secrets the login stores now to `used`; one that is gone, or whose connector is, adds none. */
+  private async recordStoredSecrets(connectionId: string, used: UsedCredentials): Promise<void> {
+    const stored = await this.latestLogin(connectionId);
+    const server = stored && (await this.database.getMcpServer(stored.mcp_server_id));
+    if (stored && server) {
+      recordLoginSecrets({ connection: stored, used }, server);
     }
   }
 
   /** What `callOnce` sends `call` on, and the organisation it counts against. Any failure is an `McpCallNotSentError`. */
   private async prepareCallOnce(
     call: McpToolCall,
-    used: UsedCredentials | undefined,
+    used: UsedCredentials,
   ): Promise<{ session: McpSession; server: LoadedConnector; metered: string | null }> {
     try {
       const { connection, server } = await authorisedLogin(this.database, call);
@@ -539,6 +618,10 @@ export class McpPool {
       const refusal = await this.overCap(metered, server);
       if (refusal !== null) {
         throw new McpError(refusal, 429);
+      }
+      const refused = unreadableLoginRefusal(connection);
+      if (refused !== null) {
+        throw refused;
       }
       return { session: await this.startSession({ connection, used }, server), server, metered };
     } catch (error) {
@@ -625,7 +708,8 @@ export class McpPool {
   /**
    * The State entries connectors add for an agent's logins: every connector with a `state` hook
    * one of the logins signs into. Hooks run in parallel under one budget; a hook that fails,
-   * times out, or returns too much yields `{ unavailable }` under its key.
+   * times out, or returns too much yields `{ unavailable }` under its key, never in the words of
+   * what it threw.
    */
   async state(logins: ConnectorLogin[]): Promise<JsonObject> {
     const hooks = stateHooks();
@@ -638,37 +722,52 @@ export class McpPool {
         if (!login) {
           return null;
         }
-        const { connection, server } = login;
-        const secrets = loginSecrets(connection, manifest);
-        try {
-          const value = await withTimeout(
-            this.onLogin({ connection }, server, connectorCode(server), (creds, ctx) => read(creds, ctx)),
-            STATE_TIMEOUT_MS,
-            `timed out after ${STATE_TIMEOUT_MS} ms`,
-          );
-          if (value === null || value === undefined) {
-            return null;
-          }
-          const text = redact(JSON.stringify(value), secrets);
-          if (Buffer.byteLength(text, "utf8") > STATE_MAX_BYTES) {
-            throw new McpError(`value exceeds ${STATE_MAX_BYTES} bytes`);
-          }
-          const redacted: unknown = JSON.parse(text);
-          if (!isJsonValue(redacted)) {
-            throw new McpError("value is not JSON");
-          }
-          return [key, redacted];
-        } catch (error) {
-          const reason = error instanceof Error && error.message ? error.message : "state hook failed";
-          writeLog("warn", `connector state ${manifest.slug}: ${reason}`, {
-            source: "backend",
-            operation: "mcp.state",
-          });
-          return [key, { unavailable: reason }];
+        const outcome = await withinStateBudget(this.readState(login, read));
+        if (outcome.kind === "value") {
+          return outcome.value === null ? null : [key, outcome.value];
         }
+        writeLog("warn", `connector state ${manifest.slug}: ${outcome.reason}`, {
+          source: "backend",
+          operation: "mcp.state",
+          error_type: outcome.errorClass,
+          connection_id: login.connection.id,
+        });
+        return [key, { unavailable: outcome.reason }];
       }),
     );
     return Object.fromEntries(values.filter((value): value is [string, JsonValue] => value !== null));
+  }
+
+  /**
+   * What a State hook reads on a login, its value redacted of the login's secrets, each under its
+   * field's name, and of every other one the hook ran with or the login holds once it ends. The value
+   * is redacted as JSON data, before the text its size is held against is written. Whatever is thrown
+   * is `state hook failed`, as its class and message are the connector's to choose.
+   */
+  private async readState({ connection, server }: ConnectorLogin, read: StateHook["read"]): Promise<StateOutcome> {
+    const login: TrackedLogin = { connection, used: new Set() };
+    try {
+      if (!isLoginReadable(connection)) {
+        return { kind: "unavailable", reason: "credentials could not be read", errorClass: null };
+      }
+      const value = await this.onLogin(login, server, connectorCode(server), read);
+      if (value === null || value === undefined) {
+        return { kind: "value", value: null };
+      }
+      const secrets = { ...loginSecrets(connection, serverManifest(server)), ...(await this.usedRedactions(login, server)) };
+      // A hook may answer a value JSON writes otherwise than it holds it, such as a date.
+      const written = parseWrittenJson(value);
+      if (written === undefined) {
+        return { kind: "unavailable", reason: "value is not JSON", errorClass: null };
+      }
+      const redacted = redactJson(written, withJsonEscapes(secrets));
+      if (Buffer.byteLength(JSON.stringify(redacted), "utf8") > STATE_MAX_BYTES) {
+        return { kind: "unavailable", reason: `value exceeds ${STATE_MAX_BYTES} bytes`, errorClass: null };
+      }
+      return { kind: "value", value: redacted };
+    } catch (error) {
+      return { kind: "unavailable", reason: "state hook failed", errorClass: mcpErrorClass(error) };
+    }
   }
 }
 

@@ -214,6 +214,8 @@ For the people who change the code.
   versions, pull requests
 - [Development](contributing/development.md) — the development
   stack, Make targets, tests, the check, CI
+- [Preview with a rotating connector](contributing/preview-fake-mcp.md)
+  — a fake connector and a scripted model for checking redaction
 - [Preview with a fake Notion](contributing/preview-fake-notion.md) —
   walking the coaches' Notion flows in a pull request's preview
 - [Preview an agent with two busy instances](contributing/preview-instances-hold.md)

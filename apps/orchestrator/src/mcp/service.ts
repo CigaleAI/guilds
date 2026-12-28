@@ -1,5 +1,6 @@
 import { mcpSchema } from "./tools.js";
 import { authorisedLogin, mcpDatabase, type McpDatabase } from "./database.js";
+import { mcpErrorClass } from "./errors.js";
 import type { UsedCredentials } from "./login-auth.js";
 import type { McpPool, McpToolCall } from "./pool.js";
 import { isReadOnlyRemote, type LoadedConnector } from "../connectors/servers.js";
@@ -8,7 +9,7 @@ import type { Queryable } from "../db/pg.js";
 import type { ToolInputSchema } from "../db/schema/index.js";
 import type { FunctionTool } from "../lib/tool-schema.js";
 import { storedTokenRedactions } from "../oauth/index.js";
-import { errorName, writeLog } from "../observability/log.js";
+import { writeLog } from "../observability/log.js";
 import type { Redactions } from "../secrets/index.js";
 
 /**
@@ -116,7 +117,7 @@ export async function redactionsAfterCall(
     writeLog("error", "a login could not be read again after its call", {
       source: "backend",
       operation: "mcp.redact",
-      error_type: errorName(reread.reason),
+      error_type: mcpErrorClass(reread.reason),
       connection_id: connection.id,
     });
   }

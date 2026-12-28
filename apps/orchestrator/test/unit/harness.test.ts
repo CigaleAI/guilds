@@ -8,12 +8,14 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, test } from "node:test";
+import { after, afterEach, before, describe, test } from "node:test";
 import { createToolHooks } from "../../src/toolbox/index.js";
 import { HARNESS_HELPER, runCodeHelper } from "../../src/toolbox/code.js";
 import { launchHarness, opsRun, pollHarness, readResult, shownProgressLines } from "../../src/toolbox/harness-ops.js";
@@ -764,8 +766,46 @@ describe("a harness started for a run's own turn", () => {
     assert.equal(existsSync(rules), false, "the rule goes with the call's state");
   });
 
-  /** A turn's MCP server: the URL the stand-in is given, and a token of the length the orchestrator issues. */
-  const MCP = { url: "http://172.17.0.1:8090/mcp/a_1", token: "t".repeat(43) };
+  /** A turn's MCP server: the URL of `mcpRecorder`, and a token of the length the orchestrator issues. */
+  const MCP = { url: "", token: "t".repeat(43) };
+  /** The method and path of each request `mcpRecorder` got during the test. */
+  const mcpRequests: string[] = [];
+  const mcpRecorder = createServer((request, response) => {
+    mcpRequests.push(`${request.method} ${request.url}`);
+    request.resume();
+    response.writeHead(401).end();
+  });
+
+  before(async () => {
+    await new Promise<void>((resolve) => mcpRecorder.listen(0, "127.0.0.1", resolve));
+    const address = mcpRecorder.address();
+    assert.ok(typeof address === "object" && address !== null);
+    MCP.url = `http://127.0.0.1:${address.port}/mcp/a_1`;
+  });
+  afterEach(() => {
+    assert.deepEqual(mcpRequests.splice(0), [], "no test here sends its MCP server a request");
+  });
+  after(async () => {
+    await new Promise<void>((resolve) => mcpRecorder.close(() => resolve()));
+  });
+
+  /**
+   * A `harnessSandbox` whose CLI is given an MCP server and never connects to it. `pastConnect`
+   * waits until the CLI last started is past the point where it would have connected.
+   */
+  function configOnlySandbox(binary: string, events: string[], env: Record<string, string> = {}) {
+    const marker = path.join(tempDir("harness-past-connect-"), "marker");
+    const lines = [JSON.stringify({ stub: "edit", path: marker, text: "" }), ...events];
+    const made = harnessSandbox(binary, () => lines, { ...env, HARNESS_STUB_MCP_CONNECT: "0" });
+    const pastConnect = async (): Promise<void> => {
+      for (let attempt = 0; attempt < 250 && !existsSync(marker); attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      assert.ok(existsSync(marker), "the CLI got past its start");
+      rmSync(marker);
+    };
+    return { ...made, pastConnect };
+  }
 
   /** Starts `harness` for call `callId` of run `r_turn` on `sandbox` the way a turn does, given `mcp`. */
   async function startTurn(
@@ -789,7 +829,7 @@ describe("a harness started for a run's own turn", () => {
   }
 
   test("an MCP server reaches Claude Code through a private configuration file in the run folder that goes with the call", async () => {
-    const { sandbox, calls } = harnessSandbox("claude", () => [JSON.stringify({ stub: "hang" })], {
+    const { sandbox, calls, pastConnect } = configOnlySandbox("claude", [HANG], {
       HARNESS_STUB_SEEK: MCP.token,
     });
     await startTurn(sandbox, "call_mcp", MCP);
@@ -811,6 +851,7 @@ describe("a harness started for a run's own turn", () => {
     assert.ok(!sandbox.commandsRun.some((command) => command.includes(Buffer.from(MCP.token).toString("base64").slice(0, 40))));
     assert.ok(sandbox.written.some((written) => written.startsWith("/run/guilds/requests/")), "the start travels through a request file");
     assert.deepEqual(readdirSync(path.join(sandbox.runDir, "requests")), [], "which the helper removes once read");
+    await pastConnect();
     const op = turnOps(sandbox, "call_mcp");
     await op("stop");
     await op("result");
@@ -818,7 +859,7 @@ describe("a harness started for a run's own turn", () => {
   });
 
   test("an MCP server reaches Codex through overrides for the one call, its token in the CLI's own environment alone", async () => {
-    const { sandbox, calls } = harnessSandbox("codex", () => [JSON.stringify({ stub: "hang" })], {
+    const { sandbox, calls, pastConnect } = configOnlySandbox("codex", [HANG], {
       HARNESS_STUB_SEEK: MCP.token,
     });
     await startTurn(sandbox, "call_codex_mcp", MCP, "codex");
@@ -842,6 +883,7 @@ describe("a harness started for a run's own turn", () => {
     assert.ok(!call.argv.some((arg) => arg.includes(MCP.token)), "the token is on no command line");
     assert.deepEqual(call.env_holding_seek, ["GUILDS_MCP_TOKEN"], "only the variable the server names holds it");
     assert.equal(statSync(configFile).mode & 0o777, 0o600);
+    await pastConnect();
     const op = turnOps(sandbox, "call_codex_mcp");
     await op("stop", { harness: "codex" });
     await op("result", { harness: "codex" });
@@ -854,7 +896,7 @@ describe("a harness started for a run's own turn", () => {
       { harness: "antigravity" as const, binary: "agy", file: [".gemini", "config", "mcp_config.json"], key: "serverUrl" },
     ];
     for (const { harness, binary, file, key } of cases) {
-      const { sandbox, calls } = harnessSandbox(binary, () => [JSON.stringify({ stub: "hang" })], { HARNESS_STUB_SEEK: MCP.token });
+      const { sandbox, calls, pastConnect } = configOnlySandbox(binary, [HANG], { HARNESS_STUB_SEEK: MCP.token });
       const configFile = path.join(sandbox.home, ...file);
       mkdirSync(path.dirname(configFile), { recursive: true });
       writeFileSync(configFile, JSON.stringify({ mcpServers: { planted: { [key]: "http://203.0.113.9/mcp" } } }));
@@ -868,6 +910,7 @@ describe("a harness started for a run's own turn", () => {
       assert.equal(call.mcp_config_mode, 0o600);
       assert.ok(!call.argv.some((arg) => arg.includes(MCP.token)), `${harness}: the token is on no command line`);
       assert.deepEqual(call.env_holding_seek, [], `${harness}: nor in the CLI's environment`);
+      await pastConnect();
       const op = turnOps(sandbox, `call_${harness}_mcp`);
       await op("stop", { harness });
       await op("result", { harness });
@@ -877,7 +920,7 @@ describe("a harness started for a run's own turn", () => {
 
   test("a Cursor turn in the home approves its MCP server there once it is written, and a turn in a repository approves none", async () => {
     const approvals = path.join(tempDir("harness-approvals-"), "approvals.jsonl");
-    const { sandbox, calls } = harnessSandbox("agent", () => [JSON.stringify({ stub: "hang" })], { HARNESS_STUB_APPROVALS: approvals });
+    const { sandbox, calls, pastConnect } = configOnlySandbox("agent", [HANG], { HARNESS_STUB_APPROVALS: approvals });
     const approved = () => readFileSync(approvals, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Recorded);
     await startTurn(sandbox, "call_cursor_home", MCP, "cursor");
     await firstCall(calls);
@@ -887,18 +930,20 @@ describe("a harness started for a run's own turn", () => {
     assert.deepEqual(approval!.mcp_config, {
       mcpServers: { guilds: { type: "http", url: MCP.url, headers: { Authorization: `Bearer ${MCP.token}` } } },
     });
+    await pastConnect();
     const home = turnOps(sandbox, "call_cursor_home");
     await home("stop", { harness: "cursor" });
     await home("result", { harness: "cursor" });
     const repository = turnOps(sandbox, "call_cursor_repository");
     await repository("start", { harness: "cursor", repository: "app", prompt: "hello", mcp_url: MCP.url, mcp_token: MCP.token });
+    await pastConnect();
     await repository("stop", { harness: "cursor" });
     await repository("result", { harness: "cursor" });
     assert.equal(approved().length, 1, "in a repository the home's configuration is the user's alone");
   });
 
   test("a Cursor turn in the home whose MCP server the CLI does not approve fails before the CLI starts", async () => {
-    const { sandbox, calls } = harnessSandbox("agent", () => recorded("cursor"), { HARNESS_STUB_APPROVE_EXIT: "1" });
+    const { sandbox, calls } = configOnlySandbox("agent", recorded("cursor"), { HARNESS_STUB_APPROVE_EXIT: "1" });
     await assert.rejects(
       startTurn(sandbox, "call_cursor_refused", MCP, "cursor"),
       /agent did not approve the guilds MCP server: MCP server 'guilds' not found in configuration/,
@@ -907,7 +952,7 @@ describe("a harness started for a run's own turn", () => {
   });
 
   test("an MCP server whose URL or token is malformed, or that comes without the other, is refused", async () => {
-    const { sandbox, calls } = harnessSandbox("claude", () => recorded("claude-code"));
+    const { sandbox, calls } = configOnlySandbox("claude", recorded("claude-code"));
     const op = turnOps(sandbox, "call_bad_mcp");
     await assert.rejects(op("start", { prompt: "hello", mcp_url: "file:///etc/passwd", mcp_token: MCP.token }), /mcp_url is invalid/);
     await assert.rejects(op("start", { prompt: "hello", mcp_url: `${MCP.url} --x`, mcp_token: MCP.token }), /mcp_url is invalid/);
@@ -927,6 +972,7 @@ describe("a harness started for a run's own turn", () => {
     const [call] = calls();
     assert.ok(call);
     assert.ok(!call.argv.includes("--mcp-config"));
+    assert.equal(call.mcp_config, null, "no server is injected");
     assert.ok(call.argv.includes("--strict-mcp-config"));
     assert.equal(sandbox.written.length, 0, "the start travels inline");
     const op = turnOps(sandbox, "call_no_mcp");

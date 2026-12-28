@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { CONNECTORS } from "../../src/connectors/index.js";
 import { encryptPayload } from "../../src/credentials/crypto.js";
 import { decodeMasterKey } from "../../src/config/index.js";
-import { McpCallNotSentError, McpDisconnectedError, McpError, McpRpcError, McpSessionGoneError } from "../../src/mcp/errors.js";
+import { McpCallNotSentError, McpDisconnectedError, McpError, McpReplyBodyError, McpRpcError, McpSessionGoneError } from "../../src/mcp/errors.js";
 import { mcpSchema, remoteConnectorTool } from "../../src/mcp/tools.js";
 import type { ToolSchema } from "../../src/lib/tool-schema.js";
 import { CatalogError, validateInputSchema } from "../../src/mcp/catalog.js";
@@ -37,6 +37,7 @@ test("hosted MCP tool calls wait longer than adapter HTTP", () => {
 });
 
 test("hosted MCP calls drop empty optional strings only", async () => {
+  process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
   const seen: Array<Record<string, unknown>> = [];
   const db = new MemoryMcpDatabase();
   const pool = new McpPool(db);
@@ -65,7 +66,7 @@ test("hosted MCP calls drop empty optional strings only", async () => {
     }),
   ];
   const result = await pool.call(
-    connectionRow({ id: "conn_1", status: "connected", ciphertext: Buffer.alloc(0), nonce: Buffer.alloc(0) }),
+    connectionOf("tok"),
     serverRow("cigale", { auth: "token", config: { url: "https://api.cigale.ai/api/v1/public/mcp" } }),
     {
       tool: "generate_reply_options",
@@ -89,6 +90,7 @@ test("hosted MCP calls drop empty optional strings only", async () => {
 });
 
 test("a call whose login's stored listing cannot be read fails and calls nothing", async () => {
+  process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
   const seen: Array<Record<string, unknown>> = [];
   const db = new MemoryMcpDatabase();
   const unreadable = new Error("connection terminated");
@@ -499,10 +501,10 @@ test("a listing with a tool that names none fails", async () => {
   );
 });
 
-test("rpc payload that is not JSON is an McpError with its status and what it said", () => {
+test("rpc payload that is not JSON is an McpError with its status and none of its body", () => {
   assert.throws(
     () => rpcPayload({ status: 502, headers: { "content-type": "text/plain" }, body: "upstream down\n" }),
-    (error: unknown) => error instanceof McpError && error.status === 502 && error.message === "mcp 502: upstream down",
+    (error: unknown) => error instanceof McpError && error.status === 502 && error.message === "mcp 502: a body that is not JSON",
   );
   assert.throws(
     () => rpcPayload({ status: 200, headers: { "content-type": "application/json" }, body: "<html>" }),
@@ -515,8 +517,8 @@ test("a long body that is not JSON is cut at a space, so no part of a token is k
     try {
       rpcPayload({ status: 502, body });
     } catch (error) {
-      assert.ok(error instanceof McpError);
-      return error.message;
+      assert.ok(error instanceof McpReplyBodyError);
+      return error.withRedactedBody({}).message;
     }
     throw new Error("the body was read as JSON");
   };
@@ -751,13 +753,14 @@ type GithubFakes = {
 
 /**
  * A pool whose GitHub API mints `ghs_<n>` tokens expiring at `expiry(n)`, and whose endpoint
- * lists `tools` and answers every tool call "ok", or 401 for a token `refuse` names.
+ * lists `tools` and answers every tool call `answer`, "ok" by default, or 401 for a token `refuse` names.
  */
 function githubPool(options: {
   expiry: (n: number) => number;
   refuse?: (token: string) => boolean;
   mint?: () => Response;
   tools?: Array<Record<string, unknown>>;
+  answer?: string;
 }): { pool: McpPool; fakes: GithubFakes; db: MemoryMcpDatabase } {
   process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
   setInstanceKeys(storeKeys({ "github-app": GITHUB_APP_KEYS }));
@@ -792,7 +795,7 @@ function githubPool(options: {
       fakes.called.push(authorization);
     }
     const results: Record<string, unknown> = {
-      "tools/call": { content: [{ type: "text", text: "ok" }] },
+      "tools/call": { content: [{ type: "text", text: options.answer ?? "ok" }] },
       "tools/list": { tools: options.tools ?? [] },
     };
     const result = results[body.method] ?? {};
@@ -846,6 +849,26 @@ test("a call adds each installation token its sessions sent to the credentials i
   }
 });
 
+test("a call's result is redacted of each installation token it sent, which no login stores", async () => {
+  const { pool } = githubPool({
+    expiry: () => Date.now() + 3_600_000,
+    refuse: (token) => token === "ghs_1",
+    answer: "issue 7 ghs_1 ghs_2",
+  });
+  try {
+    const call = { tool: "list_issues", arguments: {}, caller: OPERATOR_CALLER };
+    const renewed = "issue 7 [REDACTED:mcp_conn_gh_used_1] [REDACTED:mcp_conn_gh_used_2]";
+    assert.equal(await pool.call(githubLogin(PICKED), GITHUB_SERVER, call), renewed);
+    assert.equal(
+      await pool.call(githubLogin(PICKED), GITHUB_SERVER, call),
+      "issue 7 ghs_1 [REDACTED:mcp_conn_gh_used_1]",
+      "a pooled session's token is recorded by each call that sends it",
+    );
+  } finally {
+    setInstanceKeys({});
+  }
+});
+
 test("a call on a pooled session adds the token that session sends, older than the one its login holds", async () => {
   process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
   const pool = new McpPool(new MemoryMcpDatabase());
@@ -863,6 +886,36 @@ test("a call made once adds the token its session sends to the credentials it us
   const used = new Set<string>();
   await pool.callOnce({ ...PLATFORM_CALL, caller: OPERATOR_CALLER }, used);
   assert.deepEqual([...used], ["mcp-test"]);
+});
+
+test("a call made once is redacted of the token its session sends, in its answer and in each kind of failure", async () => {
+  const { pool } = platformLoginPool();
+  const mark = "[REDACTED:mcp_conn_1_used_1]";
+  const replies = (reply: { status: number; body: string }) => {
+    pool.endpointFetch = sessionEndpoint(() => reply).fetchFn;
+    return pool.callOnce({ ...PLATFORM_CALL, caller: OPERATOR_CALLER });
+  };
+  const rpc = (message: object) => ({ status: 200, body: JSON.stringify({ jsonrpc: "2.0", id: 2, ...message }) });
+  const answered = await replies(rpc({ result: { content: [{ type: "text", text: "saw mcp-test" }] } }));
+  assert.deepEqual(answered, { text: `saw ${mark}`, isError: false });
+  await assert.rejects(
+    replies(rpc({ error: { code: -32602, message: "bad mcp-test" } })),
+    (error: unknown) => error instanceof McpRpcError && error.code === -32602 && error.remoteMessage === `bad ${mark}`,
+  );
+  await assert.rejects(
+    replies({ status: 502, body: "down for mcp-test" }),
+    (error: unknown) => error instanceof McpError && error.status === 502 && error.message === `mcp 502: down for ${mark}`,
+  );
+});
+
+test("a call made once on a login whose credentials cannot be read is not sent", async () => {
+  const { db, pool, seen } = platformLoginPool();
+  db.connections = db.connections.map((connection) => ({ ...connection, ciphertext: Buffer.from("unreadable") }));
+  await assert.rejects(
+    pool.callOnce({ ...PLATFORM_CALL, caller: OPERATOR_CALLER }),
+    (error: unknown) => error instanceof McpCallNotSentError && error.status === 502 && /credentials could not be read/.test(error.message),
+  );
+  assert.deepEqual(seen, []);
 });
 
 test("GitHub refusing a GitHub App login's installation disconnects the login", async () => {

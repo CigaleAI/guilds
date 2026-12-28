@@ -253,6 +253,11 @@ without the model and the agent. `scripts/preview-stack.sh down`
 (`make preview-down`) removes the containers, the built image, and
 the state directory.
 
+With the label `preview-fake-mcp`, a preview also carries a fake
+connector whose credential is renewed during a call, and a scripted
+model that calls it
+([Preview with a rotating connector](preview-fake-mcp.md)).
+
 With the label `preview-instances-hold`, a preview also carries a
 scripted model that holds runs until a tester releases them, with an
 agent of two instances for each tester
@@ -268,10 +273,10 @@ With `PREVIEW_FAKE_NOTION=1`, or the label `preview-fake-notion` beside
 model ([Preview with a fake Notion](preview-fake-notion.md)).
 
 A preview takes one label that adds a scripted model:
-`preview-instances-hold`, `preview-runs-history` or
-`preview-fake-notion`. Each sets the organisation's **Local endpoint**
-provider, so `up` refuses any two together before it starts anything.
-Each goes with `preview-stale-mcp`.
+`preview-fake-mcp`, `preview-fake-notion`, `preview-instances-hold`,
+or `preview-runs-history`. Each sets the organisation's **Local
+endpoint** provider, so `up` refuses any two together before it starts
+anything. Each goes with `preview-stale-mcp`.
 
 With the label `preview-stale-mcp`, a preview also carries a test
 connector whose tools changed since they were last listed, with a

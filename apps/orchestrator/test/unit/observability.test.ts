@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import Fastify from "fastify";
+import { encryptPayload } from "../../src/credentials/crypto.js";
 import { registerErrorHandler } from "../../src/http/error-handler.js";
 import { HttpError, validationHttp } from "../../src/http/errors.js";
 import { registerClientErrorRoute } from "../../src/observability/client-errors.js";
@@ -10,8 +11,9 @@ import {
 } from "../../src/observability/http.js";
 import { LOG_KEYS, logWriter, writeLog } from "../../src/observability/log.js";
 import { sentryCapture } from "../../src/observability/sentry.js";
-import { McpDisconnectedError, McpError, McpRpcError } from "../../src/mcp/errors.js";
+import { McpCallError, McpDisconnectedError, McpError, McpRpcError } from "../../src/mcp/errors.js";
 import { McpPool, OPERATOR_CALLER } from "../../src/mcp/pool.js";
+import { HEX_MASTER_KEY } from "../helpers/env.js";
 import { serverRow } from "../helpers/servers.js";
 import { connectionRow } from "../helpers/servers.js";
 import { MemoryMcpDatabase } from "../helpers/mcp-database.js";
@@ -243,7 +245,7 @@ const ECHOING_FAILURES = [
     reply: () => {
       throw new TypeError(`cannot send ${ECHOED_TOKEN}`, { cause: new Error(ECHOED_TOKEN) });
     },
-    failure: TypeError,
+    failure: McpCallError,
     codes: { error_type: "TypeError", status: undefined, rpc_code: undefined },
   },
 ];
@@ -253,7 +255,9 @@ for (const { name, reply, failure, codes } of ECHOING_FAILURES) {
     test(`a failed ${method} logs its class and codes and none of the server's words: ${name}`, async () => {
       const database = new MemoryMcpDatabase();
       const server = serverRow("notion", { auth: "token" });
-      const connection = connectionRow({ id: "conn_1", mcp_server_id: server.id });
+      process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
+      const [ciphertext, nonce] = encryptPayload({ token: ECHOED_TOKEN });
+      const connection = connectionRow({ id: "conn_1", mcp_server_id: server.id, ciphertext, nonce });
       database.servers = [server];
       database.connections = [connection];
       const pool = new McpPool(database);
