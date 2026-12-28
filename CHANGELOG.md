@@ -133,6 +133,12 @@ instance's removal resumes only with an `instance_id` in the same request;
 the routine form has an **Instance** select.
 Removing an instance shows the routines it paused without a reload.
 
+**Added.** An extension can import
+`@guildsrun/orchestrator/lib/instance-ids.js`: the `AgentId` and
+`InstanceId` types, and the functions that validate an id and give an
+agent's primary instance
+([Extension points](docs/architecture/extension-points.md#how-an-extending-repository-holds-core)).
+
 **Fixed.** A machine's reserved disk counts an agent's disk cap once per
 instance, each instance having its own home: `allocated_workspace_mib`
 in `GET /api/orgs/:org/machines` and the **Reserved disk** meter count
