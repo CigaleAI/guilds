@@ -171,6 +171,8 @@ async function openBox(pooled: PoolOver | null = null) {
   const builderSession = async (): Promise<string> =>
     String((await ok("POST", "/api/builder/sessions", { model: TEST_MODEL })).id);
 
+  /** What happens while the coach's model answers a turn's first request, before the tools it calls run. */
+  const model = { whileAnswering: async (): Promise<void> => {} };
   /** Every request the coach's model was sent, as JSON. */
   const prompts: string[] = [];
   /** Has the coach make `calls` in one turn, on a message sent with `message`, and returns the results its log keeps. */
@@ -178,6 +180,9 @@ async function openBox(pooled: PoolOver | null = null) {
     let asked = false;
     generationLive.streamCompletion = async function* stream(request) {
       prompts.push(JSON.stringify(request));
+      if (!asked) {
+        await model.whileAnswering();
+      }
       yield ["done", asked ? completionReply() : completionCalling(calls.map(([tool, args]) => toolCall(newId("call"), tool, args)))];
       asked = true;
     };
@@ -258,7 +263,7 @@ async function openBox(pooled: PoolOver | null = null) {
     await database.close();
   };
   return {
-    db, calls, prompts, provider, send, ok, login, notionId: notion.id, orgLogin, guildId, turn, coach, ask, decide, grant, writeInput, propose, proposeAnew, proposeEach,
+    db, calls, prompts, model, provider, send, ok, login, notionId: notion.id, orgLogin, guildId, turn, coach, ask, decide, grant, writeInput, propose, proposeAnew, proposeEach,
     newSession, studioSession, builderSession, waiting, shown, deploy, restart, close,
   };
 }

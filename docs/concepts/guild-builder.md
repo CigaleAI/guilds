@@ -202,7 +202,7 @@ The coach's spend counts toward the organisation's usage. Settings ›
 | Coach writes | Refused when every role has an empty Task, or when they drop roles from a roster of two or more |
 | Connectors | Only those in the catalog; never invented |
 | Credentials | The coach never holds one |
-| Reading a login | Only the platform's Notion connector, on a login of the organisation or the platform, granted for the current request; only its read-only tools |
+| Reading a login | Only the platform's Notion connector, on a login of the organisation or the platform, granted for the current request by the user who started the session; only its read-only tools |
 | Writing to Notion | One proposal per write, each allowed once by the operator |
 | Logins in chat | An organisation login connects in the chat. A guild or agent login is chosen in the chat and connected on the apply checklist. Browser logins happen on the live agent after apply |
 
@@ -438,7 +438,10 @@ The logins a session reads through are the granted requests in its own
 messages, each bound to the operator's current request and to the
 login's sign-in ([Notion
 authority](studio-proposals.md#notion-authority)). Each read and each
-write checks the login again. Grants also stop applying when the session is no longer active, or once its recipe is
+write checks the login and the session again. A session uses logins only for the user
+recorded as its creator (`created_by_user_id`): one without a creator,
+as when that user was deleted, gets no access card, read, or write, and
+the cards it holds are shown expired. Grants also stop applying when the session is no longer active, or once its recipe is
 applied, even if that apply is aborted. They do not reach the created
 guild, Studio, or another session, and the recipe holds none of them.
 

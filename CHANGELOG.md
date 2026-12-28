@@ -14,7 +14,10 @@ card shows the whole write. **Allow once** sends it one time, and read
 access to a login never includes writes.
 
 **Added.** The Builder coach can ask to read through a Notion login of
-the organisation or the platform while it designs.
+the organisation or the platform while it designs. Only the user who
+started the session can use a login in it; a session whose creator is
+gone uses none
+([SEC-111](docs/architecture/security-register.md#sec-111--a-builder-session-without-a-verifiable-owner-could-start-notion-authority)).
 
 **Changed.** Permission to read Notion now lasts for your current request
 in Studio and the Builder: your next message to the coach ends it, and

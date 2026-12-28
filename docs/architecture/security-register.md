@@ -10,6 +10,7 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-111](#sec-111--a-builder-session-without-a-verifiable-owner-could-start-notion-authority) | A Builder session without a verifiable owner could start Notion authority | Fixed 2026-12-28 |
 | [SEC-110](#sec-110--a-late-failure-could-overwrite-a-login-connected-again) | A late failure could overwrite a login connected again | Fixed 2026-12-28 |
 | [SEC-109](#sec-109--connecting-a-login-again-could-send-an-approved-notion-call-to-another-workspace) | Connecting a login again could send an approved Notion call to another workspace | Fixed 2026-12-28 |
 | [SEC-108](#sec-108--a-notion-grant-or-card-could-outlive-the-request-it-was-given-for) | A Notion grant or card could outlive the request it was given for | Fixed 2026-12-28 |
@@ -110,6 +111,51 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-111 — A Builder session without a verifiable owner could start Notion authority
+
+**Status:** fixed 2026-12-28.
+
+**Found:** 2026-12-28, in the review of the coaches' Notion access.
+
+**Exposure:** a Builder session has no creator once its creator's user is
+deleted, and an older session may never have had one. Any member of the
+organisation can open such a session. The checks on Notion access
+refused another creator but accepted none, and took the member asking as
+the request's operator. A member could have the coach ask for a Notion
+login there, grant it, read through it, and allow a write.
+
+**Fix:** a Builder session uses logins only for the user recorded as its
+creator (`usesLogins` in `apps/orchestrator/src/builder/session.ts`). A
+session without a creator uses none. The access request, the answer to
+it, each read, each write proposal, the approval of a write, and the
+continuation all check it. Each check reads the session again, so a turn
+that is running when its session loses its creator is refused the next
+access request, read or write proposal it makes. An answer and an
+approval check under the session's lock. The cards such a session holds
+are shown expired. Opening and messaging a session without a creator is
+unchanged.
+
+**Residual risk:**
+
+- `builder_search_connected` searches an organisation's connected Notion
+  without a grant, in a session without a creator too.
+- The check runs just before each provider call, not atomically with
+  it. A read whose check passed, or a write already claimed under the
+  lock, still completes if the creator is cleared while it is in flight.
+
+**Regression test:** "a Builder session without a creator gets no access
+card, read or write proposal", "a Builder session without a creator is
+still opened and messaged by the organisation's members", "a read grant
+ends when its Builder session loses its creator", "a running turn uses
+no login once its Builder session loses its creator", "an access card is
+not answered once its Builder session loses its creator", "a proposed
+write is not sent once its Builder session loses its creator", and "a
+Builder session of another creator is not found", in
+`apps/orchestrator/test/integration/builder-notion-owner.test.ts`; "a
+Builder session uses logins only for its creator" and "a Builder session
+that is gone uses no login" in
+`apps/orchestrator/test/unit/builder-session.test.ts`.
 
 ## SEC-110 — A late failure could overwrite a login connected again
 

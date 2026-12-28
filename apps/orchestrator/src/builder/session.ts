@@ -1,5 +1,5 @@
 // A Builder session as the Builder's modules read it: whose it is, its lock, and whether its coach
-// may still use logins.
+// may use logins for a user.
 
 import type pg from "pg";
 import { ConversationError } from "../conversation/errors.js";
@@ -61,9 +61,20 @@ export function withLockedBuilderSession<T>(
 }
 
 /**
- * Whether the session's coach may use the logins it was granted: while the session is active and
- * its recipe was never applied. An apply ends the design for good, even one aborted since.
+ * Whether the session's coach may use logins for `user`, by the session as it stands in `db` now: only
+ * for the session's creator, while the session is active and its recipe was never applied. A session
+ * without a creator uses none. An apply ends the design for good, even one aborted since.
  */
-export async function usesLogins(db: Queryable, session: BuilderSessionRow): Promise<boolean> {
-  return session.status === "active" && !(await recipeHasApply(db, session.recipe_id));
+export async function usesLogins(
+  db: Queryable,
+  sessionId: BuilderSessionRow["id"],
+  user: Pick<UserRow, "id">,
+): Promise<boolean> {
+  const session = await getBuilderSession(db, sessionId);
+  return (
+    session !== null &&
+    session.created_by_user_id === user.id &&
+    session.status === "active" &&
+    !(await recipeHasApply(db, session.recipe_id))
+  );
 }

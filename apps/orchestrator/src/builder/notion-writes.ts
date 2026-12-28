@@ -41,7 +41,7 @@ export async function proposeBuilderNotionWrite(
   call: BuilderSessionCall,
   input: NotionWriteArguments,
 ): Promise<NotionWriteProposal | BuilderAccessRequired> {
-  const login = await requireEligibleLogin(db, call.session, input.connection_id);
+  const login = await requireEligibleLogin(db, call.session, call.user, input.connection_id);
   const origin = notionWriteOrigin(await builderRequestLog(db, call.session, call.user), login.connection, {
     seq: call.messageSeq,
     generation: call.generation,

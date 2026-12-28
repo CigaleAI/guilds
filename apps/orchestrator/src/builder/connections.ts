@@ -68,23 +68,24 @@ export async function eligibleLogin(db: Queryable, orgId: string, connectionId: 
   return server && isVerifiedNotion(server) ? { connection, server } : null;
 }
 
-/** The login `connectionId` names for a session that may still use logins; a 422 ConversationError otherwise. */
+/** The login `connectionId` names for a session that may use logins for `user`; a 422 ConversationError otherwise. */
 export async function requireEligibleLogin(
   db: Queryable,
   session: BuilderSessionRow,
+  user: Pick<UserRow, "id">,
   connectionId: string,
 ): Promise<ConnectorLogin> {
-  const login = (await usesLogins(db, session)) ? await eligibleLogin(db, session.org_id, connectionId) : null;
+  const login = (await usesLogins(db, session.id, user)) ? await eligibleLogin(db, session.org_id, connectionId) : null;
   if (login === null) {
     throw new ConversationError(422, LOGIN_UNAVAILABLE);
   }
   return login;
 }
 
-/** The session's log with `user`'s current request, which is none once the session's logins can no longer be used. */
+/** The session's log with `user`'s current request, which is none when the session may not use logins for `user`. */
 export async function builderRequestLog(db: Queryable, session: BuilderSessionRow, user: Pick<UserRow, "id">): Promise<RequestLog> {
   const log = await readRequestLog(db, { surface: "builder", id: session.id, org_id: session.org_id }, user);
-  return (await usesLogins(db, session)) ? log : { ...log, request: null };
+  return (await usesLogins(db, session.id, user)) ? log : { ...log, request: null };
 }
 
 /** What a tool answers when it needs a read grant the current request does not hold on `login`. */
@@ -103,7 +104,7 @@ export async function requestBuilderAccess(
   connectionId: string,
   reason: string,
 ): Promise<BuilderAccessWidget | BuilderAccessHeld> {
-  const login = await requireEligibleLogin(db, call.session, connectionId);
+  const login = await requireEligibleLogin(db, call.session, call.user, connectionId);
   const connection = connectionSummary(login);
   const log = await builderRequestLog(db, call.session, call.user);
   if (readGrantSeq(log, login.connection) !== null) {
@@ -136,7 +137,7 @@ export async function readThroughLogin(
   if (!deps.mcp) {
     throw new ConversationError(422, "connection tools are unavailable");
   }
-  const login = await requireEligibleLogin(deps.db, call.session, connectionId);
+  const login = await requireEligibleLogin(deps.db, call.session, call.user, connectionId);
   if (readGrantSeq(await builderRequestLog(deps.db, call.session, call.user), login.connection) === null) {
     return builderAccessRequired(login);
   }
