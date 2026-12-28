@@ -160,7 +160,7 @@ test("a_refused_message_stays_in_the_composer_a_delivered_one_leaves_it_and_deci
           createElement(
             IdentityContext.Provider,
             { value: identity },
-            createElement(BuilderChat, { session, messages, live: null }),
+            createElement(BuilderChat, { session, messages, loaded: true, live: null }),
           ),
         ),
       );

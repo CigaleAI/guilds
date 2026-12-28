@@ -5,7 +5,7 @@ import type { Root } from "react-dom/client";
 import type { CoachTurn } from "./useCarryOnWhenSettled";
 
 /** Shows the hook a turn, and says how often it has carried the coach on since it mounted. */
-type ShowTurn = (turn: CoachTurn, idle?: boolean) => Promise<number>;
+type ShowTurn = (turn: CoachTurn, idle?: boolean, loaded?: boolean) => Promise<number>;
 
 /** Mounts a component that only calls the hook, runs `check`, and unmounts it. */
 async function withHook(check: (show: ShowTurn) => Promise<void>): Promise<void> {
@@ -32,16 +32,18 @@ async function withHook(check: (show: ShowTurn) => Promise<void>): Promise<void>
     const { useCarryOnWhenSettled } = await import("./useCarryOnWhenSettled");
 
     let carriedOn = 0;
-    const Watcher = ({ turn, idle }: { turn: CoachTurn; idle: boolean }) => {
-      useCarryOnWhenSettled(turn, idle, () => {
+    type WatcherProps = { turn: CoachTurn; idle: boolean; loaded: boolean };
+    const Watcher = ({ turn, idle, loaded }: WatcherProps) => {
+      const carryOn = () => {
         carriedOn += 1;
-      });
+      };
+      useCarryOnWhenSettled(turn, idle, carryOn, loaded);
       return null;
     };
     const mounted = createRoot(document.body.appendChild(document.createElement("div")));
     root = mounted;
-    await check(async (turn, idle = true) => {
-      await act(async () => mounted.render(createElement(Watcher, { turn, idle })));
+    await check(async (turn, idle = true, loaded = true) => {
+      await act(async () => mounted.render(createElement(Watcher, { turn, idle, loaded })));
       return carriedOn;
     });
     await act(async () => mounted.unmount());
@@ -90,3 +92,35 @@ test("a turn settled while the coach is busy is carried on once it is idle", () 
     assert.equal(await show(settled, false), 0);
     assert.equal(await show(settled), 1);
   }));
+
+test("a turn that reads open until its inputs load, then settled, is not carried on by itself", () =>
+  withHook(async (show) => {
+    assert.equal(await show(waiting, true, false), 0);
+    assert.equal(await show(settled), 0);
+    assert.equal(await show({ ...settled }), 0);
+  }));
+
+test("a turn first loaded open is carried on once when it is decided", () =>
+  withHook(async (show) => {
+    assert.equal(await show(waiting, true, false), 0);
+    assert.equal(await show(waiting), 0);
+    assert.equal(await show(settled), 1);
+    assert.equal(await show({ ...settled }), 1);
+  }));
+
+test("a turn decided while its inputs are read again is carried on once they are read", () =>
+  withHook(async (show) => {
+    assert.equal(await show(waiting), 0);
+    assert.equal(await show(settled, true, false), 0);
+    assert.equal(await show(settled), 1);
+    assert.equal(await show(settled, true, false), 1);
+    assert.equal(await show(settled), 1);
+  }));
+
+test("a turn's inputs are loaded once each has data and none is being read", async () => {
+  const { turnInputsLoaded } = await import("./useCarryOnWhenSettled");
+  const read = { data: [], isFetching: false };
+  assert.equal(turnInputsLoaded([read, read]), true);
+  assert.equal(turnInputsLoaded([read, { data: undefined, isFetching: false }]), false);
+  assert.equal(turnInputsLoaded([read, { data: [], isFetching: true }]), false);
+});

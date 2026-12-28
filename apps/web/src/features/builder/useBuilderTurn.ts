@@ -21,10 +21,13 @@ export type BuilderTurn = {
 const undecided = (error: Error) =>
   toast({ kind: "error", title: "Couldn't record the decision", description: error.message });
 
+/** The messages the turn is read from, and whether they are read and not being read again. */
+type Conversation = { messages: readonly StudioMessage[]; loaded: boolean };
+
 /** Decides the turn's logins and Notion writes, and carries the coach on once the last is decided. */
 export function useBuilderTurn(
   sessionId: string,
-  messages: readonly StudioMessage[],
+  { messages, loaded }: Conversation,
   idle: boolean,
   send: (message: CoachContinuation) => Promise<unknown>,
 ): BuilderTurn {
@@ -34,7 +37,7 @@ export function useBuilderTurn(
   const carryOn = () => {
     if (turn.ready) void send({ continuation: true });
   };
-  useCarryOnWhenSettled(turn, idle, carryOn);
+  useCarryOnWhenSettled(turn, idle, carryOn, loaded);
   return {
     ready: turn.ready && idle,
     deciding: login.isPending || write.isPending,

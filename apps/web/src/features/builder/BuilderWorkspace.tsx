@@ -36,6 +36,7 @@ import {
   type PendingAccess,
 } from "../recipes/plan/pendingAccess";
 import { PlanView } from "../recipes/plan/PlanView";
+import { turnInputsLoaded } from "../coach/useCarryOnWhenSettled";
 import { BuilderChat, openRequest } from "./BuilderChat";
 import { accessCutMessage } from "./widgets";
 
@@ -120,7 +121,12 @@ function Workspace({ session }: WorkspaceProps) {
         ) : null}
         {split || pane === "coach" ? (
           <section aria-label="Coach" className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <BuilderChat session={session} messages={messages.data} live={live} />
+            <BuilderChat
+              session={session}
+              messages={messages.data}
+              loaded={turnInputsLoaded([messages])}
+              live={live}
+            />
           </section>
         ) : null}
       </div>

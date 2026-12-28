@@ -38,15 +38,22 @@ export type Approvals = {
   replying: boolean;
 };
 
+/** What the turn's requests and their answers are read from. */
+type ApprovalInputs = {
+  session: StudioSession | undefined;
+  messages: readonly StudioMessage[] | undefined;
+  drafts: readonly StudioDraft[] | undefined;
+  /** Whether all three are read, and none is being read again. */
+  loaded: boolean;
+};
+
 /**
  * One set of answers for the whole workspace: a request decided in the tray, a tab, the chat or
  * the Logins popover counts the same, and the coach continues as soon as the last one is decided.
  */
 export function useApprovals(
   sessionId: string,
-  session: StudioSession | undefined,
-  messages: readonly StudioMessage[] | undefined,
-  drafts: readonly StudioDraft[] | undefined,
+  { session, messages, drafts, loaded }: ApprovalInputs,
 ): Approvals {
   const decideEdit = useDecideEdit(sessionId);
   const resolveLogin = useResolveStudioLogin(sessionId);
@@ -75,6 +82,7 @@ export function useApprovals(
     { key: proposals[0]?.seq ?? null, open: open.length, ready },
     live && !post.isPending,
     carryOn,
+    loaded,
   );
 
   const decide = async (proposal: Proposal, accept: boolean) => {

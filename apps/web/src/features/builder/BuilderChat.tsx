@@ -27,6 +27,8 @@ const noMessages: readonly StudioMessage[] = [];
 type BuilderChatProps = {
   session: BuilderSession;
   messages: StudioMessage[] | undefined;
+  /** Whether the messages are read, and not being read again. */
+  loaded: boolean;
   live: LiveTurn | null;
 };
 
@@ -34,7 +36,7 @@ type BuilderChatProps = {
  * The Builder coach: the operator describes the guild, the coach designs it into the draft, asks
  * questions and for logins on the way, and the operator answers before it carries on.
  */
-export function BuilderChat({ session, messages, live }: BuilderChatProps) {
+export function BuilderChat({ session, messages, loaded, live }: BuilderChatProps) {
   const post = usePostBuilderMessage(session.id);
   const cancel = useCancelBuilder(session.id);
   const [answeredHere, setAnsweredHere] = useState<ReadonlySet<string>>(() => new Set());
@@ -64,7 +66,12 @@ export function BuilderChat({ session, messages, live }: BuilderChatProps) {
 
   const send = (content: string) => deliver({ content });
 
-  const turn = useBuilderTurn(session.id, messages ?? noMessages, idle, deliver);
+  const turn = useBuilderTurn(
+    session.id,
+    { messages: messages ?? noMessages, loaded },
+    idle,
+    deliver,
+  );
 
   const widgetOfCall = (result: CoachRow, widget: BuilderWidget, rows: readonly CoachRow[]) => {
     const seq = result.seq;

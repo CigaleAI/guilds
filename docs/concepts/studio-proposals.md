@@ -126,7 +126,8 @@ never applies an access change that widens what an agent can do: each
 of those needs its own answer, and **Apply all** says how many it left. **Decline all** declines
 every open request. When the last request is decided in the open
 page, the coach's reply goes out by itself. If it fails to send, or
-the turn was settled before the page opened, **Continue** sends it.
+the turn was settled before the page opened, **Continue** sends it,
+however late the page loads the session, its messages, or its drafts.
 
 ### Cards
 
