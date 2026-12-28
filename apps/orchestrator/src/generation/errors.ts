@@ -24,6 +24,20 @@ export class ConflictError extends Error {
 }
 
 /**
+ * The box or the organisation is at its limit on concurrent generations: only an admission slot
+ * release after the one numbered `slotReleases` can admit the generation.
+ */
+export class CapacityConflictError extends ConflictError {
+  constructor(
+    message: string,
+    readonly slotReleases: number,
+  ) {
+    super(message);
+    this.name = "CapacityConflictError";
+  }
+}
+
+/**
  * The agent starts no generation while a blocking issue it reported is open. It is not busy: no
  * generation of its own will end and free it, only the issue's resolution.
  */

@@ -4,7 +4,10 @@ import { iso, isoOrNull } from "../db/views.js";
 import { promptHash } from "../prompts/index.js";
 import { describeTiming, rowTiming } from "./timing.js";
 
-/** A routine as the API and the tools show it. */
+/**
+ * A routine as the API and the tools show it: the instance it is pinned to (null for any), and
+ * why it is paused when its instance's removal paused it, with that instance's id.
+ */
 export type ScheduleItem = ScheduleTiming & {
   id: string;
   agent_id: string;
@@ -13,6 +16,10 @@ export type ScheduleItem = ScheduleTiming & {
   instruction: string;
   instruction_hash: string;
   paused: boolean;
+  instance_id: string | null;
+  instance_ordinal: number | null;
+  paused_reason: ScheduleRow["paused_reason"];
+  paused_instance_id: string | null;
   guild_routines_enabled?: boolean;
   next_run_at: string;
   last_run_at: string | null;
@@ -60,6 +67,10 @@ export function scheduleItem(row: ScheduleRow | AgentScheduleRow): ScheduleItem 
     instruction: row.instruction,
     instruction_hash: instructionHash(row.instruction),
     paused: row.paused,
+    instance_id: row.instance_id,
+    instance_ordinal: row.instance_ordinal,
+    paused_reason: row.paused_reason,
+    paused_instance_id: row.paused_instance_id,
     ...("guild_routines_enabled" in row
       ? { guild_routines_enabled: row.guild_routines_enabled !== false }
       : {}),

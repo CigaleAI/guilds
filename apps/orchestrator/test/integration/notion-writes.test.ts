@@ -17,7 +17,7 @@ import {
   nextConversationSeq,
   type ConversationKind,
 } from "../../src/db/conversations.js";
-import { connectMcp, deleteMcpConnection, replaceMcpTools } from "../../src/db/mcp.js";
+import { connectMcp, deleteMcpConnection, storeMcpToolListing } from "../../src/db/mcp.js";
 import { insertMember } from "../../src/db/orgs.js";
 import type { Queryable } from "../../src/db/pg.js";
 import { insertUser } from "../../src/db/users.js";
@@ -138,10 +138,13 @@ async function openBox(pooled: PoolOver | null = null) {
       { connectionId: newId("conn"), bindingId: newId("bind"), serverId, ownerScope, ownerId, ciphertext, nonce, status: "connected", accountHint: "Acme" },
       now,
     );
-    await replaceMcpTools(
+    await storeMcpToolListing(
       db,
       connection.id,
-      NOTION_TOOLS.map((tool) => ({ remote_name: tool, namespaced_name: `${connection.id}_${tool}`, description: tool, input_schema: { type: "object" } })),
+      {
+        tools: NOTION_TOOLS.map((tool) => ({ remote_name: tool, namespaced_name: `${connection.id}_${tool}`, description: tool, input_schema: { type: "object" } })),
+        startOff: null,
+      },
       now,
     );
     return connection.id;

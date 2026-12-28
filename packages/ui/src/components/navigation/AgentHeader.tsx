@@ -10,6 +10,8 @@ export type AgentHeaderProps = Omit<ComponentProps<"header">, "children"> & {
   tone: IdentityTone;
   src?: string;
   state: AgentState;
+  /** Beside the state on an agent with several instances, such as `2 of 3 running`. */
+  instances?: string | null | undefined;
   /** What the agent is for (`focus`, up to 150 characters). */
   focus?: string | undefined;
   /** Trailing IconButtons: expand, options (⋯), close. */
@@ -26,6 +28,7 @@ export function AgentHeader({
   tone,
   src,
   state,
+  instances,
   focus,
   actions,
   nameId,
@@ -62,6 +65,7 @@ export function AgentHeader({
             {name}
           </h2>
           <AgentStatus state={state} />
+          {instances ? <span className="font-mono text-sm text-muted">{instances}</span> : null}
         </div>
         {focus ? (
           <div

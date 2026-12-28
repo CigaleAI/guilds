@@ -226,7 +226,7 @@ export async function readAgentFile(
   return readAgentHostFile({ store: services.artifacts, db: services.db }, actor, agent.id, path);
 }
 
-/** Writes the agent's `task.md` or `memory.md`, and announces it on the agent's guild stream; only `task.md` checks a version. */
+/** Writes the agent's `task.md` or `memory.md`, and announces it on the agent's guild stream; a named version must be the live one. */
 export async function writeAgentFile(
   services: OperatorNotesServices,
   agent: AgentRow,

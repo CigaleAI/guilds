@@ -90,10 +90,19 @@ test("isGroupChatState admits a chat state, with or without the operator's read 
   assert.equal(isGroupChatState(chatState), true);
   assert.equal(isGroupChatState({ ...chatState, seen_through_seq: null }), true);
   assert.equal(isGroupChatState({ ...chatState, seen_through_seq: 3 }), true);
+  assert.equal(
+    isGroupChatState({ ...chatState, active_agents: [{ id: "a1", name: "Scout", run_id: "r_1" }] }),
+    true,
+    "an agent names the run it responds in",
+  );
 });
 
 test("isGroupChatState refuses one with a malformed agent or error", () => {
   assert.equal(isGroupChatState({ ...chatState, active_agents: [{ id: "a1" }] }), false);
+  assert.equal(
+    isGroupChatState({ ...chatState, active_agents: [{ id: "a1", name: "Scout", run_id: 7 }] }),
+    false,
+  );
   assert.equal(
     isGroupChatState({ ...chatState, errors: [{ operation: "group.delivery" }] }),
     false,

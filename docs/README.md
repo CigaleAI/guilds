@@ -216,6 +216,15 @@ For the people who change the code.
   stack, Make targets, tests, the check, CI
 - [Preview with a fake Notion](contributing/preview-fake-notion.md) —
   walking the coaches' Notion flows in a pull request's preview
+- [Preview an agent with two busy instances](contributing/preview-instances-hold.md)
+  — agents on a scripted model whose runs stay busy until a tester
+  releases them
+- [Preview an agent with a run history](contributing/preview-runs-history.md)
+  — agents on a scripted model with finished runs, and a message that
+  keeps a run generating for twenty seconds
+- [Preview with a stale connector](contributing/preview-stale-mcp.md)
+  — test users, agents, and a connector whose tools changed since they
+  were last listed
 - [Code guidelines](contributing/code-guidelines.md) — names,
   functions, boundaries, docs
 - [The rules in brief](contributing/rules-in-brief.md) — the code

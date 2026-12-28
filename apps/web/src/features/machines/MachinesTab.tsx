@@ -20,8 +20,10 @@ import { NoMachines } from "./MachineNotes";
 import {
   canManageMachines,
   machineAgentCount,
+  machineAgentInstancesLabel,
   machineBoxLabel,
   machineSizeLabel,
+  machineSlotCount,
   sharedMachineNote,
   sizingNote,
 } from "./machines";
@@ -193,12 +195,18 @@ function MachineCard({ machine, manager, last, onEdit, onDelete }: MachineCardPr
 
 type MachineAgentsProps = { machine: Machine };
 
-/** The agents on a machine the viewer can see, then how many sit in guilds they cannot. */
+/**
+ * The agents on a machine the viewer can see, then how many sit in guilds they cannot, under the
+ * slots they take, one per instance.
+ */
 function MachineAgents({ machine }: MachineAgentsProps) {
   const hidden = machine.hidden_agents;
+  const slots = machineSlotCount(machine);
   return (
     <section aria-label="Agents" className="flex flex-col gap-1.5">
-      <h3 className="type-label text-muted">Agents · {machineAgentCount(machine)}</h3>
+      <h3 className="type-label text-muted">
+        Agents · {slots} {slots === 1 ? "slot" : "slots"}
+      </h3>
       {machine.agents.length ? (
         <ul className="flex flex-col overflow-hidden rounded-lg bg-paper">
           {machine.agents.map((agent) => (
@@ -221,6 +229,7 @@ function MachineAgents({ machine }: MachineAgentsProps) {
 type MachineAgentRowProps = { agent: MachineAgent };
 
 function MachineAgentRow({ agent }: MachineAgentRowProps) {
+  const instances = machineAgentInstancesLabel(agent);
   return (
     <li className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 last:border-b-0">
       <Link
@@ -231,6 +240,11 @@ function MachineAgentRow({ agent }: MachineAgentRowProps) {
       >
         {agent.name}
       </Link>
+      {instances ? (
+        <span className="font-mono text-xs text-muted" title={`${agent.slots.length} instances`}>
+          {instances}
+        </span>
+      ) : null}
       <span className="min-w-0 flex-1 truncate text-xs text-muted">{agent.guild_name}</span>
       {agent.browser ? (
         <Tag tone="tide" font="sans">

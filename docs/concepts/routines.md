@@ -57,7 +57,10 @@ a run for the agent.
 If the agent is busy with any other run, including a group-chat
 delivery, the routine is skipped for this tick and stays due. The next
 tick tries again. Nothing piles up: a due routine is one due routine,
-however long it waits. The routine of an agent disabled by an open
+however long it waits. A routine whose own run is still generating,
+started by the ticker or by **Trigger now**, stays due the same way
+until that run ends, so a run that outlasts the next wake-up is never
+doubled. The routine of an agent disabled by an open
 blocking issue stays due the same way until the issue is resolved
 ([Inbox and issues](inbox.md#blocking-issues)).
 
@@ -65,6 +68,13 @@ Every other outcome moves the routine on to its next planned wake-up
 and records the fire as its last wake, even when no run could be
 created (broken prompts, an unusable agent). So one broken agent does
 not retry in a tight loop.
+
+The ticker's run is for one occurrence: it records the wake-up time it
+was due at as `scheduled_for`, and the routine moves on to its next
+wake-up in the same transaction that creates the run. A restart
+between the two cannot fire the occurrence again, and a second
+process that fires the same occurrence is refused by a unique index
+on the routine and that time, so each occurrence has at most one run.
 
 The same tick fires the due wake-ups of runs first
 ([Runs](runs.md#wake-ups)). An agent a wake-up sets generating is
@@ -103,9 +113,11 @@ A trigger is refused, and nothing is queued or changed, when:
 - the agent is busy with another run, or disabled by an open blocking
   issue.
 
-Two triggers at once start at most one run: the agent is busy for
-the second. A run that cannot be created leaves the routine as it
-was.
+Two triggers at once start at most one run: the first reserves the
+routine until its run ends, and the others are refused with 409 `the
+routine is already running`. A run that cannot be created leaves the
+routine as it was. A routine's run that the operator resumes is a
+conversation: it does not reserve the routine.
 
 ### Change log
 
@@ -140,6 +152,28 @@ reference for the agent to read when needed. The instruction has its
 own two-level, 64 KB embed limit. An inaccessible embed becomes a
 marker. Exceeding the limit prevents the run from starting.
 
+### Instances
+
+A routine belongs to the agent, not to an instance. By default it runs
+on **Any** instance: its run goes to the first eligible free
+[instance](agents.md#instances); with none free, the routine stays due
+for the next tick. One routine has at most one run generating, and
+different routines of one agent run on different instances at once.
+
+A routine can be pinned to one instance (`instance_id`). A pinned
+routine only ever runs there: while that instance is busy its wake-up
+stays due, even with another instance free, and fires once the instance
+is free; **Trigger now** returns 409. A pin must name a `ready` instance
+of the same agent, else the create or edit returns 422.
+
+Removing an instance pauses the routines pinned to it, with
+`paused_reason` `instance_removed` and the removed instance kept in
+`paused_instance_id`. Such a routine is never resumed onto Any by
+itself: a plain resume returns 409 `pick an instance or Any to resume
+this routine`, and an instance added later at the same ordinal does not
+take it. A resume that also sends `instance_id` (another instance, or
+null for Any) resumes it and plans its next wake-up from now.
+
 ## In the app
 
 ### Routine tab
@@ -153,7 +187,10 @@ wake-ups run in UTC and random windows run in their own timezone.
 - Selecting one shows it in full: the timing in words, **Next wake**,
   **Last wake** (a link to that run), the number of wake-ups so far,
   when it was added, and the instruction.
-- A switch on each row pauses and resumes it.
+- A switch on each row pauses and resumes it. A routine paused because
+  its instance was removed shows "Paused: its instance was removed —
+  pick an instance or Any to resume", with an instance picker and
+  **Resume**.
 - **Trigger now** on each row starts one extra run
   ([Triggering now](#triggering-now)). It is disabled, with the
   reason as its tooltip, while any routine's start is pending and
@@ -162,7 +199,9 @@ wake-ups run in UTC and random windows run in their own timezone.
   unknown, after a server error or a lost connection, the notice says to check the
   agent's run history before triggering again.
 - **Edit routine** opens the routine's form filled with its timing,
-  description, and instruction.
+  description, and instruction. Its **Instance** select (Any, or an
+  instance by number) shows when the agent has more than one instance
+  or the routine is pinned.
 - In **Instruction**, use **Insert** to embed or reference a note,
   embed a table, or name a column. **Preview** opens links for
   inspection. You can also edit instructions from the guild's
@@ -236,6 +275,9 @@ A routine is a row of `schedules`:
 | `description` | the Markdown description |
 | `instruction` | the Markdown instruction |
 | `paused` | the routine's own pause |
+| `instance_id` | the instance it is pinned to, or null for Any |
+| `paused_reason` | `instance_removed` while its instance's removal keeps it paused, else null |
+| `paused_instance_id` | the instance whose removal last paused it |
 | `next_run_at` | the planned wake-up |
 | `last_run_at` | the last fire, or null |
 | `window_fires` | fires so far in the window that holds `next_run_at` |
@@ -352,7 +394,7 @@ A proposal writes nothing until the operator applies it
 | `POST /api/agents/:id/schedules` | creates one from `cron` or `window`, `description`, `instruction` | 201 | 422 missing `description` or `instruction`, or an invalid timing, description, or instruction; 404 |
 | `PATCH /api/agents/:id/schedules/:schedule_id` | changes any of `cron` or `window`, `description`, `instruction`, and `paused` ([Changing a routine](#changing-a-routine)) | 200 | 422 an invalid timing, description, or instruction, or a `paused` that is not a boolean; 404 |
 | `DELETE /api/agents/:id/schedules/:schedule_id` | deletes one | 204 | 404 |
-| `POST /api/agents/:id/schedules/:schedule_id/trigger` | starts one extra run now ([Triggering now](#triggering-now)) and returns `run_id` | 201 | 409 routine paused, automatic wake-up due, agent busy or disabled, 404 |
+| `POST /api/agents/:id/schedules/:schedule_id/trigger` | starts one extra run now ([Triggering now](#triggering-now)) and returns `run_id` | 201 | 409 routine paused, automatic wake-up due, routine already running, agent busy or disabled, 404 |
 | `GET /api/guilds/:id/schedules` | every schedule in the guild, with its agent | 200 | |
 | `PUT /api/guilds/:id` | `routines_enabled` controls the guild's automatic wake-ups ([Guilds](guilds.md)) | 200 | |
 

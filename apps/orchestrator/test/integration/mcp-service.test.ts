@@ -8,7 +8,7 @@ import {
   getMcpConnection,
   recordGithubRepository,
   replaceConnectionGuildRepositories,
-  replaceMcpTools,
+  storeMcpToolListing,
   type McpConnectionRow,
 } from "../../src/db/mcp.js";
 import { insertOrg } from "../../src/db/orgs.js";
@@ -59,13 +59,13 @@ test("reads_a_connections_tools_as_stored_with_their_read_only_flag", { timeout:
   const server = (await getMcpServerBySlug(db, "notion"))!;
   const connection = await notionLogin("org_tools");
   const schema = { type: "object", properties: { query: { type: "string" } } };
-  await replaceMcpTools(
+  await storeMcpToolListing(
     db,
     connection.id,
-    [
+    { tools: [
       { remote_name: "notion-search", namespaced_name: "notion_notion-search", description: "Search", input_schema: schema },
       { remote_name: "notion-create-pages", namespaced_name: "notion_notion-create-pages", description: "Create", input_schema: schema },
-    ],
+    ], startOff: null },
     new Date(),
   );
   const tools = await connectionTools(db, connection, server);

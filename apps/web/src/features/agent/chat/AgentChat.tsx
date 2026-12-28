@@ -17,7 +17,7 @@ import type { AgentConfig, AgentDetail } from "../../../api/types/agents";
 import type { OrgModels } from "../../../api/types/models";
 import type { LiveTurn } from "../../../api/liveTurn";
 import type { ToolProgress } from "../../../api/toolProgress";
-import type { Run } from "../../../api/types/runs";
+import type { Run, RunSummary } from "../../../api/types/runs";
 import type { Schedule } from "../../../api/types/schedules";
 import { messageTime } from "../../../app/format";
 import { useMediaQuery, wideScreen } from "../../../app/media";
@@ -101,12 +101,12 @@ function SessionHistory({ wide, runId, onSelect, onClose }: SessionHistoryProps)
 
 type NewSessionProps = {
   agentName: string;
-  recent: readonly Run[];
+  recent: readonly RunSummary[];
   schedules: readonly Schedule[] | undefined;
   onSelect: (id: string) => void;
 };
 
-/** A new session's empty state, with the agent's latest sessions to go back to. */
+/** A new session's empty state, and the agent's latest sessions to go back to. */
 function NewSession({ agentName, recent, schedules, onSelect }: NewSessionProps) {
   return (
     <div className="flex flex-col items-center gap-6 py-6">
@@ -315,7 +315,10 @@ export function AgentChat() {
     atBottom.current = true;
     if (!run.data) {
       return start
-        .mutateAsync({ message: content, ...(files?.length ? { files } : {}) })
+        .mutateAsync({
+          message: content,
+          ...(files?.length ? { files } : {}),
+        })
         .then((created): SendOutcome => {
           selectRun(created.id);
           return "delivered";

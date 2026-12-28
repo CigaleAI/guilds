@@ -1,5 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { hashKey, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   builderEventGuards,
   dispatchLiveEvent,
@@ -18,19 +18,19 @@ import { applyLiveDelta, type LiveTurn } from "./liveTurn";
 import { agentKeys } from "./queries/agents";
 import { builderKeys } from "./queries/builder";
 import { chatKeys, showClearedGroupChat } from "./queries/chat";
-import { guildKeys } from "./queries/guilds";
+import { guildKeys } from "./queries/guildKeys";
 import { issueKeys } from "./queries/issues";
 import { noteKeys } from "./queries/notes";
 import { recipeKeys } from "./queries/recipes";
-import { runKeys } from "./queries/runs";
-import { scheduleKeys } from "./queries/schedules";
+import { reconcileRun, restartPendingRead, runKeys } from "./queries/runs";
+import { scheduleKeys } from "./queries/scheduleKeys";
 import { scriptKeys } from "./queries/scripts";
 import { studioKeys } from "./queries/studio";
 import { tableKeys } from "./queries/tables";
 import { applyToolProgress, dropToolProgress, type ToolProgress } from "./toolProgress";
 import type { GroupChatState, GroupMessage, MessageNotice } from "./types/chat";
 import type { IssueNotice } from "./types/issues";
-import type { Run, RunMessage } from "./types/runs";
+import type { Run, RunMessage, RunSummary } from "./types/runs";
 import type { StudioMessage, StudioSession } from "./types/studio";
 import type { BuilderSession } from "./types/builder";
 import { isString, parseJson, type JsonValue } from "./wire";
@@ -190,11 +190,33 @@ const runEvents = Object.keys(runEventGuards);
 /** What a run's stream shows before it is committed: the turn being written, and running calls' progress. */
 export type RunStreamState = { live: LiveTurn | null; progress: ToolProgress };
 
+/** Calls `onEnd` when a read of the run, such as its poll, finds that its generation has ended. */
+function useGenerationEndRead(runId: string | undefined, onEnd: () => void): void {
+  const client = useQueryClient();
+  const reportEnd = useEffectEvent(onEnd);
+  useEffect(() => {
+    if (!runId) return;
+    const queryKey = runKeys.run(runId);
+    const queryHash = hashKey(queryKey);
+    const isCachedGenerating = () => client.getQueryData<Run>(queryKey)?.generating ?? false;
+    let wasGenerating = isCachedGenerating();
+    return client.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.query.queryHash !== queryHash) return;
+      const ended = wasGenerating && !isCachedGenerating();
+      wasGenerating = isCachedGenerating();
+      // A manual update is one the app wrote itself, such as a stream event's.
+      if (ended && event.action.type === "success" && !event.action.manual) reportEnd();
+    });
+  }, [client, runId]);
+}
+
 /**
  * Follows one open run: streamed reasoning and text arrive as `live`, the lines a running tool
  * call reports arrive as `progress` until its result is committed, committed rows go straight
- * into the cached transcript, and the end of a generation marks the cached run idle and
- * refreshes it. Each (re)connect drops what was streamed and re-reads the run.
+ * into the cached transcript, each replacing the row of its seq, and the end of a generation,
+ * streamed or found by a read, leaves the cached run idle, drops what was streamed and re-reads the
+ * run. Deltas that arrive after that are ignored until the run generates again. Each (re)connect
+ * drops what was streamed and re-reads the run.
  */
 export function useRunStream(agentId: string, runId: string | undefined): RunStreamState {
   const client = useQueryClient();
@@ -206,25 +228,33 @@ export function useRunStream(agentId: string, runId: string | undefined): RunStr
     setLive(null);
     setProgress(new Map());
   }
-  const refreshRun = () => {
-    if (!runId) return;
-    void client.invalidateQueries({ queryKey: runKeys.run(runId) });
-    void client.invalidateQueries({ queryKey: runKeys.runMessages(runId) });
-    void client.invalidateQueries({ queryKey: runKeys.agentRuns(agentId) });
-    void client.invalidateQueries({ queryKey: agentKeys.agent(agentId) });
-  };
 
   /** Drops the streamed turn and the progress lines, and re-reads the run. */
   const resetToServer = () => {
     setLive(null);
     setProgress(new Map());
-    refreshRun();
+    if (runId) reconcileRun(client, agentId, runId);
   };
+
+  // Only an observed stop makes an idle cache trustworthy: on mount or reconnect it may be stale.
+  const settled = useRef(false);
+  useEffect(() => {
+    settled.current = false;
+  }, [runId]);
+  const settleGeneration = () => {
+    settled.current = true;
+    resetToServer();
+  };
+  useGenerationEndRead(runId, settleGeneration);
+
+  /** Whether the run was seen to stop and still reads idle, so a delta belongs to a finished turn. */
+  const isSettled = (id: string) =>
+    settled.current && client.getQueryData<Run>(runKeys.run(id))?.generating === false;
 
   /** Writes whether the run generates into its cached view and its agent's cached run list. */
   const cacheGenerating = (id: string, generating: boolean) => {
     client.setQueryData<Run>(runKeys.run(id), (run) => (run ? { ...run, generating } : run));
-    client.setQueryData<Run[]>(runKeys.agentRuns(agentId), (runs) =>
+    client.setQueryData<RunSummary[]>(runKeys.agentRuns(agentId), (runs) =>
       runs?.map((run) => (run.id === id ? { ...run, generating } : run)),
     );
   };
@@ -235,17 +265,28 @@ export function useRunStream(agentId: string, runId: string | undefined): RunStr
     onEvent: (name, data) => {
       if (!runId) return;
       const handlers: LiveEventHandlers<RunEvents> = {
-        "generation.started": () => cacheGenerating(runId, true),
-        "assistant.reasoning.delta": (delta) =>
-          setLive((turn) => applyLiveDelta(turn, "assistant.reasoning.delta", delta)),
-        "assistant.delta": (delta) =>
-          setLive((turn) => applyLiveDelta(turn, "assistant.delta", delta)),
+        "generation.started": () => {
+          cacheGenerating(runId, true);
+          restartPendingRead(client, runKeys.run(runId));
+          restartPendingRead(client, runKeys.agentRuns(agentId));
+        },
+        "assistant.reasoning.delta": (delta) => {
+          if (isSettled(runId)) return;
+          setLive((turn) => applyLiveDelta(turn, "assistant.reasoning.delta", delta));
+        },
+        "assistant.delta": (delta) => {
+          if (isSettled(runId)) return;
+          setLive((turn) => applyLiveDelta(turn, "assistant.delta", delta));
+        },
         "message.committed": (message) => {
           client.setQueryData<RunMessage[]>(runKeys.runMessages(runId), (messages) =>
-            messages && !messages.some((known) => known.seq === message.seq)
-              ? [...messages, message].sort((a, b) => a.seq - b.seq)
+            messages
+              ? [...messages.filter((known) => known.seq !== message.seq), message].sort(
+                  (a, b) => a.seq - b.seq,
+                )
               : messages,
           );
+          restartPendingRead(client, runKeys.runMessages(runId));
           const { payload } = message;
           if (payload.role === "assistant") setLive(null);
           // Files, scripts and routines follow the guild's stream; records follow the run's tools.
@@ -259,12 +300,14 @@ export function useRunStream(agentId: string, runId: string | undefined): RunStr
         "run.error": resetToServer,
         "generation.finished": () => {
           cacheGenerating(runId, false);
-          resetToServer();
+          settleGeneration();
         },
-        "run.wake.changed": ({ pending_wake }) =>
+        "run.wake.changed": ({ pending_wake }) => {
           client.setQueryData<Run>(runKeys.run(runId), (run) =>
             run ? { ...run, pending_wake } : run,
-          ),
+          );
+          restartPendingRead(client, runKeys.run(runId));
+        },
       };
       dispatchLiveEvent(runEventGuards, handlers, name, data);
     },

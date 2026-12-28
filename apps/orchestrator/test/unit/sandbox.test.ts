@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asAgentId, primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,7 +29,7 @@ import {
 import { openSandboxSdk, SandboxError, wrapOpenSandbox } from "../../src/sandbox/sdk.js";
 
 const STANDARD: MachineSpec = { id: "mach_1", orgId: "org_1", box: "standard", cpu: 1, memoryMib: 2048 };
-const SEAT: AgentSeat = { agentId: "a_1", machineId: "mach_1", slot: 2, browserLanguage: "fr-FR" };
+const SEAT: AgentSeat = { agentId: asAgentId("a_1"), instanceId: primaryInstanceId("a_1"), machineId: "mach_1", slot: 2, browserLanguage: "fr-FR" };
 
 test("connectionConfig parses a compose URL", () => {
   const config = connectionConfig("http://opensandbox:8080", "guilds-dev");
@@ -102,18 +103,18 @@ test("a container of another tier, size, or image is not the machine's", () => {
 
 test("prepareBrowserWorkspace lays the agent's home out in its machine's directory and keeps its profile", () => {
   const root = mkdtempSync(path.join(tmpdir(), "guilds-sandbox-"));
-  const home = prepareBrowserWorkspace(root, "mach_1", "a_1");
+  const home = prepareBrowserWorkspace(root, "mach_1", primaryInstanceId("a_1"));
   assert.equal(home, path.join(root, "mach_1", "a_1"));
-  assert.equal(home, agentDirectory(root, "mach_1", "a_1"));
+  assert.equal(home, agentDirectory(root, "mach_1", primaryInstanceId("a_1")));
   writeFileSync(path.join(home, ".browser", "cookies"), "keep");
-  assert.equal(prepareBrowserWorkspace(root, "mach_1", "a_1"), home);
+  assert.equal(prepareBrowserWorkspace(root, "mach_1", primaryInstanceId("a_1")), home);
   assert.equal(readFileSync(path.join(home, ".browser", "cookies"), "utf8"), "keep");
 });
 
 test("prepareWorkspace lays the agent's home out without a browser profile", () => {
   const root = mkdtempSync(path.join(tmpdir(), "guilds-sandbox-"));
-  const plain = prepareWorkspace(root, "mach_1", "a_2");
-  assert.equal(plain, agentDirectory(root, "mach_1", "a_2"));
+  const plain = prepareWorkspace(root, "mach_1", primaryInstanceId("a_2"));
+  assert.equal(plain, agentDirectory(root, "mach_1", primaryInstanceId("a_2")));
   assert.equal(existsSync(path.join(plain, "scripts")), true);
   assert.equal(existsSync(path.join(plain, ".browser")), false);
 });
@@ -395,7 +396,8 @@ test("runtime installs regular Chrome not Chrome for Testing", () => {
 test("runtime launches desktop Chrome with PC-like flags", () => {
   const text = readFileSync(path.join(repoRoot(import.meta.url), "runtime/agent-browser-start"), "utf8");
   assert.match(text, /google-chrome/);
-  assert.match(text, /guilds-locale --write-profile/);
+  assert.match(text, /LOCALE_SCRIPT="\$\{GUILDS_LOCALE_SCRIPT:-\/usr\/local\/bin\/guilds-locale\}"/);
+  assert.match(text, /python3 "\$LOCALE_SCRIPT" --write-profile/);
   assert.match(text, /--no-sandbox/);
   assert.match(text, /--use-angle=swiftshader/);
   assert.match(text, /--enable-unsafe-swiftshader/);
@@ -662,13 +664,32 @@ test("the agent library validates ports and displays and waits a bounded time", 
   assert.equal(check("wait_until 2 false"), 1);
 });
 
-test("the agent library ends a whole process group and reports one that is gone", { skip: process.platform !== "linux" }, () => {
-  const library = path.join(runtimeScripts(), "lib", "guilds", "agent-lib.sh");
+/** Runs the body with the agent library, `$home`, and `$leader`: a process group started with the `env` arguments, not a descendant of the script. */
+function withDetachedGroup(envArgs: string, body: string): { status: number | null; stderr: string } {
+  const root = runtimeScripts();
   const script =
-    'source "$0"; setsid bash -c "sleep 60 & sleep 60" & leader=$!; '
-    + "wait_until 20 group_alive $leader || exit 3; stop_group $leader || exit 4; "
-    + "group_alive $leader && exit 5; stop_group $leader";
-  assert.equal(bash(["-c", script, library]).status, 0);
+    `source "$0"; pid_file="$1"; home="$2"; `
+    + `( setsid env ${envArgs} bash -c 'echo $$ > "$0"; sleep 60 & sleep 60' "$pid_file" > /dev/null 2>&1 & ); `
+    + `wait_until 20 test -s "$pid_file" || exit 3; leader="$(cat "$pid_file")"; `
+    + `trap 'kill -KILL -- "-$leader" 2>/dev/null' EXIT; group_alive "$leader" || exit 3; ${body}`;
+  return bash(["-c", script, path.join(root, "lib", "guilds", "agent-lib.sh"), path.join(root, "leader.pid"), path.join(root, "home", "a_1")]);
+}
+
+test("the agent library ends a whole process group of the agent and reports one that is gone", { skip: process.platform !== "linux" }, () => {
+  const result = withDetachedGroup(
+    'GUILDS_AGENT_HOME="$home"',
+    'stop_group "$leader" "$home" || exit 4; group_alive "$leader" && exit 5; stop_group "$leader" "$home"',
+  );
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("the agent library leaves a process group that is not the agent's alive", { skip: process.platform !== "linux" }, () => {
+  const result = withDetachedGroup(
+    "-u GUILDS_AGENT_HOME",
+    'stop_group "$leader" "$home" || exit 4; group_alive "$leader" || exit 5',
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /^process group \d+ is not .+\/home\/a_1's$/m);
 });
 
 test("runtime hides the --no-sandbox infobar and ships Chromium language packs", () => {
@@ -707,14 +728,14 @@ test("runtime clears stale chromium locks", () => {
   assert.match(text, /SingletonLock/);
   assert.match(text, /SingletonCookie/);
   assert.match(text, /SingletonSocket/);
-  assert.match(text, /chromium exited \$\?/);
+  assert.match(text, /chromium exited \$status/);
 });
 
 test("runtime opens Chrome on about:blank instead of restoring the last URL", () => {
   const text = readFileSync(path.join(repoRoot(import.meta.url), "runtime/agent-browser-start"), "utf8");
   assert.match(text, /clear_restored_tabs/);
   assert.match(text, /--homepage=about:blank/);
-  assert.match(text, /^\s+about:blank$/m);
+  assert.match(text, /^\s+about:blank &$/m);
 });
 
 test("applyRunScripts materialises snapshotted scripts in the agent's home via write then move", async () => {

@@ -1,6 +1,6 @@
 import { clearHarnessLogin, markHarnessLogin } from "../db/agents.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
-import { mergeRunMetadata, updateRunScripts } from "../db/runs.js";
+import { getRunMemoryState, mergeRunMetadata, updateRunScripts } from "../db/runs.js";
 import type { ArtifactFiles } from "../artifacts/files.js";
 import type { BrowseService } from "../browse/service.js";
 import type { ImageService } from "../images/service.js";
@@ -41,6 +41,7 @@ export type ToolServices = {
 export type ToolboxDatabase = {
   updateRunScripts: BoundQuery<typeof updateRunScripts>;
   mergeRunMetadata: BoundQuery<typeof mergeRunMetadata>;
+  getRunMemoryState: BoundQuery<typeof getRunMemoryState>;
   markHarnessLogin: BoundQuery<typeof markHarnessLogin>;
   clearHarnessLogin: BoundQuery<typeof clearHarnessLogin>;
 };
@@ -53,6 +54,7 @@ function toolboxDatabase(db: Queryable): ToolboxDatabase {
   return {
     updateRunScripts: bindQuery(db, updateRunScripts),
     mergeRunMetadata: bindQuery(db, mergeRunMetadata),
+    getRunMemoryState: bindQuery(db, getRunMemoryState),
     markHarnessLogin: bindQuery(db, markHarnessLogin),
     clearHarnessLogin: bindQuery(db, clearHarnessLogin),
   };

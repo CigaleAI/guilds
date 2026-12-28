@@ -42,24 +42,29 @@ export type RunConfigSnapshot = Omit<
   secrets: SecretRef[];
 };
 
-export type Run = {
+/** A run as an agent's run list carries it: without its config snapshot. */
+export type RunSummary = {
   id: string;
   agent_id: string;
   /** "completed" runs take no more messages until resumed. */
   status: "active" | "completed";
   kind: RunKind;
-  config_snapshot: RunConfigSnapshot;
   errors: RunError[];
   generating: boolean;
   created_at: string;
   updated_at: string;
   group_chat_through_seq: number | null;
+  /** The instance the run belongs to, and its ordinal (1 for the agent's first). */
+  instance_id: string | null;
+  instance_ordinal: number;
   schedule_id?: string;
   /** What each turn of a subscription agent's run changed; a turn that changed nothing has none. */
   turn_changes?: RunTurnChange[];
   /** The run's pending wake-up, null when it has none; a run list leaves it out. */
   pending_wake?: PendingWake | null;
 };
+
+export type Run = RunSummary & { config_snapshot: RunConfigSnapshot };
 
 /** A run's pending wake-up: when it is due, the agent's note to itself, and when it was set. */
 export type PendingWake = {
@@ -83,7 +88,7 @@ export type WakeUp = {
 };
 
 /** The operator's first message to an agent, with the images attached to it. */
-export type NewRun = { message: string; files?: File[] };
+export type NewRun = { message: string; files?: File[]; instance_id?: string };
 
 /** The operator's next message in a run, with the images attached to it. */
 export type RunMessageInput = { runId: string; content: string; files?: File[] };

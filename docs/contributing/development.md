@@ -223,7 +223,7 @@ and `PREVIEW_MODEL_KEY` and the variable `PREVIEW_MODEL`.
 | | Preview |
 | --- | --- |
 | What it serves | The pull request's head commit, with the orchestrator built from it, at a random `trycloudflare.com` hostname, behind basic auth: the user `preview` and the password `PREVIEW_PASSWORD` |
-| What it holds | The operator; the provider `PREVIEW_MODEL` names, connected with `PREVIEW_MODEL_KEY`, with that model chosen and made the organisation's default; a guild `preview` with an agent `preview` on that model, without a browser |
+| What it holds | The operator; the provider `PREVIEW_MODEL` names, connected with `PREVIEW_MODEL_KEY`, with that model chosen and made the organisation's default; a guild `preview` with an agent `preview` on that model, without a browser. Its agents may have two instances each (`MAX_INSTANCES_PER_AGENT=2` in the preview's own `.env`; an install keeps one), and `up` fails unless the orchestrator reports that limit for the agent `preview` and its machine has a free slot for a second instance |
 | Where the URL is | The pull request's deployment in the `preview` environment, shown as its View deployment button. The deployment carries the URL and no credential |
 | Who holds the password | The `preview` environment, and whoever the maintainers give it to |
 | When it ends | A review submitted after the deployment, the `preview` label removed, or forty-five minutes after the deployment. The job then tears the preview down and marks the deployment inactive, as it does when a step fails or the job is cancelled |
@@ -253,9 +253,30 @@ without the model and the agent. `scripts/preview-stack.sh down`
 (`make preview-down`) removes the containers, the built image, and
 the state directory.
 
+With the label `preview-instances-hold`, a preview also carries a
+scripted model that holds runs until a tester releases them, with an
+agent of two instances for each tester
+([Preview an agent with two busy instances](preview-instances-hold.md)).
+
+With the label `preview-runs-history`, a preview also carries a
+scripted model and, for each tester, an agent with thirteen finished
+runs, one of them a routine's
+([Preview an agent with a run history](preview-runs-history.md)).
+
 With `PREVIEW_FAKE_NOTION=1`, or the label `preview-fake-notion` beside
 `preview`, the preview also carries a fake Notion and a scripted coach
 model ([Preview with a fake Notion](preview-fake-notion.md)).
+
+A preview takes one label that adds a scripted model:
+`preview-instances-hold`, `preview-runs-history` or
+`preview-fake-notion`. Each sets the organisation's **Local endpoint**
+provider, so `up` refuses any two together before it starts anything.
+Each goes with `preview-stale-mcp`.
+
+With the label `preview-stale-mcp`, a preview also carries a test
+connector whose tools changed since they were last listed, with a
+user and an agent for each tester
+([Preview with a stale connector](preview-stale-mcp.md)).
 
 ## Tests
 

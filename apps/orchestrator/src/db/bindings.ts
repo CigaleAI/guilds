@@ -1,5 +1,6 @@
 import type { InferSelectModel } from "drizzle-orm";
 import type pg from "pg";
+import { newId } from "../lib/ids.js";
 import { pickColumns, ownerRefs } from "./columns.js";
 import { RowMissing } from "./errors.js";
 import { type Queryable, stamp } from "./pg.js";
@@ -113,42 +114,54 @@ export async function getBinding(pool: Queryable, key: BindingKey): Promise<Bind
   return result.rows[0] ?? null;
 }
 
-export async function insertBindingIfAbsent(
+/**
+ * Turns off, at `owner`, each of the MCP tools `namespacedNames` that has no binding there; a
+ * binding already there stays as it is, on or off. Raises RowMissing when a tool still has none.
+ */
+export async function insertToolOffBindingsIfAbsent(
   pool: Queryable,
-  binding: NewBinding,
+  owner: Pick<BindingKey, "scope" | "scopeId">,
+  namespacedNames: string[],
   now: Date,
-): Promise<BindingRow> {
-  const found = await getBinding(pool, binding);
-  if (found) {
-    return found;
+): Promise<void> {
+  if (namespacedNames.length === 0) {
+    return;
   }
-  const [orgId, guildId, agentId] = ownerRefs(binding.scope, binding.scopeId);
-  const inserted = await pool.query<BindingRow>(
+  const [orgId, guildId, agentId] = ownerRefs(owner.scope, owner.scopeId);
+  await pool.query(
     `INSERT INTO bindings (
        id, catalog_kind, catalog_id, scope, scope_id,
        org_id, guild_id, agent_id, enabled, connection_id,
        created_at, updated_at
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULL, $10, $10)
-     RETURNING ${BINDING_COLUMNS}`,
+     SELECT tool.id, 'mcp_tool', tool.namespaced_name, $3, $4, $5, $6, $7, FALSE, NULL, $8, $8
+     FROM unnest($1::text[], $2::text[]) AS tool(id, namespaced_name)
+     ON CONFLICT DO NOTHING`,
     [
-      binding.bindingId,
-      binding.catalogKind,
-      binding.catalogId,
-      binding.scope,
-      binding.scopeId,
+      namespacedNames.map(() => newId("bind")),
+      namespacedNames,
+      owner.scope,
+      owner.scopeId,
       orgId,
       guildId,
       agentId,
-      binding.enabled,
       stamp(now),
     ],
   );
-  const row = inserted.rows[0] ?? null;
-  if (!row) {
+  // The rows inserted do not tell a tool already bound from one whose row was not written.
+  const unbound = await pool.query(
+    `SELECT 1 FROM unnest($1::text[]) AS tool(namespaced_name)
+     WHERE NOT EXISTS (
+       SELECT 1 FROM bindings
+       WHERE catalog_kind = 'mcp_tool' AND catalog_id = tool.namespaced_name
+         AND scope = $2 AND ($2 = 'platform' OR scope_id = $3)
+     )
+     LIMIT 1`,
+    [namespacedNames, owner.scope, owner.scopeId],
+  );
+  if (unbound.rows.length > 0) {
     throw new RowMissing("binding insert failed");
   }
-  return row;
 }
 
 /** A scope's binding of one catalog entry, locked for the rest of the transaction `db` runs. */

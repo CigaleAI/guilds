@@ -246,11 +246,6 @@
       "count": 1
     }
   },
-  "src/machines/index.ts": {
-    "limits/inline-parameter-type": {
-      "count": 1
-    }
-  },
   "src/machines/layout.ts": {
     "limits/bumpy-road": {
       "count": 1

@@ -1,4 +1,6 @@
 import {
+  type QueryClient,
+  type QueryKey,
   useMutation,
   useQuery,
   useQueryClient,
@@ -6,7 +8,7 @@ import {
 import { attachmentIdsOf } from "../attachments";
 import { api } from "../client";
 import { agentKeys } from "./agents";
-import type { Run, RunDiff, RunMessage, NewRun, RunMessageInput } from "../types/runs";
+import type { Run, RunDiff, RunMessage, RunSummary, NewRun, RunMessageInput } from "../types/runs";
 
 /** Query keys of runs. Identity is fixed for the page's life, so keys carry no user or org. */
 export const runKeys = {
@@ -26,7 +28,7 @@ export const generatingPollMs = 2500;
 export function useAgentRuns(agentId: string) {
   return useQuery({
     queryKey: runKeys.agentRuns(agentId),
-    queryFn: () => api<Run[]>(`/api/agents/${encodeURIComponent(agentId)}/runs`),
+    queryFn: () => api<RunSummary[]>(`/api/agents/${encodeURIComponent(agentId)}/runs?view=summary`),
     refetchInterval: (query) =>
       query.state.data?.some((run) => run.generating) ? generatingPollMs : false,
   });
@@ -50,13 +52,39 @@ export function useRunMessages(runId: string | undefined) {
   });
 }
 
+/**
+ * Re-reads the run, its messages, its agent and the agent's runs, once each. A read already under
+ * way is dropped, since it may be older than what called for this one; invalidating alone keeps a
+ * query's first read.
+ */
+export function reconcileRun(client: QueryClient, agentId: string, runId: string): void {
+  // The run's key covers its messages, and the agent's key its runs.
+  for (const queryKey of [runKeys.run(runId), agentKeys.agent(agentId)]) {
+    void client.cancelQueries({ queryKey });
+    void client.invalidateQueries({ queryKey });
+  }
+}
+
+/**
+ * Restarts the read of exactly this key if one is under way, so that an answer older than a
+ * streamed change cannot undo it.
+ */
+export function restartPendingRead(client: QueryClient, queryKey: QueryKey): void {
+  const read = { queryKey, exact: true };
+  if (client.isFetching(read) === 0) return;
+  void client.cancelQueries(read);
+  void client.invalidateQueries(read);
+}
+
+/**
+ * Takes a mutation's reply: it seeds a run not cached yet, and the run is re-read. The reply can
+ * arrive after the stream has reported later changes, so it never replaces a cached run.
+ */
 function useRunRefresh(agentId: string) {
   const client = useQueryClient();
   return (run: Run) => {
-    client.setQueryData(runKeys.run(run.id), run);
-    void client.invalidateQueries({ queryKey: runKeys.runMessages(run.id) });
-    void client.invalidateQueries({ queryKey: runKeys.agentRuns(agentId) });
-    void client.invalidateQueries({ queryKey: agentKeys.agent(agentId) });
+    client.setQueryData<Run>(runKeys.run(run.id), (cached) => cached ?? run);
+    reconcileRun(client, agentId, run.id);
   };
 }
 
@@ -64,13 +92,14 @@ function useRunRefresh(agentId: string) {
 export function useStartRun(agentId: string) {
   const refresh = useRunRefresh(agentId);
   return useMutation({
-    mutationFn: async ({ message, files }: NewRun) => {
+    mutationFn: async ({ message, files, instance_id }: NewRun) => {
       const attachment_ids = await attachmentIdsOf(files);
       return api<Run>(`/api/agents/${encodeURIComponent(agentId)}/runs`, {
         method: "POST",
         body: {
           message,
           ...(attachment_ids.length ? { attachment_ids } : {}),
+          ...(instance_id ? { instance_id } : {}),
         },
       });
     },
@@ -101,6 +130,7 @@ export function useSendRunMessage(agentId: string) {
     },
     onError: (_error, { runId }, context) => {
       if (context?.previous) client.setQueryData(runKeys.run(runId), context.previous);
+      reconcileRun(client, agentId, runId);
     },
     onSuccess: refresh,
   });

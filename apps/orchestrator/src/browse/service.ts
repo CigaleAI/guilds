@@ -64,7 +64,7 @@ export class BrowseService {
     if (hooks.cdp_target === null) {
       throw new BrowseError("the agent-optimized browser needs the agent's browser");
     }
-    const agent = await this.deps.db.getAgent(run.agent_id);
+    const agent = await this.deps.db.getAgent(run.agent_id, run.instance_id);
     const model = agent?.config.browser_model ?? null;
     if (agent === null || model === null) {
       throw new BrowseError("the agent-optimized browser needs a browser model in the agent's settings");

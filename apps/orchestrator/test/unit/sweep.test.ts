@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { applyWorkspaceSweep, parseSweepArgs, planWorkspaceSweep, SweepUsageError } from "../../src/sandbox/sweep.js";
+import { applyWorkspaceSweep, keptFolders, parseSweepArgs, planWorkspaceSweep, SweepUsageError } from "../../src/sandbox/sweep.js";
 import { tempDir } from "../helpers/env.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -87,4 +87,27 @@ test("the sweep takes --age-days N, a non-negative integer, and --apply", () => 
       argv.join(" "),
     );
   }
+});
+
+test("the sweep plan from protected homes keeps a second instance's home, both sides of a move, and a login staging folder", () => {
+  const root = tempDir("guilds-sweep-");
+  for (const folder of ["a_1", "inst_2", ".staging-inst_2", "a_gone"]) dirAged(path.join(root, "mach_1", folder), 30);
+  dirAged(path.join(root, "mach_2", "a_moving"), 30);
+  dirAged(path.join(root, "mach_1", "a_moving"), 30);
+  dirAged(path.join(root, "mach_1"), 30);
+  dirAged(path.join(root, "mach_2"), 30);
+  const machines = keptFolders(
+    ["mach_1", "mach_2"],
+    [
+      { machineId: "mach_1", folder: "a_1" },
+      { machineId: "mach_1", folder: "inst_2" },
+      { machineId: "mach_1", folder: ".staging-inst_2" },
+      { machineId: "mach_1", folder: "a_moving" },
+      { machineId: "mach_2", folder: "a_moving" },
+    ],
+  );
+  assert.deepEqual(
+    planWorkspaceSweep(root, machines, 7, NOW).map((entry) => entry.path),
+    [path.join(root, "mach_1", "a_gone")],
+  );
 });

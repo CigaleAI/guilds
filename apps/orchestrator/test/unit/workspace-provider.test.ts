@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -17,7 +18,7 @@ for (const remote of [false, true]) {
         super(root, id, { hostId: "west", volume: "disk", generation: "1" });
       }
       override files(id: string) {
-        return workerFiles(path.join(root, this.id, id), id);
+        return workerFiles(path.join(root, this.id, id), primaryInstanceId(id));
       }
     }
     const sandboxes = Object.assign(new FakeSandboxes(), remote ? {
