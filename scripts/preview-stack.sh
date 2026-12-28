@@ -21,6 +21,10 @@
 #   PREVIEW_PORT           the orchestrator's loopback port; 18090 by default. `down` reads it too
 #   PREVIEW_FAKE_MCP       1 adds a rotating connector and a scripted model to the preview
 #                          (docs/contributing/preview-fake-mcp.md); any other value leaves them out
+#   PREVIEW_ROUTINES_UPGRADE  1 adds access requests recorded before the routine tools were renamed
+#                          (docs/contributing/preview-routines-upgrade.md); any other value leaves them out
+#   PREVIEW_ROUTINES_CHAT  1 adds agents on a scripted model that create and delete routines in chat
+#                          (docs/contributing/preview-routines-chat.md); any other value leaves them out
 #   PREVIEW_INSTANCES_HOLD  1 adds agents on a scripted model that holds their runs until a tester releases them
 #                          (docs/contributing/preview-instances-hold.md); any other value leaves them out
 #   PREVIEW_RUNS_HISTORY   1 adds agents on a scripted model with a history of runs
@@ -28,15 +32,16 @@
 #   PREVIEW_STALE_MCP      1 adds a connector with stale tool listings to the preview
 #                          (docs/contributing/preview-stale-mcp.md); any other value leaves it out
 #
-# `up` refuses any two of PREVIEW_FAKE_MCP, PREVIEW_INSTANCES_HOLD and PREVIEW_RUNS_HISTORY together:
-# each sets the organisation's Local model provider.
+# `up` refuses any two of PREVIEW_FAKE_MCP, PREVIEW_ROUTINES_CHAT, PREVIEW_INSTANCES_HOLD and
+# PREVIEW_RUNS_HISTORY together: each sets the organisation's Local model provider.
 #
 # The preview's agents may have two instances each (MAX_INSTANCES_PER_AGENT=2, written to the copy's
 # .env only), so a reviewer can add a second instance; an install keeps its default of one.
 #
-# Unset in the preview workflow (.github/workflows/preview.yml), each of the last four is 1 when the
+# Unset in the preview workflow (.github/workflows/preview.yml), each of the last six is 1 when the
 # pull request whose event started the job carries its label (`preview-fake-mcp`,
-# `preview-instances-hold`, `preview-runs-history`, `preview-stale-mcp`), read from GITHUB_EVENT_PATH.
+# `preview-routines-upgrade`, `preview-routines-chat`, `preview-instances-hold`,
+# `preview-runs-history`, `preview-stale-mcp`), read from GITHUB_EVENT_PATH.
 set -euo pipefail
 
 # The stack takes its values from the copy's .env, never from the caller's shell or a Makefile's exports.
@@ -70,6 +75,7 @@ remove_preview() {
   fi
   # `down` reads no optional Compose file, so it leaves the network each of them adds.
   docker network rm "${project}_fake-mcp" >/dev/null 2>&1 || true
+  docker network rm "${project}_routines-chat" >/dev/null 2>&1 || true
   docker network rm "${project}_instances-hold" >/dev/null 2>&1 || true
   docker network rm "${project}_runs-history" >/dev/null 2>&1 || true
   docker network rm "${project}_stale-mcp" >/dev/null 2>&1 || true
@@ -196,6 +202,64 @@ runtime_with_checkout_scripts() {
   echo "$tag"
 }
 
+# Whether this preview carries the requests recorded before the routines rename:
+# PREVIEW_ROUTINES_UPGRADE when set, else the label on the pull request of the workflow event that
+# started the job.
+wants_routines_upgrade() {
+  if [[ -n "${PREVIEW_ROUTINES_UPGRADE+set}" ]]; then
+    [[ "$PREVIEW_ROUTINES_UPGRADE" == 1 ]]
+    return
+  fi
+  [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] || return 1
+  python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-routines-upgrade" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
+}
+
+# Adds to the organisation $1 each tester's guild, agents and open access request. The seed runs in
+# the orchestrator's container, on a copy that is no part of its image.
+seed_routines_upgrade() {
+  local folder=scripts/preview/routines-upgrade
+  if ! {
+    "${compose[@]}" exec -T orchestrator mkdir -p "/app/$folder" </dev/null &&
+      "${compose[@]}" cp "$folder/fixture.mjs" "orchestrator:/app/$folder/fixture.mjs" &&
+      "${compose[@]}" cp "$folder/proposals.json" "orchestrator:/app/$folder/proposals.json" &&
+      "${compose[@]}" cp "$folder/seed.ts" "orchestrator:/app/$folder/seed.ts" &&
+      "${compose[@]}" exec -T orchestrator node --import tsx "/app/$folder/seed.ts" "$1" </dev/null
+  } >&2; then
+    fail "the requests recorded before the routines rename could not be seeded"
+  fi
+}
+
+# Whether this preview carries the routines chat: PREVIEW_ROUTINES_CHAT when set, else the label on the
+# pull request of the workflow event that started the job.
+wants_routines_chat() {
+  if [[ -n "${PREVIEW_ROUTINES_CHAT+set}" ]]; then
+    [[ "$PREVIEW_ROUTINES_CHAT" == 1 ]]
+    return
+  fi
+  [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] || return 1
+  python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-routines-chat" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
+}
+
+# Adds the scripted model's container to the preview.
+add_routines_chat() {
+  compose+=(-f docker-compose.preview-routines-chat.yml)
+  logged+=(routines-chat)
+}
+
+# Adds to the organisation $1 each tester's guild, agent and routine, on the scripted model. The seed
+# runs in the orchestrator's container, on a copy that is no part of its image.
+seed_routines_chat() {
+  local folder=scripts/preview/routines-chat
+  if ! {
+    "${compose[@]}" exec -T orchestrator mkdir -p "/app/$folder" </dev/null &&
+      "${compose[@]}" cp "$folder/fixture.mjs" "orchestrator:/app/$folder/fixture.mjs" &&
+      "${compose[@]}" cp "$folder/seed.ts" "orchestrator:/app/$folder/seed.ts" &&
+      "${compose[@]}" exec -T orchestrator node --import tsx "/app/$folder/seed.ts" "$1" </dev/null
+  } >&2; then
+    fail "the routines chat could not be seeded"
+  fi
+}
+
 # Whether this preview carries the held instances: PREVIEW_INSTANCES_HOLD when set, else the label on
 # the pull request of the workflow event that started the job.
 wants_instances_hold() {
@@ -294,6 +358,8 @@ seed_stale_mcp() {
 }
 
 up() {
+  local routines_upgrade=""
+  if wants_routines_upgrade; then routines_upgrade=1; fi
   for name in PREVIEW_PASSWORD PREVIEW_MODEL_KEY PREVIEW_MODEL; do
     [[ -n "${!name:-}" ]] || fail "$name is required"
   done
@@ -302,6 +368,8 @@ up() {
   export PREVIEW_MODEL_KEY PREVIEW_MODEL
   local fake_mcp=""
   if wants_fake_mcp; then fake_mcp=1; fi
+  local routines_chat=""
+  if wants_routines_chat; then routines_chat=1; fi
   local instances_hold=""
   if wants_instances_hold; then instances_hold=1; fi
   local runs_history=""
@@ -310,10 +378,13 @@ up() {
   if wants_stale_mcp; then stale_mcp=1; fi
   local scripted_models=()
   if [[ -n "$fake_mcp" ]]; then scripted_models+=(preview-fake-mcp); fi
+  if [[ -n "$routines_chat" ]]; then scripted_models+=(preview-routines-chat); fi
   if [[ -n "$instances_hold" ]]; then scripted_models+=(preview-instances-hold); fi
   if [[ -n "$runs_history" ]]; then scripted_models+=(preview-runs-history); fi
   if [[ ${#scripted_models[@]} -gt 1 ]]; then
-    fail "${scripted_models[0]} and ${scripted_models[1]} each set the organisation's Local model provider: use one per preview"
+    local named
+    named="$(printf ' and %s' "${scripted_models[@]}")"
+    fail "${named# and } each set the organisation's Local model provider: use one per preview"
   fi
 
   remove_preview
@@ -322,6 +393,7 @@ up() {
   # A copy of the checkout as git sees it: tracked files and new ones, nothing ignored.
   (cd "$repo" && git ls-files -co --exclude-standard -z | tar --null -T - -cf - 2>/dev/null) | tar -xf - -C "$tree"
   cd "$tree"
+  if [[ -n "$routines_chat" ]]; then add_routines_chat; fi
   if [[ -n "$instances_hold" ]]; then add_instances_hold; fi
   if [[ -n "$runs_history" ]]; then add_runs_history; fi
   if [[ -n "$stale_mcp" ]]; then add_stale_mcp; fi
@@ -388,6 +460,18 @@ up() {
   fi
 
   if [[ -n "$fake_mcp" ]]; then seed_fake_mcp "$org" "$guild"; fi
+
+  # Its agents and sessions run on the organisation's default model, which a refused key leaves unset.
+  if [[ -n "$routines_upgrade" ]]; then
+    if [[ "$status" == "200" ]]; then
+      seed_routines_upgrade "$org"
+    else
+      echo "preview: without a model, the requests recorded before the routines rename are left out" >&2
+    fi
+  fi
+
+  if [[ -n "$routines_chat" ]]; then seed_routines_chat "$org"; fi
+
   if [[ -n "$instances_hold" ]]; then seed_instances_hold "$org"; fi
   if [[ -n "$runs_history" ]]; then seed_runs_history "$org"; fi
 

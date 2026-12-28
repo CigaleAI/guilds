@@ -12,7 +12,9 @@ import { JsonObjectSchema, type JsonObject } from "../lib/json.js";
 import type { ToolSchema } from "../lib/tool-schema.js";
 import { AsyncLock } from "../lib/lock.js";
 import { PROTOCOL_VERSION } from "../mcp/session.js";
+import { offeredToolName } from "../seed/catalog.js";
 import type { HarnessMcpAccess } from "../toolbox/harness-ops.js";
+import { isToolOffered } from "../toolbox/index.js";
 import { GenerationBlocked, HarnessMcpRefused, TOOL_CALL_LIMIT_MESSAGE } from "./errors.js";
 import type { SubscriptionGeneration } from "./harness-loop.js";
 import {
@@ -147,10 +149,11 @@ export function narrowedTools(tools: GenerationTools, live: Set<string>): Genera
   const offered = tools.run.offered_tools;
   const names = new Set([...live].filter((name) => offered === null || offered.has(name)));
   const dynamic = names.has("script_run") ? tools.run.dynamic_tools : {};
+  const run = { ...tools.run, offered_tools: names, dynamic_tools: dynamic };
   return {
     ...tools,
-    run: { ...tools.run, offered_tools: names, dynamic_tools: dynamic },
-    schemas: tools.schemas.filter((tool) => names.has(toolSchemaName(tool)) || toolSchemaName(tool) in dynamic),
+    run,
+    schemas: tools.schemas.filter((tool) => isToolOffered(run, toolSchemaName(tool))),
     connections: new Map([...tools.connections].filter(([name]) => names.has(name))),
   };
 }
@@ -315,8 +318,8 @@ export class HarnessMcpServer {
       return refusedCall(stopText(grant.stop));
     }
     const tools = await this.liveTools(grant);
-    const name = params.name;
-    if (!tools.run.offered_tools?.has(name) && !(name in tools.run.dynamic_tools)) {
+    const name = offeredToolName(params.name);
+    if (!isToolOffered(tools.run, name)) {
       return null;
     }
     if (guildsToolCalls(await this.services.db.listMessages(grant.gen.runId)) >= tools.maxToolCalls) {
@@ -334,14 +337,15 @@ export class HarnessMcpServer {
   /** The grant's tools as its agent's live bindings and settings offer them now. */
   private async liveTools(grant: HarnessGrant): Promise<GenerationTools> {
     const { db } = this.services;
-    const { agent, run } = grant.gen;
+    const { agent, run, snapshot } = grant.gen;
     const live = await db.getAgent(agent.id);
     if (live === null) {
       throw new HarnessMcpRefused();
     }
     const scope: ToolBindingScope = { orgId: agent.org_id || null, guildId: agent.guild_id, agentId: agent.id };
     const rows = await db.listBindingsCovering(scope);
-    const names = liveOfferedNames(snapshotOfferedNames(grant.gen.snapshot.tools), rows, scope, offeredToolSettings(live.config, run.kind));
+    const frozen = snapshotOfferedNames(snapshot.tools);
+    const names = liveOfferedNames(frozen, rows, scope, offeredToolSettings(live.config, run.kind));
     return narrowedTools(grant.tools, names);
   }
 }

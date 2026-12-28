@@ -24,12 +24,12 @@ export const Tools: Story = {
   render: () => (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-1.5 rounded-xl bg-surface p-6">
-        {["note_find", "note_get", "note_write", "record_search", "schedule_list"].map((name) => (
+        {["note_find", "note_get", "note_write", "record_search", "routines_list"].map((name) => (
           <ToolChip key={name} name={name} />
         ))}
       </div>
       <div className="flex flex-wrap gap-1.5 rounded-xl bg-paper p-6">
-        {["note_find", "note_get", "note_write", "record_search", "schedule_list"].map((name) => (
+        {["note_find", "note_get", "note_write", "record_search", "routines_list"].map((name) => (
           <ToolChip key={name} name={name} tone="well" />
         ))}
       </div>

@@ -10,9 +10,10 @@ import {
 import { resolveMcpTool } from "../access/runtime.js";
 import { newId } from "../lib/ids.js";
 import { connectionTools } from "../mcp/service.js";
+import { offeredToolName, storedToolId } from "../seed/catalog.js";
 import type { AccessSetting, EditAccessArguments } from "./edit-arguments.js";
-import { jsonHash, type AccessChange, type AgentTarget } from "./edit-request.js";
-import type { EditDeps, EditScope } from "./edits.js";
+import { jsonHash, type AccessChange, type AccessEdit, type AgentTarget } from "./edit-request.js";
+import type { EditDeps, EditHashes, EditScope, ReviewHashes } from "./edits.js";
 import { studioActor } from "./actor.js";
 import { StudioConflictError, StudioUnprocessableError } from "./errors.js";
 import { getAgent } from "../db/agents.js";
@@ -61,11 +62,11 @@ type Snapshot = {
  * after, rendered as text, what applying does, the hashes that bind it, and
  * the overlays it writes.
  */
-export type AccessReview = {
+export type AccessReview = ReviewHashes & {
   title: string;
   target: AgentTarget;
-  baseHash: string;
-  proposedHash: string;
+  /** The hashes of the same access before and after with each native tool under its stored id. */
+  storedIdHashes: ReviewHashes;
   live: string;
   proposed: string;
   effects: string[];
@@ -74,6 +75,11 @@ export type AccessReview = {
   widens: boolean;
 };
 
+/** An access review held against the request it was recorded for. */
+export type BoundAccessReview = AccessReview & {
+  /** Whether the live access or the proposal is no longer the one the request binds. */
+  stale: boolean;
+};
 
 async function loadSnapshot(deps: EditDeps, scope: EditScope, agentId: string): Promise<Snapshot> {
   const agent = await getAgent(deps.db, agentId);
@@ -123,11 +129,14 @@ function stateOf(item: Resolved): string {
   return `${item.enabled ? "on" : "off"}${item.source_scope === "agent" ? ", set on this agent" : ""}`;
 }
 
-/** The access as the operator reads it in a diff: one line per tool and connection. */
-function render(snapshot: Snapshot, rows: ResolvableBinding[]): string {
+/**
+ * The access as the operator reads it in a diff: one line per tool and connection, each native
+ * tool under the id `nativeToolId` gives its name.
+ */
+function render(snapshot: Snapshot, rows: ResolvableBinding[], nativeToolId: (name: string) => string): string {
   const lines = [`${snapshot.agentName} · access`, "", "native tools"];
   for (const item of resolvedTools(rows, snapshot.scope)) {
-    lines.push(`- ${item.catalog_id}: ${stateOf(item)}`);
+    lines.push(`- ${nativeToolId(item.catalog_id)}: ${stateOf(item)}`);
   }
   lines.push("", "connections");
   const connections = agentConnections(snapshot, rows);
@@ -143,16 +152,27 @@ function render(snapshot: Snapshot, rows: ResolvableBinding[]): string {
   return lines.join("\n");
 }
 
+/** The hashes that bind a request to the access before and after it, each rendered as text. */
+function hashAccessTexts(live: string, proposed: string): ReviewHashes {
+  return { baseHash: jsonHash(["access", live]), proposedHash: jsonHash(["access", proposed]) };
+}
+
+/** The catalog id the overlay of a change to `id` is stored under. */
+function overlayCatalogId(kind: CatalogKind, id: string): string {
+  return kind === "native_tool" ? storedToolId(id) : id;
+}
+
 function agentRow(
   snapshot: Snapshot,
   rows: ResolvableBinding[],
   kind: CatalogKind,
   id: string,
 ): ResolvableBinding | undefined {
+  const catalogId = overlayCatalogId(kind, id);
   return rows.find(
     (row) =>
       row.catalog_kind === kind &&
-      row.catalog_id === id &&
+      row.catalog_id === catalogId &&
       row.scope === "agent" &&
       row.scope_id === snapshot.agentId,
   );
@@ -167,7 +187,7 @@ function rowsAfter(snapshot: Snapshot, changes: Change[]): ResolvableBinding[] {
     if (change.setting !== "inherit") {
       rows.push({
         catalog_kind: change.kind,
-        catalog_id: change.id,
+        catalog_id: overlayCatalogId(change.kind, change.id),
         scope: "agent",
         scope_id: snapshot.agentId,
         enabled: change.setting === "on",
@@ -183,9 +203,10 @@ function entries(settings: Record<string, AccessSetting> | undefined): Array<[st
   return Object.entries(settings ?? {}).map(([name, setting]) => [name.trim(), setting]);
 }
 
-function nativeToolId(name: string): string {
+/** The name the native tool called `name` is offered by; an unknown tool is refused. */
+function nativeToolName(name: string): string {
   try {
-    return validateCatalog("native_tool", name)[1];
+    return offeredToolName(validateCatalog("native_tool", name)[1]);
   } catch (error) {
     if (error instanceof BindingError) throw new StudioUnprocessableError(error.message);
     throw error;
@@ -209,8 +230,11 @@ function parseChanges(snapshot: Snapshot, args: EditAccessArguments): Change[] {
         : existing !== undefined && existing.enabled === (change.setting === "on");
     if (!unchanged) changes.push(change);
   };
+  const native = new Map<string, AccessSetting>();
   for (const [name, setting] of entries(args.native_tools)) {
-    const id = nativeToolId(name);
+    const id = nativeToolName(name);
+    if (native.get(id) === setting) continue;
+    native.set(id, setting);
     add({ kind: "native_tool", id, label: id, setting });
   }
   const connections = agentConnections(snapshot, snapshot.rows).map((item) => item.connection);
@@ -300,23 +324,49 @@ export async function reviewAccessRequest(deps: EditDeps, scope: EditScope, agen
  * Recomputes what an access proposal asks for against the live bindings, so a
  * binding that moved since the proposal shows as a changed base.
  */
-export async function reviewAccess(deps: EditDeps, scope: EditScope, agentId: string, args: EditAccessArguments): Promise<AccessReview> {
+async function reviewAccess(deps: EditDeps, scope: EditScope, agentId: string, args: EditAccessArguments): Promise<AccessReview> {
   const snapshot = await loadSnapshot(deps, scope, agentId);
   const changes = parseChanges(snapshot, args);
   const after = rowsAfter(snapshot, changes);
-  const live = render(snapshot, snapshot.rows);
-  const proposed = render(snapshot, after);
+  const live = render(snapshot, snapshot.rows, offeredToolName);
+  const proposed = render(snapshot, after, offeredToolName);
   return {
     title: `Change ${snapshot.agentName}'s access`,
     target: { agent_id: snapshot.agentId, agent_name: snapshot.agentName },
-    baseHash: jsonHash(["access", live]),
-    proposedHash: jsonHash(["access", proposed]),
+    ...hashAccessTexts(live, proposed),
+    storedIdHashes: hashAccessTexts(
+      render(snapshot, snapshot.rows, storedToolId),
+      render(snapshot, after, storedToolId),
+    ),
     live,
     proposed,
     effects: accessEffects(snapshot, after, changes),
     changes,
     widens: widensAccess(snapshot, after),
   };
+}
+
+/**
+ * `review` under the hashes `request` binds. A request recorded before the routine tools were named
+ * `routines_*` binds the access rendered with their stored ids. Both hashes must come from one
+ * rendering; otherwise the review keeps its own hashes and is stale.
+ */
+export function bindAccessReview(review: AccessReview, request: EditHashes): BoundAccessReview {
+  const bound = [review, review.storedIdHashes].find(
+    (hashes) => hashes.baseHash === request.base_hash && hashes.proposedHash === request.proposed_hash,
+  );
+  const { baseHash, proposedHash } = bound ?? review;
+  return { ...review, baseHash, proposedHash, stale: bound === undefined };
+}
+
+/** Reviews a recorded access request again, held against the hashes it binds. */
+export async function reviewRecordedAccess(
+  deps: EditDeps,
+  scope: EditScope,
+  edit: AccessEdit,
+  args: EditAccessArguments,
+): Promise<BoundAccessReview> {
+  return bindAccessReview(await reviewAccess(deps, scope, edit.target.agent_id, args), edit);
 }
 
 /** Writes a reviewed proposal as agent-level overlays. */

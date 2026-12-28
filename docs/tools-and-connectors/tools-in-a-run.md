@@ -32,12 +32,14 @@ Agent flags and the run kind narrow that set:
 | `video_generate` | `config.video_model` is set |
 | The five script tools | `config.scripting` is not false, which it always is on a subscription agent |
 | `memory_write` | `config.memory` is not false |
-| The seven schedule tools | The run is a direct or group-chat run, not a schedule run |
+| The seven routine tools | The run is a direct or group-chat run, not a schedule run |
 | `secret_request` | The run is a direct run |
 | `report_issue` | Always |
 
 Each turn re-reads the agent's bindings and flags. A native tool
-turned off during a run leaves it at the next turn. A run that
+turned off during a run leaves it at the next turn. So does a
+`routines_*` tool whose schema an upgrade changed after the run froze
+it under its current name; a new run offers it again. A run that
 started with `browse` keeps it while `config.browser_optimized` is on,
 even without the System One key; its calls then answer `ERROR:`
 naming the missing key. The
@@ -47,7 +49,8 @@ started with `image_generate` keeps it while the agent keeps an image
 model, and one that started with `video_generate` while the agent
 keeps a video model. A script with
 `parameters` is also offered as a tool of its own while `script_run`
-is offered ([Scripts](../concepts/scripts.md)).
+is offered, unless a native or connection tool has its name
+([Scripts](../concepts/scripts.md#running-a-script)).
 
 The model may name a tool the run does not offer. The call then
 returns `ERROR: tool <name> is not offered this run`. A name no tool

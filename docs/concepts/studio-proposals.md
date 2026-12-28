@@ -238,10 +238,21 @@ already holds is not a change, and a request that changes nothing is
 refused. The widget carries `edit.changes`, one `{ kind, id, label,
 setting }` per binding it writes, and `edit.widens`, true when the
 access after the change turns on a native tool, connection, or
-connection tool the agent cannot use today. The widget
-binds a hash of the agent's resolved access
-rendered as text, so a binding moved at any scope since makes the
-request stale and apply a 409 (`apps/orchestrator/src/studio/access.ts`).
+connection tool the agent cannot use today. While a request is open,
+`GET …/messages` and `GET …/edits/:seq` return its native tool changes
+under the names the tools are offered by, whichever name the row stores
+([Compatibility](../tools-and-connectors/native.md#routines)); an
+answered request is returned as stored. The widget
+binds two hashes: of the agent's resolved access rendered as text, and
+of the same text after the change. The rendering names each native tool
+as it is offered. A review and an apply recompute both from the live
+bindings and compare them with the request's. When they differ, they
+compare the hashes of the same access with the seven routine tools
+under their stored `schedule_` ids, which requests recorded before the
+`routines_` names bind. Both hashes must match one rendering together.
+A binding moved at any scope since, a changed proposal, or one hash
+from each rendering makes the request stale and apply a 409
+(`apps/orchestrator/src/studio/access.ts`).
 The browser, harness, scripting, and memory switches are agent
 configuration, outside these requests. Access to notes and
 collections is set on each item's access list, outside these
@@ -408,7 +419,7 @@ request. A login request is read back the same way: its content is a
 |---|---|
 | `apps/orchestrator/src/studio/edits.ts` | Memory, note body, and guild requests, and reading and applying every edit request |
 | `apps/orchestrator/src/studio/edit-answers.ts` | An edit request as the operator reads it from a session's log, the apply or decline that answers it once, and what an applied edit announces |
-| `apps/orchestrator/src/studio/edit-request.ts` | The request an edit tool returns instead of writing: its reason, content limit, line counts, and widget, with the widget's schema keyed on `edit.kind` and its parse from a tool row |
+| `apps/orchestrator/src/studio/edit-request.ts` | The request an edit tool returns instead of writing: its reason, content limit, line counts, and widget, with the widget's schema keyed on `edit.kind`, its parse from a tool row, and the native tool names an open access request shows |
 | `apps/orchestrator/src/studio/note-edits.ts` | Note requests: the note a body edit replaces, and notes created or deleted |
 | `apps/orchestrator/src/studio/access.ts` | Access requests |
 | `apps/orchestrator/src/studio/tables.ts` | Collection requests read from the coach's arguments, their review and its wording, and collection evidence |

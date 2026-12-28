@@ -1,9 +1,9 @@
 import { Type } from "typebox";
 import { isJsonObject, type JsonObject, type JsonValue } from "../lib/json.js";
-import { ScriptError, validateScriptParameters } from "../scripts/validation.js";
+import { isNativeOrConnectionToolName, ScriptError, validateScriptParameters } from "../scripts/validation.js";
 import type { AgentScript } from "../scripts/catalog.js";
 import type { RunScriptSnapshot } from "../db/schema/index.js";
-import { liveExtraRows } from "../scripts/snapshot.js";
+import { firstClassSnapshots, liveExtraRows } from "../scripts/snapshot.js";
 import {
   launcherCommand,
   SCRIPT_ARGS_ENV,
@@ -164,7 +164,9 @@ export const scriptDelete = nativeTool({
       run.run_scripts.splice(pinned, 1);
     }
     delete run.dynamic_tools[name];
-    run.offered_tools?.delete(name);
+    if (!isNativeOrConnectionToolName(name, run.connection_tool_names)) {
+      run.offered_tools?.delete(name);
+    }
     await services.db?.updateRunScripts(run.run_id, run.run_scripts, new Date());
     if (run.sandbox?.files) {
       await removeManagedScript(run.sandbox.files, run.agent_home, name);
@@ -210,22 +212,26 @@ async function resolveRunnableName(services: ToolServices, run: ToolRun, name: s
   return String(row.name);
 }
 
-function firstClassSnapshots(snapshot: RunScriptSnapshot[]): RunScriptSnapshot[] {
-  return snapshot.filter((row) => row.parameters !== null);
+/** The schema of the script `row` as a tool of its own. */
+function scriptToolSchema(row: RunScriptSnapshot): FunctionTool {
+  const parameters: ToolSchema = row.parameters ?? { type: "object" };
+  const properties = parameters.properties ?? {};
+  const required = (parameters.required ?? []).filter((item) => item in properties);
+  return functionSchema(row.name, row.description, properties, required);
 }
 
-export function dynamicScriptTools(snapshot: RunScriptSnapshot[]): ToolsByName {
+export function dynamicScriptTools(
+  snapshot: RunScriptSnapshot[],
+  connectionNames: readonly string[] = [],
+): ToolsByName {
   const tools: ToolsByName = {};
-  for (const row of firstClassSnapshots(snapshot)) {
-    const parameters: ToolSchema = row.parameters ?? { type: "object" };
-    const properties = parameters.properties ?? {};
-    const required = (parameters.required ?? []).filter((item) => item in properties);
+  for (const row of firstClassSnapshots(snapshot, connectionNames)) {
     tools[row.name] = {
       name: row.name,
       description: row.description,
       output_filter: identityOutput,
       filter_name: "identity",
-      schema: functionSchema(row.name, row.description, properties, required),
+      schema: scriptToolSchema(row),
       async handler(_services, run, hooks, call) {
         return commandOutput(call, await runScript(run, hooks, row.name, call.arguments));
       },
@@ -234,8 +240,11 @@ export function dynamicScriptTools(snapshot: RunScriptSnapshot[]): ToolsByName {
   return tools;
 }
 
-export function firstClassScriptSchemas(snapshot: RunScriptSnapshot[]): FunctionTool[] {
-  return Object.values(dynamicScriptTools(snapshot)).map((tool) => tool.schema);
+export function firstClassScriptSchemas(
+  snapshot: RunScriptSnapshot[],
+  connectionNames: readonly string[] = [],
+): FunctionTool[] {
+  return Object.values(dynamicScriptTools(snapshot, connectionNames)).map((tool) => tool.schema);
 }
 
 export function liveExtraForAgent(snapshot: RunScriptSnapshot[], live: AgentScript[]): AgentScript[] {

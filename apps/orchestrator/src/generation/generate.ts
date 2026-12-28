@@ -45,6 +45,7 @@ import {
   mcpIndex,
   offeredToolSettings,
   snapshotOfferedNames,
+  snapshotOfferedTools,
   toolSchemaName,
   withFirstClassScriptTools,
   type ConnectionTarget,
@@ -439,10 +440,11 @@ export class RunGenerator {
     sandboxes: RunSandboxes,
     secrets: GenerationSecrets,
   ): Promise<GenerationTools> {
-    const frozen = gen.snapshot.tools;
+    const scripts = gen.snapshot.scripts ?? [];
+    const frozen = snapshotOfferedTools(gen.snapshot.tools);
     const offer: ToolOffer = {
       names: await this.offeredNames(gen, frozen),
-      scripts: gen.snapshot.scripts ?? [],
+      scripts,
       connections: mcpIndex(gen.snapshot.mcp),
     };
     return {
@@ -452,6 +454,7 @@ export class RunGenerator {
         frozen.filter((tool) => offer.names.has(toolSchemaName(tool))),
         offer.scripts,
         offer.names.has("script_run"),
+        [...offer.connections.keys()],
       ),
       secrets: secrets.values,
       connections: offer.connections,
@@ -459,7 +462,10 @@ export class RunGenerator {
     };
   }
 
-  private async offeredNames(gen: Generation, frozen: RunConfigSnapshot["tools"]): Promise<Set<string>> {
+  private async offeredNames(
+    gen: Generation,
+    frozen: RunConfigSnapshot["tools"],
+  ): Promise<Set<string>> {
     const { agent, run } = gen;
     const scope: ToolBindingScope = { orgId: agent.org_id || null, guildId: agent.guild_id, agentId: agent.id };
     const rows = await this.services.db.listBindingsCovering(scope);
@@ -501,6 +507,7 @@ export class RunGenerator {
     const { db, generations, machines } = this.services;
     const { runId, agent, snapshot } = gen;
     const seat = agentSeat(agent);
+    const connectionNames = [...offer.connections.keys()];
     return createToolRun({
       run_id: runId,
       agent_id: agent.id,
@@ -524,8 +531,8 @@ export class RunGenerator {
       run_scripts: offer.scripts,
       max_scripts: agent.config.max_scripts,
       max_wake_ups: snapshot.max_wake_ups,
-      dynamic_tools: offer.names.has("script_run") ? dynamicScriptTools(offer.scripts) : {},
-      connection_tool_names: [...offer.connections.keys()],
+      dynamic_tools: offer.names.has("script_run") ? dynamicScriptTools(offer.scripts, connectionNames) : {},
+      connection_tool_names: connectionNames,
       offered_tools: offer.names,
       harness: snapshot.harness,
       harness_model: snapshot.harness_model,

@@ -7,6 +7,7 @@ import type { FunctionTool } from "../lib/tool-schema.js";
 import { McpError, mcpErrorClass } from "../mcp/errors.js";
 import { callTool } from "../mcp/service.js";
 import { errorMessage, writeLog, type LogFields } from "../observability/log.js";
+import { offeredToolName } from "../seed/catalog.js";
 import { redact } from "../secrets/index.js";
 import {
   identityOutput,
@@ -113,7 +114,7 @@ export type InterruptedToolRecord = [ToolMessage, ToolResultMetadata & { generat
 
 /** The result a call gets when its execution was lost, numbered `generation`. */
 export function interruptionRecord(call: ToolCall, generation: number): InterruptedToolRecord {
-  const name = call.function.name;
+  const name = offeredToolName(call.function.name);
   const callId = call.id;
   const payload: ToolMessage = {
     role: "tool",
@@ -289,7 +290,7 @@ export class ToolCalls {
   private async callTool(call: ToolCall, tools: GenerationTools, owner: AgentRow | null): Promise<ToolRecord> {
     const { run, hooks, connections, secrets } = tools;
     const name = call.function.name;
-    const offered = run.offered_tools === null || run.offered_tools.has(name) || name in run.dynamic_tools;
+    const offered = run.offered_tools === null || run.offered_tools.has(name);
     const target = connections.get(name);
     if (offered && target !== undefined) {
       return this.callConnectionTool(call, target, owner, secrets);

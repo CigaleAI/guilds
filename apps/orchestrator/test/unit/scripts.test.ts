@@ -5,6 +5,7 @@ import { Scripts, catalogItem, scriptItem } from "../../src/scripts/catalog.js";
 import {
   SCRIPT_DESCRIPTION_MAX,
   ScriptError,
+  assertAvailableScriptName,
   environmentCatalog,
   scriptSourceHash,
   validateScriptDescription,
@@ -28,6 +29,15 @@ test("validate_script_name", () => {
   assert.throws(() => validateScriptName("  "), /required/);
   assert.throws(() => validateScriptName("manifest"), /reserved/);
   assert.throws(() => validateScriptName("SendUsdc"), /match/);
+});
+
+test("a script cannot take a routine tool's name, whichever of the two it is", () => {
+  for (const operation of ["create_cron", "create_window", "list", "update", "pause", "resume", "delete"]) {
+    for (const name of [`routines_${operation}`, `schedule_${operation}`]) {
+      assert.throws(() => assertAvailableScriptName(name), /collides with a native or connection tool name/, name);
+    }
+  }
+  assert.doesNotThrow(() => assertAvailableScriptName("schedule_report"));
 });
 
 test("validate_script_description", () => {

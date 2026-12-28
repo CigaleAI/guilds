@@ -218,11 +218,11 @@ test("a recipe is not previewed into a private guild the user does not operate",
 test("the recipes a member lists are the hundred newest they may read, those captured from a private guild hidden from them left out first", async () => {
   await pool.query(
     `INSERT INTO recipes (id, org_id, name, body, source_kind, source_guild_id, created_at, updated_at)
-     VALUES ('rcp_open_older', 'org_home', 'open older', '{}'::jsonb, 'file', NULL, now(), now())`,
+     VALUES ('rcp_open_older', 'org_home', 'open older', '{"roles": []}'::jsonb, 'file', NULL, now(), now())`,
   );
   await pool.query(
     `INSERT INTO recipes (id, org_id, name, body, source_kind, source_guild_id, created_at, updated_at)
-     SELECT 'rcp_vault_' || n, 'org_home', 'vault ' || n, '{}'::jsonb, 'guild', $1, now(), now() + interval '1 minute'
+     SELECT 'rcp_vault_' || n, 'org_home', 'vault ' || n, '{"roles": []}'::jsonb, 'guild', $1, now(), now() + interval '1 minute'
        FROM generate_series(1, 100) AS n`,
     [vaultId],
   );

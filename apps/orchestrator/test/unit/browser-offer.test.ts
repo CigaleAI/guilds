@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, test } from "node:test";
 import { validateCatalog, type ResolvableBinding } from "../../src/access/index.js";
 import { PLATFORM_SEED_TOOLS } from "../../src/access/runtime.js";
+import { storedToolId } from "../../src/seed/catalog.js";
 import { isOptimizedBrowserOn } from "../../src/agents/config.js";
 import { generationLive } from "../../src/generation/completion.js";
 import { liveOfferedNames, toolSchemaName, type OfferedToolSettings } from "../../src/generation/offered-tools.js";
@@ -90,7 +91,7 @@ async function generateWithLiveConfig(
   db.bindings = PLATFORM_SEED_TOOLS.map((name) => ({
     id: `bind_${name}`,
     catalog_kind: "native_tool",
-    catalog_id: name,
+    catalog_id: storedToolId(name),
     scope: "platform",
     scope_id: null,
     enabled: true,

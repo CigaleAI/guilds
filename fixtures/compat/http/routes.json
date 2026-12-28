@@ -1237,43 +1237,43 @@
                 "overlay": null
               },
               {
-                "name": "schedule_create_cron",
+                "name": "routines_create_cron",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_create_window",
+                "name": "routines_create_window",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_list",
+                "name": "routines_list",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_update",
+                "name": "routines_update",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_pause",
+                "name": "routines_pause",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_resume",
+                "name": "routines_resume",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_delete",
+                "name": "routines_delete",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
@@ -4369,43 +4369,43 @@
                 "overlay": null
               },
               {
-                "name": "schedule_create_cron",
+                "name": "routines_create_cron",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_create_window",
+                "name": "routines_create_window",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_list",
+                "name": "routines_list",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_update",
+                "name": "routines_update",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_pause",
+                "name": "routines_pause",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_resume",
+                "name": "routines_resume",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_delete",
+                "name": "routines_delete",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
@@ -7501,43 +7501,43 @@
                 "overlay": null
               },
               {
-                "name": "schedule_create_cron",
+                "name": "routines_create_cron",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_create_window",
+                "name": "routines_create_window",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_list",
+                "name": "routines_list",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_update",
+                "name": "routines_update",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_pause",
+                "name": "routines_pause",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_resume",
+                "name": "routines_resume",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_delete",
+                "name": "routines_delete",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
@@ -10688,43 +10688,43 @@
                 "overlay": null
               },
               {
-                "name": "schedule_create_cron",
+                "name": "routines_create_cron",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_create_window",
+                "name": "routines_create_window",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_list",
+                "name": "routines_list",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_update",
+                "name": "routines_update",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_pause",
+                "name": "routines_pause",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_resume",
+                "name": "routines_resume",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_delete",
+                "name": "routines_delete",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
@@ -13820,43 +13820,43 @@
                 "overlay": null
               },
               {
-                "name": "schedule_create_cron",
+                "name": "routines_create_cron",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_create_window",
+                "name": "routines_create_window",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_list",
+                "name": "routines_list",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_update",
+                "name": "routines_update",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_pause",
+                "name": "routines_pause",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_resume",
+                "name": "routines_resume",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
               },
               {
-                "name": "schedule_delete",
+                "name": "routines_delete",
                 "enabled": true,
                 "source_scope": "platform",
                 "overlay": null
@@ -18102,8 +18102,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_cron",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use routines_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -18113,7 +18113,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -18131,8 +18131,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_window",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use routines_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -18154,7 +18154,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -18175,7 +18175,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_list",
+                  "name": "routines_list",
                   "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
@@ -18187,8 +18187,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_update",
-                  "description": "Change one of this agent's schedules by id from schedule_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use schedule_pause and schedule_resume.",
+                  "name": "routines_update",
+                  "description": "Change one of this agent's schedules by id from routines_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use routines_pause and routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -18229,7 +18229,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -18245,8 +18245,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_pause",
-                  "description": "Pause a schedule so it stops firing. Resume later with schedule_resume.",
+                  "name": "routines_pause",
+                  "description": "Pause a schedule so it stops firing. Resume later with routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -18263,7 +18263,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_resume",
+                  "name": "routines_resume",
                   "description": "Resume a paused schedule. The next fire is recomputed from now.",
                   "parameters": {
                     "type": "object",
@@ -18281,8 +18281,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_delete",
-                  "description": "Delete one of this agent's schedules by id from schedule_list.",
+                  "name": "routines_delete",
+                  "description": "Delete one of this agent's schedules by id from routines_list.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -18968,8 +18968,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_cron",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use routines_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -18979,7 +18979,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -18997,8 +18997,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_window",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use routines_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -19020,7 +19020,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -19041,7 +19041,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_list",
+                  "name": "routines_list",
                   "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
@@ -19053,8 +19053,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_update",
-                  "description": "Change one of this agent's schedules by id from schedule_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use schedule_pause and schedule_resume.",
+                  "name": "routines_update",
+                  "description": "Change one of this agent's schedules by id from routines_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use routines_pause and routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -19095,7 +19095,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -19111,8 +19111,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_pause",
-                  "description": "Pause a schedule so it stops firing. Resume later with schedule_resume.",
+                  "name": "routines_pause",
+                  "description": "Pause a schedule so it stops firing. Resume later with routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -19129,7 +19129,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_resume",
+                  "name": "routines_resume",
                   "description": "Resume a paused schedule. The next fire is recomputed from now.",
                   "parameters": {
                     "type": "object",
@@ -19147,8 +19147,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_delete",
-                  "description": "Delete one of this agent's schedules by id from schedule_list.",
+                  "name": "routines_delete",
+                  "description": "Delete one of this agent's schedules by id from routines_list.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -19947,8 +19947,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_cron",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use routines_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -19958,7 +19958,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -19976,8 +19976,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_window",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use routines_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -19999,7 +19999,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -20020,7 +20020,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_list",
+                  "name": "routines_list",
                   "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
@@ -20032,8 +20032,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_update",
-                  "description": "Change one of this agent's schedules by id from schedule_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use schedule_pause and schedule_resume.",
+                  "name": "routines_update",
+                  "description": "Change one of this agent's schedules by id from routines_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use routines_pause and routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -20074,7 +20074,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -20090,8 +20090,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_pause",
-                  "description": "Pause a schedule so it stops firing. Resume later with schedule_resume.",
+                  "name": "routines_pause",
+                  "description": "Pause a schedule so it stops firing. Resume later with routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -20108,7 +20108,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_resume",
+                  "name": "routines_resume",
                   "description": "Resume a paused schedule. The next fire is recomputed from now.",
                   "parameters": {
                     "type": "object",
@@ -20126,8 +20126,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_delete",
-                  "description": "Delete one of this agent's schedules by id from schedule_list.",
+                  "name": "routines_delete",
+                  "description": "Delete one of this agent's schedules by id from routines_list.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -20814,8 +20814,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_cron",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use routines_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -20825,7 +20825,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -20843,8 +20843,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_window",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use routines_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -20866,7 +20866,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -20887,7 +20887,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_list",
+                  "name": "routines_list",
                   "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
@@ -20899,8 +20899,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_update",
-                  "description": "Change one of this agent's schedules by id from schedule_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use schedule_pause and schedule_resume.",
+                  "name": "routines_update",
+                  "description": "Change one of this agent's schedules by id from routines_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use routines_pause and routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -20941,7 +20941,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -20957,8 +20957,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_pause",
-                  "description": "Pause a schedule so it stops firing. Resume later with schedule_resume.",
+                  "name": "routines_pause",
+                  "description": "Pause a schedule so it stops firing. Resume later with routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -20975,7 +20975,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_resume",
+                  "name": "routines_resume",
                   "description": "Resume a paused schedule. The next fire is recomputed from now.",
                   "parameters": {
                     "type": "object",
@@ -20993,8 +20993,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_delete",
-                  "description": "Delete one of this agent's schedules by id from schedule_list.",
+                  "name": "routines_delete",
+                  "description": "Delete one of this agent's schedules by id from routines_list.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -21683,8 +21683,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_cron",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use routines_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -21694,7 +21694,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -21712,8 +21712,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_window",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use routines_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -21735,7 +21735,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -21756,7 +21756,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_list",
+                  "name": "routines_list",
                   "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
@@ -21768,8 +21768,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_update",
-                  "description": "Change one of this agent's schedules by id from schedule_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use schedule_pause and schedule_resume.",
+                  "name": "routines_update",
+                  "description": "Change one of this agent's schedules by id from routines_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use routines_pause and routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -21810,7 +21810,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -21826,8 +21826,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_pause",
-                  "description": "Pause a schedule so it stops firing. Resume later with schedule_resume.",
+                  "name": "routines_pause",
+                  "description": "Pause a schedule so it stops firing. Resume later with routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -21844,7 +21844,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_resume",
+                  "name": "routines_resume",
                   "description": "Resume a paused schedule. The next fire is recomputed from now.",
                   "parameters": {
                     "type": "object",
@@ -21862,8 +21862,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_delete",
-                  "description": "Delete one of this agent's schedules by id from schedule_list.",
+                  "name": "routines_delete",
+                  "description": "Delete one of this agent's schedules by id from routines_list.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -22510,7 +22510,7 @@
               }
             },
             {
-              "name": "schedule_create_cron",
+              "name": "routines_create_cron",
               "enabled": true,
               "source_scope": "platform",
               "overlay": {
@@ -22518,7 +22518,7 @@
               }
             },
             {
-              "name": "schedule_create_window",
+              "name": "routines_create_window",
               "enabled": true,
               "source_scope": "platform",
               "overlay": {
@@ -22526,7 +22526,7 @@
               }
             },
             {
-              "name": "schedule_list",
+              "name": "routines_list",
               "enabled": true,
               "source_scope": "platform",
               "overlay": {
@@ -22534,7 +22534,7 @@
               }
             },
             {
-              "name": "schedule_update",
+              "name": "routines_update",
               "enabled": true,
               "source_scope": "platform",
               "overlay": {
@@ -22542,7 +22542,7 @@
               }
             },
             {
-              "name": "schedule_pause",
+              "name": "routines_pause",
               "enabled": true,
               "source_scope": "platform",
               "overlay": {
@@ -22550,7 +22550,7 @@
               }
             },
             {
-              "name": "schedule_resume",
+              "name": "routines_resume",
               "enabled": true,
               "source_scope": "platform",
               "overlay": {
@@ -22558,7 +22558,7 @@
               }
             },
             {
-              "name": "schedule_delete",
+              "name": "routines_delete",
               "enabled": true,
               "source_scope": "platform",
               "overlay": {
@@ -25599,43 +25599,43 @@
               "overlay": null
             },
             {
-              "name": "schedule_create_cron",
+              "name": "routines_create_cron",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_create_window",
+              "name": "routines_create_window",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_list",
+              "name": "routines_list",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_update",
+              "name": "routines_update",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_pause",
+              "name": "routines_pause",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_resume",
+              "name": "routines_resume",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_delete",
+              "name": "routines_delete",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
@@ -28664,43 +28664,43 @@
               "overlay": null
             },
             {
-              "name": "schedule_create_cron",
+              "name": "routines_create_cron",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_create_window",
+              "name": "routines_create_window",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_list",
+              "name": "routines_list",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_update",
+              "name": "routines_update",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_pause",
+              "name": "routines_pause",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_resume",
+              "name": "routines_resume",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_delete",
+              "name": "routines_delete",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
@@ -31729,43 +31729,43 @@
               "overlay": null
             },
             {
-              "name": "schedule_create_cron",
+              "name": "routines_create_cron",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_create_window",
+              "name": "routines_create_window",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_list",
+              "name": "routines_list",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_update",
+              "name": "routines_update",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_pause",
+              "name": "routines_pause",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_resume",
+              "name": "routines_resume",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
             },
             {
-              "name": "schedule_delete",
+              "name": "routines_delete",
               "enabled": true,
               "source_scope": "platform",
               "overlay": null
@@ -36536,8 +36536,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_cron",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use routines_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -36547,7 +36547,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -36565,8 +36565,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_window",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use routines_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -36588,7 +36588,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -36609,7 +36609,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_list",
+                  "name": "routines_list",
                   "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
@@ -36621,8 +36621,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_update",
-                  "description": "Change one of this agent's schedules by id from schedule_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use schedule_pause and schedule_resume.",
+                  "name": "routines_update",
+                  "description": "Change one of this agent's schedules by id from routines_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use routines_pause and routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -36663,7 +36663,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -36679,8 +36679,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_pause",
-                  "description": "Pause a schedule so it stops firing. Resume later with schedule_resume.",
+                  "name": "routines_pause",
+                  "description": "Pause a schedule so it stops firing. Resume later with routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -36697,7 +36697,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_resume",
+                  "name": "routines_resume",
                   "description": "Resume a paused schedule. The next fire is recomputed from now.",
                   "parameters": {
                     "type": "object",
@@ -36715,8 +36715,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_delete",
-                  "description": "Delete one of this agent's schedules by id from schedule_list.",
+                  "name": "routines_delete",
+                  "description": "Delete one of this agent's schedules by id from routines_list.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -37404,8 +37404,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_cron",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use routines_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -37415,7 +37415,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -37433,8 +37433,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_window",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use routines_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -37456,7 +37456,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -37477,7 +37477,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_list",
+                  "name": "routines_list",
                   "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
@@ -37489,8 +37489,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_update",
-                  "description": "Change one of this agent's schedules by id from schedule_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use schedule_pause and schedule_resume.",
+                  "name": "routines_update",
+                  "description": "Change one of this agent's schedules by id from routines_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use routines_pause and routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -37531,7 +37531,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -37547,8 +37547,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_pause",
-                  "description": "Pause a schedule so it stops firing. Resume later with schedule_resume.",
+                  "name": "routines_pause",
+                  "description": "Pause a schedule so it stops firing. Resume later with routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -37565,7 +37565,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_resume",
+                  "name": "routines_resume",
                   "description": "Resume a paused schedule. The next fire is recomputed from now.",
                   "parameters": {
                     "type": "object",
@@ -37583,8 +37583,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_delete",
-                  "description": "Delete one of this agent's schedules by id from schedule_list.",
+                  "name": "routines_delete",
+                  "description": "Delete one of this agent's schedules by id from routines_list.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -38271,8 +38271,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_cron",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use routines_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -38282,7 +38282,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -38300,8 +38300,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_window",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use routines_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -38323,7 +38323,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -38344,7 +38344,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_list",
+                  "name": "routines_list",
                   "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
@@ -38356,8 +38356,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_update",
-                  "description": "Change one of this agent's schedules by id from schedule_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use schedule_pause and schedule_resume.",
+                  "name": "routines_update",
+                  "description": "Change one of this agent's schedules by id from routines_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use routines_pause and routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -38398,7 +38398,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -38414,8 +38414,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_pause",
-                  "description": "Pause a schedule so it stops firing. Resume later with schedule_resume.",
+                  "name": "routines_pause",
+                  "description": "Pause a schedule so it stops firing. Resume later with routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -38432,7 +38432,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_resume",
+                  "name": "routines_resume",
                   "description": "Resume a paused schedule. The next fire is recomputed from now.",
                   "parameters": {
                     "type": "object",
@@ -38450,8 +38450,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_delete",
-                  "description": "Delete one of this agent's schedules by id from schedule_list.",
+                  "name": "routines_delete",
+                  "description": "Delete one of this agent's schedules by id from routines_list.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -39139,8 +39139,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_cron",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use routines_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -39150,7 +39150,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -39168,8 +39168,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_window",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use routines_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -39191,7 +39191,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -39212,7 +39212,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_list",
+                  "name": "routines_list",
                   "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
@@ -39224,8 +39224,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_update",
-                  "description": "Change one of this agent's schedules by id from schedule_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use schedule_pause and schedule_resume.",
+                  "name": "routines_update",
+                  "description": "Change one of this agent's schedules by id from routines_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use routines_pause and routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -39266,7 +39266,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -39282,8 +39282,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_pause",
-                  "description": "Pause a schedule so it stops firing. Resume later with schedule_resume.",
+                  "name": "routines_pause",
+                  "description": "Pause a schedule so it stops firing. Resume later with routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -39300,7 +39300,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_resume",
+                  "name": "routines_resume",
                   "description": "Resume a paused schedule. The next fire is recomputed from now.",
                   "parameters": {
                     "type": "object",
@@ -39318,8 +39318,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_delete",
-                  "description": "Delete one of this agent's schedules by id from schedule_list.",
+                  "name": "routines_delete",
+                  "description": "Delete one of this agent's schedules by id from routines_list.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -40006,8 +40006,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_cron",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use routines_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -40017,7 +40017,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -40035,8 +40035,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_window",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use routines_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -40058,7 +40058,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -40079,7 +40079,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_list",
+                  "name": "routines_list",
                   "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
@@ -40091,8 +40091,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_update",
-                  "description": "Change one of this agent's schedules by id from schedule_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use schedule_pause and schedule_resume.",
+                  "name": "routines_update",
+                  "description": "Change one of this agent's schedules by id from routines_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use routines_pause and routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -40133,7 +40133,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -40149,8 +40149,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_pause",
-                  "description": "Pause a schedule so it stops firing. Resume later with schedule_resume.",
+                  "name": "routines_pause",
+                  "description": "Pause a schedule so it stops firing. Resume later with routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -40167,7 +40167,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_resume",
+                  "name": "routines_resume",
                   "description": "Resume a paused schedule. The next fire is recomputed from now.",
                   "parameters": {
                     "type": "object",
@@ -40185,8 +40185,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_delete",
-                  "description": "Delete one of this agent's schedules by id from schedule_list.",
+                  "name": "routines_delete",
+                  "description": "Delete one of this agent's schedules by id from routines_list.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -41069,8 +41069,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_cron",
-                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use schedule_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_cron",
+                  "description": "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; use routines_create_window for those. cron is a 5-field UTC expression (minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive wake-ups must be at least 5 minutes apart. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -41080,7 +41080,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -41098,8 +41098,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_create_window",
-                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
+                  "name": "routines_create_window",
+                  "description": "Create a repeating wake-up at random times inside a daily local-time window. Do not pass a cron; use routines_create_cron for a fixed UTC clock. timezone is an IANA name such as Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; end before start spans midnight. max_wakes is the most wake-ups per window; actual times and gaps vary, and gaps are at least 5 minutes. description is Markdown for the Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row and passed on the Schedule wake-up user message.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -41121,7 +41121,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -41142,7 +41142,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_list",
+                  "name": "routines_list",
                   "description": "List this agent's schedules, Markdown descriptions, and when each fires next (UTC).",
                   "parameters": {
                     "type": "object",
@@ -41154,8 +41154,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_update",
-                  "description": "Change one of this agent's schedules by id from schedule_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use schedule_pause and schedule_resume.",
+                  "name": "routines_update",
+                  "description": "Change one of this agent's schedules by id from routines_list: a new timing, description, or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a new timing on a running schedule plans the next wake-up from now. Pausing and resuming use routines_pause and routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -41196,7 +41196,7 @@
                       },
                       "description": {
                         "type": "string",
-                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and schedule_list"
+                        "description": "Optional. Omit this key when unused; do not pass an empty value. new Markdown description (up to 1200 characters) for the Routine tab and routines_list"
                       },
                       "instruction": {
                         "type": "string",
@@ -41212,8 +41212,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_pause",
-                  "description": "Pause a schedule so it stops firing. Resume later with schedule_resume.",
+                  "name": "routines_pause",
+                  "description": "Pause a schedule so it stops firing. Resume later with routines_resume.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -41230,7 +41230,7 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_resume",
+                  "name": "routines_resume",
                   "description": "Resume a paused schedule. The next fire is recomputed from now.",
                   "parameters": {
                     "type": "object",
@@ -41248,8 +41248,8 @@
               {
                 "type": "function",
                 "function": {
-                  "name": "schedule_delete",
-                  "description": "Delete one of this agent's schedules by id from schedule_list.",
+                  "name": "routines_delete",
+                  "description": "Delete one of this agent's schedules by id from routines_list.",
                   "parameters": {
                     "type": "object",
                     "properties": {

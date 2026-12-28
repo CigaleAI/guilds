@@ -1,6 +1,8 @@
 import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { Type } from "typebox";
+import { Value } from "typebox/value";
 import type { FastifyInstance } from "fastify";
 import { NO_HIDDEN_GUILDS } from "../../src/artifacts/types.js";
 import { writeBinding } from "../../src/access/bindings.js";
@@ -124,6 +126,14 @@ after(async () => {
   await dropIsolatedDatabase(routinesDbName);
   await dropIsolatedDatabase(historyDbName);
   await dropIsolatedDatabase(admissionDbName);
+});
+
+/** What an access request's card says it changes. */
+const AccessEditWidget = Type.Object({
+  edit: Type.Object({
+    changes: Type.Array(Type.Object({ id: Type.String() })),
+    lines: Type.Object({ added: Type.Number() }),
+  }),
 });
 
 test("studio sessions, inventory, drafts, and authorization", { timeout: 60_000 }, async () => {
@@ -2128,6 +2138,35 @@ test("studio proposes notes to create and delete and narrows an agent's access",
       studioEditAccess.handler(toolDeps, await ctx(), { agent_id: "archivist", native_tools: { note_get: "inherit" }, reason: "r" }),
       /nothing to change/,
     );
+    const routineAccess = (native_tools: Record<string, string>) => ({ agent_id: "archivist", native_tools, reason: "r" });
+    await assert.rejects(
+      async () => studioEditAccess.handler(toolDeps, await ctx(), routineAccess({ schedule_pause: "off", routines_pause: "on" })),
+      /listed twice/,
+    );
+    const routineEdit = Value.Parse(
+      AccessEditWidget,
+      await studioEditAccess.handler(toolDeps, await ctx(), routineAccess({ schedule_pause: "off", routines_pause: "off" })),
+    ).edit;
+    assert.deepEqual(routineEdit.changes.map((change) => change.id), ["routines_pause"]);
+    assert.equal(routineEdit.lines.added, 1);
+    await writeBinding(
+      db,
+      {
+        bindingId: newId("bind"),
+        catalogKind: "native_tool",
+        catalogId: "routines_pause",
+        scope: "agent",
+        scopeId: "a_ar",
+        enabled: false,
+        connectionId: null,
+      },
+      new Date(),
+      TEST_ACTOR,
+    );
+    await assert.rejects(
+      async () => studioEditAccess.handler(toolDeps, await ctx(), routineAccess({ routines_pause: "off" })),
+      /nothing to change/,
+    );
     const accessArgs = {
       agent_id: "archivist",
       native_tools: { note_delete: "off", group_post: "off" },
@@ -2172,6 +2211,10 @@ test("studio proposes notes to create and delete and narrows an agent's access",
     };
     assert.equal(narrowed.native_tools.includes("note_delete"), false);
     assert.ok(narrowed.withheld_native_tools.includes("group_post"));
+    const reported = [...narrowed.native_tools, ...narrowed.withheld_native_tools];
+    assert.ok(narrowed.withheld_native_tools.includes("routines_pause"));
+    assert.equal(reported.filter((name) => name.startsWith("routines_")).length, 7);
+    assert.deepEqual(reported.filter((name) => name.startsWith("schedule_")), []);
     const notion = narrowed.connections.find((row) => row.id === String(connection.id));
     assert.deepEqual(notion?.offered_tools, ["notion_notion-search"]);
     assert.deepEqual(notion?.withheld_tools, ["notion_notion-create-pages"]);
@@ -2191,7 +2234,7 @@ test("studio proposes notes to create and delete and narrows an agent's access",
       {
         bindingId: newId("bind"),
         catalogKind: "native_tool",
-        catalogId: "schedule_list",
+        catalogId: "routines_list",
         scope: "guild",
         scopeId: "guild_nw",
         enabled: false,
@@ -2480,15 +2523,15 @@ test("studio proposes routines to create, change, and delete that the operator a
       agent_name: "watcher",
     });
     const create = { cron: "0 7 * * *", description: "Morning check", instruction: "Check." };
-    await scheduleCreateCron.handler(toolCtx.services, toolCtx.run, toolCtx.hooks, toolInvocation("schedule_create_cron", create, "call_create"));
+    await scheduleCreateCron.handler(toolCtx.services, toolCtx.run, toolCtx.hooks, toolInvocation("routines_create_cron", create, "call_create"));
     const [own] = await listSchedules(db, "a_wt");
-    await schedulePause.handler(toolCtx.services, toolCtx.run, toolCtx.hooks, toolInvocation("schedule_pause", { schedule_id: String(own?.id) }, "call_pause"));
+    await schedulePause.handler(toolCtx.services, toolCtx.run, toolCtx.hooks, toolInvocation("routines_pause", { schedule_id: String(own?.id) }, "call_pause"));
     const agentHistory = await listConfigChanges(db, "org_home", { kind: "routine", id: String(own?.id) });
     assert.deepEqual(
       agentHistory.map((change) => [change.operation, change.actor.type, change.actor.name, change.run_id, change.tool]),
       [
-        ["update", "run", "watcher", "r_wt", { call_id: "call_pause", name: "schedule_pause" }],
-        ["create", "run", "watcher", "r_wt", { call_id: "call_create", name: "schedule_create_cron" }],
+        ["update", "run", "watcher", "r_wt", { call_id: "call_pause", name: "routines_pause" }],
+        ["create", "run", "watcher", "r_wt", { call_id: "call_create", name: "routines_create_cron" }],
       ],
     );
   } finally {

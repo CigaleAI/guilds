@@ -1,0 +1,128 @@
+{
+  "dev": {
+    "args": {
+      "agent_id": "test-upgrade-dev",
+      "native_tools": {
+        "schedule_delete": "on"
+      },
+      "reason": "Lets it delete the routines it no longer needs."
+    },
+    "widget": {
+      "widget": "studio_edit_request",
+      "await_operator": true,
+      "status": "awaiting_operator",
+      "title": "Change test-upgrade-dev's access",
+      "reason": "Lets it delete the routines it no longer needs.",
+      "edit": {
+        "kind": "access",
+        "target": {
+          "agent_id": "a_0000000000000TESTVPGRADE01",
+          "agent_name": "test-upgrade-dev"
+        },
+        "base_hash": "5e7184672eee2139446546d2c82845879fb87860349e65db13ab5031c7ac9672",
+        "proposed_hash": "8d402900fd065de9a78b7c22d0f28e01471b76aed4e7881d1608714203846e77",
+        "lines": {
+          "added": 1,
+          "removed": 1
+        },
+        "effects": [
+          "Takes effect from test-upgrade-dev's next run; a run already going keeps what it started with."
+        ],
+        "changes": [
+          {
+            "kind": "native_tool",
+            "id": "schedule_delete",
+            "label": "schedule_delete",
+            "setting": "on"
+          }
+        ],
+        "widens": true
+      },
+      "hint": "Nothing is written yet. The operator applies or declines this edit; their reply says which."
+    }
+  },
+  "lead": {
+    "args": {
+      "agent_id": "test-upgrade-lead",
+      "native_tools": {
+        "schedule_delete": "on"
+      },
+      "reason": "Lets it delete the routines it no longer needs."
+    },
+    "widget": {
+      "widget": "studio_edit_request",
+      "await_operator": true,
+      "status": "awaiting_operator",
+      "title": "Change test-upgrade-lead's access",
+      "reason": "Lets it delete the routines it no longer needs.",
+      "edit": {
+        "kind": "access",
+        "target": {
+          "agent_id": "a_0000000000000TESTVPGRADE02",
+          "agent_name": "test-upgrade-lead"
+        },
+        "base_hash": "638f28d1eccd4086b3024bd1ad7bd2b8816bca4d7dbb72fd799254bc57a6e891",
+        "proposed_hash": "899dbf780af99ab5754e4c3ac27a3fed672ab840c720e37e6ef3a3eddb0a484d",
+        "lines": {
+          "added": 1,
+          "removed": 1
+        },
+        "effects": [
+          "Takes effect from test-upgrade-lead's next run; a run already going keeps what it started with."
+        ],
+        "changes": [
+          {
+            "kind": "native_tool",
+            "id": "schedule_delete",
+            "label": "schedule_delete",
+            "setting": "on"
+          }
+        ],
+        "widens": true
+      },
+      "hint": "Nothing is written yet. The operator applies or declines this edit; their reply says which."
+    }
+  },
+  "emmanuel": {
+    "args": {
+      "agent_id": "test-upgrade-emmanuel",
+      "native_tools": {
+        "schedule_delete": "on"
+      },
+      "reason": "Lets it delete the routines it no longer needs."
+    },
+    "widget": {
+      "widget": "studio_edit_request",
+      "await_operator": true,
+      "status": "awaiting_operator",
+      "title": "Change test-upgrade-emmanuel's access",
+      "reason": "Lets it delete the routines it no longer needs.",
+      "edit": {
+        "kind": "access",
+        "target": {
+          "agent_id": "a_0000000000000TESTVPGRADE03",
+          "agent_name": "test-upgrade-emmanuel"
+        },
+        "base_hash": "293f993cda2b35a76eee470e2a5c40cb751b065ee2908383b15e5085f84b6a00",
+        "proposed_hash": "0bb5827d9f0445467e22052214d327df9c3ad34d518801b4533d27595d72e02f",
+        "lines": {
+          "added": 1,
+          "removed": 1
+        },
+        "effects": [
+          "Takes effect from test-upgrade-emmanuel's next run; a run already going keeps what it started with."
+        ],
+        "changes": [
+          {
+            "kind": "native_tool",
+            "id": "schedule_delete",
+            "label": "schedule_delete",
+            "setting": "on"
+          }
+        ],
+        "widens": true
+      },
+      "hint": "Nothing is written yet. The operator applies or declines this edit; their reply says which."
+    }
+  }
+}

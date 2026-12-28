@@ -181,7 +181,7 @@ const toolFamilies: { label: string; matches: (name: string) => boolean }[] = [
   { label: "Files", matches: (name) => name.startsWith("file_") },
   { label: "Memory", matches: (name) => name.startsWith("memory_") },
   { label: "Scripts", matches: (name) => name.startsWith("script_") },
-  { label: "Routines", matches: (name) => name.startsWith("schedule_") },
+  { label: "Routines", matches: (name) => name.startsWith("routines_") },
   { label: "Group chat", matches: (name) => name.startsWith("group_") },
   { label: "Wake-ups", matches: (name) => name.startsWith("wake_") },
   { label: "Secrets", matches: (name) => name.startsWith("secret_") },

@@ -1,4 +1,4 @@
-import { NATIVE_TOOLS } from "../seed/catalog.js";
+import { NATIVE_TOOLS, offeredToolName, storedToolId } from "../seed/catalog.js";
 import { visibleAt } from "../credentials/visibility.js";
 import { oauthSetupState } from "../oauth/index.js";
 import { connectorFacts, type LoadedConnector } from "../connectors/servers.js";
@@ -30,15 +30,6 @@ export const SCRIPT_TOOLS = [
   "script_read",
   "script_run",
   "script_delete",
-] as const;
-export const SCHEDULE_TOOLS = [
-  "schedule_create_cron",
-  "schedule_create_window",
-  "schedule_list",
-  "schedule_update",
-  "schedule_pause",
-  "schedule_resume",
-  "schedule_delete",
 ] as const;
 /** The browser-mode tools: what the browser switch offers in either of its modes, which no binding may name. */
 export const BROWSER_CAPABILITY_TOOLS = [
@@ -157,6 +148,7 @@ export function validateScope(
   return [scope, scopeId];
 }
 
+/** A binding's kind and the catalog id it is stored under, checked; a native tool answers to any of its names. */
 export function validateCatalog(catalogKind: string, catalogId: string): [string, string] {
   if (!isCatalogKind(catalogKind)) {
     throw new BindingError("catalog_kind must be native_tool, mcp, or mcp_tool");
@@ -172,9 +164,10 @@ export function validateCatalog(catalogKind: string, catalogId: string): [string
     if (isOneOf(SETTING_OFFERED_TOOLS, id)) {
       throw new BindingError(`${id} is not a binding`);
     }
-    if (!isOneOf(NATIVE_TOOLS, id)) {
+    if (!isOneOf(NATIVE_TOOLS, offeredToolName(id))) {
       throw new BindingError(`unknown native tool: ${id}`);
     }
+    return [catalogKind, storedToolId(id)];
   }
   return [catalogKind, id];
 }
@@ -326,8 +319,12 @@ export function resolveItem(
   };
 }
 
+/** Each native tool resolved for `scope`, under the name it is offered by. */
 export function resolvedTools(rows: ResolvableBinding[], scope: ResolutionScope = {}): Resolved[] {
-  return NATIVE_TOOLS.map((name) => resolveItem(rows, "native_tool", name, scope));
+  return NATIVE_TOOLS.map((name) => ({
+    ...resolveItem(rows, "native_tool", storedToolId(name), scope),
+    catalog_id: name,
+  }));
 }
 
 export function enabledToolNames(items: Resolved[]): string[] {

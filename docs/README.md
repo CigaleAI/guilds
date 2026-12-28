@@ -216,6 +216,10 @@ For the people who change the code.
   stack, Make targets, tests, the check, CI
 - [Preview with a rotating connector](contributing/preview-fake-mcp.md)
   — a fake connector and a scripted model for checking redaction
+- [Preview the routines rename upgrade](contributing/preview-routines-upgrade.md)
+  — access requests recorded before the rename, for approving after it
+- [Preview a chat that manages routines](contributing/preview-routines-chat.md)
+  — agents on a scripted model that create and delete routines when asked
 - [Preview an agent with two busy instances](contributing/preview-instances-hold.md)
   — agents on a scripted model whose runs stay busy until a tester
   releases them

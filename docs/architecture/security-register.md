@@ -10,6 +10,11 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-107](#sec-107--a-script-named-like-a-native-tool-could-open-that-tool-without-its-grant) | A script named like a native tool could open that tool without its grant | Fixed 2026-12-27 |
+| [SEC-106](#sec-106--an-access-proposal-bound-to-stored-tool-ids-could-approve-another-access-state) | An access proposal bound to stored tool ids could approve another access state | Fixed 2026-12-27 |
+| [SEC-105](#sec-105--a-routine-tool-called-by-either-name-could-reach-another-agents-routine) | A routine tool called by either name could reach another agent's routine | Fixed 2026-12-27 |
+| [SEC-104](#sec-104--a-schedule-run-could-call-a-routine-tool-by-its-alias) | A schedule run could call a routine tool by its alias | Fixed 2026-12-27 |
+| [SEC-103](#sec-103--an-alias-of-a-routine-tool-could-bypass-a-revoked-grant) | An alias of a routine tool could bypass a revoked grant | Fixed 2026-12-27 |
 | [SEC-101](#sec-101--the-builders-workspace-search-returned-unredacted-connector-output-and-errors) | The Builder's workspace search returned unredacted connector output and errors | Fixed 2026-12-26 |
 | [SEC-100](#sec-100--a-state-hooks-failure-text-entered-state-and-the-logs-and-its-value-kept-a-renewed-credential) | A State hook's failure text entered State and the logs, and its value kept a renewed credential | Fixed 2026-12-26 |
 | [SEC-99](#sec-99--a-failed-connector-calls-raw-exception-was-logged) | A failed connector call's raw exception was logged | Fixed 2026-12-26 |
@@ -100,6 +105,155 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-107 — A script named like a native tool could open that tool without its grant
+
+**Status:** fixed 2026-12-27.
+
+**Found:** 2026-12-27, reviewing Routines v3
+([PR #75](https://github.com/CigaleAI/guilds/pull/75)).
+
+**Where:** `invokeTool` in `apps/orchestrator/src/toolbox/index.ts`,
+`runCall` in `apps/orchestrator/src/generation/harness-mcp.ts`,
+`callTool` in `apps/orchestrator/src/generation/tool-calls.ts`, and
+`apps/orchestrator/src/generation/offered-tools.ts`.
+
+**Exposure:** a script with parameters is offered as a tool under its
+own name. New scripts cannot take a native tool's name, but one stored
+before that tool was named could hold it, as could a run's frozen
+snapshot. The script's presence counted as permission for the name,
+while the native handler ran first. An agent with a script named
+`routines_delete` could delete its routines with that tool turned off.
+The script's schema also replaced the native tool's in the offer, and
+stayed in the snapshot of a run that deleted the script. A script
+named like a connection tool could route a call to the connection in
+the same way.
+
+**Fix:** `firstClassSnapshots` in
+`apps/orchestrator/src/scripts/snapshot.ts` leaves out a script named
+like a native tool, under any spelling, or like one of the run's
+connection tools. Every builder of script tools and schemas reads it,
+for new runs and frozen ones. `isToolOffered` in
+`apps/orchestrator/src/toolbox/index.ts` lets a native or connection
+name through only by its own grant, for a model's call and a harness's.
+`snapshotOfferedTools` in
+`apps/orchestrator/src/generation/offered-tools.ts` filters a frozen
+run's tools on read before deduplication, offering, live narrowing,
+and authority: an entry under a routine tool's legacy alias spelling
+is always native (prior builds rejected scripts under those names)
+and is offered under the tool's current name and schema; an entry
+under a renamed routine tool's current name (`routines_*`) is kept
+only when it deep-equals the shipped native schema, so an orphan
+schema left by a deleted script or a colliding script schema never
+opens or displaces that native tool. Every other native tool frozen
+under its own name keeps its frozen schema. `script_run` still runs a
+stored script by name, and the filter changes no stored script or
+snapshot.
+
+**Limit:** because a run snapshot stores no provenance for its tools,
+a genuine frozen `routines_*` entry under its current name is
+recognised by exact equality to the shipped contract. A future change
+to a `routines_*` tool's schema makes in-flight runs that froze the
+old `routines_*` contract under its current name stop offering it
+until a new run starts (fails closed).
+`fixtures/compat/http/routes.json` pins the contract of every routine
+tool, so a change to a pinned contract is visible in review.
+
+`apps/orchestrator/test/unit/script-name-collisions.test.ts` calls
+`routines_delete` and `schedule_delete` with the grant on and off,
+directly, through the harness server, and in a generation of a frozen
+run, with the script present and with only its schema left. It checks
+the offered schemas, `script_run`, a connection tool's name, that
+every routine tool schema still equals its contract once read from
+storage, and that non-routine native tools keep their frozen schemas.
+
+## SEC-106 — An access proposal bound to stored tool ids could approve another access state
+
+**Status:** fixed 2026-12-27, with the second rendering's introduction.
+
+**Found:** 2026-12-27, designing how access proposals recorded before the
+`routines_` tool names stay valid.
+
+**Where:** `bindAccessReview` and `render` in
+`apps/orchestrator/src/studio/access.ts`.
+
+**Exposure:** a Studio access proposal is applied only while its hashes
+match the agent's live access and the change it proposes. Proposals
+recorded before the `routines_` names bind a rendering with the
+`schedule_` ids, so two renderings are accepted. A loose second check
+could apply a proposal over access that changed since, or apply a change
+other than the one the operator was shown.
+
+**Control in place:** both renderings come from one live snapshot and
+the same recomputed changes. They differ only in the id of the seven
+routine tools' lines, which `storedToolId` gives; no rendered text,
+label, or connection data is replaced. The base and proposed hashes must
+match one rendering together, and any other pair shows as stale and is
+refused with 409, writing nothing. New proposals bind the `routines_`
+names only. `test/integration/studio-routine-proposals.test.ts` applies
+proposals recorded by the build before the names, and refuses changed
+live access, a changed proposal, and a pair mixed from both renderings
+in each direction. `test/unit/studio-access.test.ts` checks each pair of
+hashes.
+
+## SEC-105 — A routine tool called by either name could reach another agent's routine
+
+**Status:** fixed 2026-12-27, with the names' introduction.
+
+**Found:** 2026-12-27, designing the `routines_` tool names.
+
+**Where:** `apps/orchestrator/src/toolbox/schedule.ts` and
+`apps/orchestrator/src/schedules/service.ts`.
+
+**Exposure:** a routine tool takes a `schedule_id` from the model. A
+name that skipped the owner check would let an agent change or delete
+another agent's routine, or read its description and instruction.
+
+**Control in place:** both names of a tool run one handler, which looks
+the routine up by the run's own agent and the id together. Another
+agent's id answers `schedule not found`, as a missing one does, and
+changes nothing. `test/integration/routine-tools.test.ts` calls update,
+pause, resume, and delete on another agent's routine under both names.
+
+## SEC-104 — A schedule run could call a routine tool by its alias
+
+**Status:** fixed 2026-12-27, with the names' introduction.
+
+**Found:** 2026-12-27, designing the `routines_` tool names.
+
+**Where:** `invokeTool` in `apps/orchestrator/src/toolbox/index.ts` and
+`apps/orchestrator/src/toolbox/offered.ts`.
+
+**Exposure:** a schedule run is offered no routine tool, so that a
+routine cannot create, change, or delete routines unattended. A
+`schedule_` name checked apart from the `routines_` one would let it.
+
+**Control in place:** a called name is mapped to its `routines_` name
+before it is checked against the tools the run offers, and the handlers
+refuse a schedule run themselves.
+`test/integration/routine-tools.test.ts` calls all seven tools under
+both names in a schedule run, and each call is refused.
+
+## SEC-103 — An alias of a routine tool could bypass a revoked grant
+
+**Status:** fixed 2026-12-27, with the names' introduction.
+
+**Found:** 2026-12-27, designing the `routines_` tool names.
+
+**Where:** `ROUTINE_TOOL_ALIASES` in
+`apps/orchestrator/src/seed/catalog.ts`.
+
+**Exposure:** each routine tool answers to two names. With a grant for
+each, turning a tool off under one name would leave it callable under
+the other, and a grant of one tool could open another.
+
+**Control in place:** one exact map of seven names, with no prefix rule,
+resolves a name before access filtering, script name checks, dispatch,
+and audit. Each tool has one stored binding, under its `schedule_` id,
+which the API and Studio read and write by either name. No `routines_`
+binding is stored, so none can disagree with it.
+`test/integration/routine-tools.test.ts` selects each tool alone, calls
+all seven under both names, and turns the tool off.
 
 ## SEC-101 — The Builder's workspace search returned unredacted connector output and errors
 

@@ -25,14 +25,61 @@ export const SCRIPT_TOOLS = [
 ] as const;
 
 export const SCHEDULE_TOOLS = [
-  "schedule_create_cron",
-  "schedule_create_window",
-  "schedule_list",
-  "schedule_update",
-  "schedule_pause",
-  "schedule_resume",
-  "schedule_delete",
+  "routines_create_cron",
+  "routines_create_window",
+  "routines_list",
+  "routines_update",
+  "routines_pause",
+  "routines_resume",
+  "routines_delete",
 ] as const;
+
+/**
+ * The names the routine tools are also called by and never offered under, each to the tool it
+ * names. A binding of a routine tool is stored under its name here, whichever name it is set by.
+ */
+export const ROUTINE_TOOL_ALIASES: ReadonlyMap<string, (typeof SCHEDULE_TOOLS)[number]> = new Map([
+  ["schedule_create_cron", "routines_create_cron"],
+  ["schedule_create_window", "routines_create_window"],
+  ["schedule_list", "routines_list"],
+  ["schedule_update", "routines_update"],
+  ["schedule_pause", "routines_pause"],
+  ["schedule_resume", "routines_resume"],
+  ["schedule_delete", "routines_delete"],
+]);
+
+const RENAMED_ROUTINE_TOOLS: ReadonlySet<string> = new Set(ROUTINE_TOOL_ALIASES.values());
+
+/** Whether `name` is the current name of a routine tool that also has a legacy alias. */
+export function isRenamedRoutineTool(name: string): boolean {
+  return RENAMED_ROUTINE_TOOLS.has(name);
+}
+
+/** The name the tool called `name` is offered under: `name` itself unless it is a routine tool's alias. */
+export function offeredToolName(name: string): string {
+  return ROUTINE_TOOL_ALIASES.get(name) ?? name;
+}
+
+/** Every name the tool called `name` answers to, the one it is offered under first. */
+export function toolSpellings(name: string): string[] {
+  const offered = offeredToolName(name);
+  const aliases = [...ROUTINE_TOOL_ALIASES].filter(([, tool]) => tool === offered).map(([alias]) => alias);
+  return [offered, ...aliases];
+}
+
+/**
+ * The catalog id a binding of the native tool called `name` is stored under.
+ * Stored bindings keep the `schedule_*` catalog ids so no migration is needed.
+ */
+export function storedToolId(name: string): string {
+  const offered = offeredToolName(name);
+  for (const [alias, tool] of ROUTINE_TOOL_ALIASES) {
+    if (tool === offered) {
+      return alias;
+    }
+  }
+  return name;
+}
 
 export const WAKE_TOOLS = ["wake_after", "wake_cancel"] as const;
 

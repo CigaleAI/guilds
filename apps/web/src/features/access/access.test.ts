@@ -156,6 +156,7 @@ test("tools filter by state and by name or description", () => {
 test("native tools group by what they work on, including browser and issues", () => {
   const groups = toolFamilyGroups([
     binding("note_find"),
+    binding("routines_list"),
     binding("group_post"),
     binding("wake_cancel"),
     binding("wake_after"),
@@ -169,6 +170,7 @@ test("native tools group by what they work on, including browser and issues", ()
     [
       ["Notes", ["note_find"]],
       ["Files", ["file_fetch"]],
+      ["Routines", ["routines_list"]],
       ["Group chat", ["group_post"]],
       ["Wake-ups", ["wake_cancel", "wake_after"]],
       ["Browser", ["browser_navigate"]],

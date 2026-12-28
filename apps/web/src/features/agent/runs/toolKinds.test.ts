@@ -122,8 +122,8 @@ test("fixed-level tools ignore arguments", () => {
     server: null,
     harness: null,
   });
-  assert.equal(classifyToolCall(call("schedule_create_cron", { level: "org" }), null).level, "local");
-  assert.equal(classifyToolCall(call("schedule_create_window", { level: "org" }), null).level, "local");
+  assert.equal(classifyToolCall(call("routines_create_cron", { level: "org" }), null).level, "local");
+  assert.equal(classifyToolCall(call("routines_create_window", { level: "org" }), null).level, "local");
   assert.equal(classifyToolCall(call("browser_click", { ref: "e1" }), null).level, null);
   assert.equal(classifyToolCall(call("browser_click"), null).kind, "act");
   assert.equal(classifyToolCall(call("browse", { task: "find the price" }), null).kind, "act");
@@ -151,12 +151,22 @@ test("only changes to tracked state are mutations", () => {
     "script_create",
   ];
   for (const name of tracked) assert.equal(mutates(name), true, name);
-  const untracked = ["code_task", "script_run", "group_post", "schedule_create_cron", "browser_click"];
+  const untracked = ["code_task", "script_run", "group_post", "routines_create_cron", "browser_click"];
   for (const name of untracked) assert.equal(mutates(name), false, name);
   assert.equal(mutates("note_get", { path: "org/o1/agents/a1/memory.md" }), false);
   assert.equal(mutates("studio_list_memory_revisions"), false);
   assert.equal(mutates("notion_search"), false);
   assert.equal(mutates("weekly_pnl"), false);
+});
+
+test("a routine tool's call reads the same under the name a past run recorded it by", () => {
+  for (const operation of ["create_cron", "create_window", "list", "update", "pause", "resume", "delete"]) {
+    const { name, ...current } = classifyToolCall(call(`routines_${operation}`), null);
+    const { name: recorded, ...past } = classifyToolCall(call(`schedule_${operation}`), null);
+    assert.deepEqual([name, recorded], [`routines_${operation}`, `schedule_${operation}`]);
+    assert.notEqual(current.kind, "unknown");
+    assert.deepEqual(past, current);
+  }
 });
 
 test("a script run is told apart from other commands", () => {

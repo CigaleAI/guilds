@@ -638,3 +638,12 @@ test("a role's model is a recommendation: a bad one warns and never blocks", () 
   const unknown = validateRecipe(recipe, ctx);
   assert.ok(unknown.some((item) => item.code === "model.unknown" && item.severity === "warning"));
 });
+
+test("a role's routine tool set under both its names counts once, and set both on and off is refused", () => {
+  const recipe = linkedInNotionRecipe();
+  const withTools = (native_tools: Record<string, boolean>) =>
+    parseRecipe({ ...recipe, roles: recipe.roles.map((role) => ({ ...role, native_tools })) });
+  const parsed = withTools({ schedule_delete: false, routines_delete: false, note_get: true });
+  assert.deepEqual(parsed.roles[0]?.native_tools, { routines_delete: false, note_get: true });
+  assert.throws(() => withTools({ schedule_delete: true, routines_delete: false }), /native_tools\.routines_delete is set both on and off/);
+});

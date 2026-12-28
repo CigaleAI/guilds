@@ -348,13 +348,13 @@ Seven tools manage the agent's own schedules
 
 | Tool | Parameters | Does |
 |---|---|---|
-| `schedule_create_cron` | `cron`, `description`, `instruction` | A repeating wake-up on a UTC clock |
-| `schedule_create_window` | `timezone`, `start`, `end`, `max_wakes`, `description`, `instruction` | Random wake-ups inside a daily local-time window |
-| `schedule_list` | none | Lists the agent's schedules and when each fires next, in UTC |
-| `schedule_update` | `schedule_id`; any of `cron` or `window` (`timezone`, `start`, `end`, `max_wakes`), `description`, `instruction` | Changes what it names; the rest stays. A new timing on a running schedule plans the next fire from now |
-| `schedule_pause` | `schedule_id` | Stops a schedule firing |
-| `schedule_resume` | `schedule_id` | Resumes it. The next fire is recomputed from now |
-| `schedule_delete` | `schedule_id` | Deletes it |
+| `routines_create_cron` | `cron`, `description`, `instruction` | A repeating wake-up on a UTC clock |
+| `routines_create_window` | `timezone`, `start`, `end`, `max_wakes`, `description`, `instruction` | Random wake-ups inside a daily local-time window |
+| `routines_list` | none | Lists the agent's schedules and when each fires next, in UTC |
+| `routines_update` | `schedule_id`; any of `cron` or `window` (`timezone`, `start`, `end`, `max_wakes`), `description`, `instruction` | Changes what it names; the rest stays. A new timing on a running schedule plans the next fire from now |
+| `routines_pause` | `schedule_id` | Stops a schedule firing |
+| `routines_resume` | `schedule_id` | Resumes it. The next fire is recomputed from now |
+| `routines_delete` | `schedule_id` | Deletes it |
 
 - `cron` is a 5-field UTC expression: minute, hour, day, month,
   weekday.
@@ -366,6 +366,11 @@ Seven tools manage the agent's own schedules
 - `instruction` is Markdown, at most 6,000 characters. It is stored on
   the schedule and passed on the wake-up message.
 - An argument of the wrong type is refused, and nothing is written.
+
+Compatibility: each tool also answers to its `schedule_` name, such as
+`schedule_list` for `routines_list`, with the same access setting,
+checks, and records. Those names are never offered to an agent or
+listed.
 
 ## Wake-ups
 

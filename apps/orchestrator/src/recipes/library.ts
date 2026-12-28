@@ -32,6 +32,7 @@ import { applyAccessEdits, operatorAccessCuts, type AccessCut, type AccessEdit }
 import { validationContext, type RecipeApply } from "./apply.js";
 import { captureArtifacts, captureDatabase, captureGuild, type CapturedGuildRow } from "./capture.js";
 import { RecipeConflictError, RecipeError } from "./errors.js";
+import { offeredNativeTools } from "./native-tools.js";
 import { parseRecipe } from "./parse.js";
 import { applyReview, stampBuilderWrite, unreviewedFields, type ReviewAction } from "./review.js";
 import { hasForbiddenSecrets, resetReview } from "./schema.js";
@@ -86,6 +87,21 @@ export function addRecipeDraft(db: Queryable, draft: RecipeDraft, now: Date): Pr
   );
 }
 
+/** A stored recipe with each role's native tools under the names they are offered by. */
+function withOfferedNativeTools(row: RecipeRow): RecipeRow {
+  const roles = row.body.roles.map((role) => ({
+    ...role,
+    native_tools: offeredNativeTools(role.native_tools, `roles.${role.role}.native_tools`),
+  }));
+  return { ...row, body: { ...row.body, roles } };
+}
+
+/** The recipe, its roles' native tools under the names they are offered by; null when there is none. */
+export async function loadRecipe(db: Queryable, recipeId: string): Promise<RecipeRow | null> {
+  const row = await getRecipe(db, recipeId);
+  return row === null ? null : withOfferedNativeTools(row);
+}
+
 /** Whether a recipe was captured from one of `guildIds`. */
 function isCapturedFrom(row: RecipeRow, guildIds: readonly string[]): boolean {
   return row.source_guild_id !== null && guildIds.includes(row.source_guild_id);
@@ -96,7 +112,8 @@ function isCapturedFrom(row: RecipeRow, guildIds: readonly string[]): boolean {
  * captured from a private guild they do not operate.
  */
 export async function orgRecipes(db: Queryable, orgId: string, userId: string): Promise<RecipeRow[]> {
-  return listRecipes(db, orgId, (await hiddenGuildsFor(db, orgId, userId)).guildIds);
+  const rows = await listRecipes(db, orgId, (await hiddenGuildsFor(db, orgId, userId)).guildIds);
+  return rows.map(withOfferedNativeTools);
 }
 
 /**
@@ -104,7 +121,7 @@ export async function orgRecipes(db: Queryable, orgId: string, userId: string): 
  * does not operate, otherwise null.
  */
 export async function orgRecipe(db: Queryable, orgId: string, userId: string, recipeId: string): Promise<RecipeRow | null> {
-  const row = await getRecipe(db, recipeId);
+  const row = await loadRecipe(db, recipeId);
   if (!row || row.org_id !== orgId) {
     return null;
   }

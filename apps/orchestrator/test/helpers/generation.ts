@@ -9,6 +9,7 @@ import {
   agentSecretsThrough,
   snapshotEnvValuesThrough,
 } from "../../src/access/runtime.js";
+import { storedToolId } from "../../src/seed/catalog.js";
 import type { ArtifactActor } from "../../src/artifacts/types.js";
 import { encryptPayload } from "../../src/credentials/crypto.js";
 import { secretPayload } from "../../src/credentials/validate.js";
@@ -820,7 +821,7 @@ export class RecordingDB {
       ...PLATFORM_SEED_TOOLS.map((name) => ({
         id: `bind_${name}`,
         catalog_kind: "native_tool",
-        catalog_id: name,
+        catalog_id: storedToolId(name),
         scope: "platform",
         scope_id: null,
         enabled: true,

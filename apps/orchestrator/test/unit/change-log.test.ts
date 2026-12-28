@@ -105,9 +105,9 @@ test("a binding change names the setting and where it sits", () => {
     targetKind: "access",
     targetId: "schedule_list",
     operation: "create",
-    summary: "Turned off tool schedule_list",
+    summary: "Turned off tool routines_list",
   });
-  assert.equal(bindingChange(key, false, true)?.summary, "Turned on tool schedule_list");
+  assert.equal(bindingChange(key, false, true)?.summary, "Turned on tool routines_list");
   assert.equal(bindingChange(key, false, true)?.operation, "update");
   const removed = bindingChange(
     { ...key, catalogKind: "mcp", scope: "guild", scopeId: "g_1" },
@@ -184,7 +184,7 @@ test("change actors fill the shared actor, run, call, and coach columns", () => 
   ]);
   const run = runActor(
     { runId: "r_1", agentName: "scout" },
-    { id: "call_1", name: "schedule_pause" },
+    { id: "call_1", name: "routines_pause" },
   );
   assert.deepEqual(actorColumns(run), [
     "run",
@@ -192,7 +192,7 @@ test("change actors fill the shared actor, run, call, and coach columns", () => 
     "scout",
     "r_1",
     "call_1",
-    "schedule_pause",
+    "routines_pause",
     null,
     null,
   ]);

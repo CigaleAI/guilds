@@ -39,6 +39,7 @@ import { assertLive, listSessionMessages, viewSession } from "../studio/session.
 import { requireGuildAgent } from "../studio/source-guild.js";
 import { findOrgDraft, listOrphanDrafts, listSessionDrafts, publishDraft, viewDraft } from "../studio/drafts.js";
 import { applyEditRequest, declineEditRequest, viewEditRequest } from "../studio/edit-answers.js";
+import { projectOpenAccessProposals } from "../studio/edit-request.js";
 import { StudioFocusRequestSchema } from "../studio/focus.js";
 import { parseStudioMode, type StudioService } from "../studio/index.js";
 import { isOrgManager } from "../organisations/service.js";
@@ -345,7 +346,7 @@ export async function registerStudioRoutes(app: RouteApp, deps: AppDeps): Promis
       const org = await currentOrg(db, request, user);
       const studio: StudioService = studioOf(deps);
       const session = await studio.openSession(request.params.session_id, user, org);
-      return await listSessionMessages(studio.deps.db, session.id);
+      return projectOpenAccessProposals(await listSessionMessages(studio.deps.db, session.id));
     },
   );
 

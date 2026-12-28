@@ -18,7 +18,7 @@ few posts spread over the working day.
 
 A routine can be set up four ways: the operator adds it on the
 agent's **Routine** tab, asks the agent to set one up in a direct
-chat or in the group chat (the agent then uses its schedule tools),
+chat or in the group chat (the agent then uses its routine tools),
 or applies a [Prompt Studio](prompt-studio.md) coach's proposal to
 create one ([Studio proposals](studio-proposals.md)).
 
@@ -123,7 +123,7 @@ conversation: it does not reserve the routine.
 
 Every create, edit, pause, resume, and delete of a routine is logged:
 who made it, when, and in words what changed. A change an agent makes
-with its schedule tools links to the run and the tool call. A change
+with its routine tools links to the run and the tool call. A change
 the operator applies from a Prompt Studio proposal links to the coach
 message that proposed it. A firing is not a change and is not logged.
 
@@ -332,7 +332,7 @@ transaction (`apps/orchestrator/src/schedules/changes.ts`):
 An edit that changes nothing appends no row. The actor is the
 operator for the Routine tab, the HTTP routes, a recipe apply, and a
 Studio apply (which also records the session and coach message), and
-the run with its tool call for the agent's schedule tools. The columns
+the run with its tool call for the agent's routine tools. The columns
 are in [Artifacts](artifacts.md#configuration-change-log).
 
 ### Firing
@@ -370,15 +370,17 @@ run that fired with an older instruction can be told apart.
 Writing Memory is the agent's call: the run ends when the agent
 finishes, whether or not it wrote ([Memory](memory.md#when-the-agent-writes)).
 
-Schedule runs do not offer the schedule tools or `secret_request`.
+Schedule runs do not offer the routine tools or `secret_request`.
 
 ### Tools
 
-Direct and group-chat runs offer seven schedule tools:
-`schedule_create_cron`, `schedule_create_window`, `schedule_list`,
-`schedule_update`, `schedule_pause`, `schedule_resume`, and
-`schedule_delete`
-([Native tools](../tools-and-connectors/native.md)).
+Direct and group-chat runs offer seven routine tools:
+`routines_create_cron`, `routines_create_window`, `routines_list`,
+`routines_update`, `routines_pause`, `routines_resume`, and
+`routines_delete`
+([Native tools](../tools-and-connectors/native.md)). Their `schedule_`
+names still work and are never offered
+([Compatibility](../tools-and-connectors/native.md#routines)).
 
 The Studio coach reads routines with `studio_list_routines` and
 proposes changes with `studio_edit_routine`, whose `action` is
@@ -416,5 +418,5 @@ A schedule item carries `id`, `agent_id`, `cron`, `window`, `label`
   labels, instruction, and `Schedules.update`
 - `apps/orchestrator/src/generation/`: the busy lock,
   `fireDueSchedules`, `deliverScheduleRun`
-- `apps/orchestrator/src/toolbox/schedule.ts`: the schedule tools
+- `apps/orchestrator/src/toolbox/schedule.ts`: the routine tools
 - `apps/web/src/features/agent/routine/`: the Routine tab

@@ -11,19 +11,9 @@ import { jsonArgument } from "./schema.js";
 import type { ToolServices } from "./services.js";
 import { nativeTool, type ToolInvocation, type ToolRun } from "./types.js";
 
-export const SCHEDULE_TOOLS = [
-  "schedule_create_cron",
-  "schedule_create_window",
-  "schedule_list",
-  "schedule_update",
-  "schedule_pause",
-  "schedule_resume",
-  "schedule_delete",
-] as const;
-
 function schedules(services: ToolServices, run: ToolRun) {
   if (run.run_kind !== "direct" && run.run_kind !== "group") {
-    throw new ScheduleError("schedule tools are only available in chat");
+    throw new ScheduleError("routine tools are only available in chat");
   }
   if (services.schedules === null) {
     throw new ScheduleError("schedules are not available");
@@ -54,7 +44,7 @@ async function publish(services: ToolServices, run: ToolRun, action: string, sch
 
 /** What a new routine says of itself: the label it is listed under, and what its wake-ups ask. */
 const RoutineCopy = Type.Object({
-  description: Type.String({ description: "Markdown description (up to 1200 characters) for the Routine tab and schedule_list" }),
+  description: Type.String({ description: "Markdown description (up to 1200 characters) for the Routine tab and routines_list" }),
   instruction: Type.String({ description: "Markdown (up to 6000 characters) for the Schedule wake-up user message" }),
 });
 
@@ -72,22 +62,22 @@ async function createAndPublish(
 
 const CRON_DESCRIPTION =
   "Create a repeating wake-up on a fixed UTC clock. Do not pass a window or random times; " +
-  "use schedule_create_window for those. cron is a 5-field UTC expression " +
+  "use routines_create_window for those. cron is a 5-field UTC expression " +
   "(minute hour day month weekday), for example '0 9 * * 1' or '*/30 * * * *'; consecutive " +
   "wake-ups must be at least 5 minutes apart. description is Markdown for the " +
-  "Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row " +
+  "Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row " +
   "and passed on the Schedule wake-up user message.";
 
 const WINDOW_DESCRIPTION =
   "Create a repeating wake-up at random times inside a daily local-time window. Do not pass " +
-  "a cron; use schedule_create_cron for a fixed UTC clock. timezone is an IANA name such as " +
+  "a cron; use routines_create_cron for a fixed UTC clock. timezone is an IANA name such as " +
   "Europe/Paris; ask when you do not know it. start and end are 24-hour HH:MM local times; " +
   "end before start spans midnight. max_wakes is the most wake-ups per window; actual times " +
   "and gaps vary, and gaps are at least 5 minutes. description is Markdown for the " +
-  "Routine tab and schedule_list. instruction is Markdown (up to 6000 characters) stored on the schedule row " +
+  "Routine tab and routines_list. instruction is Markdown (up to 6000 characters) stored on the schedule row " +
   "and passed on the Schedule wake-up user message.";
 
-/** The arguments of a call that names one routine: its id, as `schedule_list` shows it. */
+/** The arguments of a call that names one routine: its id, as `routines_list` shows it. */
 const ScheduleId = Type.Object({ schedule_id: Type.String() });
 
 /** A daily local-time window of random wake-ups, as the model is offered it; the schedules' input reads it. */
@@ -99,7 +89,7 @@ const WINDOW_FIELDS = {
 };
 
 export const scheduleCreateCron = nativeTool({
-  name: "schedule_create_cron",
+  name: "routines_create_cron",
   description: CRON_DESCRIPTION,
   parameters: Type.Object({
     cron: jsonArgument({
@@ -115,7 +105,7 @@ export const scheduleCreateCron = nativeTool({
 });
 
 export const scheduleCreateWindow = nativeTool({
-  name: "schedule_create_window",
+  name: "routines_create_window",
   description: WINDOW_DESCRIPTION,
   parameters: Type.Object({ ...WINDOW_FIELDS, ...RoutineCopy.properties }),
   async handler(services, run, _hooks, call) {
@@ -126,7 +116,7 @@ export const scheduleCreateWindow = nativeTool({
 });
 
 export const scheduleList = nativeTool({
-  name: "schedule_list",
+  name: "routines_list",
   description: "List this agent's schedules, Markdown descriptions, " + "and when each fires next (UTC).",
   parameters: Type.Object({}),
   async handler(services, run) {
@@ -135,13 +125,13 @@ export const scheduleList = nativeTool({
 });
 
 const UPDATE_DESCRIPTION =
-  "Change one of this agent's schedules by id from schedule_list: a new timing, description, " +
+  "Change one of this agent's schedules by id from routines_list: a new timing, description, " +
   "or instruction. Pass only what changes; the rest stays. Pass cron or window, not both; a " +
   "new timing on a running schedule plans the next wake-up from now. Pausing and resuming " +
-  "use schedule_pause and schedule_resume.";
+  "use routines_pause and routines_resume.";
 
 export const scheduleUpdate = nativeTool({
-  name: "schedule_update",
+  name: "routines_update",
   description: UPDATE_DESCRIPTION,
   parameters: Type.Object({
     schedule_id: Type.String(),
@@ -169,7 +159,7 @@ export const scheduleUpdate = nativeTool({
       }),
     ),
     description: Type.Optional(
-      jsonArgument({ type: "string", description: "new Markdown description (up to 1200 characters) for the Routine tab and schedule_list" }),
+      jsonArgument({ type: "string", description: "new Markdown description (up to 1200 characters) for the Routine tab and routines_list" }),
     ),
     instruction: Type.Optional(
       jsonArgument({ type: "string", description: "new Markdown (up to 6000 characters) for the Schedule wake-up user message" }),
@@ -190,8 +180,8 @@ export const scheduleUpdate = nativeTool({
 });
 
 export const schedulePause = nativeTool({
-  name: "schedule_pause",
-  description: "Pause a schedule so it stops firing. Resume later with schedule_resume.",
+  name: "routines_pause",
+  description: "Pause a schedule so it stops firing. Resume later with routines_resume.",
   parameters: ScheduleId,
   async handler(services, run, _hooks, call) {
     const row = await schedules(services, run).setPaused(routineActor(run, call), run.agent_id, call.arguments.schedule_id, true);
@@ -201,7 +191,7 @@ export const schedulePause = nativeTool({
 });
 
 export const scheduleResume = nativeTool({
-  name: "schedule_resume",
+  name: "routines_resume",
   description: "Resume a paused schedule. The next fire is recomputed from now.",
   parameters: ScheduleId,
   async handler(services, run, _hooks, call) {
@@ -212,8 +202,8 @@ export const scheduleResume = nativeTool({
 });
 
 export const scheduleDelete = nativeTool({
-  name: "schedule_delete",
-  description: "Delete one of this agent's schedules by id from schedule_list.",
+  name: "routines_delete",
+  description: "Delete one of this agent's schedules by id from routines_list.",
   parameters: ScheduleId,
   async handler(services, run, _hooks, call) {
     const row = await schedules(services, run).delete(routineActor(run, call), run.agent_id, call.arguments.schedule_id);

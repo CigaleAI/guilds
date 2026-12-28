@@ -1,0 +1,40 @@
+# The scripted model of a preview (docs/contributing/preview-routines-chat.md), merged after
+# docker-compose.preview.yml when the preview carries it. The sidecar publishes no port and has no
+# route out: the orchestrator reaches it on their own network.
+services:
+  routines-chat:
+    # The orchestrator image's Node (apps/orchestrator/Dockerfile).
+    image: node:24.21.0-bookworm-slim@sha256:2fe369e969550cde8e867afc3fe370b260140cab4a23d467074295b42163d553
+    command: ["node", "/srv/routines-chat/server.mjs"]
+    init: true
+    user: node
+    volumes:
+      - ./scripts/preview/routines-chat:/srv/routines-chat:ro
+    networks:
+      routines-chat:
+        aliases:
+          - test-chat.invalid
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8084/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    restart: "no"
+
+  orchestrator:
+    networks:
+      - default
+      - routines-chat
+    depends_on:
+      routines-chat:
+        condition: service_healthy
+
+networks:
+  # Docker assigns the address range, so it overlaps no other network on the machine. The
+  # orchestrator calls a local model endpoint at any address, private ones included.
+  routines-chat:
+    internal: true

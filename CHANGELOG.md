@@ -8,6 +8,37 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Changed.** The agent's routine tools are named `routines_create_cron`,
+`routines_create_window`, `routines_list`, `routines_update`,
+`routines_pause`, `routines_resume`, and `routines_delete`, and Studio
+groups them under **Routines**. Their `schedule_` names keep working
+with the same access and are no longer shown. Access settings carry
+over, with nothing to migrate. A Studio access proposal still open
+across the upgrade shows its routine tools by their `routines_` names;
+its stored record is unchanged. It stays valid and can be applied while
+the agent's live access is unchanged. One whose live access or proposed
+change is no longer the one it recorded shows as stale and can only be
+declined. Reverting to the prior build restores
+the `schedule_` names only: a client, Task, or exported recipe that
+uses a `routines_` name must go back to the `schedule_` one
+([SEC-103](docs/architecture/security-register.md#sec-103--an-alias-of-a-routine-tool-could-bypass-a-revoked-grant),
+[SEC-104](docs/architecture/security-register.md#sec-104--a-schedule-run-could-call-a-routine-tool-by-its-alias),
+[SEC-105](docs/architecture/security-register.md#sec-105--a-routine-tool-called-by-either-name-could-reach-another-agents-routine),
+[SEC-106](docs/architecture/security-register.md#sec-106--an-access-proposal-bound-to-stored-tool-ids-could-approve-another-access-state)).
+The HTTP fixture generator (`patch-http-mcp-catalog.ts`) upgrades
+recorded `schedule_` tool names to the `routines_` ones and keeps
+stored catalog ids.
+
+**Fixed.** A script with parameters named like a native tool, under
+either spelling of a routine tool, or like a connection tool no longer
+opens or replaces that tool. It is not offered as a tool of its own;
+`script_run` still runs it, and stored scripts are unchanged. Nor does
+the schema such a script leaves in a run's snapshot once it is deleted:
+a run offers a renamed routine tool frozen under its current name only
+while the frozen schema equals the tool's own, and the snapshot is
+unchanged
+([SEC-107](docs/architecture/security-register.md#sec-107--a-script-named-like-a-native-tool-could-open-that-tool-without-its-grant)).
+
 **Fixed.** An agent's **Chat** shows the final reply, or the failed tool
 call, of a run that finishes quickly or whose live stream falls silent,
 and stops showing it as running, without reloading the page.

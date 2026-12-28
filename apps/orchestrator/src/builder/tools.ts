@@ -24,8 +24,8 @@ import type { CapabilityService } from "../capabilities/index.js";
 import type { RecipeDocument } from "../db/schema/index.js";
 import { RecipeConflictError, RecipeError } from "../recipes/errors.js";
 import type { Queryable } from "../db/pg.js";
-import { getRecipe, type RecipeRow } from "../db/recipes.js";
-import { validateLibraryRecipe, writeBuilderRecipe, type RecipeValidation } from "../recipes/library.js";
+import type { RecipeRow } from "../db/recipes.js";
+import { loadRecipe, validateLibraryRecipe, writeBuilderRecipe, type RecipeValidation } from "../recipes/library.js";
 import type { FunctionTool, ToolSchema } from "../lib/tool-schema.js";
 import type { JsonObject } from "../lib/json.js";
 
@@ -474,7 +474,7 @@ export const builderWriteRecipe = builderTool({
     "The recipe or expected_body_version was missing or truncated: send complete JSON with expected_body_version from the Session block. Shrink task prose, not the roster. This is not a version conflict.",
   async run(ctx: BuilderToolContext, input): Promise<BuilderWriteReceipt | BuilderToolRefusal> {
     try {
-      const row = await getRecipe(ctx.connection, ctx.recipeId);
+      const row = await loadRecipe(ctx.connection, ctx.recipeId);
       if (!row) {
         return { error: "recipe not found" };
       }
@@ -537,7 +537,7 @@ export const builderValidateRecipe = builderTool({
     "Run mechanical and design validation against the current draft recipe. Findings include operator-removed tools and connectors so you can update standing prompts or ask why they were removed.",
   parameters: Type.Object({}),
   async run(ctx: BuilderToolContext): Promise<BuilderValidation | BuilderToolRefusal> {
-    const row = await getRecipe(ctx.connection, ctx.recipeId);
+    const row = await loadRecipe(ctx.connection, ctx.recipeId);
     if (!row) {
       return { error: "recipe not found" };
     }

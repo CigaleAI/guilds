@@ -258,6 +258,15 @@ connector whose credential is renewed during a call, and a scripted
 model that calls it
 ([Preview with a rotating connector](preview-fake-mcp.md)).
 
+With the label `preview-routines-upgrade`, a preview also holds Studio
+access requests recorded before the routine tools were renamed
+([Preview the routines rename upgrade](preview-routines-upgrade.md)).
+
+With the label `preview-routines-chat`, a preview also carries a
+scripted model, with an agent for each tester that creates and deletes
+routines in chat without calling a model provider
+([Preview a chat that manages routines](preview-routines-chat.md)).
+
 With the label `preview-instances-hold`, a preview also carries a
 scripted model that holds runs until a tester releases them, with an
 agent of two instances for each tester
@@ -269,10 +278,11 @@ runs, one of them a routine's
 ([Preview an agent with a run history](preview-runs-history.md)).
 
 A preview takes one label that adds a scripted model:
-`preview-fake-mcp`, `preview-instances-hold`, or
-`preview-runs-history`. Each sets the organisation's **Local
-endpoint** provider, so `up` refuses any two together before it starts
-anything. Each goes with `preview-stale-mcp`.
+`preview-fake-mcp`, `preview-routines-chat`, `preview-instances-hold`,
+or `preview-runs-history`. Each sets the organisation's **Local
+endpoint** provider, so `up` refuses any two of them together before
+it starts anything. Each goes with `preview-routines-upgrade` and
+`preview-stale-mcp`.
 
 With the label `preview-stale-mcp`, a preview also carries a test
 connector whose tools changed since they were last listed, with a
@@ -291,6 +301,7 @@ The orchestrator's tests run on Node's test runner through `tsx`
 | `test/integration` | HTTP and PostgreSQL: the recorded routes and SSE and WebSocket fixtures replayed against a database on `127.0.0.1:5432` (`R1_ADMIN_DATABASE_URL` names another) |
 | `test/contract` | Live calls, each skipped until its variables are set (below) |
 | `test/helpers` | The fixtures, fakes, and stubs the tests share. The package exports the environment, fixtures, HTTP, installed-connector, MCP database, OpenSandbox stub, and PostgreSQL helpers for an extension's tests |
+| `test/fixtures` | Records captured from an earlier build, each file saying which commit and seed gave it |
 
 | Contract test | Runs when |
 | --- | --- |
@@ -336,7 +347,9 @@ missing from the manifest. After a change made on purpose,
 never adds or removes an entry.
 
 `apps/orchestrator/scripts/patch-http-mcp-catalog.ts` rewrites the
-HTTP fixture when the catalog's shapes change.
+HTTP fixture when the catalog's shapes change. It upgrades legacy
+`schedule_*` native tool discovery to the offered `routines_*` names,
+while stored catalog ids stay `schedule_*`.
 
 ## Schema changes
 

@@ -10,6 +10,7 @@ import type { Queryable } from "../db/pg.js";
 import { requireVisibleGuild } from "../guilds/access.js";
 import { userActor } from "../lib/change-actor.js";
 import { newId } from "../lib/ids.js";
+import { offeredToolName } from "../seed/catalog.js";
 import { serverVisible } from "../mcp/visibility.js";
 import { resetBinding, writeBinding } from "./bindings.js";
 import {
@@ -139,7 +140,8 @@ export async function setBinding(
           now,
           userActor(user),
         );
-  return bindingItem(row);
+  const item = bindingItem(row);
+  return catalogKind === "native_tool" ? { ...item, catalog_id: offeredToolName(item.catalog_id) } : item;
 }
 
 /** Removes a binding at a scope the user may change. */

@@ -242,38 +242,43 @@ export async function listRunOpenings(
 // Per tool and agent, the guild's agent tool calls in a window: how many,
 // how many failed, the median duration, and the last one. A row with a null
 // agent_id holds the tool's totals over every agent. A call a subscription
-// agent's harness made, marked from_harness, is of no guild tool.
+// agent's harness made, marked from_harness, is of no guild tool. A call made
+// under a name of `aliases` counts as one of the tool that name is mapped to.
 export async function listGuildToolCallStats(
   pool: Queryable,
   guildId: string,
-  since: Date,
-  until: Date,
+  window: Pick<GuildToolCallPage, "since" | "until">,
+  aliases: ReadonlyMap<string, string>,
 ): Promise<GuildToolCallStatRow[]> {
   const result = await pool.query<GuildToolCallStatRow>(
-    `SELECT m.metadata->>'tool_name' AS tool_name, r.agent_id,
+    `SELECT tool_name, agent_id,
             COUNT(*)::int AS calls,
-            (COUNT(*) FILTER (WHERE COALESCE(m.metadata->>'error', '') <> ''))::int AS errors,
-            percentile_cont(0.5) WITHIN GROUP (ORDER BY ${TOOL_DURATION}) AS median_ms,
-            MAX(m.created_at) AS last_at
-     FROM messages m
-     JOIN runs r ON r.id = m.run_id
-     JOIN agents a ON a.id = r.agent_id
-     WHERE a.guild_id = $1 AND m.created_at >= $2 AND m.created_at <= $3
-       AND m.payload->>'role' = 'tool' AND COALESCE(m.metadata->>'tool_name', '') <> ''
-       AND m.metadata->>'from_harness' IS NULL
-     GROUP BY GROUPING SETS ((m.metadata->>'tool_name', r.agent_id), (m.metadata->>'tool_name'))`,
-    [guildId, stamp(since), stamp(until)],
+            (COUNT(*) FILTER (WHERE COALESCE(error, '') <> ''))::int AS errors,
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS median_ms,
+            MAX(created_at) AS last_at
+     FROM (
+       SELECT COALESCE($4::jsonb->>(m.metadata->>'tool_name'), m.metadata->>'tool_name') AS tool_name,
+              r.agent_id, m.metadata->>'error' AS error, ${TOOL_DURATION} AS duration_ms, m.created_at
+       FROM messages m
+       JOIN runs r ON r.id = m.run_id
+       JOIN agents a ON a.id = r.agent_id
+       WHERE a.guild_id = $1 AND m.created_at >= $2 AND m.created_at <= $3
+         AND m.payload->>'role' = 'tool' AND COALESCE(m.metadata->>'tool_name', '') <> ''
+         AND m.metadata->>'from_harness' IS NULL
+     ) calls
+     GROUP BY GROUPING SETS ((tool_name, agent_id), (tool_name))`,
+    [guildId, stamp(window.since), stamp(window.until), JSON.stringify(Object.fromEntries(aliases))],
   );
   return result.rows;
 }
 
-// One tool's calls by the guild's agents in a window, newest first, with the
+// One tool's calls, under any of its `names`, by the guild's agents in a window, newest first, with the
 // arguments from the assistant step that made each call; a call a harness made
 // is of no guild tool. `before` pages on (created_at, id).
 export async function listGuildToolCalls(
   pool: Queryable,
   guildId: string,
-  tool: string,
+  names: string[],
   page: GuildToolCallPage,
 ): Promise<GuildToolCallRow[]> {
   const result = await pool.query<GuildToolCallRow>(
@@ -291,7 +296,7 @@ export async function listGuildToolCalls(
      JOIN runs r ON r.id = m.run_id
      JOIN agents a ON a.id = r.agent_id
      WHERE a.guild_id = $1 AND m.created_at >= $2 AND m.created_at <= $3
-       AND m.payload->>'role' = 'tool' AND m.metadata->>'tool_name' = $4
+       AND m.payload->>'role' = 'tool' AND m.metadata->>'tool_name' = ANY($4::text[])
        AND m.metadata->>'from_harness' IS NULL
        AND (NOT $5 OR COALESCE(m.metadata->>'error', '') <> '')
        AND ($6::timestamptz IS NULL OR (m.created_at, m.id) < ($6::timestamptz, $7::bigint))
@@ -301,7 +306,7 @@ export async function listGuildToolCalls(
       guildId,
       stamp(page.since),
       stamp(page.until),
-      tool,
+      names,
       page.errorsOnly,
       page.before ? stamp(page.before.at) : null,
       page.before?.id ?? null,

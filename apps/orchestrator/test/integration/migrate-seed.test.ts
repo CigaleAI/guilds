@@ -49,6 +49,14 @@ test("system and operator seeds match the classified manifest and stay semantic-
     await seedOperator(pool);
     const second = await classifySeed(pool);
     assert.deepEqual(second, first);
+
+    // A routine tool the platform turned off stays off, under its one stored id.
+    await pool.query("UPDATE bindings SET enabled = false WHERE scope = 'platform' AND catalog_id = 'schedule_delete'");
+    await seedSystem(pool);
+    const kept = await pool.query(
+      "SELECT catalog_id, enabled FROM bindings WHERE catalog_id IN ('schedule_delete', 'routines_delete')",
+    );
+    assert.deepEqual(kept.rows, [{ catalog_id: "schedule_delete", enabled: false }]);
   } finally {
     await pool.end();
   }
