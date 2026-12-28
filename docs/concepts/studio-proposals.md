@@ -53,14 +53,25 @@ A session starts with no access to outside data. The coach may ask for
 read access to one login (a connection to an external service). The
 operator grants or declines it from a card, or from **Logins** in the
 workspace header. The answer is kept on the request. With a grant, the
-coach may call only that login's read-only tools, and the grant ends
-with the session. A login card counts toward the turn's answers like
-any other card.
+coach may call only that login's read-only tools. A login card counts
+toward the turn's answers like any other card.
+
+How long a grant lasts depends on the login:
+
+| Login | A grant lasts |
+|---|---|
+| The platform's Notion connector | For your current request: until your next message to the coach, or until the login is connected again |
+| Any other | For the session |
+
+Your current request is your latest message and everything the coach
+does for it. The turns that follow your decisions on its cards belong to
+the same request. A new message is a new request, and the coach asks
+again.
 
 ### Notion writes
 
-Read access never includes writes. On a Notion login the session
-already reads through, the coach may propose one write at a time:
+Read access never includes writes. On a Notion login your current
+request already reads through, the coach may propose one write at a time:
 
 - **Create a page**: one child page under one page, with a title and
   Markdown content.
@@ -80,7 +91,7 @@ A write then reads as one of these, also after a reload:
 | Failed | The write was not sent, or Notion refused it; nothing was written |
 | Uncertain | The answer was lost or not understood. The write may have happened: check Notion before asking for it again |
 | Declined | The operator said no |
-| Expired | Access unavailable: the session ended, or its access to the login did, before the write was sent |
+| Expired | Access unavailable: before the write was sent, you sent a new message, the login was disconnected or connected again, its read access was taken back, or the session ended. Nothing was written |
 
 The [guild builder](guild-builder.md#connected-workspaces)'s coach
 proposes Notion writes the same way.
@@ -165,7 +176,9 @@ Collection, routine, and access cards also list what applying does:
 
 **Logins** in the workspace header lists every login reachable from
 the guild (platform, organisation, guild, and agent logins) and grants
-or revokes each one for the session. A grant is for reading only.
+or revokes each one. A grant is for reading only. A Notion login is
+granted for the current request, and only while the coach's request to
+read it waits; any other login is granted for the session.
 
 ## Rules and limits
 
@@ -180,7 +193,8 @@ or revokes each one for the session. A grant is for reading only.
 | **Apply all** | Skips login grants, Notion writes, and access changes that widen |
 | Access | Agent-level only; the guild's and the organisation's settings stay as they are |
 | Collections | The source guild's own: create, change, delete. The organisation's: add columns and change the rows of the source guild and its live members. Another guild's own: out of reach |
-| Outside data | Only through a login granted to the session, only its read-only tools; a result is capped at 64 KiB |
+| Outside data | Only through a granted login, only its read-only tools; a result is capped at 64 KiB |
+| A Notion grant or card | Counts only for the request, operator, organisation, session, and sign-in it was made for |
 | Notion writes | Create one child page, or append to one page; each allowed once, never sent again. No other edit, deletion, move, property, database row, or permission change |
 | A Notion write's size | Title 200 characters, content 32 KiB, reason 500 characters. Text with control or invisible characters is refused |
 
@@ -361,12 +375,62 @@ schedule service: create, `Schedules.update`, or delete
 The coach asks with
 `studio_request_connection_access(connection_id, reason)`. The tool
 result is a `studio_connection_access` widget with `await_operator`,
-so the generation pauses. `POST …/logins/:seq` answers it: a grant adds
-the login to the session, and either answer is stored on the tool
-message as `metadata.access_status` (`granted` | `declined`),
-`access_resolved_at`, and `resolved_by_user_id`. A login granted from
-the **Logins** popover also counts as granted. The answer goes into
-the turn's one continuation message.
+so the generation pauses. `POST …/logins/:seq` answers it, and the
+answer goes into the turn's one continuation message.
+
+For a login of the platform's Notion connector, the card is bound and
+the grant is read from it ([Notion authority](#notion-authority)). For
+any other login, a grant adds the login to the session, and either
+answer is stored on the tool message as `metadata.access_status`
+(`granted` | `declined`), `access_resolved_at`, and
+`resolved_by_user_id`. Such a login granted from the **Logins** popover
+also counts as granted.
+
+### Notion authority
+
+Both coaches' Notion access cards and write proposals are `version` 2.
+Each holds what it is bound to, beside what the operator reads:
+
+| Field | Value |
+|---|---|
+| `surface`, `session_id`, `seq` | The coach, the session, and the message of the card |
+| `request_seq` | The message that made the operator's current request |
+| `org_id`, `requested_by_user_id` | The session's organisation and operator |
+| `login_generation` | The SHA-256 digest of the login's generation |
+| `grant_seq` | On a write proposal, the access card whose grant it was proposed under |
+
+The answer to an access card is `metadata.notion_access`: `version` 2,
+`status` (`granted` | `declined` | `withdrawn`), `decided_by_user_id`,
+and `decided_at`. A card that can no longer be answered is returned with
+the `status` `expired`, which is not stored.
+
+**The current request** is the session's latest user message that is
+neither a pin (`source` `studio_focus`) nor a continuation (`source`
+`continuation`). The app sends its reply to a turn's decisions with
+`continuation: true`. The server keeps that source only when a card
+after the last user message was decided: an edit, a Task draft, a login
+request, or a Notion write. Any other message starts a new request,
+whatever it says it is.
+
+**A login's generation** is an opaque value under the key
+`login_generation` of `mcp_connections.settings`
+([Login generation](../tools-and-connectors/connectors.md#login-generation)).
+
+A card or a grant has authority only while every field above matches the
+session, its current request, and the login as it is stored. It is
+checked when:
+
+- the coach calls a read-only tool or proposes a write
+- the operator answers an access card or allows a write, under the
+  session's lock
+- the call is sent: `McpService.callTool` and `McpPool.callOnce` compare
+  the generation of the login row they sign the call with, and refuse a
+  different one before anything is sent
+
+An access card or a write proposal of `version` 1 or none, an
+`access_status`, and a Notion login in
+`studio_sessions.granted_connection_ids` carry no authority on Notion. A
+Notion grant is never added to `granted_connection_ids`.
 
 ### Draft requests
 
@@ -396,8 +460,8 @@ redacted the same way. The credentials are every one the call used, a
 renewed token included, and those the login stores before and after the
 call (`redactionsAfterCall` in `apps/orchestrator/src/mcp/service.ts`).
 
-Grants live on `studio_sessions.granted_connection_ids` and end with
-the session.
+A grant on a login that is not of the platform's Notion connector lives
+on `studio_sessions.granted_connection_ids` and ends with the session.
 
 ### Notion write proposals
 
@@ -414,9 +478,10 @@ only. Without a read grant on the login the tool answers
 - a field is empty, too long, or holds characters a review cannot show
 - the content holds a `<page>`, `<database>`, or `<data-source>` tag
 
-The result is a `notion_write_proposal` widget, `version` 1, with
+The result is a `notion_write_proposal` widget, `version` 2, with
 `await_operator`. It holds the `surface`, `session_id`, `seq`,
-`generation`, and `requested_by_user_id`; the `connection`; the `write`
+`generation`, and the rest of its
+[binding](#notion-authority); the `connection`; the `write`
 (`operation`, `target_id`, `title`, `content`); the `reason`; the
 `state`; `decided_by_user_id` and `decided_at`; and the `outcome`
 (`message`, `page_id`, `page_url`, `evidence`).
@@ -432,9 +497,8 @@ Notion returns is used.
 stateDiagram-v2
   [*] --> pending
   pending --> declined: Decline
-  pending --> expired: session or access gone
+  pending --> expired: request, session, or access gone
   pending --> approved_sending: Allow once
-  approved_sending --> expired: a recheck fails, nothing sent
   approved_sending --> succeeded: Notion names the page
   approved_sending --> failed: not sent, or definite refusal
   approved_sending --> uncertain: answer lost or not understood
@@ -442,12 +506,13 @@ stateDiagram-v2
 
 **Allow once** works in this order:
 
-1. Under the session's lock, the pending proposal becomes
-   `approved_sending` with who allowed it and when. A second decision
-   is 409 and sends nothing.
-2. The operator's membership, the session, the read grant, the login,
-   its connector, and the tool are read again. If any no longer holds,
-   the proposal is `expired` and nothing is sent.
+1. Under the session's lock, the operator's membership, the session,
+   the proposal's binding, the read grant, the login, its connector, and
+   the tool are read again. If any no longer holds, the proposal is
+   `expired` and nothing is sent.
+2. Under the same lock, the pending proposal becomes `approved_sending`
+   with who allowed it and when. A second decision is 409 and sends
+   nothing.
 3. The stored write is sent once. A decision carries no content, so
    what is sent is what was shown.
 4. Notion's answer, or its error, is redacted against every credential
@@ -455,12 +520,13 @@ stateDiagram-v2
    addresses in it lose their user, query, and fragment. It is then
    capped at 2 KiB, escaped, and kept as untrusted evidence.
 
-A pending proposal whose session or access is gone becomes `expired`
-when the messages are read. One still `approved_sending` after 10
+A pending proposal whose request, session, or access is gone becomes
+`expired` when the messages are read. One still `approved_sending` after 10
 minutes becomes `uncertain`.
 
 The orchestrator sends an allowed write at most once
-(`McpPool.callOnce`). It first reads the login again, starts a new MCP
+(`McpPool.callOnce`). It first reads the login again, refuses one of
+another generation, starts a new MCP
 session, and renews the login's token when it has expired or the server
 refuses it. Then it sends one `tools/call`. No answer to that call, a
 401, a lost session, or a redirect included, sends it again.
@@ -470,7 +536,7 @@ What comes back settles the write:
 | State | What came back |
 |---|---|
 | `succeeded` | A result that names the page and is not marked `isError` |
-| `failed` | A Notion error whose code rejects the request, such as `validation_error` or `object_not_found`; a JSON-RPC error -32600, -32601, or -32602; or an HTTP 4xx other than 408 and 429. Also any failure before the call is sent: a disconnected login, a failed token refresh, or a session that does not start |
+| `failed` | A Notion error whose code rejects the request, such as `validation_error` or `object_not_found`; a JSON-RPC error -32600, -32601, or -32602; or an HTTP 4xx other than 408 and 429. Also any failure before the call is sent: a disconnected login, one connected again since the approval, a failed token refresh, or a session that does not start |
 | `uncertain` | Anything else: a timeout, a closed connection, a redirect, a 5xx, any other JSON-RPC error, or a result that names neither the page nor such a refusal |
 
 The server builds the remote call itself:
@@ -504,16 +570,19 @@ PUT    /api/studio/sessions/:id/connections/:connection_id   { granted: true | f
   target is 409.
 - `POST …/logins/:seq` answers the login request at that message and
   returns the session. Another `decision` is 422; a message that is
-  not a login request is 404; an answered request is 409.
+  not a login request is 404; an answered or expired request is 409.
 - `POST …/notion-writes/:seq` decides the Notion write proposed at that
   message and returns the proposal, once Notion answered when it was
   allowed. Another `decision` is 422; a message that is not a proposal
   of this session is 404; a proposal no longer pending is 409.
 - `GET …/connections` lists every login reachable from the source
-  guild: platform, organisation, guild, and live-member scope.
+  guild: platform, organisation, guild, and live-member scope. Each has
+  `granted`, `grant_lasts` (`request` | `session`), and `grantable`.
 - `PUT …/connections/:connection_id` grants or revokes one: `granted`
   is a boolean, and left out grants. The connection must be reachable
-  from the source guild and `connected`.
+  from the source guild and `connected`. Granting a Notion login answers
+  the coach's waiting request, and is 409 when none waits. Revoking one
+  expires the writes proposed under it.
 - A body that is not a JSON object, or a field of another type, is 422
   naming the field, before the request's user is identified.
 
@@ -551,10 +620,11 @@ those of the row.
 | `apps/orchestrator/src/artifacts/access-lists.ts` | `planGuildAccess`: the access rows a collection request changes |
 | `apps/orchestrator/src/studio/routines.ts` | Routine requests |
 | `apps/orchestrator/src/studio/connections.ts` | Connection grants and the answers to login requests |
+| `apps/orchestrator/src/notion-access/` | A Notion card's authority: its binding and the current request (`binding.ts`), and the access cards and their answers (`cards.ts`) |
 | `apps/orchestrator/src/conversation/connection-reads.ts` | `callConnectionTool`: the read-only proxy both coaches call |
-| `apps/orchestrator/src/notion-writes/` | A Notion write: its shape and limits (`proposal.ts`, `validation.ts`), its place in a session's log (`ledger.ts`), the remote call (`remote.ts`), and what the answer means (`outcome.ts`) |
+| `apps/orchestrator/src/notion-writes/` | A Notion write: its shape and limits (`proposal.ts`, `validation.ts`), its place in a session's log (`ledger.ts`), its authority (`authority.ts`), which messages continue a request (`continuation.ts`), the remote call (`remote.ts`), and what the answer means (`outcome.ts`) |
 | `apps/orchestrator/src/studio/notion-writes.ts` | Allowing and declining a Studio session's Notion writes |
-| `apps/orchestrator/src/connectors/servers.ts` | `isReadOnlyRemote`, `isVerifiedNotion` |
+| `apps/orchestrator/src/connectors/servers.ts` | `isReadOnlyRemote`, `isPlatformNotion`, `isVerifiedNotion` |
 | `apps/web/src/api/types/studio.ts`, `apps/web/src/api/wire.ts` | Each request as the app reads it from its tool result, and `parseStudioWidget`, which reads it from the result's text |
 | `apps/web/src/features/studio/pendingModel.ts` | The turn's requests: where each lands and what was answered |
 | `apps/web/src/features/studio/approvals.ts` | Deciding requests from anywhere and the reply that continues the coach |

@@ -3,7 +3,7 @@ import type { BuilderService } from "../builder/index.js";
 import type { AppDeps, RouteApp } from "./deps.js";
 import { HttpError } from "./errors.js";
 import { currentOrg, currentUser } from "./identity.js";
-import { LoginDecisionSchema, NotionWriteDecisionSchema, SessionSeqParams } from "./params.js";
+import { ContinuationSchema, LoginDecisionSchema, NotionWriteDecisionSchema, SessionSeqParams } from "./params.js";
 import { pipeSse } from "./sse.js";
 import { ApplyChoicesSchema } from "../recipes/apply.js";
 import { parseReviewAction, ReviewSchema } from "../recipes/review.js";
@@ -19,7 +19,7 @@ const BuilderSessionSchema = Type.Object({
 const SessionParams = Type.Object({ session_id: Type.String() });
 
 /** The operator's message to the coach. */
-const BuilderMessageSchema = Type.Object({ content: Type.Optional(Type.String()) });
+const BuilderMessageSchema = Type.Object({ content: Type.Optional(Type.String()), continuation: ContinuationSchema });
 
 /** The session's recipe as the operator writes it, over the version they read; the recipe's own rules check it. */
 const RecipeWriteSchema = Type.Object({
@@ -85,7 +85,10 @@ export async function registerBuilderSessionRoutes(app: RouteApp, deps: AppDeps)
       const org = await currentOrg(db, request, user);
       const builder = builderOf(deps);
       const session = await builder.getOwnedSession(request.params.session_id, user, org);
-      return await builder.postMessage(session, user, request.body.content ?? "");
+      const { content = "", continuation } = request.body;
+      return continuation === true
+        ? await builder.postContinuation(session, user, content)
+        : await builder.postMessage(session, user, content);
     },
   );
 

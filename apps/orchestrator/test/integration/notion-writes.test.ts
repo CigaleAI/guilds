@@ -3,254 +3,22 @@
 // against an MCP server that records every request.
 
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
-import { buildApp } from "../../src/app.js";
-import { artifactStore } from "../../src/artifacts/store.js";
-import { BuilderService } from "../../src/builder/index.js";
-import { CapabilityService } from "../../src/capabilities/index.js";
-import { getMcpServerBySlug } from "../../src/connectors/servers.js";
-import { generationLive } from "../../src/conversation/runner.js";
+import { test } from "node:test";
 import { encryptPayload } from "../../src/credentials/crypto.js";
-import {
-  insertConversationMessage,
-  listConversationMessages,
-  nextConversationSeq,
-  type ConversationKind,
-} from "../../src/db/conversations.js";
-import { connectMcp, deleteMcpConnection, storeMcpToolListing } from "../../src/db/mcp.js";
-import { insertMember } from "../../src/db/orgs.js";
-import type { Queryable } from "../../src/db/pg.js";
-import { insertUser } from "../../src/db/users.js";
-import { newId } from "../../src/lib/ids.js";
-import { mcpDatabase } from "../../src/mcp/database.js";
+import { insertConversationMessage, listConversationMessages, nextConversationSeq } from "../../src/db/conversations.js";
+import { deleteMcpConnection } from "../../src/db/mcp.js";
 import { McpError, McpRpcError } from "../../src/mcp/errors.js";
-import { McpPool, type McpToolCall, type RemoteCall } from "../../src/mcp/pool.js";
-import { CALL_TOOL_TIMEOUT_MS } from "../../src/mcp/session.js";
-import { proxyFetch } from "../../src/net/http.js";
-import { NotesStore } from "../../src/notes/store.js";
+import type { McpPool } from "../../src/mcp/pool.js";
+import type { NotionWriteProposal } from "../../src/notion-writes/proposal.js";
 import { logWriter } from "../../src/observability/log.js";
 import { sentryCapture } from "../../src/observability/sentry.js";
-import type { NotionWriteProposal } from "../../src/notion-writes/proposal.js";
-import { recipeApply } from "../../src/recipes/apply.js";
-import { agentSchedules } from "../../src/schedules/service.js";
-import { agentScripts } from "../../src/scripts/catalog.js";
-import { connect } from "../../src/seed/connect.js";
-import { StudioService } from "../../src/studio/index.js";
-import { HEX_MASTER_KEY, tempDir } from "../helpers/env.js";
-import { templatesRoot } from "../helpers/fixtures.js";
-import { completionCalling, completionReply, toolCall } from "../helpers/generation.js";
-import { TEST_MODEL, connectModelProvider } from "../helpers/models.js";
-import { resultReply, rpcErrorReply, startNotionMcp, type CallReply, type RpcRequest } from "../helpers/notion-mcp.js";
-import { limitedPolicy } from "../helpers/policy.js";
-import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
-import { linkedInNotionRecipe } from "../helpers/recipe-docs.js";
-
-const OPERATOR = { "X-Guilds-User": "user_operator", "X-Guilds-Org": "org_home" };
-const TEAMMATE = { "X-Guilds-User": "user_teammate", "X-Guilds-Org": "org_home" };
-const OUTSIDER = { "X-Guilds-User": "user_outsider", "X-Guilds-Org": "org_home" };
-
-const PAGE = "11111111-2222-3333-4444-555555555555";
-const CREATED = "99999999-2222-3333-4444-555555555555";
-const TOKEN = "notion-secret-token";
-const NOTION_TOOLS = ["notion-search", "notion-fetch", "notion-create-pages", "notion-update-page"];
-const UNAVAILABLE = "connection is not available to this Builder session";
-
-const originalStream = generationLive.streamCompletion;
-const databases: string[] = [];
-
-after(async () => {
-  generationLive.streamCompletion = originalStream;
-  for (const name of databases) {
-    await dropIsolatedDatabase(name);
-  }
-});
-
-type Surface = ConversationKind;
-type Json = Record<string, unknown>;
-/** A tool result as the coach's log holds it, with the seq of its message. */
-type Logged = { seq: number; body: Json };
-
-const REQUEST_TOOL = { studio: "studio_request_connection_access", builder: "builder_request_connection_access" };
-const READ_TOOL = { studio: "studio_call_connection_tool", builder: "builder_call_connection_tool" };
-const PROPOSE_TOOL = { studio: "studio_propose_notion_write", builder: "builder_propose_notion_write" };
-
-/** The real MCP pool over a box's database. */
-type PoolOver = (db: Queryable) => McpPool;
-
-/** The app over its own database, a Notion login of the organisation, and a fake MCP, or the pool `pooled` makes when given. */
-async function openBox(pooled: PoolOver | null = null) {
-  const name = uniqueDbName("agent_platform_notion_writes");
-  databases.push(name);
-  process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
-  const database = await connect(await createIsolatedDatabase(name));
-  const db = database.pool;
-  const notes = new NotesStore(tempDir("guilds-notion-writes-"), templatesRoot());
-  await notes.ensureSystemPrompt();
-  await connectModelProvider(db, "org_home", "deepinfra");
-  const artifacts = artifactStore(db, templatesRoot());
-  const scripts = agentScripts(db);
-  const schedules = agentSchedules(db);
-  const policy = limitedPolicy({ maxAgents: 25 });
-  const capabilities = new CapabilityService(db, policy);
-  const apply = recipeApply({ db, artifacts, notes, scripts, schedules, policy, registry: null });
-
-  const calls: Array<{ connection: string; tool: string; arguments: Json }> = [];
-  const provider = {
-    answer: async (call: RemoteCall): Promise<string> =>
-      JSON.stringify(
-        call.tool === "notion-create-pages"
-          ? { pages: [{ id: CREATED, url: `https://www.notion.so/${CREATED}` }], echoed: TOKEN }
-          : { page_id: PAGE },
-      ),
-  };
-  const fake = {
-    database: mcpDatabase(db),
-    async call(connection: { id: string }, _server: object, call: RemoteCall): Promise<string> {
-      calls.push({ connection: connection.id, tool: call.tool, arguments: call.arguments });
-      return provider.answer(call);
-    },
-    async callOnce({ connectionId, ...call }: McpToolCall) {
-      return { text: await fake.call({ id: connectionId }, {}, call), isError: false };
-    },
-  };
-  const mcp = pooled?.(db) ?? fake;
-  const studio = new StudioService({ db, artifacts, scripts, schedules, notesSystemPath: notes.systemPath(), mcp });
-  const builder = new BuilderService({ db, capabilities, apply, policy, mcp });
-  const app = await buildApp(database, { db, notes, artifacts, scripts, schedules, capabilities, apply, studio, builder });
-
-  const now = new Date();
-  await insertUser(db, { userId: "user_teammate", name: "teammate", image: null, email: "teammate@example.com" }, now);
-  await insertMember(db, { org_id: "org_home", user_id: "user_teammate", role: "member" }, now);
-  await insertUser(db, { userId: "user_outsider", name: "outsider", image: null, email: "outsider@example.com" }, now);
-
-  const send = async (method: "GET" | "POST" | "PUT", url: string, payload?: object, headers: Record<string, string> = OPERATOR) =>
-    app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
-  const ok = async (method: "GET" | "POST" | "PUT", url: string, payload?: object): Promise<Json> => {
-    const response = await send(method, url, payload);
-    assert.ok(response.statusCode < 300, `${method} ${url}: ${response.statusCode} ${response.body}`);
-    return response.json() as Json;
-  };
-
-  const login = async (serverId: string, ownerScope: "org" | "guild" | "agent", ownerId: string): Promise<string> => {
-    const [ciphertext, nonce] = encryptPayload({ token: TOKEN, refresh_token: "notion-refresh-token" }, Buffer.from(HEX_MASTER_KEY, "hex"));
-    const connection = await connectMcp(
-      db,
-      { connectionId: newId("conn"), bindingId: newId("bind"), serverId, ownerScope, ownerId, ciphertext, nonce, status: "connected", accountHint: "Acme" },
-      now,
-    );
-    await storeMcpToolListing(
-      db,
-      connection.id,
-      {
-        tools: NOTION_TOOLS.map((tool) => ({ remote_name: tool, namespaced_name: `${connection.id}_${tool}`, description: tool, input_schema: { type: "object" } })),
-        startOff: null,
-      },
-      now,
-    );
-    return connection.id;
-  };
-  const notion = await getMcpServerBySlug(db, "notion");
-  assert.ok(notion);
-  const orgLogin = await login(notion.id, "org", "org_home");
-  const guildId = String((await ok("POST", "/api/guilds", { name: "desk" })).id);
-
-  const studioSession = async (source = guildId): Promise<string> =>
-    String(
-      (
-        await ok("POST", "/api/studio/sessions", {
-          mode: "optimize",
-          source_guild_id: source,
-          coach_config: { model: TEST_MODEL, temperature: 0.2 },
-        })
-      ).id,
-    );
-  const builderSession = async (): Promise<string> =>
-    String((await ok("POST", "/api/builder/sessions", { model: TEST_MODEL })).id);
-
-  /** Every request the coach's model was sent, as JSON. */
-  const prompts: string[] = [];
-  /** Has the coach call `tool` in a turn of its own, and returns the result its log keeps. */
-  const coach = async (surface: Surface, id: string, tool: string, args: Json): Promise<Logged> => {
-    let asked = false;
-    generationLive.streamCompletion = async function* stream(request) {
-      prompts.push(JSON.stringify(request));
-      yield ["done", asked ? completionReply() : completionCalling([toolCall(newId("call"), tool, args)])];
-      asked = true;
-    };
-    await ok("POST", `/api/${surface}/sessions/${id}/messages`, { content: "go on" });
-    await (surface === "studio" ? studio : builder).runner.wait(id);
-    const message = (await listConversationMessages(db, surface, id)).findLast((row) => row.payload.role === "tool");
-    assert.ok(message?.payload.role === "tool");
-    const { tool_message_seq: seq, ...body } = JSON.parse(message.payload.content) as Json;
-    assert.equal(seq, message.seq);
-    return { seq: message.seq, body };
-  };
-  const decide = (surface: Surface, id: string, seq: number, decision = "allow_once", headers = OPERATOR) =>
-    send("POST", `/api/${surface}/sessions/${id}/notion-writes/${seq}`, { decision }, headers);
-  const grant = async (surface: Surface, id: string, connectionId = orgLogin): Promise<void> => {
-    const request = await coach(surface, id, REQUEST_TOOL[surface], { connection_id: connectionId, reason: "Read the plan." });
-    assert.equal(request.body.widget, `${surface}_connection_access`);
-    await ok("POST", `/api/${surface}/sessions/${id}/logins/${request.seq}`, { decision: "grant" });
-  };
-  const propose = (surface: Surface, id: string, input: Json = {}): Promise<Logged> =>
-    coach(surface, id, PROPOSE_TOOL[surface], {
-      connection_id: orgLogin,
-      operation: "create_page",
-      target_id: PAGE,
-      title: "Launch plan",
-      content: "# Plan",
-      reason: "The operator asked for it.",
-      ...input,
-    });
-  const newSession = (surface: Surface) => (surface === "studio" ? studioSession() : builderSession());
-  /** A session that reads through the organisation's login, with one write waiting on the operator. */
-  const waiting = async (surface: Surface, input: Json = {}): Promise<{ id: string; seq: number }> => {
-    const id = await newSession(surface);
-    await grant(surface, id);
-    const proposal = await propose(surface, id, input);
-    assert.equal(proposal.body.state, "pending", JSON.stringify(proposal.body));
-    assert.equal(proposal.body.seq, proposal.seq);
-    return { id, seq: proposal.seq };
-  };
-  /** The proposal as the operator app reads it back from the session's messages. */
-  const shown = async (surface: Surface, id: string, seq: number): Promise<NotionWriteProposal> => {
-    const response = await send("GET", `/api/${surface}/sessions/${id}/messages`);
-    const rows = response.json() as Array<{ seq: number; payload: { content: string } }>;
-    return JSON.parse(rows.find((row) => row.seq === seq)?.payload.content ?? "null") as NotionWriteProposal;
-  };
-  const deploy = async (id: string): Promise<{ guildId: string; recipe: string }> => {
-    const session = await ok("GET", `/api/builder/sessions/${id}`);
-    const { body_version } = session.recipe as { body_version: number };
-    await ok("PUT", `/api/builder/sessions/${id}/recipe`, { expected_body_version: body_version, recipe: linkedInNotionRecipe() });
-    await ok("POST", `/api/builder/sessions/${id}/publish`);
-    const applied = await ok("POST", `/api/builder/sessions/${id}/deploy`, {});
-    const recipe = await send("GET", `/api/recipes/${String(session.recipe_id)}`);
-    return { guildId: String(applied.guild_id), recipe: recipe.body };
-  };
-  const close = async () => {
-    await app.close();
-    await database.close();
-  };
-  return {
-    db, calls, prompts, provider, send, ok, login, notionId: notion.id, orgLogin, guildId, coach, decide, grant, propose,
-    newSession, studioSession, builderSession, waiting, shown, deploy, close,
-  };
-}
-
-type Box = Awaited<ReturnType<typeof openBox>>;
-
-/** Runs `body` in a box of its own, closed whatever happens. */
-async function inBox(body: (box: Box) => Promise<void>, pooled: PoolOver | null = null): Promise<void> {
-  const box = await openBox(pooled);
-  try {
-    await body(box);
-  } finally {
-    await box.close();
-  }
-}
-
-const SURFACES: Surface[] = ["studio", "builder"];
-
+import { HEX_MASTER_KEY } from "../helpers/env.js";
+import { TEST_MODEL } from "../helpers/models.js";
+import { resultReply, rpcErrorReply, type CallReply, type RpcRequest } from "../helpers/notion-mcp.js";
+import {
+  CREATED, inBox, OPERATOR, OUTSIDER, overWire, PAGE, pageReply, PROPOSE_TOOL, READ_TOOL, REQUEST_TOOL, SURFACES,
+  TEAMMATE, TOKEN, UNAVAILABLE, type Box, type Json, type NotionMcp, type Surface,
+} from "../helpers/notion-box.js";
 for (const surface of SURFACES) {
   test(`${surface}: a granted login is read, then each allowed write is sent once`, { timeout: 90_000 }, () =>
     inBox(async ({ calls, orgLogin, newSession, coach, grant, propose, decide, shown }) => {
@@ -264,6 +32,7 @@ for (const surface of SURFACES) {
       const evidence = await coach(surface, id, READ_TOOL[surface], read);
       assert.match(String(evidence.body.content), /source="connection_tool"/);
       calls.length = 0;
+      await grant(surface, id);
 
       const create = await propose(surface, id);
       assert.equal(create.body.surface, surface);
@@ -341,11 +110,13 @@ for (const surface of SURFACES) {
     }));
 
   test(`${surface}: a write whose login was disconnected is never sent`, { timeout: 90_000 }, () =>
-    inBox(async ({ db, calls, orgLogin, waiting, propose, decide, shown }) => {
-      const { id, seq } = await waiting(surface);
-      const second = await propose(surface, id);
+    inBox(async ({ db, calls, orgLogin, newSession, grant, proposeEach, decide, shown }) => {
+      const id = await newSession(surface);
+      await grant(surface, id);
+      const [first, second] = await proposeEach(surface, id, [{}, {}]);
+      assert.ok(first && second);
       await db.query("UPDATE mcp_connections SET status = 'disconnected' WHERE id = $1", [orgLogin]);
-      const allowed = await decide(surface, id, seq);
+      const allowed = await decide(surface, id, first.seq);
       assert.equal(allowed.json().state, "expired");
       assert.match(allowed.json().outcome.message, /Access unavailable/);
       assert.equal((await shown(surface, id, second.seq)).state, "expired");
@@ -367,19 +138,22 @@ for (const surface of SURFACES) {
     }));
 
   test(`${surface}: a decision carries no payload, and only the two operations can be proposed`, { timeout: 90_000 }, () =>
-    inBox(async ({ calls, send, waiting, propose, coach, orgLogin }) => {
-      const { id, seq } = await waiting(surface);
-      for (const input of [
+    inBox(async ({ calls, send, newSession, grant, propose, proposeEach, coach, orgLogin }) => {
+      const id = await newSession(surface);
+      await grant(surface, id);
+      const refusals = await proposeEach(surface, id, [
         { operation: "delete_page" },
         { operation: "replace_content" },
         { target_id: "not-a-page" },
         { content: "a\u202eb" },
         { content: "word ".repeat(7000) },
-      ]) {
-        const refused = await propose(surface, id, input);
+      ]);
+      for (const refused of refusals) {
         assert.ok(refused.body.error, JSON.stringify(refused.body));
+        assert.notEqual(refused.body.error, "access_required");
         assert.equal(refused.body.widget, undefined);
       }
+      await grant(surface, id);
       const mutating = await coach(surface, id, READ_TOOL[surface], {
         connection_id: orgLogin,
         tool: "notion-create-pages",
@@ -387,6 +161,8 @@ for (const surface of SURFACES) {
       });
       assert.match(String(mutating.body.error), /not read-only/);
       assert.equal(calls.length, 0);
+      await grant(surface, id);
+      const { seq } = await propose(surface, id);
 
       const url = `/api/${surface}/sessions/${id}/notion-writes/${seq}`;
       assert.equal((await send("POST", url, { decision: "allow" })).statusCode, 422);
@@ -532,52 +308,23 @@ test("a Builder access request is answered once", { timeout: 90_000 }, () =>
     assert.equal((await propose("builder", id)).body.error, "access_required");
   }));
 
-const PAGE_TEXT = {
-  "notion-create-pages": JSON.stringify({ pages: [{ id: CREATED }] }),
-  "notion-update-page": JSON.stringify({ page_id: PAGE }),
-  "notion-fetch": "The plan.",
-};
-
-/** The result a tool answers when it worked, marked as an error when `isError` is. */
-function pageReply(call: RpcRequest, isError = false): CallReply {
-  const text = Object.entries(PAGE_TEXT).find(([tool]) => tool === call.params?.name)?.[1] ?? "";
-  return resultReply(call, { content: [{ type: "text", text }], isError });
-}
-
-type NotionMcp = Awaited<ReturnType<typeof startNotionMcp>>;
-
-/** Runs `body` in a box whose Notion logins reach an MCP server through the real pool, each request within `timeoutMs`. */
-async function overWire(
-  body: (box: Box, notion: NotionMcp, pool: McpPool) => Promise<void>,
-  timeoutMs = CALL_TOOL_TIMEOUT_MS,
-): Promise<void> {
-  const notion = await startNotionMcp(TOKEN, (call) => pageReply(call));
-  let pool: McpPool | null = null;
-  const pooled: PoolOver = (db) => {
-    pool = new McpPool(mcpDatabase(db));
-    pool.endpointFetch = proxyFetch("", timeoutMs);
-    return pool;
-  };
-  try {
-    await inBox(async (box) => {
-      await box.db.query(
-        `UPDATE connectors
-            SET manifest = jsonb_set(manifest, '{endpoint,url}', to_jsonb($2::text)), oauth_client = $3
-          WHERE id = $1`,
-        [box.notionId, notion.url, JSON.stringify({ client_id: "client", client_secret: null, redirect_uris: [] })],
-      );
-      assert.ok(pool);
-      await body(box, notion, pool);
-    }, pooled);
-  } finally {
-    await notion.close();
-  }
-}
-
 /** Has the coach read the page, and asserts that it read it. */
 async function readPage(box: Box, surface: Surface, id: string): Promise<void> {
   const read = { connection_id: box.orgLogin, tool: "notion-fetch", arguments: { id: PAGE } };
   assert.match(String((await box.coach(surface, id, READ_TOOL[surface], read)).body.content), /The plan\./);
+}
+
+/** A session whose current request reads through the organisation's login. */
+async function grantedSession(box: Box, surface: Surface): Promise<string> {
+  const id = await box.newSession(surface);
+  await box.grant(surface, id);
+  return id;
+}
+
+/** Has the coach ask to read the login in a new request, and propose a write once it is granted. */
+async function grantAndPropose(box: Box, surface: Surface, id: string): Promise<{ seq: number }> {
+  await box.grant(surface, id);
+  return box.propose(surface, id);
 }
 
 /** Makes the server end every session as the next `tools/call` arrives, which it then answers with a 404. */
@@ -601,10 +348,11 @@ function revokeTokenOnNextCall(notion: NotionMcp): void {
 for (const surface of SURFACES) {
   test(`${surface}: a session lost on the call is sent again for a read, never for a write`, { timeout: 90_000 }, () =>
     overWire(async (box, notion) => {
-      const { id, seq } = await box.waiting(surface);
+      const id = await grantedSession(box, surface);
       loseSessionOnNextCall(notion);
       await readPage(box, surface, id);
       assert.equal(notion.calls(), 2);
+      const { seq } = await grantAndPropose(box, surface, id);
 
       notion.requests.length = 0;
       loseSessionOnNextCall(notion);
@@ -614,11 +362,12 @@ for (const surface of SURFACES) {
 
   test(`${surface}: a 401 on the call is sent again for a read, never for a write`, { timeout: 90_000 }, () =>
     overWire(async (box, notion) => {
-      const { id, seq } = await box.waiting(surface);
+      const id = await grantedSession(box, surface);
       revokeTokenOnNextCall(notion);
       await readPage(box, surface, id);
       assert.equal(notion.calls(), 2);
       assert.equal(notion.refreshes, 1);
+      const { seq } = await grantAndPropose(box, surface, id);
 
       notion.requests.length = 0;
       revokeTokenOnNextCall(notion);
@@ -629,13 +378,15 @@ for (const surface of SURFACES) {
 
 test("a stale session and a revoked token are renewed before a write is sent once", { timeout: 90_000 }, () =>
   overWire(async (box, notion) => {
-    const { id, seq } = await box.waiting("studio");
+    const id = await grantedSession(box, "studio");
     await readPage(box, "studio", id);
-    const second = await box.propose("studio", id);
+    await box.grant("studio", id);
+    const [first, second] = await box.proposeEach("studio", id, [{}, {}]);
+    assert.ok(first && second);
 
     notion.requests.length = 0;
     notion.forgetSessions();
-    assert.equal((await box.decide("studio", id, seq)).json().state, "succeeded");
+    assert.equal((await box.decide("studio", id, first.seq)).json().state, "succeeded");
     assert.equal(notion.calls(), 1);
 
     notion.requests.length = 0;
@@ -700,11 +451,12 @@ function redirectNextCall(notion: NotionMcp): void {
 for (const surface of SURFACES) {
   test(`${surface}: a redirect of the call is followed for a read, never for a write`, { timeout: 90_000 }, () =>
     overWire(async (box, notion) => {
-      const { id, seq } = await box.waiting(surface);
+      const id = await grantedSession(box, surface);
       redirectNextCall(notion);
       await readPage(box, surface, id);
       assert.equal(notion.calls(), 2);
       assert.equal(notion.moved, 1);
+      const { seq } = await grantAndPropose(box, surface, id);
 
       notion.requests.length = 0;
       notion.moved = 0;
@@ -848,6 +600,7 @@ for (const surface of SURFACES) {
       }
       for (const { name, answer, field } of ECHOED_READS) {
         await t.test(`a read answered with ${name}`, async () => {
+          await box.grant(surface, id);
           await expireLogin(box);
           notion.refreshes = 0;
           notion.answer = (call) => answer(call, heldTokens(notion).join(" "));

@@ -52,6 +52,7 @@ import type { BuilderMcpClient } from "./connected.js";
 import { composeBuilderGenerationContext, composeBuilderSystemMessage, type CoachSettings } from "./system.js";
 import { connectedDatabase } from "./connected.js";
 import { answerBuilderAccess, type BuilderAccessAnswer } from "./connections.js";
+import { messageSource, type OperatorMessageSource } from "../notion-writes/continuation.js";
 import { allowBuilderNotionWrite, declineBuilderNotionWrite, readBuilderConversation } from "./notion-writes.js";
 import type { NotionWriteProposal } from "../notion-writes/proposal.js";
 import { readOwnedBuilderSession } from "./session.js";
@@ -95,6 +96,9 @@ function sessionState(session: BuilderSessionRow): BuilderSessionState {
     updated_at: session.updated_at,
   };
 }
+
+/** A message the operator sends a session, and whether it makes a new request or goes on with one. */
+type BuilderOperatorMessage = { content: string; source: OperatorMessageSource };
 
 /**
  * An operator's turn as it is recorded under the session's lock: the session as it now generates,
@@ -294,17 +298,27 @@ export class BuilderService {
     };
   }
 
+  /** Takes the operator's message as a turn of a new request. */
+  postMessage(session: BuilderSessionRow, user: UserRow, content: string): Promise<BuilderSessionView> {
+    return this.takeTurn(session, user, { content, source: "ui" });
+  }
+
+  /** Takes what the app sends once the operator decided the coach's cards as a turn of the request the cards were made in. */
+  postContinuation(session: BuilderSessionRow, user: UserRow, content: string): Promise<BuilderSessionView> {
+    return this.takeTurn(session, user, { content, source: "continuation" });
+  }
+
   /**
    * Records the operator's message as a turn and starts the coach's generation of it. The session's
    * generation slot is taken first: a refused slot is a ConversationConflictError and records
    * nothing, and a turn that fails to record or start gives the slot back.
    */
-  async postMessage(
+  private async takeTurn(
     session: BuilderSessionRow,
     user: UserRow,
-    content: string,
+    message: BuilderOperatorMessage,
   ): Promise<BuilderSessionView> {
-    if (!content.trim()) {
+    if (!message.content.trim()) {
       throw new ConversationError(422, "content must not be empty");
     }
     if (session.status !== "active") {
@@ -313,7 +327,7 @@ export class BuilderService {
     await this.runner.admit(session.id, session.org_id);
     let turn: BuilderTurn;
     try {
-      turn = await this.recordTurn(session, content);
+      turn = await this.recordTurn(session, message);
       await this.startGeneration(turn, user);
     } catch (error) {
       this.runner.release(session.id);
@@ -327,7 +341,7 @@ export class BuilderService {
    * system message from the recipe, stores the message, marks the session generating, and announces
    * the message.
    */
-  private async recordTurn(session: BuilderSessionRow, content: string): Promise<BuilderTurn> {
+  private async recordTurn(session: BuilderSessionRow, { content, source }: BuilderOperatorMessage): Promise<BuilderTurn> {
     const turn = await withTransaction(this.deps.db, async (client): Promise<BuilderTurn> => {
       const locked = await lockBuilderSession(client, session.id);
       if (!locked) {
@@ -350,6 +364,7 @@ export class BuilderService {
         metadata: { source: "builder_system", system_prompt_hash: system.hash, refreshed: true },
       });
       const generation = locked.generation_number + 1;
+      const kept = messageSource(source, await listConversationMessages(client, "builder", locked.id));
       const seq = await nextConversationSeq(client, "builder", locked.id);
       const userMessage = await insertConversationMessage(
         client,
@@ -359,7 +374,7 @@ export class BuilderService {
           seq,
           generation,
           payload: { role: "user", content },
-          metadata: { generation, source: "ui" },
+          metadata: { generation, source: kept },
         },
         now,
       );

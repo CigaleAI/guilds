@@ -11,7 +11,7 @@ import type {
   StudioEdit,
 } from "../../api/types/studio";
 import { Button, DiffView, diffLines, Icon, Tag, cn, toast } from "@guildsrun/ui";
-import { connectionLabel } from "../coach/decisions";
+import { connectionLabel, loginAnswerLabel, readGrantTerm } from "../coach/decisions";
 import { NotionWriteReview } from "../coach/NotionWriteReview";
 import { applyLabel, editTargetLabel } from "./chatModel";
 import type { Proposal } from "./pendingModel";
@@ -320,7 +320,7 @@ type AccessCardProps = CardProps & { widget: AccessWidget };
 function AccessCard({ proposal, actionable, widget }: AccessCardProps) {
   const { disabled, answer } = useAnswer(proposal);
   const connection = widget.connection;
-  const decision = proposal.decision;
+  const login = proposal.login;
 
   return (
     <RequestCard title={widget.title ?? "Grant read access"} reason={widget.reason} show={null}>
@@ -328,19 +328,22 @@ function AccessCard({ proposal, actionable, widget }: AccessCardProps) {
         {connectionLabel(connection)}
         {connection.owner_scope ? ` · ${connection.owner_scope} login` : ""}
       </span>
-      {decision ? (
-        <Outcome accepted={decision.accepted}>{decision.accepted ? "Granted" : "Declined"}</Outcome>
+      {login ? (
+        <Outcome accepted={login === "granted"}>{loginAnswerLabel[login]}</Outcome>
       ) : !actionable ? (
         <Outcome accepted={false}>Answered</Outcome>
       ) : (
-        <div className="flex gap-2">
-          <Button size="sm" disabled={disabled || !connection.id} onClick={() => answer(true)}>
-            Grant read access
-          </Button>
-          <Button variant="ghost" size="sm" disabled={disabled} onClick={() => answer(false)}>
-            Decline
-          </Button>
-        </div>
+        <>
+          <p className="text-xs text-muted">{readGrantTerm(widget.version)}</p>
+          <div className="flex gap-2">
+            <Button size="sm" disabled={disabled || !connection.id} onClick={() => answer(true)}>
+              Grant read access
+            </Button>
+            <Button variant="ghost" size="sm" disabled={disabled} onClick={() => answer(false)}>
+              Decline
+            </Button>
+          </div>
+        </>
       )}
     </RequestCard>
   );

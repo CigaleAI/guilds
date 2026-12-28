@@ -14,8 +14,17 @@ card shows the whole write. **Allow once** sends it one time, and read
 access to a login never includes writes.
 
 **Added.** The Builder coach can ask to read through a Notion login of
-the organisation or the platform while it designs. The grant lasts for
-that Builder session until its recipe is applied.
+the organisation or the platform while it designs.
+
+**Changed.** Permission to read Notion now lasts for your current request
+in Studio and the Builder: your next message to the coach ends it, and
+the coach asks again. Connecting a Notion login again expires its
+outstanding cards. Notion grants and cards made before this version count
+for nothing. Grants on other connectors still last for the session. To go
+back to an earlier version, first follow
+[Go back to an earlier version](docs/operations/maintain.md#go-back-to-an-earlier-version)
+([SEC-108](docs/architecture/security-register.md#sec-108--a-notion-grant-or-card-could-outlive-the-request-it-was-given-for),
+[SEC-109](docs/architecture/security-register.md#sec-109--connecting-a-login-again-could-send-an-approved-notion-call-to-another-workspace)).
 
 **Fixed.** What a login's server answers a Studio or Builder coach, an
 error included, is redacted against every credential the call used, as

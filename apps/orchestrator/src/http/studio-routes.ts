@@ -6,7 +6,7 @@ import { requireVisibleGuild } from "../guilds/access.js";
 import type { AppDeps, RouteApp } from "./deps.js";
 import { HttpError } from "./errors.js";
 import { currentOrg, currentUser } from "./identity.js";
-import { GuildParams, LoginDecisionSchema, NotionWriteDecisionSchema, SessionSeqParams } from "./params.js";
+import { ContinuationSchema, GuildParams, LoginDecisionSchema, NotionWriteDecisionSchema, SessionSeqParams } from "./params.js";
 import { pipeSse } from "./sse.js";
 import {
   activityWindow,
@@ -108,6 +108,7 @@ const TargetSchema = Type.Object({
 const MessageSchema = Type.Object({
   content: Type.Optional(Type.String()),
   focus: Type.Optional(Type.Union([StudioFocusRequestSchema, Type.Null()])),
+  continuation: ContinuationSchema,
 });
 
 /** A draft's new content, over the head it was edited from; the draft itself when left out. */
@@ -207,7 +208,7 @@ export async function registerStudioRoutes(app: RouteApp, deps: AppDeps): Promis
       const org = await currentOrg(db, request, user);
       const studio: StudioService = studioOf(deps);
       const session = await studio.openSession(request.params.session_id, user, org);
-      return { connections: await listSessionConnections(studio.deps.preview, session) };
+      return { connections: await listSessionConnections(studio.deps, session, user) };
     },
   );
 
@@ -221,8 +222,8 @@ export async function registerStudioRoutes(app: RouteApp, deps: AppDeps): Promis
       const session = await studio.openSession(request.params.session_id, user, org);
       const connectionId = request.params.connection_id;
       return request.body.granted === false
-        ? await withdrawSessionConnection(studio.deps.db, session, connectionId)
-        : await grantSessionConnection(studio.deps.db, session, connectionId);
+        ? await withdrawSessionConnection(studio.deps.db, session, user, connectionId)
+        : await grantSessionConnection(studio.deps.db, session, user, connectionId);
     },
   );
 
@@ -365,8 +366,10 @@ export async function registerStudioRoutes(app: RouteApp, deps: AppDeps): Promis
       const org = await currentOrg(db, request, user);
       const studio: StudioService = studioOf(deps);
       const session = await studio.openSession(request.params.session_id, user, org);
-      const body = request.body;
-      return await studio.postMessage(session, user, body.content ?? "", body.focus);
+      const { content = "", focus, continuation } = request.body;
+      return continuation === true
+        ? await studio.postContinuation(session, user, content)
+        : await studio.postMessage(session, user, content, focus);
     },
   );
 

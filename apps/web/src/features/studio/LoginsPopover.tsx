@@ -28,7 +28,7 @@ export function LoginsPopover({ session }: LoginsPopoverProps) {
   const connections = useStudioConnections(session.id);
   const grant = useGrantStudioConnection(session.id);
   const live = session.status === "active";
-  const granted = session.granted_connection_ids.length;
+  const granted = connections.data?.filter((connection) => connection.granted).length ?? 0;
 
   return (
     <Popover>
@@ -42,8 +42,9 @@ export function LoginsPopover({ session }: LoginsPopoverProps) {
         <div className="flex flex-col gap-1">
           <span className="text-md font-semibold">What the coach may read</span>
           <span className="text-xs text-muted">
-            A granted login lets the coach call its read-only tools while it investigates. It never
-            lets the coach write: each write is a separate request you allow once.
+            A granted login lets the coach call its read-only tools while it investigates. A Notion
+            grant lasts for your current request: the coach asks again after your next message. It
+            never lets the coach write: each write is a separate request you allow once.
           </span>
         </div>
         {connections.isPending ? (
@@ -68,12 +69,17 @@ export function LoginsPopover({ session }: LoginsPopoverProps) {
                     <span className="text-xs text-muted">
                       {scopeWord[connection.owner_scope]} · {connection.status} ·{" "}
                       {connection.readable_tools.length}/{connection.tool_count} read-only
+                      {connection.grant_lasts === "request" ? " · for the current request" : ""}
                     </span>
                   </div>
                   <Button
                     variant={connection.granted ? "outline" : "primary"}
                     size="xs"
-                    disabled={!live || !connected || grant.isPending}
+                    disabled={
+                      !live ||
+                      grant.isPending ||
+                      !(connection.granted || (connected && connection.grantable))
+                    }
                     onClick={() =>
                       grant.mutate(
                         { connectionId: connection.id, granted: !connection.granted },

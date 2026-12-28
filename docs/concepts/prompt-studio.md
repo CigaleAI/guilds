@@ -64,8 +64,8 @@ and its versions, notes of the guild, its agents, and the organisation,
 the guild's short description and description, routines and the runs
 they produced, the effective prompt of the next run and of each past
 run, scripts, who wrote each file, and what each agent is offered.
-Outside data is reachable only through a login the operator grants to
-the session. [Evidence sources](#evidence-sources) lists each source
+Outside data is reachable only through a login the operator grants
+([how long a grant lasts](studio-proposals.md#login-requests)). [Evidence sources](#evidence-sources) lists each source
 and what Studio may do with it.
 
 The coach's own system message carries what every agent already
@@ -458,7 +458,7 @@ Nothing is sent until the operator sends it.
 | Scripts | agent `script` artifacts | inspect source and provenance |
 | File provenance | `file_changes` | who wrote a file and the run step that did it |
 | Access | bindings, secret grants, MCP catalog | what each agent is offered and withheld; propose an agent-level edit |
-| External data | MCP connection tools | read-only, through a login granted to the session; propose a [Notion write](studio-proposals.md#notion-writes) |
+| External data | MCP connection tools | read-only, through a granted login; propose a [Notion write](studio-proposals.md#notion-writes) |
 
 Focus is `agents.focus`. The current State preview uses a pure
 PostgreSQL projector: it starts no sandbox, syncs no connector, and

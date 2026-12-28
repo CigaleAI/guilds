@@ -238,7 +238,7 @@ function BlueprintPane({ session, pending, onPendingChange, width }: BlueprintPa
       onSuccess: () => {
         onPendingChange(emptyPendingAccess());
         const message = accessCutMessage(edits);
-        if (message) post.mutate(message);
+        if (message) post.mutate({ content: message });
       },
       onError: (error) =>
         toast({ kind: "error", title: "Couldn't save the access", description: error.message }),

@@ -20,6 +20,7 @@ import type { NotionWriteDecision, NotionWriteProposal } from "../types/notionWr
 import type {
   BuilderCapabilities,
   BuilderLoginDecision,
+  BuilderMessageInput,
   BuilderSession,
   BuilderSessionSummary,
   NewBuilderSession,
@@ -121,8 +122,8 @@ function useBuilderRefresh(id: string) {
 export function usePostBuilderMessage(id: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (content: string) =>
-      api<BuilderSession>(`${builderPath(id)}/messages`, { method: "POST", body: { content } }),
+    mutationFn: (input: BuilderMessageInput) =>
+      api<BuilderSession>(`${builderPath(id)}/messages`, { method: "POST", body: input }),
     onMutate: async () => {
       await client.cancelQueries({ queryKey: builderKeys.builder(id) });
       const previous = client.getQueryData<BuilderSession>(builderKeys.builder(id));
@@ -131,7 +132,7 @@ export function usePostBuilderMessage(id: string) {
       }
       return { previous };
     },
-    onError: (_error, _content, context) => {
+    onError: (_error, _input, context) => {
       if (context?.previous) client.setQueryData(builderKeys.builder(id), context.previous);
     },
     onSuccess: (session) => {

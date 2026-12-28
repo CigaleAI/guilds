@@ -13,7 +13,7 @@ const connection = {
 
 const proposal = {
   widget: "notion_write_proposal",
-  version: 1,
+  version: 2,
   await_operator: true,
   surface: "studio",
   session_id: "stu_1",
@@ -30,11 +30,12 @@ test("a whole Notion write proposal is read from a Studio and a Builder result",
   const widget = parseStudioWidget(JSON.stringify({ tool_message_seq: 4, ...proposal }));
   assert.equal(widget?.kind, "notion_write");
   assert.equal(isBuilderWidget({ ...proposal, surface: "builder" }), true);
+  assert.equal(isBuilderWidget({ ...proposal, version: 1, state: "expired" }), true);
 });
 
 test("a proposal the operator could not review whole is not read as one", () => {
   const partial = [
-    { ...proposal, version: 2 },
+    { ...proposal, version: 3 },
     { ...proposal, state: "granted" },
     { ...proposal, write: { operation: "delete", target_id: "x", content: "" } },
     { ...proposal, write: { operation: "create_page", target_id: "x", content: "no title" } },
@@ -55,6 +56,8 @@ test("a Builder read request needs its login and reason", () => {
     connection,
   };
   assert.equal(isBuilderWidget(request), true);
+  assert.equal(isBuilderWidget({ ...request, version: 2 }), true);
+  assert.equal(isBuilderWidget({ ...request, version: "2" }), false);
   assert.equal(isBuilderWidget({ ...request, connection: {} }), false);
 });
 

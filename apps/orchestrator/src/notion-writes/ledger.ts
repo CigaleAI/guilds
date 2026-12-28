@@ -10,15 +10,16 @@ import {
 } from "../db/conversations.js";
 import type { Queryable } from "../db/pg.js";
 import { matchingJson } from "../lib/decode.js";
+import { NOTION_AUTHORITY_VERSION } from "../notion-access/binding.js";
 import type { ConnectorLogin } from "../mcp/pool.js";
 import { connectionSummary } from "../conversation/connection-reads.js";
 import { NotionWriteError } from "./errors.js";
 import {
   ACCESS_UNAVAILABLE,
   NOTION_WRITE_TOOLS,
-  NOTION_WRITE_VERSION,
   NOTION_WRITE_WIDGET,
   NotionWriteProposal,
+  type BoundNotionWrite,
   type NotionWriteArguments,
   type NotionWriteOrigin,
   type NotionWriteSettlement,
@@ -55,7 +56,7 @@ export async function proposeNotionWrite(
   origin: NotionWriteOrigin,
   login: ConnectorLogin,
   input: NotionWriteArguments,
-): Promise<NotionWriteProposal> {
+): Promise<BoundNotionWrite> {
   const write = checkNotionWrite(input);
   const refusal = await notionWriteRefusal(db, login, write);
   if (refusal !== null) {
@@ -63,7 +64,7 @@ export async function proposeNotionWrite(
   }
   return {
     widget: NOTION_WRITE_WIDGET,
-    version: NOTION_WRITE_VERSION,
+    version: NOTION_AUTHORITY_VERSION,
     await_operator: true,
     ...origin,
     connection: connectionSummary(login),

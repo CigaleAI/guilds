@@ -571,7 +571,7 @@ test("ensureClient gmail uses the Google connectors keys and restricts scopes", 
     async saveOauthClient(): Promise<null> {
       throw new Error("gmail must not persist a catalog oauth client");
     },
-    async saveMcpConnection(): Promise<null> {
+    async saveRefreshedMcpConnection(): Promise<null> {
       return null;
     },
   };
@@ -605,7 +605,7 @@ test("ensureClient drive uses the Google connectors keys and restricts scopes", 
     async saveOauthClient(): Promise<null> {
       throw new Error("drive must not persist a catalog oauth client");
     },
-    async saveMcpConnection(): Promise<null> {
+    async saveRefreshedMcpConnection(): Promise<null> {
       return null;
     },
   };
@@ -639,7 +639,7 @@ test("ensureClient gmail without the Google connectors keys fails", async () => 
     async saveOauthClient(): Promise<null> {
       return null;
     },
-    async saveMcpConnection(): Promise<null> {
+    async saveRefreshedMcpConnection(): Promise<null> {
       return null;
     },
   };

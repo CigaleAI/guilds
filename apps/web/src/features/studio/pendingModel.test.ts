@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type {
   ConversationMessageMetadata,
+  LoginAnswer,
   StudioDraft,
   StudioMessage,
 } from "../../api/types/studio";
@@ -172,6 +173,32 @@ test("a login is granted by its answer or by the Logins popover, and is decided 
   assert.equal(granted?.decision?.accepted, true);
   assert.equal(declined?.decision?.accepted, false);
   assert.equal(popover?.decision?.accepted, true);
+});
+
+const notionLogin = (seq: number, status: LoginAnswer | null) =>
+  tool(
+    seq,
+    {
+      widget: "studio_connection_access",
+      version: 2,
+      connection: { id: "conn_1", server: { display_name: "Notion" } },
+    },
+    status && {
+      notion_access: { version: 2, status, decided_by_user_id: null, decided_at: null },
+    },
+  );
+
+test("a request to read Notion waits whatever the session was granted, and one that expired waits no more", () => {
+  const [waiting] = turnProposals([notionLogin(4, null)], [], ["conn_1"]);
+  assert.equal(waiting?.state, "open");
+  assert.equal(waiting?.login, null);
+
+  const expired = turnProposals([notionLogin(4, "expired")], [], []);
+  assert.equal(expired[0]?.state, "decided");
+  assert.equal(expired[0]?.login, "expired");
+  assert.equal(turnReply(expired), "The request to read Notion expired. Continue without it.");
+  assert.equal(turnProposals([notionLogin(4, "granted")], [], [])[0]?.decision?.accepted, true);
+  assert.equal(turnProposals([notionLogin(4, "withdrawn")], [], [])[0]?.decision?.accepted, false);
 });
 
 test("a draft's head follows the operator's edits, not a later coach draft", () => {

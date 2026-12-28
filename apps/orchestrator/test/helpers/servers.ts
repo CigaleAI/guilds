@@ -1,5 +1,5 @@
 import { loadConnector, type LoadedConnector } from "../../src/connectors/servers.js";
-import type { McpConnectionRow } from "../../src/db/mcp.js";
+import { INITIAL_LOGIN_GENERATION, type McpConnectionRow } from "../../src/db/mcp.js";
 import type { Manifest } from "../../src/db/schema/index.js";
 import { WITH_QUOTES } from "./quotes.js";
 
@@ -50,6 +50,7 @@ export function connectionRow(overrides: Partial<McpConnectionRow> = {}): McpCon
     nonce: Buffer.alloc(0),
     oauth_state: null,
     settings: {},
+    login_generation: INITIAL_LOGIN_GENERATION,
     created_at: STAMP,
     updated_at: STAMP,
     rotated_at: STAMP,

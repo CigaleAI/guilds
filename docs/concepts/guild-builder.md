@@ -9,7 +9,7 @@ result is a draft recipe you review, approve, and deploy.
 
 The Builder is a design surface only. The coach never creates a live
 agent and never holds a credential. It reads Notion only through a
-login you grant to the session, and writes there only what you allow,
+login you grant for your current request, and writes there only what you allow,
 one write at a time.
 **Deploy guild** hands the recipe to the same
 [apply](applying-recipes.md) flow as the Recipes library.
@@ -154,8 +154,9 @@ for them:
 - A **question card** offers options plus **Other**, and sends every
   answer at once.
 - A **read access card** names a Notion login and why the coach wants
-  to read through it. **Grant read access** lasts for this session
-  only and never includes writes.
+  to read through it. **Grant read access** lasts for your current
+  request: your next message to the coach ends it, and so does
+  connecting the login again. It never includes writes.
 - A **Notion write card** shows one write whole: the login, the
   operation, the page id, the title and content, and the reason.
   **Allow once** writes to Notion immediately, outside Guilds;
@@ -196,7 +197,7 @@ The coach's spend counts toward the organisation's usage. Settings ›
 | Coach writes | Refused when every role has an empty Task, or when they drop roles from a roster of two or more |
 | Connectors | Only those in the catalog; never invented |
 | Credentials | The coach never holds one |
-| Reading a login | Only the platform's Notion connector, on a login of the organisation or the platform, granted to the session; only its read-only tools |
+| Reading a login | Only the platform's Notion connector, on a login of the organisation or the platform, granted for the current request; only its read-only tools |
 | Writing to Notion | One proposal per write, each allowed once by the operator |
 | Logins in chat | An organisation login connects in the chat. A guild or agent login is chosen in the chat and connected on the apply checklist. Browser logins happen on the live agent after apply |
 
@@ -349,7 +350,7 @@ Approve assigns looks too when a role still lacks one.
 | `builder_search_capabilities` | Search connector copy and canonical tool names |
 | `builder_describe_server` | One published connector's catalog record |
 | `builder_search_connected` | Search an organisation-connected workspace (Notion databases and pages) |
-| `builder_request_connection_access` | Chat widget: read access to one Notion login for this session |
+| `builder_request_connection_access` | Chat widget: read access to one Notion login for the current request |
 | `builder_call_connection_tool` | Call one read-only tool on a granted login; the result is redacted, capped at 64 KiB, and wrapped as untrusted evidence |
 | `builder_propose_notion_write` | Chat widget: one Notion write for the operator to allow once ([Notion write proposals](studio-proposals.md#notion-write-proposals)) |
 | `builder_ask_org_connection` | Chat widget: connect one published connector to the organisation now |
@@ -429,8 +430,10 @@ available to this Builder session`, so the refusal tells nothing
 about it.
 
 The logins a session reads through are the granted requests in its own
-messages. Each read and each write checks the login again. Grants stop
-applying when the session is no longer active, or once its recipe is
+messages, each bound to the operator's current request and to the
+login's sign-in ([Notion
+authority](studio-proposals.md#notion-authority)). Each read and each
+write checks the login again. Grants also stop applying when the session is no longer active, or once its recipe is
 applied, even if that apply is aborted. They do not reach the created
 guild, Studio, or another session, and the recipe holds none of them.
 
@@ -470,8 +473,8 @@ The first message (`seq` 0) is the system prompt, refreshed each
 generation.
 
 A read access request is a `builder_messages` tool row; its answer is
-in the row's metadata as `access_status` (`granted` | `declined`),
-`access_resolved_at`, and `resolved_by_user_id`. A Notion write is kept
+in the row's metadata as `notion_access` ([Notion
+authority](studio-proposals.md#notion-authority)). A Notion write is kept
 in the content of its own row ([Storage](studio-proposals.md#storage)).
 
 The schema allows `status=archived` and `archived_at`. No route sets
@@ -537,6 +540,10 @@ GET    /api/builder/servers/:server_ref
   string and `temperature` a number; a message's `content` is a
   string, and a recipe write takes a number `expected_body_version`.
   Another type is 422 naming the field.
+- A message sent with `continuation: true` after a card was decided
+  goes on with the [current
+  request](studio-proposals.md#notion-authority); any other starts a new
+  one.
 - Posting an empty message is 422. Posting to a session that is not
   active is 409. Posting while the coach generates is 409 `builder
   session is already generating`. At the box's generation cap it is
@@ -548,7 +555,7 @@ GET    /api/builder/servers/:server_ref
   slot.
 - `POST …/logins/:seq` answers the read access request at that message
   and returns the session. A message that is not one is 404; an answered
-  request is 409; granting a login the session may not use is 422.
+  or expired request is 409; granting a login the session may not use is 422.
 - `POST …/notion-writes/:seq` behaves like
   [Studio's](studio-proposals.md#http).
 - `review`, `access`, `validate`, and `publish` behave like the recipe

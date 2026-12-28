@@ -9,7 +9,7 @@ import {
   type ConversationUsageRow,
 } from "../db/conversations.js";
 import { getGuild, type GuildRow } from "../db/guilds.js";
-import type { OrgMembershipRow } from "../db/orgs.js";
+import { getMembership, type OrgMembershipRow } from "../db/orgs.js";
 import type { Queryable } from "../db/pg.js";
 import type { CoachSessionConfig, StudioSourceGuild } from "../db/schema/index.js";
 import { getStudioSession, updateStudioSession, type StudioSessionRow } from "../db/studio.js";
@@ -68,6 +68,26 @@ export async function readOwnedSession(
   return session;
 }
 
+/** The session as it stands now, or null when `user` can no longer act on it. */
+export async function rereadOwnedSession(
+  db: Queryable,
+  session: Pick<StudioSessionRow, "id" | "org_id">,
+  user: UserRow,
+): Promise<StudioSessionRow | null> {
+  const org = await getMembership(db, session.org_id, user.id);
+  if (org === null) {
+    return null;
+  }
+  try {
+    return await readOwnedSession(db, session.id, user, org);
+  } catch (error) {
+    if (error instanceof StudioNotFoundError) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 /** Records an active session whose source guild is gone as blocked, and returns it so; any other session as it is. */
 export async function blockOrphanedSession(db: Queryable, session: StudioSessionRow): Promise<StudioSessionRow> {
   if (session.source_guild_id || session.status !== "active") {
@@ -88,7 +108,7 @@ export function assertLive(session: StudioSessionRow): asserts session is LiveSt
   }
 }
 
-/** The logins the session's coach may read through. */
+/** The logins the session's coach may read through for as long as the session lasts. None on Notion counts: those are granted one request at a time. */
 export function grantedConnectionIds(session: StudioSessionRow): string[] {
   const raw = session.granted_connection_ids;
   return Array.isArray(raw) ? raw.map((id) => String(id)) : [];

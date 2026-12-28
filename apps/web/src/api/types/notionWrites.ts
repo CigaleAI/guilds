@@ -31,7 +31,8 @@ export type NotionWriteOutcome = {
 
 export type NotionWriteProposal = {
   widget: "notion_write_proposal";
-  version: 1;
+  /** 2 is bound to the request and sign-in it was made for; the server closes a version 1 that is still pending. */
+  version: 1 | 2;
   await_operator: true;
   surface: "studio" | "builder";
   session_id: string;

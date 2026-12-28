@@ -408,4 +408,5 @@ Guild-shared connections are shared agency. Every inheriting member
 acts as that account.
 
 Prompt Studio calls a connection's tools only after the operator
-grants that login to the session, and only read-only tools.
+grants that login, and only read-only tools ([how long a grant
+lasts](../concepts/studio-proposals.md#login-requests)).

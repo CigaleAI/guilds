@@ -1,5 +1,5 @@
 import { mcpSchema } from "./tools.js";
-import { markDisconnected, mcpDatabase, storedLogin, type McpDatabase } from "./database.js";
+import { authorisedLogin, markDisconnected, mcpDatabase, type McpDatabase } from "./database.js";
 import type { UsedCredentials } from "./login-auth.js";
 import type { McpPool, McpToolCall } from "./pool.js";
 import { isReadOnlyRemote, type LoadedConnector } from "../connectors/servers.js";
@@ -87,15 +87,15 @@ export async function currentTools(
 
 /**
  * Calls a tool on a connection through the pool, and answers its result as text. A connection
- * that is gone throws `McpDisconnectedError`; a connector that is gone throws `McpError`. Every
- * secret the call runs with is added to `used`.
+ * that is gone throws `McpDisconnectedError`; a connector that is gone throws `McpError`, as does a
+ * login that has left the generation the call names. Every secret the call runs with is added to `used`.
  */
 export async function callTool(
   pool: Pick<McpPool, "call" | "database">,
   call: McpToolCall,
   used?: UsedCredentials,
 ): Promise<string> {
-  const { connection, server } = await storedLogin(pool.database, call.connectionId);
+  const { connection, server } = await authorisedLogin(pool.database, call);
   return pool.call(connection, server, { tool: call.tool, arguments: call.arguments, caller: call.caller }, used);
 }
 

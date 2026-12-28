@@ -5,6 +5,7 @@ import type {
   DraftWidget,
   EditKind,
   EditWidget,
+  LoginAnswer,
   StudioDraft,
   StudioMessage,
   StudioWidget,
@@ -16,7 +17,13 @@ import {
   editTargetLabel,
   widgetOf,
 } from "./chatModel";
-import { batchReply, connectionLabel, type RequestDecision } from "../coach/decisions";
+import {
+  batchReply,
+  connectionLabel,
+  loginAnswer,
+  loginDecision,
+  type RequestDecision,
+} from "../coach/decisions";
 import { notionWriteDecision, notionWriteLabel } from "../coach/notionWriteModel";
 import type { StudioSearch, StudioSection } from "./location";
 
@@ -42,9 +49,14 @@ export type Proposal = {
   alone: boolean;
   /** The draft version the operator decides, for a draft. */
   draft: StudioDraft | null;
+  /** Where the request stands once it no longer waits, for a login. */
+  login: LoginAnswer | null;
 };
 
-type Settled = Pick<Proposal, "state" | "decision"> & { draft?: StudioDraft | null };
+type Settled = Pick<Proposal, "state" | "decision"> & {
+  draft?: StudioDraft | null;
+  login?: LoginAnswer;
+};
 
 const open: Settled = { state: "open", decision: null };
 
@@ -75,13 +87,10 @@ function loginState(
   granted: readonly string[],
 ): Settled {
   const id = widget.connection.id;
-  if (metadata.access_status === "granted" || (id && granted.includes(id))) {
-    return { state: "decided", decision: acceptedDecision(widget) };
-  }
-  if (metadata.access_status === "declined") {
-    return { state: "decided", decision: declinedDecision(widget) };
-  }
-  return open;
+  const inSession = widget.version === undefined && id !== undefined && granted.includes(id);
+  const login = loginAnswer(metadata) ?? (inSession ? "granted" : null);
+  if (login === null) return open;
+  return { state: "decided", decision: loginDecision(widget.connection, login), login };
 }
 
 /**
@@ -245,6 +254,7 @@ export function proposalsOf(
       state: settled.state,
       decision: settled.decision,
       draft: settled.draft ?? null,
+      login: settled.login ?? null,
     };
   });
 }

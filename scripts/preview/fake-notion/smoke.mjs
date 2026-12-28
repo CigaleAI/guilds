@@ -49,10 +49,10 @@ async function openSession(surface, guildId) {
   const { id } = await send("POST", `${base}/api/${surface}/sessions`, body);
   const url = `${base}/api/${surface}/sessions/${id}`;
 
-  /** Sends `content`, waits for the turn to end, and returns its tool result and its reply. */
-  async function say(content) {
+  /** Sends `message`, waits for the turn to end, and returns its tool result and its reply. */
+  async function take(message) {
     const before = (await send("GET", `${url}/messages`)).length;
-    await send("POST", `${url}/messages`, { content });
+    await send("POST", `${url}/messages`, message);
     while ((await send("GET", url)).generation_state !== "idle") {
       await sleep(100);
     }
@@ -66,16 +66,25 @@ async function openSession(surface, guildId) {
     };
   }
 
-  /** Has the coach ask to read through a login, and grants it. */
+  /** Asks for `content` as a new request. */
+  const say = (content) => take({ content });
+
+  /** Has the coach ask to read through a login first, and grants it. */
   async function grant(directive = "fake: request") {
     const { seq, result } = await say(directive);
     assert.equal(result.widget, `${surface}_connection_access`, JSON.stringify(result));
     await send("POST", `${url}/logins/${seq}`, { decision: "grant" });
   }
 
+  /** Runs `directive` in a request of its own that is granted the read first. */
+  async function sayGranted(directive) {
+    await grant(`fake: request\n${directive}`);
+    return take({ content: "Granted. Continue.", continuation: true });
+  }
+
   /** Has the coach propose the write `directive` names, and returns the seq it waits at. */
   async function propose(directive) {
-    const { seq, result } = await say(directive);
+    const { seq, result } = await sayGranted(directive);
     assert.equal(result.state, "pending", JSON.stringify(result));
     return seq;
   }
@@ -90,17 +99,19 @@ async function openSession(surface, guildId) {
     return settle(await propose(directive), decision);
   }
 
-  return { url, say, grant, propose, settle, decide };
+  return { url, say, grant, sayGranted, propose, settle, decide };
 }
 
 /** Reads, creates once and appends once on `surface`, each write sent exactly once. */
 async function walkWrites(surface, session) {
   const denied = await session.say(`fake: fetch ${PARENT_PAGE_ID}`);
   assert.equal(denied.result.error, "access_required");
-  await session.grant();
-  const read = await session.say(`fake: fetch ${PARENT_PAGE_ID}`);
+  const read = await session.sayGranted(`fake: fetch ${PARENT_PAGE_ID}`);
   assert.match(read.result.content, /test-preview-parent/);
   step(`${surface} reads after the grant`, read.reply.replaceAll("\n", " ").slice(0, 160));
+  const next = await session.say(`fake: fetch ${PARENT_PAGE_ID}`);
+  assert.equal(next.result.error, "access_required");
+  step(`${surface} reads in the next request`, next.result.error);
 
   const calls = await callsOf(async () => {
     const created = await session.decide(
@@ -174,7 +185,7 @@ const studio = await openSession("studio", guild.id);
 await walkWrites("studio", studio);
 
 const mutating = await callsOf(async () => {
-  const { result } = await studio.say("fake: write-tool");
+  const { result } = await studio.sayGranted("fake: write-tool");
   assert.match(result.error, /not read-only/);
   step("write tool through the read grant", result.error);
 });

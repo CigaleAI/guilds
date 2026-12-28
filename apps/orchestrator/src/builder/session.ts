@@ -4,8 +4,10 @@
 import type pg from "pg";
 import { ConversationError } from "../conversation/errors.js";
 import { getBuilderSession, lockBuilderSession, type BuilderSessionRow } from "../db/builder.js";
+import { getMembership } from "../db/orgs.js";
 import { type Queryable, withTransaction } from "../db/pg.js";
 import { recipeHasApply } from "../db/recipe-applies.js";
+import type { UserRow } from "../db/users.js";
 
 /** The session `sessionId` names when it is `userId`'s own in `orgId`; a 404 ConversationError otherwise. */
 export async function readOwnedBuilderSession(
@@ -22,6 +24,25 @@ export async function readOwnedBuilderSession(
     throw new ConversationError(404, "builder session not found");
   }
   return session;
+}
+
+/** The session as it stands now, or null when `user` can no longer act on it. */
+export async function rereadOwnedBuilderSession(
+  db: Queryable,
+  session: Pick<BuilderSessionRow, "id" | "org_id">,
+  user: UserRow,
+): Promise<BuilderSessionRow | null> {
+  if ((await getMembership(db, session.org_id, user.id)) === null) {
+    return null;
+  }
+  try {
+    return await readOwnedBuilderSession(db, session.id, user.id, session.org_id);
+  } catch (error) {
+    if (error instanceof ConversationError) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 /** Runs `fn` in a transaction that holds the session's lock, with the session as it was locked. */

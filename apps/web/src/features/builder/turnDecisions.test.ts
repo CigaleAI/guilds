@@ -71,6 +71,16 @@ test("the coach is answered once every login and write of its turn is decided", 
   assert.match(settled.reply ?? "", /Granted read access to Notion\. Declined the Notion write/);
 });
 
+test("a login request that expired waits on nothing and is no grant", () => {
+  const expired = builderTurn([
+    access(2, {
+      notion_access: { version: 2, status: "expired", decided_by_user_id: null, decided_at: null },
+    }),
+  ]);
+  assert.equal(expired.open, 0);
+  assert.match(expired.reply ?? "", /The request to read Notion expired\./);
+});
+
 test("an open question of the same turn is answered by its own message", () => {
   assert.equal(builderTurn([write(2, "succeeded"), question(3)]).reply, null);
   assert.deepEqual(builderTurn([question(3)]), { key: null, open: 1, reply: null });

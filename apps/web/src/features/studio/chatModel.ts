@@ -1,5 +1,4 @@
 import type {
-  AccessWidget,
   DraftWidget,
   EditKind,
   EditTarget,
@@ -9,7 +8,7 @@ import type {
   StudioWidget,
 } from "../../api/types/studio";
 import { parseStudioWidget } from "../../api/wire";
-import { loginDecision, type RequestDecision } from "../coach/decisions";
+import type { RequestDecision } from "../coach/decisions";
 
 /**
  * What an edit changes, in words: "wallet · Memory", "wallet · access", "wallet · Daily sweep", a
@@ -58,20 +57,14 @@ export function draftDecision(widget: DraftWidget, outcome: DraftOutcome): Reque
   return { accepted: outcome !== "discarded", line: DRAFT_LINES[outcome](widget.agent.name) };
 }
 
-/** One request's answer when it went through: an edit applied, or a login granted. */
-export function acceptedDecision(widget: EditWidget | AccessWidget): RequestDecision {
-  if (widget.kind === "edit") {
-    return { accepted: true, line: `Applied the edit to ${editTargetLabel(widget.edit)}.` };
-  }
-  return loginDecision(widget.connection, true);
+/** An edit's answer when it was applied. */
+export function acceptedDecision(widget: EditWidget): RequestDecision {
+  return { accepted: true, line: `Applied the edit to ${editTargetLabel(widget.edit)}.` };
 }
 
-/** One request's answer when it was turned down: an edit or a login declined. */
-export function declinedDecision(widget: EditWidget | AccessWidget): RequestDecision {
-  if (widget.kind === "edit") {
-    return { accepted: false, line: `Declined the edit to ${editTargetLabel(widget.edit)}.` };
-  }
-  return loginDecision(widget.connection, false);
+/** An edit's answer when it was turned down. */
+export function declinedDecision(widget: EditWidget): RequestDecision {
+  return { accepted: false, line: `Declined the edit to ${editTargetLabel(widget.edit)}.` };
 }
 
 /** A tool result that asks the operator to decide: an edit to apply, a login to grant, a draft. */

@@ -475,6 +475,25 @@ is used, which is enough for loopback. Notion rejects a non-loopback
 A refresh uses the stored client. `invalid_grant` marks the login
 disconnected.
 
+### Login generation
+
+A login keeps its id when it is connected again, though its credentials
+may then belong to another account or workspace. Its generation tells the
+two apart. It is an opaque value under the key `login_generation` of
+`mcp_connections.settings`; a login without the key is in the generation
+`initial`.
+
+| Write | Generation |
+| --- | --- |
+| A new login, or one connected or signed in again | A new one, in the same statement as the credentials |
+| A token refresh, a settings save, a repository or folder pick | Unchanged |
+
+A refresh is stored only while the login is still in the generation that
+was refreshed, so a late one does not overwrite a new sign-in. The key is
+never in what the API returns, and a settings save that names it does not
+change it. The coaches' Notion grants and write proposals are bound to it
+([Notion authority](../concepts/studio-proposals.md#notion-authority)).
+
 ## The catalog in Admin
 
 `GET /api/mcp/servers` lists the servers the caller's organisation

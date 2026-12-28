@@ -47,7 +47,7 @@ its real address back. The proxy refuses that address, so calls fail
 and none reaches Notion. Start the preview again to restore the
 fake.
 
-### Inherited login and session grant
+### Inherited login and request grant
 
 `conn_previewfakenotion` is an organisation login, so every guild in
 the preview inherits it: the Notion card on a guild's **Tools** page
@@ -55,16 +55,28 @@ reads "Active via org". That lets the guild's agents use the login. It
 grants a coach nothing.
 
 A Studio or Builder coach reads through the login only after you grant
-it in that session. A Studio grant ends with its session. A Builder
-grant ends with its session, or earlier, when the session's recipe is
-applied. It reaches neither the guild the recipe creates nor any
-Studio session.
+it, and for your current request only: your next message ends the grant
+([Login requests](../concepts/studio-proposals.md#login-requests)). A
+Builder grant also ends when the session's recipe is applied. It reaches
+neither the guild the recipe creates nor any Studio session.
+
+The login of the server `notion_hq` is not of the platform's Notion
+connector. In Studio, its grant lasts for the session.
 
 ## Directives
 
 The coach does what your message says, and nothing else. It makes one
-tool call for a directive, then replies with the first 600 characters
-of the result.
+tool call for each directive, then replies with the first 600 characters
+of the last result.
+
+A message can hold several directives, one per line. After a card, the
+coach makes the next call once you decide it. Start with `fake: request`
+to read or write within the grant it asks for:
+
+```text
+fake: request
+fake: fetch 7e570000-0000-4000-8000-000000000001
+```
 
 | Message | The coach |
 | --- | --- |
@@ -77,8 +89,9 @@ of the result.
 | Anything else | Lists the directives and the page ids |
 
 `fake[<connection id>]: …` does the same with another login. After
-you decide a card, the page sends the coach a message of its own, and
-the coach answers it with the list.
+you decide a card, the page sends the coach a message of its own. The
+coach goes on with the next directive, or answers with the list when
+none is left.
 
 Two words in a write's title or content lose its answer. The fake
 applies the write, then:
@@ -112,21 +125,26 @@ Choose **Start a session** in Studio, with the guild `preview` and
 the coach model `local/fake-coach`.
 
 1. **Read.** Send `fake: fetch 7e570000-0000-4000-8000-000000000001`:
-   the result is `access_required`. Send `fake: request`, choose
-   **Grant read access**, and send the fetch again: the coach replies
-   with the page.
-2. **Create once.** Send
+   the result is `access_required`. Send `fake: request` with the fetch
+   on the next line, and choose **Grant read access**: the coach replies
+   with the page. Send the fetch alone again: the result is
+   `access_required`, since it is a new request.
+
+   Each step below that says "with a grant" starts the same way: send
+   `fake: request` with the directive on the next line, and choose
+   **Grant read access**.
+2. **Create once.** With a grant, send
    `fake: create 7e570000-0000-4000-8000-000000000001 test-page | Hello.`
    The card shows the whole write. Choose **Allow once**: it reads
    "Written to Notion". The log's `notion-create-pages` call shows
    the new page's title.
-3. **Append once.** Send
+3. **Append once.** With a grant, send
    `fake: append 7e570000-0000-4000-8000-000000000002 | One line.` and
    choose **Allow once**. The log's `by_tool` shows
    `notion-create-pages` 1 and `notion-update-page` 1.
-4. **Decline.** Send the append again and choose **Decline**. The log
+4. **Decline.** With a grant, send the append again and choose **Decline**. The log
    does not change.
-5. **A read grant does not write.** Send `fake: write-tool`. The
+5. **A read grant does not write.** With a grant, send `fake: write-tool`. The
    result says the tool is not read-only, and the log does not change.
 6. **Another server named Notion.** Send
    `fake[conn_previewspoofnotion]: request` and grant the read. Then
@@ -134,7 +152,10 @@ the coach model `local/fake-coach`.
    `fake[conn_previewspoofnotion]: create 7e570000-0000-4000-8000-000000000001 test-page | No.`
    The result says the login is not of the platform's Notion
    connector. There is no card, and the log does not change.
-7. **Lost answer.** Send
+7. **A new message expires the card.** With a grant, send the append
+   again, then send `hello` without deciding. The card reads "Expired:
+   access unavailable", and the log does not change.
+8. **Lost answer.** With a grant, send
    `fake: append 7e570000-0000-4000-8000-000000000002 | test-timeout`
    and choose **Allow once**. After 90 seconds the card reads
    "Uncertain: check Notion". The log has one call, `held`.
@@ -143,8 +164,7 @@ the coach model `local/fake-coach`.
 
 Open the Builder and choose `local/fake-coach` as **Coach**.
 
-1. Send `fake: request`, choose **Grant read access**, then fetch,
-   create, and append as in Studio. The log shows one create and one
+1. Fetch, create, and append as in Studio, each with a grant. The log shows one create and one
    append.
 2. Send `fake[conn_previewspoofnotion]: request`. The Builder refuses
    the login.
@@ -198,8 +218,7 @@ Do this part last: it ends the fake login for the rest of the preview.
 Start the preview again to restore it.
 
 1. Open two windows side by side: a Studio session, and a Builder
-   session whose recipe was not applied. Grant the login in each, then
-   send
+   session whose recipe was not applied. In each, with a grant, send
    `fake: create 7e570000-0000-4000-8000-000000000001 test-disconnected | No.`
    Decide neither card.
 2. Empty the call log. In a third window, open **Settings › Tools**

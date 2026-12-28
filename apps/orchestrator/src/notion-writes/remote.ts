@@ -37,6 +37,9 @@ export function notionWriteCall(write: NotionWrite): NotionWriteCall {
   };
 }
 
+/** Why a login of any other connector takes no Notion write, an organisation's own server named Notion included. */
+export const NOT_PLATFORM_NOTION = "connection is not a login of the platform's Notion connector";
+
 /** Why `login` cannot take `write` now, or null when it can. */
 export async function notionWriteRefusal(
   db: Queryable,
@@ -44,7 +47,7 @@ export async function notionWriteRefusal(
   write: NotionWrite,
 ): Promise<string | null> {
   if (!isVerifiedNotion(login.server)) {
-    return "connection is not a login of the platform's Notion connector";
+    return NOT_PLATFORM_NOTION;
   }
   if (login.connection.status !== "connected") {
     return `connection is ${login.connection.status}`;
@@ -54,7 +57,10 @@ export async function notionWriteRefusal(
   return listed.some((row) => row.remote_name === tool) ? null : `tool ${tool} is not listed on this connection`;
 }
 
-/** Sends `write` once through `login` and says how it ended. It is never sent again, whatever the answer. */
+/**
+ * Sends `write` once through `login`, on the sign-in it was allowed on, and says how it ended. It is
+ * never sent again, whatever the answer.
+ */
 export async function sendNotionWrite(
   mcp: Pick<McpPool, "callOnce" | "database">,
   login: ConnectorLogin,
@@ -67,6 +73,7 @@ export async function sendNotionWrite(
       {
         ...notionWriteCall(write),
         connectionId: login.connection.id,
+        loginGeneration: login.connection.login_generation,
         caller: OPERATOR_CALLER,
       },
       used,

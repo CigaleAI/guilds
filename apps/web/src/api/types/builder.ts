@@ -97,6 +97,13 @@ export type AnyConnectWidget = ConnectWidgetFields & {
 /** A widget that asks the operator for a login (builder/widgets.ts). */
 export type ConnectWidget = OrgConnectWidget | AnyConnectWidget;
 
+/** The operator's message to the coach. */
+export type BuilderMessageInput = {
+  content: string;
+  /** Set on the reply that carries the coach on with the request whose cards were answered. */
+  continuation?: true;
+};
+
 /** One choice of a question card (builder/widgets.ts). */
 export type QuestionOption = { id: string; label: string; description: string };
 
@@ -121,6 +128,8 @@ export type QuestionWidget = {
 /** A login the coach asks to read through during design (builder/connections.ts). */
 export type BuilderAccessWidget = {
   widget: "builder_connection_access";
+  /** 2 when a grant lasts for the operator's current request; without it, for the session. */
+  version?: number;
   await_operator: true;
   title: string;
   reason: string;

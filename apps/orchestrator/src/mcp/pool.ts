@@ -33,7 +33,7 @@ import { redact } from "../secrets/index.js";
 import { McpCallNotSentError, McpDisconnectedError, McpError, McpRpcError } from "./errors.js";
 import { listedFromRows, remoteConnectorTool, type ListedTool } from "./tools.js";
 import { CALL_TOOL_TIMEOUT_MS, McpSession, publicOnly, type ToolAnswer } from "./session.js";
-import { mcpDatabase, storedLogin, type McpDatabase } from "./database.js";
+import { authorisedLogin, mcpDatabase, type CalledLogin, type McpDatabase } from "./database.js";
 import {
   connectionCredentials,
   credentialToken,
@@ -100,8 +100,8 @@ export const OPERATOR_CALLER: McpCaller = { orgId: null, workspaceDir: null };
 /** A call of one of a login's remote tools: its name on the remote, its arguments, and who calls it. */
 export type RemoteCall = { tool: string; arguments: JsonObject; caller: McpCaller };
 
-/** A call of a connection's tool: the connection, the tool's remote name, its arguments, and who calls it. */
-export type McpToolCall = RemoteCall & { connectionId: string };
+/** A call of a connection's tool: the login it is authorised on, the tool's remote name, its arguments, and who calls it. */
+export type McpToolCall = RemoteCall & CalledLogin;
 
 /**
  * How a login's tools are listed: `force` lists them again however fresh the stored listing is,
@@ -112,8 +112,14 @@ export type ToolListing = { force?: boolean; validate?: boolean };
 /** A search for a settings property's values: the property marked `x-lookup`, and the text searched for. */
 export type SettingsLookup = { property: string; q: string };
 
-/** A pooled session, the credential it sends, and when that expires. */
-type PooledSession = { session: McpSession; token: string; expiresAt: number | null };
+/** A pooled session, the credential it sends, when that expires, and the login generation it was opened in. */
+type PooledSession = { session: McpSession; token: string; expiresAt: number | null; loginGeneration: string };
+
+/** Whether `pooled` still speaks for `connection`: opened in the generation the login is in, on a credential that is not about to expire. */
+function sessionServes(pooled: PooledSession, connection: McpConnectionRow): boolean {
+  const fresh = pooled.expiresAt === null || pooled.expiresAt - Date.now() > TOKEN_REFRESH_MS;
+  return fresh && pooled.loginGeneration === connection.login_generation;
+}
 
 /** What a failure of adapter code leaves as: `cause`, the value thrown, as an `McpError` when it is a `ConnectorError`. */
 function translateConnectorError(cause: unknown): unknown {
@@ -188,8 +194,8 @@ export class McpPool {
   readonly database: McpDatabase;
 
   /**
-   * The login's pooled session, reopened once the credential it sends is within `TOKEN_REFRESH_MS` of
-   * expiry. That credential, which may be older than the one `connection` holds, is added to `used`.
+   * The login's pooled session, reopened once the login is reconnected or the credential it sends is
+   * within `TOKEN_REFRESH_MS` of expiry. That credential, which may be older than the one `connection` holds, is added to `used`.
    */
   session: (connection: McpConnectionRow, server: LoadedConnector, used?: UsedCredentials) => Promise<McpSession>;
 
@@ -202,13 +208,18 @@ export class McpPool {
     this.session = async (connection, server, used) => {
       const connectionId = connection.id;
       const current = this.sessions.get(connectionId);
-      if (current && (current.expiresAt === null || current.expiresAt - Date.now() > TOKEN_REFRESH_MS)) {
+      if (current && sessionServes(current, connection)) {
         used?.add(current.token);
         return current.session;
       }
       const auth = await resolveSessionAuth(this, connection, server);
       const opened = new McpSession(serverUrl(server), auth.headers, this.endpointFetch);
-      this.sessions.set(connectionId, { session: opened, token: auth.token, expiresAt: auth.expiresAt });
+      this.sessions.set(connectionId, {
+        session: opened,
+        token: auth.token,
+        expiresAt: auth.expiresAt,
+        loginGeneration: connection.login_generation,
+      });
       used?.add(auth.token);
       return opened;
     };
@@ -497,7 +508,7 @@ export class McpPool {
 
   /**
    * Calls a connection's tool with a single `tools/call`, and answers its result with its error
-   * status. The login is read again, its cap checked, its credential refreshed and its session
+   * status. The login is read again, its generation and its cap checked, its credential refreshed and its session
    * started anew before the call; a failure up to there is an `McpCallNotSentError`. Once the call
    * is sent, no answer or failure sends it again, and it counts as `call` counts it. Every secret
    * the call runs with is added to `used`.
@@ -523,7 +534,7 @@ export class McpPool {
     used: UsedCredentials | undefined,
   ): Promise<{ session: McpSession; server: LoadedConnector; metered: string | null }> {
     try {
-      const { connection, server } = await storedLogin(this.database, call.connectionId);
+      const { connection, server } = await authorisedLogin(this.database, call);
       const metered = meteredOrg(connection, call.caller);
       const refusal = await this.overCap(metered, server);
       if (refusal !== null) {

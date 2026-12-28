@@ -2,13 +2,13 @@ import { useMemo, useState } from "react";
 import { useCancelBuilder, usePostBuilderMessage } from "../../api/queries/builder";
 import type { LiveTurn } from "../../api/liveTurn";
 import type { StudioMessage } from "../../api/types/studio";
-import type { BuilderSession, BuilderWidget } from "../../api/types/builder";
+import type { BuilderMessageInput, BuilderSession, BuilderWidget } from "../../api/types/builder";
 import { Button, Composer, Banner, toast, type SendOutcome } from "@guildsrun/ui";
 import type { FlowSegment } from "../agent/runs/runFlowModel";
 import { CoachLog, type CoachRow } from "../coach/CoachLog";
 import { answered } from "../coach/coachRows";
+import { loginAnswer } from "../coach/decisions";
 import { AccessCard, ConnectCard, NotionWriteCard, QuestionCard } from "./BuilderWidgets";
-import { builderDecision } from "./turnDecisions";
 import { useBuilderTurn } from "./useBuilderTurn";
 import { pendingQuestions, widgetOf } from "./widgets";
 
@@ -53,8 +53,8 @@ export function BuilderChat({ session, messages, live }: BuilderChatProps) {
    * A message or a card's reply: the coach has it once the post succeeds; a refused post shows
    * its error.
    */
-  const send = (content: string): Promise<SendOutcome> =>
-    post.mutateAsync(content).then(
+  const deliver = (message: BuilderMessageInput): Promise<SendOutcome> =>
+    post.mutateAsync(message).then(
       (): SendOutcome => "delivered",
       (error: Error): SendOutcome => {
         refused(error);
@@ -62,7 +62,9 @@ export function BuilderChat({ session, messages, live }: BuilderChatProps) {
       },
     );
 
-  const turn = useBuilderTurn(session.id, messages ?? noMessages, idle, send);
+  const send = (content: string) => deliver({ content });
+
+  const turn = useBuilderTurn(session.id, messages ?? noMessages, idle, deliver);
 
   const widgetOfCall = (result: CoachRow, widget: BuilderWidget, rows: readonly CoachRow[]) => {
     const seq = result.seq;
@@ -81,7 +83,7 @@ export function BuilderChat({ session, messages, live }: BuilderChatProps) {
             key={key}
             {...decide}
             widget={widget}
-            decision={builderDecision(widget, result.metadata)}
+            login={loginAnswer(result.metadata)}
             onAnswer={(accept) => turn.answerLogin(seq, accept)}
           />
         );

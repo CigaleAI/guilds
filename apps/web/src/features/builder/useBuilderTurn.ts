@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useAnswerBuilderLogin, useDecideBuilderNotionWrite } from "../../api/queries/builder";
+import type { BuilderMessageInput } from "../../api/types/builder";
 import type { StudioMessage } from "../../api/types/studio";
 import { toast } from "@guildsrun/ui";
 import { useCarryOnWhenSettled } from "../coach/useCarryOnWhenSettled";
@@ -26,13 +27,13 @@ export function useBuilderTurn(
   sessionId: string,
   messages: readonly StudioMessage[],
   idle: boolean,
-  send: (content: string) => Promise<unknown>,
+  send: (message: BuilderMessageInput) => Promise<unknown>,
 ): BuilderTurn {
   const login = useAnswerBuilderLogin(sessionId);
   const write = useDecideBuilderNotionWrite(sessionId);
   const turn = useMemo(() => builderTurn(messages), [messages]);
   const carryOn = () => {
-    if (turn.reply !== null) void send(turn.reply);
+    if (turn.reply !== null) void send({ content: turn.reply, continuation: true });
   };
   useCarryOnWhenSettled(turn, idle, carryOn);
   return {

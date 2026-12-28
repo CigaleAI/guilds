@@ -113,6 +113,15 @@ export class MemoryMcpDatabase implements McpDatabase {
     return saved;
   }
 
+  async saveRefreshedMcpConnection(
+    refreshed: Pick<McpConnectionRow, "id" | "login_generation">,
+    login: McpConnectionLogin,
+    now: Date,
+  ): Promise<McpConnectionRow | null> {
+    const found = await this.getMcpConnection(refreshed.id);
+    return found?.login_generation === refreshed.login_generation ? this.saveMcpConnection(refreshed.id, login, now) : null;
+  }
+
   async deleteMcpConnection(connectionId: string): Promise<DeletedMcpConnectionRow | null> {
     this.deleted.push(connectionId);
     return { id: connectionId };

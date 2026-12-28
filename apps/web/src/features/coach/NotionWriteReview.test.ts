@@ -7,7 +7,7 @@ const LONG_CONTENT = `${"A line of the plan.\n".repeat(400)}THE LAST LINE`;
 
 const pending: NotionWriteProposal = {
   widget: "notion_write_proposal",
-  version: 1,
+  version: 2,
   await_operator: true,
   surface: "studio",
   session_id: "stu_1",
@@ -92,6 +92,16 @@ test("a proposed write is shown whole, warned about, and allowed once or decline
     });
     assert.equal(container.querySelectorAll("button").length, 0);
     assert.match(container.querySelector('[role="status"]')?.textContent ?? "", /check Notion/);
+
+    const nothingWritten = "Access unavailable. Nothing was written.";
+    await show({
+      ...pending,
+      state: "expired",
+      outcome: { message: nothingWritten, page_id: null, page_url: null, evidence: null },
+    });
+    assert.equal(container.querySelectorAll("button").length, 0);
+    const end = container.querySelector('[role="status"]')?.textContent ?? "";
+    assert.ok(end.includes("Expired") && end.includes(nothingWritten), end);
     await act(async () => root.unmount());
   } finally {
     for (const name of [...Object.keys(globals), "React"]) Reflect.deleteProperty(globalThis, name);

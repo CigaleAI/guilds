@@ -19,8 +19,9 @@ import type {
   QuestionWidget,
 } from "../../api/types/builder";
 import type { NotionWriteProposal } from "../../api/types/notionWrites";
+import type { LoginAnswer } from "../../api/types/studio";
 import { isConnectScope } from "../../api/wire";
-import { connectionLabel, type RequestDecision } from "../coach/decisions";
+import { connectionLabel, loginAnswerLabel, readGrantTerm } from "../coach/decisions";
 import { NotionWriteReview } from "../coach/NotionWriteReview";
 import { notionWriteLabel } from "../coach/notionWriteModel";
 import { useServerConnect } from "../access/ConnectDialogs";
@@ -409,13 +410,13 @@ type DecisionCardProps = {
 
 type AccessCardProps = DecisionCardProps & {
   widget: BuilderAccessWidget;
-  decision: RequestDecision | null;
+  /** Where the request stands; null while it waits. */
+  login: LoginAnswer | null;
 };
 
 /** The coach asks to read through a login while it designs. */
-export function AccessCard({ widget, decision, actionable, disabled, onAnswer }: AccessCardProps) {
-  const settled = decision !== null || !actionable;
-  const status = decision ? (decision.accepted ? "Granted" : "Declined") : "Not decided";
+export function AccessCard({ widget, login, actionable, disabled, onAnswer }: AccessCardProps) {
+  const settled = login !== null || !actionable;
   return (
     <WidgetCard kicker="Read access" title={widget.title} settled={settled}>
       <p className="text-sm text-fg-2">{widget.reason}</p>
@@ -423,13 +424,14 @@ export function AccessCard({ widget, decision, actionable, disabled, onAnswer }:
         {connectionLabel(widget.connection)} · {widget.connection.owner_scope} login
       </span>
       {settled ? (
-        <Tag tone={decision?.accepted ? "tide" : "well"} font="sans" className="self-start">
-          {status}
+        <Tag tone={login === "granted" ? "tide" : "well"} font="sans" className="self-start">
+          {login ? loginAnswerLabel[login] : "Not decided"}
         </Tag>
       ) : (
         <>
           <p className="text-xs text-muted">
-            This session only, and never writes: each write is a separate request you allow once.
+            {readGrantTerm(widget.version)} It never lets the coach write: each write is a separate
+            request you allow once.
           </p>
           <div className="flex gap-2">
             <Button size="sm" disabled={disabled} onClick={() => onAnswer(true)}>

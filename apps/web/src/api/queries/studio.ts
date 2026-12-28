@@ -82,7 +82,7 @@ export function useStudioSessions() {
   });
 }
 
-/** While the coach works, the session is re-read every few seconds; once it reads idle, its conversation is re-read. */
+/** While the coach works, the session is re-read every few seconds; once it reads idle, its conversation and logins are re-read. */
 export function useStudioSession(id: string) {
   const client = useQueryClient();
   const session = useQuery({
@@ -94,7 +94,9 @@ export function useStudioSession(id: string) {
   const ended = endedGeneration(session.data);
   useEffect(() => {
     // The last poll of the conversation can precede the generation's last rows.
-    if (ended !== null) void client.invalidateQueries({ queryKey: studioKeys.studioMessages(id) });
+    if (ended === null) return;
+    void client.invalidateQueries({ queryKey: studioKeys.studioMessages(id) });
+    void client.invalidateQueries({ queryKey: studioKeys.studioConnections(id) });
   }, [client, id, ended]);
   return session;
 }
@@ -177,6 +179,7 @@ export function usePostStudioMessage(id: string) {
     onSuccess: (session) => {
       client.setQueryData(studioKeys.studio(id), session);
       void client.invalidateQueries({ queryKey: studioKeys.studioMessages(id) });
+      void client.invalidateQueries({ queryKey: studioKeys.studioConnections(id) });
     },
   });
 }
@@ -300,7 +303,7 @@ export function useResolveStudioLogin(id: string) {
   return useMutation({
     mutationFn: ({ seq, decision }: StudioLoginDecision) =>
       api<StudioSession>(`${studioPath(id)}/logins/${seq}`, { method: "POST", body: { decision } }),
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }
 
@@ -325,7 +328,7 @@ export function useGrantStudioConnection(id: string) {
         method: "PUT",
         body: { granted },
       }),
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }
 

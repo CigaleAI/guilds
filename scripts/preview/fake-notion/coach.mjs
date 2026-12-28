@@ -1,6 +1,6 @@
 // The scripted coach: an OpenAI-compatible model whose every answer follows from the request alone.
-// The operator's last message names one tool call in a `fake:` directive, and a tool result is
-// answered with its own text, so a turn never makes a second call.
+// The operator's message names tool calls in `fake:` directives, one per line. The coach makes them in
+// order, over the turns that a card between them starts, and answers the last result with its text.
 
 import {
   COACH_MODEL,
@@ -11,6 +11,7 @@ import {
 
 const RESULT_MAX_CHARS = 600;
 const REASON = "The operator asked for it with a fake: directive.";
+const NEXT_DIRECTIVE = /\n(?=\s*fake(?:\[\w+\])?:)/i;
 const DIRECTIVE = /^\s*fake(?:\[(\w+)\])?:\s*([\w-]+)\s*(.*)$/is;
 
 const HELP = [
@@ -22,6 +23,8 @@ const HELP = [
   "- `fake: create <parent page id> <title> | <markdown content>`",
   "- `fake: append <page id> | <markdown content>`",
   "- `fake: write-tool`",
+  "",
+  "A message can hold several, one per line. After a card, the next runs once you decide it.",
   "",
   `\`fake[<connection id>]: ...\` names another login than \`${NOTION_CONNECTION_ID}\`.`,
   "",
@@ -83,16 +86,26 @@ function calledTool(messages, callId) {
   return calls.findLast((call) => call.id === callId)?.function.name ?? "tool";
 }
 
+/** The first directive with no call yet, of the operator's last message that has directives; undefined when each has one. */
+function nextDirective(messages) {
+  const asked = messages.findLastIndex(
+    (message) => message.role === "user" && DIRECTIVE.test(textOf(message.content)),
+  );
+  const made = messages.slice(asked + 1).flatMap((message) => message.tool_calls ?? []).length;
+  const directives = asked === -1 ? [] : textOf(messages[asked].content).split(NEXT_DIRECTIVE);
+  return directives[made];
+}
+
 /** The assistant message that answers `request`. */
 function assistantMessage({ messages, tools }) {
   const last = messages.at(-1);
-  if (last?.role === "tool") {
+  const directive = nextDirective(messages);
+  if (last?.role === "tool" && directive === undefined) {
     const result = textOf(last.content).slice(0, RESULT_MAX_CHARS);
     const name = calledTool(messages, last.tool_call_id);
     return { role: "assistant", content: `fake-coach: ${name} returned: ${result}` };
   }
-  const asked = textOf(messages.findLast((message) => message.role === "user")?.content);
-  const [, connectionId = NOTION_CONNECTION_ID, name = "", text = ""] = DIRECTIVE.exec(asked) ?? [];
+  const [, connectionId = NOTION_CONNECTION_ID, name = "", text = ""] = DIRECTIVE.exec(directive ?? "") ?? [];
   const surface = surfaceOf(tools);
   const call = surface && DIRECTIVES.get(name.toLowerCase())?.(text.trim());
   if (!call) {

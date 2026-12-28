@@ -97,6 +97,7 @@ A repository that extends core holds this one as a submodule
 | `usage/` | Usage counter keys, deltas, and tree (`index.ts`), and the organisation, guild, and agent listings (`view.ts`) |
 | `studio/` | Prompt Studio: sessions, the coach's tools, drafts and edits, focus pins, the activity ledger, and the runs and routines the inspector reads (`inspector.ts`) ([Prompt Studio](../concepts/prompt-studio.md)) |
 | `builder/` | The guild builder: sessions, tools, widgets, workspace search, the logins a session reads through (`connections.ts`), and its Notion writes ([Guild builder](../concepts/guild-builder.md)) |
+| `notion-access/` | What a coach's Notion card is bound to: the operator's current request and the login's sign-in, the access cards and their answers ([Notion authority](../concepts/studio-proposals.md#notion-authority)) |
 | `notion-writes/` | One Notion write a coach proposes: its limits, its place in the session's log, the remote call, and its outcome ([Notion write proposals](../concepts/studio-proposals.md#notion-write-proposals)) |
 | `recipes/` | The `guilds.recipe` schema, capture, rewrite, validation, and apply ([Recipes](../concepts/recipes.md)) |
 | `conversation/` | The coach runner Studio and Builder share (`runner.ts`), the parse of the arguments a model writes for a tool call (`tool-args.ts`), tool-result projection, the read-only proxy to a granted login (`connection-reads.ts`), and the prompt sections both coaches read (`*.md`, `templates.ts`) |

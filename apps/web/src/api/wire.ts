@@ -624,7 +624,7 @@ function isNotionWriteRecord(body: JsonObject): boolean {
 export function isNotionWriteProposal(body: JsonObject): body is NotionWriteProposal {
   return (
     body.widget === "notion_write_proposal" &&
-    body.version === 1 &&
+    (body.version === 1 || body.version === 2) &&
     body.await_operator === true &&
     isNotionWriteRecord(body) &&
     isConnectionSummary(body.connection) &&
@@ -651,6 +651,7 @@ export function parseStudioWidget(content: string): StudioWidget | null {
     return {
       kind: "access",
       ...textFields(body, ["title", "reason"]),
+      ...(isNumber(body.version) ? { version: body.version } : {}),
       connection: parseStudioConnection(body.connection),
     };
   }
@@ -745,6 +746,7 @@ function isBuilderAccessWidget(body: JsonObject): body is BuilderAccessWidget {
   return (
     body.await_operator === true &&
     hasFields(body, ["title", "reason"], isString) &&
+    (body.version === undefined || isNumber(body.version)) &&
     isConnectionSummary(body.connection)
   );
 }

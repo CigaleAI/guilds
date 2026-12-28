@@ -369,9 +369,14 @@ export function listedTool(server: LoadedConnector, row: McpToolRow): ServerTool
   };
 }
 
-/** Whether this is the Notion connector the platform publishes: an organisation's own server is not, whatever its name or slug. */
+/** Whether this is the Notion connector the platform publishes, on or off: an organisation's own server is not, whatever its name or slug. */
+export function isPlatformNotion(server: Pick<LoadedConnector, "slug" | "owner_org_id">): boolean {
+  return server.slug === "notion" && server.owner_org_id === null;
+}
+
+/** Whether this is the platform's Notion connector while it is on. */
 export function isVerifiedNotion(server: LoadedConnector): boolean {
-  return server.slug === "notion" && server.owner_org_id === null && server.enabled;
+  return isPlatformNotion(server) && server.enabled;
 }
 
 /**

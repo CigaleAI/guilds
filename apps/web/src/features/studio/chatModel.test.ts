@@ -14,7 +14,7 @@ import {
   focusOf,
   widgetOf,
 } from "./chatModel";
-import { batchReply, connectionLabel } from "../coach/decisions";
+import { batchReply, connectionLabel, loginDecision } from "../coach/decisions";
 
 function message(
   seq: number,
@@ -132,7 +132,7 @@ test("a turn's requests are answered by one reply once each is decided", () => {
     kind: "edit" as const,
     edit: { kind: "note" as const, target: { title: "Playbook" } },
   };
-  const login = { kind: "access" as const, connection: { server: { display_name: "X" } } };
+  const login = { server: { display_name: "X" } };
   assert.equal(batchReply([]), null);
   assert.equal(batchReply([acceptedDecision(memory), null]), null);
   assert.equal(
@@ -140,11 +140,11 @@ test("a turn's requests are answered by one reply once each is decided", () => {
     "Applied the edit to wallet · Memory. Applied the edit to Playbook. Continue.",
   );
   assert.equal(
-    batchReply([acceptedDecision(memory), declinedDecision(note), acceptedDecision(login)]),
+    batchReply([acceptedDecision(memory), declinedDecision(note), loginDecision(login, "granted")]),
     "Applied the edit to wallet · Memory. Declined the edit to Playbook. Granted read access to X. Continue without what I declined.",
   );
   assert.equal(
-    batchReply([declinedDecision(login)]),
+    batchReply([loginDecision(login, "declined")]),
     "Declined read access to X. Continue without it.",
   );
 });

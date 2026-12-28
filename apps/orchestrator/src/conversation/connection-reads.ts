@@ -2,6 +2,7 @@
 // its read-only tools. Which logins a session may read through is each coach's own decision.
 
 import { Type, type Static } from "typebox";
+import { isPlatformNotion } from "../connectors/servers.js";
 import type { Queryable } from "../db/pg.js";
 import { capBytes } from "../lib/bytes.js";
 import type { JsonObject } from "../lib/json.js";
@@ -51,7 +52,8 @@ export function connectionSummary(login: ConnectorLogin): ConnectionSummary {
 }
 
 /**
- * Proxies one read-only tool on a login the operator granted. The result is redacted against the
+ * Proxies one read-only tool on a login the operator granted; on Notion's, only on the sign-in
+ * `login` was granted on. The result is redacted against the
  * credentials the call ran with and those the login stores, byte-capped, and wrapped as untrusted
  * evidence. What a failed call said, whatever failed, is redacted the same way.
  */
@@ -82,6 +84,7 @@ export async function callConnectionTool(
       mcp,
       {
         connectionId: connection.id,
+        ...(isPlatformNotion(server) ? { loginGeneration: connection.login_generation } : {}),
         tool: listed.remote_name,
         arguments: read.arguments,
         caller: OPERATOR_CALLER,

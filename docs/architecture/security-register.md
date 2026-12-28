@@ -10,6 +10,8 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-109](#sec-109--connecting-a-login-again-could-send-an-approved-notion-call-to-another-workspace) | Connecting a login again could send an approved Notion call to another workspace | Fixed 2026-12-28 |
+| [SEC-108](#sec-108--a-notion-grant-or-card-could-outlive-the-request-it-was-given-for) | A Notion grant or card could outlive the request it was given for | Fixed 2026-12-28 |
 | [SEC-94](#sec-94--a-coachs-notion-call-could-store-or-show-a-secret-its-redaction-missed) | A coach's Notion call could store or show a secret its redaction missed | Fixed 2026-12-26 |
 | [SEC-93](#sec-93--the-builder-could-disclose-or-borrow-a-login-reachable-only-through-a-guild-or-an-agent) | The Builder could disclose or borrow a login reachable only through a guild or an agent | Fixed 2026-12-25 |
 | [SEC-92](#sec-92--a-grant-or-a-decision-could-be-replayed-on-another-surface-or-session) | A grant or a decision could be replayed on another surface or session | Fixed 2026-12-25 |
@@ -104,6 +106,97 @@ its date (the code that held the issue is removed).
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
 
+## SEC-109 — Connecting a login again could send an approved Notion call to another workspace
+
+**Status:** fixed 2026-12-28.
+
+**Found:** 2026-12-28, in the review of the coaches' Notion access.
+
+**Exposure:** a login keeps its id when it is connected again. A grant or
+a write proposal named the login by id alone, so one given for a
+workspace counted for whichever workspace the login was connected to
+next. A coach could read a workspace no one had granted, and an approved
+write could land in another one.
+
+**Fix:** each sign-in gives the login a new generation, in the statement
+that stores its credentials (`apps/orchestrator/src/db/mcp.ts`). A token
+refresh or a settings save keeps it. Each Notion access card and write
+proposal keeps a digest of the generation it was made for, and has no
+authority in another. `McpService.callTool` and `McpPool.callOnce`
+compare the generation of the login row they sign the call with, and
+refuse a different one before sending. A pooled session serves only the
+generation it was opened in. A token refresh that ends after a new
+sign-in is discarded instead of overwriting it.
+
+**Residual risk:**
+
+- A login connected again after the call's row was read does not stop the
+  call. It goes out with the credentials that were approved, to the
+  workspace that was approved.
+- A refresh refused with `invalid_grant` while the login is connected
+  again can mark the new sign-in disconnected. The login then has to be
+  connected once more.
+- Access a workspace's owner changes inside Notion does not change the
+  generation.
+- Code older than this fix connects a login again without a new
+  generation. A card made before going back to it counts again after the
+  next upgrade, when its session has had no message since.
+- `builder_search_connected` searches an organisation's connected Notion
+  without a grant, whichever workspace it is.
+
+**Regression test:** "connecting the login again expires what was allowed
+on it before", "a login connected again after the write's checks takes no
+write", "a login connected again after the read's checks is not read",
+and "a grant survives the token refresh of its login", each for Studio
+and the Builder, in
+`apps/orchestrator/test/integration/notion-request-scope.test.ts`; "a
+login's generation changes when it is connected again, and not when its
+tokens or settings are saved" in
+`apps/orchestrator/test/integration/login-generation.test.ts`.
+
+## SEC-108 — A Notion grant or card could outlive the request it was given for
+
+**Status:** fixed 2026-12-28.
+
+**Found:** 2026-12-28, in the review of the coaches' Notion access.
+
+**Exposure:** a read grant lasted for the whole session, and a write
+proposal could be allowed at any later time in it. A grant given for one
+question let the coach read Notion for every later one, including one
+steered by text it had read since.
+
+**Fix:** a Notion access card, its grant, and a write proposal are bound
+to the operator's current request, the operator, the organisation, the
+session, and the login's generation
+(`apps/orchestrator/src/notion-access/binding.ts`). The operator's next
+message ends them. Every read and proposal, and every answer under the
+session's lock, checks the binding. A message counts as a continuation
+only when a card of the last turn was decided
+(`apps/orchestrator/src/notion-writes/continuation.ts`). A session-wide
+Notion grant, an access card, or a write proposal stored without a
+binding has no authority.
+
+**Residual risk:**
+
+- Within one request the coach can read all the login reaches, as often
+  as its turn allows.
+- A client that marks a new question as a continuation, right after a
+  card was decided, keeps the request's grant for that turn. Only the
+  session's own operator can send it.
+- Code older than this fix reads the session-wide grants still stored on
+  `studio_sessions` and in a Builder session's messages
+  ([Go back to an earlier version](../operations/maintain.md#go-back-to-an-earlier-version)).
+
+**Regression test:** "a read grant lasts for the turns of its own
+request", "a message that follows no decision is a new request, whatever
+it says it is", "the operator's next message expires the cards that
+wait", "authority a session held before requests were bound allows
+nothing on Notion", "a write waiting across a restart is allowed once",
+"an operator of another organisation can neither answer a card nor read
+through its grant", and "a grant counts only in the session it was given
+in", each for Studio and the Builder, in
+`apps/orchestrator/test/integration/notion-request-scope.test.ts`.
+
 ## SEC-94 — A coach's Notion call could store or show a secret its redaction missed
 
 **Status:** fixed 2026-12-26.
@@ -197,7 +290,8 @@ organisation or the platform. Every other login gets one same refusal,
 and no call is sent. Each read and write checks again.
 
 **Residual risk:** any member of an organisation can grant the
-organisation's Notion login to a Builder session of their own.
+organisation's Notion login to a request of their own in a Builder
+session.
 
 **Regression test:** "a Builder session learns nothing of a login it may
 not use" in `apps/orchestrator/test/integration/notion-writes.test.ts`.
@@ -216,7 +310,8 @@ count for another session, or for the other coach.
 surface's own and its surface, session, and seq are those of its row
 (`apps/orchestrator/src/notion-writes/ledger.ts`). The routes load the
 session as its own user first. A Builder grant is read from that
-session's own messages and ends when its recipe is applied.
+session's own messages and ends with the operator's request (SEC-108),
+or when its recipe is applied.
 
 **Residual risk:** none known.
 
@@ -299,13 +394,14 @@ can be disconnected, the grant revoked, the session ended, or the
 operator removed. A server an organisation names "Notion" could also
 receive content meant for Notion.
 
-**Fix:** after the claim and before the call, the membership, the
-session, the grant, the login, its connector, and the listed tool are
-read again. If one no longer holds, the proposal expires and nothing is
-sent. Only the platform-published `notion` connector counts
+**Fix:** in the transaction that claims the approval, the membership, the
+session, the grant, the login and its generation (SEC-109), its
+connector, and the listed tool are read again. If one no longer holds,
+the proposal expires and nothing is sent. Only the platform-published `notion` connector counts
 (`isVerifiedNotion` in `apps/orchestrator/src/connectors/servers.ts`).
 `McpPool.callOnce` then reads the login and its connector by id once
-more, and refuses a login that is gone or not connected.
+more, and refuses a login that is gone, not connected, or connected
+again since.
 
 **Residual risk:** access revoked in the moment between those checks and
 the call, while the session starts, does not stop the call.
@@ -326,7 +422,8 @@ grant", and "an organisation's server named Notion takes no write" in
 which can carry text written to steer a model. Steered text could lead a
 coach to write to Notion as the operator's login.
 
-**Fix:** a read grant never permits a write. Each write is a proposal
+**Fix:** a read grant lasts for one request (SEC-108) and never permits
+a write. Each write is a proposal
 the operator reviews whole and allows once. The coach picks one of two
 operations and typed fields; the server builds the call. Remote text is
 wrapped as evidence, and both prompts say that evidence is never a
@@ -2407,7 +2504,7 @@ for one guild its caller can see.
 `apps/orchestrator/src/studio/routines.ts`.
 
 **Exposure:** the coach reads run transcripts, notes, Memory, group
-messages, and data from logins the operator granted to the session.
+messages, and data from logins the operator granted.
 Any of it can carry text written to steer a model. Steered text could
 lead the coach to propose a routine, or a new instruction for one,
 that hands an agent attacker-chosen work on every wake-up, with no one
@@ -2446,7 +2543,7 @@ leaving them to the Routine tab.
 and `apps/orchestrator/src/studio/access.ts`.
 
 **Exposure:** the coach reads run transcripts, notes, Memory, group
-messages, and data from logins the operator granted to the session.
+messages, and data from logins the operator granted.
 Any of it can carry text written to steer a model. Steered text could
 lead the coach to propose turning on, for one agent, a native tool, a
 file level, a connection, or a connection tool that changes data in an

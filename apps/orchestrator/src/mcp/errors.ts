@@ -42,6 +42,14 @@ export class McpDisconnectedError extends McpError {
   }
 }
 
+/** The login was connected again after the call was authorised, so the call has no authority on it. */
+export class McpLoginReplacedError extends McpError {
+  constructor() {
+    super("connection was reconnected after this call was allowed", 409);
+    this.name = "McpLoginReplacedError";
+  }
+}
+
 /**
  * A call that must be sent once failed before its request was sent, so the server ran nothing.
  * `cause` is what stopped it, whose message and status it carries.

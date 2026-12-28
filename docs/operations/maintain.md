@@ -96,6 +96,19 @@ checkout.
 The server applies new database migrations at boot, before it
 listens ([Orchestrator](../architecture/orchestrator.md)).
 
+### Go back to an earlier version
+
+A version without [SEC-108](../architecture/security-register.md#sec-108--a-notion-grant-or-card-could-outlive-the-request-it-was-given-for)
+in its security register reads Notion grants that last for a whole
+session. Grants stored that way on Studio and Builder sessions count
+again once it runs. Before you go back to one:
+
+1. Disconnect each Notion login under **Settings › Tools**, or switch the
+   Notion connector off under **Admin**, **Connector catalog**.
+2. Go back to the earlier version.
+3. Connect the logins again only when every session with such a grant may
+   read them.
+
 ## Back up
 
 PostgreSQL holds notes, records, memory, scripts, runs, and every

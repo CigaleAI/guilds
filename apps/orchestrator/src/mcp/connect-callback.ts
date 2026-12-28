@@ -4,6 +4,7 @@ import {
   getMcpConnectionByOauthState,
   getPendingGithubConnectionForUser,
   saveMcpConnection,
+  saveMcpSignIn,
   type McpConnectionRow,
 } from "../db/mcp.js";
 import { installUrl, requireGithubApp, userAuthorizationUrl } from "../github/index.js";
@@ -104,7 +105,7 @@ async function finishOauthConnection(
     accountHint: accountHint(stored),
     oauthState: null,
   };
-  const connected = await saveMcpConnection(services.db, row.id, login, now);
+  const connected = await saveMcpSignIn(services.db, row.id, login, now);
   if (connected === null) {
     return;
   }
@@ -130,7 +131,7 @@ async function awaitSettings(
     accountHint: accountHint(stored),
     oauthState: null,
   };
-  const saved = await saveMcpConnection(services.db, row.id, login, now);
+  const saved = await saveMcpSignIn(services.db, row.id, login, now);
   if (saved !== null) {
     await bindToOwner(services.db, saved, now);
   }

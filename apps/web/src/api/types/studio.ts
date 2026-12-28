@@ -69,7 +69,12 @@ export type StudioFocusRequest = {
 };
 
 /** The operator's message to the coach, pinned to what `focus` names when given. */
-export type StudioMessageInput = { content: string; focus?: StudioFocusRequest };
+export type StudioMessageInput = {
+  content: string;
+  focus?: StudioFocusRequest;
+  /** Set on the reply that carries the coach on with the request whose cards were answered. */
+  continuation?: true;
+};
 
 /** What the operator does with a Task draft; `content` is the revised text of a revision. */
 export type StudioDraftAction = {
@@ -232,6 +237,17 @@ export type ConversationResolutionMetadata = {
   resolved_by_user_id: string | null;
 };
 
+/** Where a request to read a login stands once it no longer waits. */
+export type LoginAnswer = "granted" | "declined" | "withdrawn" | "expired";
+
+/** How the operator answered a request to read Notion, which lasts for the request it was made in. */
+export type NotionAccessMetadata = {
+  version: 2;
+  status: LoginAnswer;
+  decided_by_user_id: string | null;
+  decided_at: string | null;
+};
+
 /**
  * The metadata of a Studio or Builder message. A system message records its prompt's hash, a
  * user message its source and, pinned, its focus, an assistant message the completion, a tool
@@ -250,6 +266,7 @@ export type ConversationMessageMetadata = {
     tool_error?: boolean;
     interrupted?: boolean;
     detail?: string;
+    notion_access?: NotionAccessMetadata;
   } & Partial<ConversationResolutionMetadata>;
 
 /** One row of the coach conversation, shaped like a run's rows. */
@@ -347,6 +364,8 @@ export type AccessWidget = {
   kind: "access";
   title?: string;
   reason?: string;
+  /** 2 when a grant lasts for the operator's current request; without it, for the session. */
+  version?: number;
   connection: {
     id?: string;
     server?: { id?: string; slug?: string; display_name?: string };
@@ -470,6 +489,10 @@ export type StudioConnection = {
   account_hint: string;
   status: McpConnectionStatus;
   granted: boolean;
+  /** How long a grant on this login lasts. */
+  grant_lasts: "request" | "session";
+  /** Whether the operator can grant it now; a login granted per request waits for the coach to ask. */
+  grantable: boolean;
   readable_tools: string[];
   tool_count: number;
 };

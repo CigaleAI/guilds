@@ -1,7 +1,7 @@
 import type { BuilderWidget } from "../../api/types/builder";
 import type { StudioMessage } from "../../api/types/studio";
 import { answered } from "../coach/coachRows";
-import { batchReply, loginDecision, type RequestDecision } from "../coach/decisions";
+import { batchReply, loginAnswer, loginDecision, type RequestDecision } from "../coach/decisions";
 import { notionWriteDecision } from "../coach/notionWriteModel";
 import type { CoachTurn } from "../coach/useCarryOnWhenSettled";
 import { widgetOf } from "./widgets";
@@ -17,9 +17,9 @@ export function builderDecision(
   metadata: StudioMessage["metadata"],
 ): RequestDecision | null {
   if (widget.widget === "notion_write_proposal") return notionWriteDecision(widget);
-  const status = metadata?.access_status;
-  if (widget.widget !== "builder_connection_access" || status === undefined) return null;
-  return loginDecision(widget.connection, status === "granted");
+  if (widget.widget !== "builder_connection_access") return null;
+  const login = loginAnswer(metadata);
+  return login && loginDecision(widget.connection, login);
 }
 
 /**

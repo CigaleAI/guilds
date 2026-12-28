@@ -64,7 +64,7 @@ export function useApprovals(
   const live = session?.status === "active" && session.generation_state === "idle";
   const carryOn = () =>
     post.mutate(
-      { content: reply ?? "" },
+      { content: reply ?? "", continuation: true },
       {
         onError: (error) =>
           toast({ kind: "error", title: "Couldn't message the coach", description: error.message }),
