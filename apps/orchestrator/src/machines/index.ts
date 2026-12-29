@@ -14,9 +14,9 @@ import {
 } from "../db/schema/index.js";
 
 /**
- * An organisation's machines (docs/concepts/machines.md): one sandbox container
- * and one host directory each, sized by a tier. Every agent sits on one machine of its
- * organisation, in a slot that sets its display and ports.
+ * An organisation's machines (docs/concepts/machines.md): one resource pool and
+ * one host directory each, sized by a tier. Every agent sits on one machine of its organisation,
+ * and each of its instances runs in a container of its own in that machine's pool.
  */
 
 /** A machine's tier: `standard` and `code` have fixed sizes, `custom` its own. */
@@ -37,9 +37,6 @@ export const CUSTOM_MAX_CPU = 8;
 export const CUSTOM_CPU_STEP = 0.25;
 export const CUSTOM_MIN_MEMORY_MIB = 512;
 export const CUSTOM_MAX_MEMORY_MIB = 8192;
-
-/** The most agents one machine holds, whatever the organisation's policy says: slots 0 to 31. */
-export const MAX_AGENTS_PER_MACHINE = 32;
 
 /**
  * Machine sizing (docs/concepts/machines.md#machine-sizing). The smallest machine an
@@ -90,7 +87,7 @@ export class MachineError extends Error {
 /** A machine as the domain reads it: its custom CPUs as a number, and the harnesses it carries. */
 export type MachineRow = Omit<MachineQueryRow, "cpu" | "harnesses"> & {
   cpu: number | null;
-  /** The coding harness CLIs its image carries; null until its container first started. */
+  /** The coding harness CLIs its image carries; null until a container first started in its pool. */
   harnesses: Harness[] | null;
 };
 
@@ -111,7 +108,7 @@ export function machineSize(machine: Pick<MachineRow, "box" | "cpu" | "memory_mi
   return { ...MACHINE_TIERS[machine.box] };
 }
 
-/** Whether a change replaces the machine's container: another tier, CPUs, or memory. */
+/** Whether a change replaces the containers of the machine's instances: another tier, CPUs, or memory. */
 export function machineSizeChanged(before: MachineRow, after: MachineRow): boolean {
   const from = machineSize(before);
   const to = machineSize(after);
@@ -133,6 +130,15 @@ export function agentMinimum(needs: AgentNeeds): MachineSize {
     ...(needs.browser ? [AGENT_MINIMUMS.browser] : []),
     ...(needs.harness !== null ? [AGENT_MINIMUMS.harness] : []),
   ]);
+}
+
+/**
+ * The ceiling of one instance's container: the tier its agent's kind is sized for, `code` for a
+ * subscription agent, whose harness runs every turn, else `standard`; never above its machine.
+ */
+export function instanceCeiling(needs: AgentNeeds, machine: MachineSize): MachineSize {
+  const tier = needs.harness === null ? MACHINE_TIERS.standard : MACHINE_TIERS.code;
+  return { cpu: Math.min(tier.cpu, machine.cpu), memory_mib: Math.min(tier.memory_mib, machine.memory_mib) };
 }
 
 /** The smallest machine every one of these agents runs on. */
@@ -167,9 +173,9 @@ export function belowMinimumMessage(what: string, needs: AgentNeeds, machine: Pi
   return `${what} needs a machine with at least ${sizeLabel(agentMinimum(needs))}; ${machine.name} has ${sizeLabel(machineSize(machine))}`;
 }
 
-/** Each agent once per slot its instances take: what a machine's load and room count. */
-export function agentsBySlot<T extends Pick<MachineAgent, "slots">>(agents: readonly T[]): T[] {
-  return agents.flatMap((agent) => Array.from({ length: Math.max(1, agent.slots.length) }, () => agent));
+/** Each agent once per instance it has: what a machine's load and room count. */
+export function agentsByInstance<T extends Pick<MachineAgent, "instances">>(agents: readonly T[]): T[] {
+  return agents.flatMap((agent) => Array.from({ length: agent.instances }, () => agent));
 }
 
 /** A machine's planned load: the sum of its agents' minimums. */
@@ -188,59 +194,9 @@ export function machineCapacity(size: MachineSize): MachineSize {
   return { cpu: size.cpu * OVERCOMMIT.cpu, memory_mib: size.memory_mib * OVERCOMMIT.memory };
 }
 
-/** The disk a machine's agents reserve: their own disk cap once per slot, each instance's home having one. */
-export function allocatedWorkspaceMib(agents: readonly Pick<MachineAgent, "max_workspace_mib" | "slots">[]): number {
-  return agentsBySlot(agents).reduce((sum, agent) => sum + agent.max_workspace_mib, 0);
-}
-
-/** What an agent's slot sets inside its machine. */
-export type SlotPorts = {
-  /** The X display number, `:10+slot`. */
-  display: number;
-  /** The display's VNC server, `5910+slot`, which websockify bridges. */
-  vnc: number;
-  /** Chrome's DevTools port. */
-  cdp: number;
-  /** The DevTools relay gost serves on every interface, forwarding to `cdp` with Chrome's Host. */
-  cdpRelay: number;
-  /** The noVNC page and WebSocket the Browser tab proxies to. */
-  novnc: number;
-  /** The terminal the CLI tab proxies to. */
-  ttyd: number;
-  /** Reserved for the slot's local forward proxy. */
-  proxy: number;
-  /** The first and last port of the block the agent's own servers use. */
-  portsFrom: number;
-  portsTo: number;
-};
-
-export function slotPorts(slot: number): SlotPorts {
-  if (!Number.isInteger(slot) || slot < 0 || slot >= MAX_AGENTS_PER_MACHINE) {
-    throw new MachineError(422, `slot must be an integer from 0 to ${MAX_AGENTS_PER_MACHINE - 1}`);
-  }
-  const display = 10 + slot;
-  return {
-    display,
-    vnc: 5900 + display,
-    cdp: 9300 + slot,
-    cdpRelay: 9400 + slot,
-    novnc: 6100 + slot,
-    ttyd: 7700 + slot,
-    proxy: 9500 + slot,
-    portsFrom: 20000 + 100 * slot,
-    portsTo: 20000 + 100 * slot + 99,
-  };
-}
-
-/** The lowest slot no agent on the machine holds; null when all are taken. */
-export function lowestFreeSlot(taken: Iterable<number>, ceiling = MAX_AGENTS_PER_MACHINE): number | null {
-  const used = new Set(taken);
-  for (let slot = 0; slot < Math.min(ceiling, MAX_AGENTS_PER_MACHINE); slot += 1) {
-    if (!used.has(slot)) {
-      return slot;
-    }
-  }
-  return null;
+/** The disk a machine's agents reserve: their own disk cap once per instance, each home having one. */
+export function allocatedWorkspaceMib(agents: readonly Pick<MachineAgent, "max_workspace_mib" | "instances">[]): number {
+  return agentsByInstance(agents).reduce((sum, agent) => sum + agent.max_workspace_mib, 0);
 }
 
 export function validateMachineName(value: string): string {
@@ -396,11 +352,6 @@ export function machineWithAgentsFromRow(row: MachineWithAgentsQueryRow): Machin
     ...machineFromRow(row),
     agents: row.agents ?? [],
   };
-}
-
-/** The machine's directory on the host, mounted at /home in its container. */
-export function machineDirectory(workspaceRoot: string, machineId: string): string {
-  return path.join(workspaceRoot, machineId);
 }
 
 /** An instance's home on the host: its folder, named after the instance, in its machine's directory. */

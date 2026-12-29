@@ -9,7 +9,6 @@ import { configSnapshot } from "../../src/generation/snapshot.js";
 import { encryptPayload } from "../../src/credentials/crypto.js";
 import type { ResolvedAgentConfig } from "../../src/db/schema/index.js";
 import { setInstanceKeys } from "../../src/instance/integrations.js";
-import type { MachineSpec } from "../../src/sandbox/index.js";
 import { answerOps } from "../helpers/code-sandbox.js";
 import { HEX_MASTER_KEY, storeKeys, tempDir } from "../helpers/env.js";
 import { AGENT_CONFIG, FakeDB, FakeSandboxes, makeLoop } from "../helpers/generation.js";
@@ -66,10 +65,7 @@ async function repositoryLoop(lines: string[], repositories: string[], rows: Arr
   db.agent.config = { ...SUBSCRIBER, repositories };
   Object.assign(db, { listGuildRepositories: async () => rows });
   const sandboxes = new FakeSandboxes();
-  sandboxes.ensure = (async (machine: MachineSpec) => {
-    sandboxes.running.add(machine.id);
-    return stub.sandbox;
-  }) as unknown as FakeSandboxes["ensure"];
+  sandboxes.container = stub.sandbox;
   const port = await freePort();
   const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { harnessMcpUrl: `http://127.0.0.1:${port}` });
   listeners.push(await serveHarnessMcp(loop, port));

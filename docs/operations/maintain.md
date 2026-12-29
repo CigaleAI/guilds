@@ -60,13 +60,13 @@ and the machines need ownership, permissions, and links under it.
 |---|---|
 | `postgres/` | The PostgreSQL data directory: every table |
 | `opensandbox/` | The sandbox server's SQLite lifecycle store |
-| `workspaces/` | One directory per machine, mounted at `/home` in the machine's container, with one home per agent on it: `workspaces/<machine id>/<agent id>`, `/home/<agent id>` inside. Scripts, the browser profile, and a subscription agent's repositories live there |
+| `workspaces/` | One directory per machine, with the homes made on it: `workspaces/<machine id>/<agent id>`, each mounted alone at `/home/<agent id>` in its instance's container. Scripts, the browser profile, and a subscription agent's repositories live there |
 | `notes/` | The file tree of the notes store (`NOTES_ROOT`). The server requires it at boot. Notes themselves are rows in PostgreSQL |
 | `attachments/` | Chat images, one file per attachment |
 | `connectors/` | The adapter code of registry connectors installed under the code tier (`CONNECTORS_ROOT`) ([Connector registry](../tools-and-connectors/connector-registry.md#code-tier)) |
 
 The path must be absolute because the sandbox server mounts each
-machine's directory by that same path.
+home by that same path.
 
 Everything the box knows is this tree plus `.env`.
 
@@ -91,21 +91,18 @@ docker compose up --detach --wait --build
 ```
 
 `./setup.sh` keeps every value already in `.env`. It rebuilds the
-agent image, so a change under `runtime/` reaches the next machine
-container. `--build` rebuilds the orchestrator image from the
+agent image, so a change under `runtime/` reaches the next container. `--build` rebuilds the orchestrator image from the
 checkout.
 
 The server applies new database migrations at boot, before it
 listens ([Orchestrator](../architecture/orchestrator.md)).
 
-## Move running machines to another network
+## Move running instances to another network
 
-A machine's container stays on the Docker network it was created on. It
-moves when it is next created: after 5 minutes with no agent on the
-machine at work, or after a resize. To move every machine at once
-after the sandboxes' network changed, remove the containers. This ends
-what agents are doing on them. Their homes stay, and the next work on a
-machine starts a new container:
+An instance's container stays on the Docker network it was created on. It
+moves when it is next created: after 5 idle minutes. To move every instance at once after the sandboxes' network
+changed, remove the containers. This ends what agents are doing in them.
+Their homes stay, and an instance's next work starts a new container:
 
 ```text
 docker ps --quiet --filter label=opensandbox.io/id | xargs -r docker rm --force
@@ -357,8 +354,10 @@ monitor outside the box can poll it.
 | `STATE_ROOT is on a filesystem the stack cannot run on` | `./setup.sh` tried, from a container, what PostgreSQL and the machines do under `STATE_ROOT`, and the message names the one that failed. Point `STATE_ROOT` at a directory on a Unix filesystem, such as APFS or ext4 |
 | `could not check the filesystem under STATE_ROOT` | `./setup.sh` could not start the container that tries the filesystem. Docker's own message follows: Docker is not running, cannot pull `postgres:17`, or cannot mount the path |
 | `… already holds a database, and .env has no …` | `./setup.sh` would generate a secret over a database created with another one. Put that database's values into `.env`, or point `STATE_ROOT` at an empty directory |
-| `Network guilds_sandboxes Resource is still in use` | `docker compose down` ran while a machine's container was up. The network stays, and the next start uses it. Nothing to do |
-| `Docker network '…' does not exist` | A machine's container could not start: `SANDBOX_NETWORK` names a network this Docker engine does not have, or one whose name has capital letters |
+| `Network guilds_sandboxes Resource is still in use` | `docker compose down` ran while an instance's container was up. The network stays, and the next start uses it. Nothing to do |
+| `Docker network '…' does not exist` | An instance's container could not start: `SANDBOX_NETWORK` names a network this Docker engine does not have, or one whose name has capital letters |
+| `instance … is unavailable: its container does not stop` | A container with the instance's identity stays after the sandbox server was asked to remove it. Remove it with `docker rm --force sandbox-<instance id>`, then start the work again |
+| `the resource pool of machine … is not in place` | The sandbox server could not give the machine's pool its limits. The message ends with its reason ([Resource pools](../architecture/deployment.md#resource-pools)) |
 | `SECRETS_MASTER_KEY is the all-zero development key: set 32 random bytes` | The server refuses the development key outside the development stack ([Security register](../architecture/security-register.md), SEC-14) |
 | `SECRETS_MASTER_KEY must be 32 bytes (base64 or hex)` | The key is not 32 bytes |
 | `AUTH_MODE must be compat-cookie, trusted-header` | `.env` names a mode core does not have |

@@ -1,19 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { daemonToken } from "../../src/sandbox/daemon-token.js";
-import { machineMetadata, RunSandboxes, type MachineSpec } from "../../src/sandbox/index.js";
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import {
   listSandboxes,
-  wrapOpenSandbox,
   type SandboxFilter,
   type SandboxInfo,
   type SandboxManagerHandle,
 } from "../../src/sandbox/sdk.js";
-import { tempDir } from "../helpers/env.js";
-
-const IMAGE = "agent-runtime:0.4";
-const API_KEY = "test";
-const MACHINE: MachineSpec = { id: "mach_1", orgId: "org_1", box: "standard", cpu: 1, memoryMib: 2048 };
+import { SandboxEngine } from "../helpers/sandbox-engine.js";
 
 /** `count` sandboxes labelled `metadata`, the newest first, as the server lists them: `<prefix>_<count>` to `<prefix>_1`. */
 function newestFirst(prefix: string, count: number, metadata: SandboxInfo["metadata"] = {}): SandboxInfo[] {
@@ -36,69 +30,21 @@ function pageOf(running: SandboxInfo[], filter: SandboxFilter) {
   };
 }
 
-/** The sandboxes of a server that runs `running`, and the ids killed and connected to there, in order. */
-async function serverRunning(running: SandboxInfo[]) {
-  const killed: string[] = [];
-  const connected: string[] = [];
-  const sdk = wrapOpenSandbox({
-    SandboxManager: {
-      create: () => ({
-        listSandboxInfos: async (filter: SandboxFilter) => pageOf(running, filter),
-        killSandbox: async (id: string) => {
-          killed.push(id);
-        },
-      }),
-    },
-    Sandbox: {
-      create: async () => {
-        throw new Error("no container is created");
-      },
-      connect: async ({ sandboxId }) => {
-        connected.push(sandboxId);
-        return { id: sandboxId, commands: { run: async () => ({ exitCode: 0 }) } };
-      },
-    },
-  });
-  const sandboxes = new RunSandboxes(
-    { url: "http://opensandbox:8080", apiKey: API_KEY, image: IMAGE, workspaceRoot: tempDir("guilds-listing-") },
-    { sdk },
-  );
-  await sandboxes.start();
-  return { sandboxes, killed, connected };
-}
-
-const ONE_MACHINE = newestFirst("sbx", 250, machineMetadata(MACHINE, { image: IMAGE, token: daemonToken(API_KEY, MACHINE.id) }));
-
-test("ensure keeps a machine's oldest container and kills every other, on whichever page each is", async () => {
-  const { sandboxes, killed } = await serverRunning(ONE_MACHINE);
-  assert.equal((await sandboxes.ensure(MACHINE)).id, "sbx_1");
-  assert.equal(new Set(killed).size, 249);
-  assert.equal(killed.includes("sbx_1"), false);
+test("stopping an instance removes every container that names it, on whichever page each is", async () => {
+  const engine = new SandboxEngine();
+  engine.containers = Array.from({ length: 250 }, (_, index) => ({
+    id: `sbx_${index}`, state: "Running", metadata: { instance_id: "a_1", machine_id: "mach_1" },
+  }));
+  await (await engine.provider()).destroy({ instanceId: primaryInstanceId("a_1"), machineId: "mach_1" });
+  assert.deepEqual(engine.containers, []);
 });
 
-test("connectRunning connects to a machine's oldest container on the last page", async () => {
-  const { sandboxes, connected } = await serverRunning(ONE_MACHINE);
-  await sandboxes.connectRunning(MACHINE.id);
-  assert.deepEqual(connected, ["sbx_1"]);
-});
-
-test("destroy kills a machine's containers on every page", async () => {
-  const { sandboxes, killed } = await serverRunning(ONE_MACHINE);
-  await sandboxes.destroy(MACHINE.id);
-  assert.equal(new Set(killed).size, 250);
-});
-
-test("listRunningMachineIds names the machines of every page", async () => {
-  const running = newestFirst("sbx", 250).map((info) => ({ ...info, metadata: { machine_id: `mach_of_${info.id}` } }));
-  const { sandboxes } = await serverRunning(running);
-  assert.equal((await sandboxes.listRunningMachineIds()).size, 250);
-});
-
-test("destroyAgentSandboxes kills the agent sandboxes that follow a full page of machines", async () => {
-  const running = [...newestFirst("machine", 100, { machine_id: "mach_1" }), ...newestFirst("agent", 2, { agent_id: "a_1" })];
-  const { sandboxes, killed } = await serverRunning(running);
-  assert.equal(await sandboxes.destroyAgentSandboxes(), 2);
-  assert.deepEqual(killed, ["agent_2", "agent_1"]);
+test("the containers of every page are listed", async () => {
+  const engine = new SandboxEngine();
+  engine.containers = Array.from({ length: 250 }, (_, index) => ({
+    id: `i_${index}`, state: "Running", metadata: { instance_id: `i_${index}`, machine_id: "mach_1" },
+  }));
+  assert.equal((await (await engine.provider()).listContainers()).length, 250);
 });
 
 test("listSandboxes lists a sandbox once when one created between two pages moves it to the next", async () => {

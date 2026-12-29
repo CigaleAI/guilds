@@ -17,6 +17,7 @@ import {
   completionReply,
   deferred,
   FakeCommands,
+  agentRow,
   FakeDB,
   FakeSandboxes,
   fakeStream,
@@ -278,55 +279,35 @@ describe("generation failures carried on past", { concurrency: 1 }, () => {
       throw new SandboxError("provider unavailable");
     };
     const loop = makeLoop(new FakeDB({}), {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 20 });
+    await loop.runtimes.start(agentRow());
     await loop.beginGeneration("r_1", "a_1");
     loop.endGeneration("r_1");
     const lines = await loggedLines(async () => {
-      await loop.machines.idle.get("mach_1")?.promise;
+      await loop.runtimes.idle.get("a_1")?.promise;
     });
-    const line = lineFor(lines, "sandbox.idle.stop");
+    const line = lineFor(lines, "instance.stop");
+    assert.equal(line.instance_id, "a_1");
     assert.equal(line.machine_id, "mach_1");
     assert.equal(line.error_type, "SandboxError");
-    assert.ok(!loop.machines.idle.has("mach_1"));
+    assert.ok(!loop.runtimes.idle.has("a_1"));
   });
 
-  test("a_machine_change_that_cannot_destroy_its_container_is_logged_and_the_machine_stays_stale", async () => {
+  test("a_machine_change_that_cannot_stop_an_instance_is_logged_and_its_next_start_replaces_the_container", async () => {
     const sandboxes = new FakeSandboxes();
+    const destroy = sandboxes.destroy.bind(sandboxes);
+    const loop = makeLoop(new FakeDB({}), {}, tempDir("guilds-gen-"), sandboxes);
+    await loop.runtimes.start(agentRow());
     sandboxes.destroy = async () => {
       throw new SandboxError("provider unavailable");
     };
-    const loop = makeLoop(new FakeDB({}), {}, tempDir("guilds-gen-"), sandboxes);
-    const lines = await loggedLines(() => loop.machines.machineChanged("mach_2"));
-    assert.ok(loop.machines.stale.has("mach_2"), "the next ensure replaces it");
-    assert.equal(lineFor(lines, "sandbox.refresh").machine_id, "mach_2");
+    const lines = await loggedLines(() => loop.machines.machineChanged("mach_1"));
+    assert.equal(lineFor(lines, "instance.stop").machine_id, "mach_1");
+    sandboxes.destroy = destroy;
+    await loop.runtimes.start(agentRow());
+    assert.deepEqual(sandboxes.destroyed, ["a_1"]);
   });
 
-  test("failed container cleanup keeps the home for the durable retry", async () => {
-    const root = tempDir("guilds-gen-");
-    mkdirSync(path.join(root, "mach_2"), { recursive: true });
-    const sandboxes = new FakeSandboxes();
-    sandboxes.destroy = async () => {
-      throw new SandboxError("provider unavailable");
-    };
-    const loop = makeLoop(new FakeDB({}), {}, root, sandboxes, { idleTimeoutMs: 60_000 });
-    const target = { hostId: "local", generation: "local", volume: root, machineId: "mach_2", orgId: "org_1" };
-    await assert.rejects(loop.machines.deleteMachine(target), /provider unavailable/);
-    assert.ok(!loop.machines.idle.has("mach_2"));
-    assert.ok(existsSync(path.join(root, "mach_2")));
-    loop.machines.cancelTimers();
-  });
-
-  test("a_browser_stop_that_fails_is_logged", async () => {
-    const sandboxes = new FakeSandboxes();
-    sandboxes.running.add("mach_1");
-    sandboxes.stopBrowser = async () => {
-      throw new SandboxError("agent-stop failed");
-    };
-    const loop = makeLoop(new FakeDB({}), {}, tempDir("guilds-gen-"), sandboxes);
-    const lines = await loggedLines(() => loop.machines.agentBrowserChanged("a_1"));
-    assert.equal(lineFor(lines, "browser.stop").agent_id, "a_1");
-  });
-
-  test("deleting_an_agent_whose_processes_do_not_stop_logs_it_and_keeps_its_home_and_rows", async () => {
+  test("deleting_an_agent_whose_instance_does_not_stop_logs_it_and_keeps_its_home_and_rows", async () => {
     const root = tempDir("guilds-gen-");
     const workspace = path.join(root, "mach_1", "a_1");
     mkdirSync(workspace, { recursive: true });
@@ -344,9 +325,8 @@ describe("generation failures carried on past", { concurrency: 1 }, () => {
     };
     const notes = { async deleteAgent() {} };
     const sandboxes = new FakeSandboxes();
-    sandboxes.running.add("mach_1");
-    sandboxes.purgeAgent = async () => {
-      throw new SandboxError("agent-stop failed");
+    sandboxes.destroy = async () => {
+      throw new SandboxError("provider unavailable");
     };
     const loop = makeLoop(db, notes, root, sandboxes);
     const lines = await loggedLines(() =>
@@ -354,7 +334,7 @@ describe("generation failures carried on past", { concurrency: 1 }, () => {
     );
     assert.deepEqual(purged, []);
     assert.ok(existsSync(workspace));
-    const line = lineFor(lines, "agent.stop");
+    const line = lineFor(lines, "instance.stop");
     assert.equal(line.agent_id, "a_1");
     assert.equal(line.machine_id, "mach_1");
   });

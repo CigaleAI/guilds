@@ -163,9 +163,9 @@ orchestrator was down fires on its first tick.
 
 A run that ends on one of those caps cancels its pending wake-up as
 it ends. A wake generation is an ordinary generation: it counts
-toward the run's tool-call and input-token limits, starts the agent's
-machine when it is down, and starts the machine's idle timer again
-when it ends.
+toward the run's tool-call and input-token limits, starts the run's
+instance when it is stopped, and starts its idle timer again when it
+ends.
 
 ### Cancel, interrupt, resume
 
@@ -459,12 +459,11 @@ woken, it fails with `harness.missing` when the snapshot names no
 harness. One whose agent picks a repository it can no longer use
 fails with `coding.repositories_gone`.
 
-At start, the loop cancels the machine's idle timer, ensures the
-machine is up, and checks the disk caps. A home or machine over its
+At start, the loop cancels the instance's idle timer, ensures its
+container runs, and checks the disk caps. A home or machine over its
 cap fails the generation with `workspace.full`
 ([Agent home](agent-home.md#the-disk-cap)). After the generation it
-measures and stores both sizes. When the last generation on the
-machine ends, the idle timer starts again
+measures the home and stores its size, and the idle timer starts again
 ([Machines](machines.md#idle-timer)). A subscription agent's run is
 checked for its harness before its turn: not turned off, installed,
 and credentialed

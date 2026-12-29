@@ -1,4 +1,5 @@
 import { startCleanup } from "./machines/cleanup.js";
+import { startReconciling } from "./generation/runtimes.js";
 import type { Queryable } from "./db/pg.js";
 import { SandboxError } from "./sandbox/sdk.js";
 import type { FastifyInstance } from "fastify";
@@ -108,8 +109,7 @@ export async function createServer(
   // and the policy above caps the ones a platform login makes.
   const mcp = mcpPool(db, TOOLS_TTL_MS, process.env.ADAPTER_PROXY_URL ?? "");
   mcp.policy = policy;
-  // An extension's manager, or one OpenSandbox manager for this box. Homes are laid out next,
-  // and that step asks the manager to destroy sandboxes still running per agent.
+  // An extension's manager, or one OpenSandbox manager for this box. Homes are laid out next.
   const sandboxes: SandboxProvider =
     extensionSandboxes(extensions, { db, config, masterKey }) ??
     new RunSandboxes({
@@ -146,6 +146,7 @@ export async function createServer(
   await generation.reconcile();
   generation.runs.startScheduler();
   const stopCleanup = startCleanup(db, generation.machines);
+  const stopReconciling = startReconciling(generation.runtimes);
   // A routine an operator writes, through the API or a Studio edit, is published on its guild's
   // group chat.
   const publishRoutinesChanged = async (guildId: string, change: RoutineChange): Promise<void> => {
@@ -265,6 +266,7 @@ export async function createServer(
       await app.close();
       await harnessMcp.close();
       await stopCleanup();
+      await stopReconciling();
       await generation.close();
       await closeTokenCounter();
       await sandboxes.close();
@@ -290,7 +292,6 @@ async function prepareMountedHomes(db: Queryable, sandboxes: SandboxProvider, ro
         if (!host) throw new SandboxError("machine host is unavailable");
         return host.workspaceRoot;
       },
-      destroyAgentSandboxes: sandboxes.destroyAgentSandboxes?.bind(sandboxes),
     });
   }
 }

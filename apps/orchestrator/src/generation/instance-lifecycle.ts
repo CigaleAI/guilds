@@ -16,7 +16,6 @@ import {
   type InstanceRow,
 } from "../db/instances.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
-import type { InstanceId } from "../lib/instance-ids.js";
 import type { ActiveGenerations } from "./active-generations.js";
 import { logOperationFailure, RunRequestError, type OperationFailure } from "./errors.js";
 import type { AgentMachines } from "./machines.js";
@@ -83,9 +82,9 @@ export class InstanceLifecycle {
   constructor(private readonly services: InstanceLifecycleServices) {}
 
   /**
-   * Adds an instance at `ordinal`: its row `provisioning` in the lowest free slot, then its home
+   * Adds an instance at `ordinal`: its row `provisioning`, then its home
    * made empty, then `ready`, and waiters signalled. A repeat at a taken ordinal is 409. An add
-   * that fails once its row is in is discarded, home then row, so its ordinal and slot are free
+   * that fails once its row is in is discarded, home then row, so its ordinal is free
    * for a repeat; one whose discard fails too stays `provisioning` for a removal or the next boot.
    */
   async add(agentId: string, ordinal: number, caps: InstanceCaps, copyLogins = false): Promise<AddedInstance> {
@@ -106,7 +105,7 @@ export class InstanceLifecycle {
       const added = result.instance;
       generations.holdInstance(added.id);
       try {
-        await machines.prepareInstanceHome(agent, added.id);
+        await machines.prepareInstanceHome(agent, added);
         let logins: AddedInstance["logins"] = "none";
         if (copyLogins && agent.config.browser === true) {
           const failure = await this.copyPrimaryProfile(agent, added);
@@ -127,7 +126,7 @@ export class InstanceLifecycle {
   /** Discards an instance whose add failed, its home then its row; returns the failure that stopped it. */
   private async discard(agent: AgentRow, added: InstanceRow): Promise<OperationFailure | null> {
     try {
-      return await this.finishRemoval(agent, added.id, added.machine_slot);
+      return await this.finishRemoval(agent, added);
     } catch (error) {
       return {
         message: "instance discard failed",
@@ -148,8 +147,8 @@ export class InstanceLifecycle {
       try {
         await machines.copyBrowserProfile(
           agent,
-          { instanceId: agent.instance_id, slot: agent.machine_slot },
-          { instanceId: added.id, slot: added.machine_slot },
+          { id: agent.instance_id, home_machine_id: agent.home_machine_id },
+          added,
         );
       } finally {
         generations.releaseInstance(agent.instance_id);
@@ -165,8 +164,8 @@ export class InstanceLifecycle {
   }
 
   /**
-   * Replaces one instance's browser profile with another's, both instances idle and held and
-   * both browsers stopped. Harness logins are refused: a copied file is not proof the provider
+   * Replaces one instance's browser profile with another's, both instances idle, held, and
+   * stopped. Harness logins are refused: a copied file is not proof the provider
    * still accepts the login on two homes, so each instance signs in on its own until a harness's
    * copy is verified. A failed copy leaves the destination as it was.
    */
@@ -198,11 +197,7 @@ export class InstanceLifecycle {
       try {
         generations.holdInstance(destination.id);
         try {
-          await machines.copyBrowserProfile(
-            agent,
-            { instanceId: source.id, slot: source.machine_slot },
-            { instanceId: destination.id, slot: destination.machine_slot },
-          );
+          await machines.copyBrowserProfile(agent, source, destination);
         } finally {
           generations.releaseInstance(destination.id);
         }
@@ -214,9 +209,9 @@ export class InstanceLifecycle {
 
   /**
    * Removes an idle instance other than the primary, one left `provisioning` by a failed add
-   * included: held, its runs detached and its routines paused in one transaction, then its processes stopped and its home removed, then its row. A
-   * stop that is not proven, or a home that is not removed, is 503, the instance left `removing`
-   * with its row and slot: a repeat or the next boot retries the removal, and nothing else does.
+   * included: held, its runs detached and its routines paused in one transaction, then stopped, its home removed, then its row. A
+   * stop that does not go through, or a home that is not removed, is 503, the instance left `removing`
+   * with its row: a repeat or the next boot retries the removal, and nothing else does.
    * A repeat after the row went is 404.
    */
   async remove(agentId: string, instanceId: string): Promise<void> {
@@ -243,7 +238,7 @@ export class InstanceLifecycle {
           machine_id: instance.machine_id,
           operation: "instance.remove",
         });
-        const failure = await this.finishRemoval(agent, instance.id, instance.machine_slot);
+        const failure = await this.finishRemoval(agent, instance);
         if (failure !== null) {
           logOperationFailure(failure);
           throw new RunRequestError(
@@ -258,23 +253,22 @@ export class InstanceLifecycle {
   }
 
   /**
-   * Stops a removed instance's processes, removes its home, then its row. A stop that is not
-   * proven, or a home that is not removed, returns its failure with the row kept, the slot still
-   * held, for a retry.
+   * Stops a removed instance, removes its home, then its row. A stop that does not go
+   * through, or a home that is not removed, returns its failure with the row kept for a retry.
    */
-  private async finishRemoval(agent: AgentRow, instanceId: InstanceId, slot: number): Promise<OperationFailure | null> {
-    const failure = await this.services.machines.removeInstanceHome(agent, instanceId, slot);
+  private async finishRemoval(agent: AgentRow, instance: InstanceRow): Promise<OperationFailure | null> {
+    const failure = await this.services.machines.removeInstanceHome(agent, instance);
     if (failure !== null) {
       return failure;
     }
-    await this.services.db.deleteInstanceRow(instanceId);
+    await this.services.db.deleteInstanceRow(instance.id);
     return null;
   }
 
   /**
    * At boot: an instance left `provisioning` is discarded, its home then its row; one left
-   * `removing` resumes after its detach, its processes stopped and its home and row removed. One
-   * whose processes do not stop stays as it was, home and row, for the next boot.
+   * `removing` resumes after its detach, stopped and its home and row removed. One
+   * that does not stop stays as it was, home and row, for the next boot.
    */
   async resumeAll(): Promise<void> {
     const { db, generations } = this.services;
@@ -294,7 +288,7 @@ export class InstanceLifecycle {
       }
       const fields = { agent_id: instance.agent_id, instance_id: instance.id, machine_id: instance.machine_id };
       writeLog("info", `instance left ${instance.state} is finished at boot`, { ...fields, operation: `instance.${instance.state}` });
-      return await this.finishRemoval(agent, instance.id, instance.machine_slot);
+      return await this.finishRemoval(agent, instance);
     } catch (error) {
       return {
         message: "instance settle failed",

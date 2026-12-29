@@ -107,8 +107,9 @@ A few modules read their own optional variables:
 Configurable only in tests:
 
 - idle timeout (`LOOP_TIMINGS.idleTimeoutMs`,
-  `generation/index.ts`) = 5 minutes, for a machine and for an
-  agent's Chrome
+  `generation/index.ts`) = 5 minutes, for an instance's container
+- instances reconciled with their containers = every 60 seconds
+  (`generation/runtimes.ts`)
 - scheduler tick (`LOOP_TIMINGS.schedulerTickMs`) = 30 seconds
 - `CANCEL_GRACE_MS` (`generation/completion.ts`) = 2 seconds
 - `SHUTDOWN_TIMEOUT_MS` (`generation/completion.ts`) = 15 seconds
@@ -131,10 +132,14 @@ Configurable only in tests:
 - adapter HTTP timeout = 30 seconds
 - TypeSafe call timeout = 8 seconds, 2 retries with backoff
 - `TOOL_RESULT_MAX_BYTES` default = 65536
-- sandbox resources = 1 CPU and 2Gi on a standard machine, 2 CPU and
+- machine size = 1 CPU and 2Gi on a standard machine, 2 CPU and
   4Gi on a code machine, and the machine's `cpu` and `memory_mib` on
   a custom one (0.5 to 8 CPUs in steps of 0.25, 512 to 8192 MiB)
-- agents per machine = 32 (slots 0 to 31)
+- an instance's container = 1 CPU and 2Gi, 2 CPU and 4Gi for a
+  subscription agent, never above its machine's size
+  (`instanceCeiling`, `machines/index.ts`)
+- processes in a machine's pool = 2 per MiB of its memory, at least
+  4096 (`machinePool`, `sandbox/runtime.ts`)
 - agent minimum = the largest of 0.5 CPU and 256 MiB, 1 CPU and 2 GiB
   with `browser`, 2 CPU and 4 GiB with a harness (a subscription
   agent)
@@ -202,14 +207,16 @@ sequenceDiagram
    (`mcpPool`)
 6. start the sandbox provider: one `RunSandboxes` manager on
    `OPENSANDBOX_URL`, or the one an extension supplies; then lay out
-   agent homes by machine (`machines/layout.ts`): destroy every
-   sandbox labelled with an `agent_id`, and move each
+   agent homes by machine (`machines/layout.ts`): move each
    `WORKSPACE_ROOT/<agent id>` that exists to
    `WORKSPACE_ROOT/<machine id>/<agent id>` when the target does not
 7. take the blob store (an extension's, else `FileBlobStore` under
    `ATTACHMENTS_ROOT`, else `MemoryBlobStore`); construct the
    attachment service, the artifact files, the admission coordinator,
-   and `GenerationLoop`; reconcile active runs; start the scheduler
+   and `GenerationLoop`; reconcile the instances' containers
+   ([Instances' containers](#instances-containers)), finish the removals
+   and deletions left under way, and reconcile active runs; start the
+   scheduler
 8. construct Studio and reconcile its sessions; construct
    capabilities, recipe apply, and Builder; reconcile Builder
    sessions
@@ -226,8 +233,8 @@ Run reconciliation:
 
 1. list every active run
 2. end a subscription agent's lost harness turn, named by the run's
-   `metadata.harness_turn`: `guilds-harness stop` on its machine when
-   the machine is running, its state cleared once the CLI has exited,
+   `metadata.harness_turn`: `guilds-harness stop` in its instance's
+   container when it runs, its state cleared once the CLI has exited,
    the session its result names kept on the record, and the
    interrupted result, marked `from_harness`, for each call of the
    harness's own tools without one
@@ -240,8 +247,6 @@ Run reconciliation:
 6. complete group delivery through the run's snapshotted sequence
    or complete the schedule run
 7. resume pending group dispatch
-8. schedule idle teardown for running machines on which no agent
-   generates
 
 Studio and Builder reconciliation settles each session left
 generating or cancelling: the generation is recorded as interrupted
@@ -251,7 +256,8 @@ Graceful shutdown (SIGTERM or SIGINT) runs once, in this order:
 
 1. close the HTTP server, sockets and streams included, then the MCP
    listener
-2. stop the scheduler, cancel the machines' idle timers, and stop
+2. stop the scheduler, stop the reconciliation of instances,
+   cancel their idle timers, and stop
    the group dispatchers
 3. ask every in-flight generation to stop and interrupt its sandbox
    command, then wait up to `SHUTDOWN_TIMEOUT_MS` for them
@@ -437,7 +443,7 @@ tree.
 - Guild deletion sets a deleting-guild guard, refuses new runs and
   group actions with 409, and releases the guard in `finally`. Every
   agent stops before any home goes. A home that fails to be removed
-  is 503 with the guild's rows, slots and notes kept, but homes
+  is 503 with the guild's rows and notes kept, but homes
   removed before it stay gone: the operator must retry the deletion,
   which finishes them (removing a missing home is a no-op).
 - Secret changes re-resolve the active-run secret snapshots of the
@@ -448,37 +454,23 @@ tree.
   `secretAccessChanged(agentIds)` covers a create, a delete, an
   access change, and a new `secret_store` secret (the agents that
   gain or lose it).
-- Agents on one machine generate at the same time. A machine is busy
-  while any of its agents generates. Its idle timer starts when the
-  last generation on it ends, and a machine whose tier or size
-  changed while busy is destroyed then instead.
-- Each browser instance's Chrome has its own idle timer, restarted by
-  the instance's browser calls and input on its Browser or CLI view.
-  Its idle stop, and the stop after a change of browser settings, run
-  under the agent's exclusive lifecycle lock; an idle stop armed again
-  while it waited, or whose instance generates, stops nothing.
-- Agent deletion, guild deletion, instance removal, and a move between
-  machines stop the processes on the machine through `agent-stop`; a
-  deletion removes the homes, a move renames them on the host. They
-  are refused while the agent generates.
-- `agent-stop <id> purge` proves its stop: it exits 0 and its last
-  line of output is `verified purge <id>` once no process started with
-  `GUILDS_AGENT_HOME=/home/<id>` is left. Only a proven stop frees a
-  slot or a home. A non-zero exit or a missing exit code is a failed
-  stop: 503, the row, slot and home kept. An exit 0 without the line
-  comes from a runtime image older than the orchestrator, and only the
-  end of the machine's container proves the stop. When nothing on the
-  machine generates, the container is recycled at once and the
-  operation completes in the same call. Else the call is 503 and the
-  container is recycled when the last generation on it ends. The
-  runtime image is updated with the orchestrator, so removals do not
-  wait on container restarts. A browser stop needs no proof; it frees
+- Instances on one machine generate at the same time. Whatever starts,
+  stops or settles one instance's container runs alone
+  (`InstanceRuntimes`, `generation/runtimes.ts`). An instance's idle
+  timer starts when its generation ends. One whose machine's size or
+  whose agent's browser settings changed while it generated stops then
+  instead.
+- An idle stop runs under the agent's exclusive lifecycle lock; one
+  armed again while it waited, or whose instance generates, stops
   nothing.
+- A stop is complete once the sandbox provider lists no container for the
+  instance. Agent deletion, guild deletion and instance removal stop the
+  instances first, and are refused while the agent generates. A stop
+  that does not go through is 503 and keeps the rows and the homes.
 - After a 503 for a stop, an instance removal or an agent deletion
   stays recorded (`removing`, deleting), and a repeat or the next
-  startup retries it. A move or a guild deletion records nothing: the
-  operator must retry it, after an unproven stop once the container is
-  gone. The container's end alone finishes none of them.
+  startup retries it. A guild deletion records nothing: the operator
+  must retry it.
 
 Admission is per organisation. Ordinary runs, Studio, and Builder
 share one slot count under the organisation policy's
@@ -911,29 +903,58 @@ configuration. An extension may supply a sandbox provider of its own
 
 A manager's work:
 
-- ensure one matching container per machine, labelled with its
-  `machine_id`, tier, size, and the fingerprints of its image and of
-  its command daemon's token, with the machine's directory mounted at
-  `/home`. A container of another tier, size, image, or token is
-  replaced at the next ensure
+- ensure one matching container per instance, in its machine's resource
+  pool, with the instance's home alone mounted
+  ([The container](../concepts/machines.md#the-container))
 - read the harness CLIs a new container's image carries
 - execute and interrupt commands
-- start and stop an agent's browser (`agent-browser-start`,
-  `agent-stop`) and terminal (`agent-cli-start`) on its slot's ports
+- start an agent's browser (`agent-browser-start`) and terminal
+  (`agent-cli-start`) in its container
 - resolve the agent's noVNC, DevTools relay, and terminal endpoints
-- destroy the containers of idle or stale machines
+- list and remove containers, and confirm that a removed one is gone
 
-The generation loop hands every tool an agent's view of the
-machine's container: each command runs in the agent's home with
+The generation loop hands every tool an agent's view of its
+container: each command runs in the instance's home with
 `HOME`, `GUILDS_AGENT_HOME`, `PORT`, `GUILDS_PORTS`, and the agent's
-secrets in its own environment. Files and interrupts are the
-machine's.
+secrets in its own environment.
 
 OpenSandbox SDK objects do not escape the sandbox module. A create
 takes the extensions of this project's server as `SandboxExtensions`
 (`sandbox/sdk.ts`): the sandbox's id, and the
 [resource pool](deployment.md#resource-pools) its container is created
 in.
+
+### Instances' containers
+
+`instance_runtimes` records each instance's container from before it is
+created until it is confirmed gone
+([The container](../concepts/machines.md#the-container)). A process that
+ends in between leaves a row the next one settles.
+
+A start asks the sandbox server for a container whose id is the
+instance's. The server's 409 says one exists: the start lists the
+instance's containers and uses the one that matches, waits for one that
+is still being created, or removes the others and creates again. A
+container that stays past the wait fails the start with
+`RuntimeOwnershipError`, and a pool the server cannot put in place with
+`SandboxPoolError`. Both leave the row `unknown`.
+
+At startup, before any work, and every minute after, the orchestrator
+lists its containers and compares them with the rows:
+
+| Found | Result |
+| --- | --- |
+| A container that names a machine and no instance | removed |
+| The one container the row records, running | the row is `running` |
+| Any other container of an instance | removed, and the row with it |
+| A row `starting`, `stopping` or `unknown` without its container | the row is removed: the instance is stopped |
+| A row `running` whose container is not listed | asked for by its instance, since a provider lists only the hosts it reached; removed when it does not run |
+
+A running instance no generation has gets an idle timer. Startup fails
+when the containers cannot be listed, or when one that names no instance
+cannot be removed: it mounts every home of its machine.
+
+### The CDP bridge
 
 Each container runs `execd`, the command daemon, which runs its
 commands, serves its files, and proxies its ports
@@ -972,14 +993,14 @@ cancel, or `max_seconds` plus 30 seconds, aborts the run, and an
 aborted run's spend is logged as uncounted (`browse.cost`), since
 fastbrowse answers no result. Each step is published as the call's
 `tool.progress` event, redacted with the run's secrets and clipped
-like a harness's progress lines, and re-arms the agent's browser and
-machine idle timers (`touch_browser`); a step that fails to publish is
+like a harness's progress lines, and re-arms the instance's idle timer
+(`touch_browser`); a step that fails to publish is
 logged (`browse.progress`) and the run goes on. The result is
 formatted for the model (`browse/format.ts`), and its cost lines
 become the call's `browser_usage` (`browse/cost.ts`), which
 `incrementUsage` counts when the tool message is committed. Fastbrowse
 and the bridge close however the call ends. The keys stay in the
-orchestrator's process: the machine's container sees only DevTools
+orchestrator's process: the instance's container sees only DevTools
 traffic.
 
 An `image_generate` call runs in the orchestrator
@@ -1081,13 +1102,10 @@ in `X-EXECD-ACCESS-TOKEN`, a request to a port it proxies included.
 
 The token is `daemonToken` (`sandbox/daemon-token.ts`): HMAC-SHA256,
 keyed by the sandbox server's API key, of a fixed prefix and the
-machine's id. It is stored nowhere: a manager with the same key derives
-it again after a restart. Each machine has its own. The container's
+instance's id. It is stored nowhere: a manager with the same key derives
+it again after a restart. Each instance has its own. The container's
 `daemon_token` label holds the token's fingerprint, so the next ensure
-replaces a container created without a token or under another API key.
-While an agent on the machine generates, its running container is used
-as it is: one without a token answers, and one under another key
-refuses.
+replaces a container created under another API key.
 
 The manager sends the token with every command and file call. The
 headers `novncTarget`, `cdpTarget`, and `cliTarget` return hold it, for
@@ -1151,19 +1169,19 @@ loopback origin to a loopback host
 ([SEC-15](security-register.md)).
 
 The sandbox proxies (`/api/agents/:id/browser/vnc/*` to noVNC,
-`/api/agents/:id/cli/tty/*` to ttyd) find the agent's machine from
-the agent id and the port from its slot. They preserve HTTP streaming,
+`/api/agents/:id/cli/tty/*` to ttyd) find the container from the
+instance's id. They preserve HTTP streaming,
 WebSocket binary/text forwarding, and the `binary` and `tty`
 subprotocols. The terminal proxy prepends the daemon's secret path
 segment upstream. They decode and strip `content-encoding` before
 streaming to the browser. A body that is not in the gzip or deflate
 encoding the daemon names answers 502.
 
-A proxy never wakes a machine. A WebSocket whose target is refused
-closes with 1000 when the terminal's machine is stopped, 1013 for any
-other refusal, the Browser view's stopped machine included, and 1008
+A proxy never starts an instance. A WebSocket whose target is refused
+closes with 1000 when the terminal's instance is stopped, 1013 for any
+other refusal, the Browser view's stopped instance included, and 1008
 when the agent is refused.
-ttyd reconnects at once on any code but 1000, so a stopped machine
+ttyd reconnects at once on any code but 1000, so a stopped instance
 leaves the terminal waiting for the operator's restart, which goes
 through `POST /api/agents/:id/cli`.
 Removing an instance, or deleting its agent, closes that instance's open
@@ -1173,8 +1191,7 @@ own reconnect off: the CLI and Browser tabs reconnect only to the
 instance they were on, and show a removed one as removed.
 
 Client frames on either socket count as activity and restart the
-machine's idle timer, and the agent's Chrome timer, at most once
-every 30 seconds.
+instance's idle timer, at most once every 30 seconds.
 
 ### The MCP listener
 
@@ -1252,8 +1269,8 @@ the package exports some of them to an extension's tests.
 `MODEL_CONTRACT_API_KEY` from `.env`).
 
 The OpenSandbox contracts start their own server at the pinned
-commit. `coding.test.ts` runs two agents on one machine, each in its
-own home with its own Chrome, and checks the image's toolchain, in `agent-runtime:0.4` (or
+commit. `coding.test.ts` runs two instances on one machine, each in
+its own container with its own home, and checks the image's toolchain, in `agent-runtime:0.4` (or
 `CONTRACT_RUNTIME_IMAGE`). It is skipped until the image is built.
 
 The web app's tests (`pnpm test:web`, `node:test` over

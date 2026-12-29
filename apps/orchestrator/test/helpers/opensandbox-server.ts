@@ -8,6 +8,7 @@ import { repoRoot } from "../../src/lib/paths.js";
 import { connectionConfig } from "../../src/sandbox/index.js";
 import { openSandboxSdk, type ConnectionConfig } from "../../src/sandbox/sdk.js";
 
+export const EXECD_IMAGE = "opensandbox/execd:v1.1.0";
 const IMAGES_SCRIPT = path.join(repoRoot(import.meta.url), "scripts/images.sh");
 
 export const gated =
@@ -59,6 +60,11 @@ export function stdoutOf(execution: { logs?: { stdout?: Array<{ text?: string }>
   return (execution?.logs?.stdout ?? []).map((item) => item.text ?? "").join("\n");
 }
 
+/** What a script prints when it runs as root on the engine's host, with its cgroups and processes. */
+export function runOnDockerHost(script: string): string {
+  const options = ["--rm", "--privileged", "--pid", "host", "--cgroupns", "host", "--entrypoint", "sh"];
+  return run("docker", ["run", ...options, EXECD_IMAGE, "-c", script]).stdout.trim();
+}
 
 export type OpenSandboxServer = {
   config: ConnectionConfig;
@@ -93,7 +99,7 @@ level = "INFO"
 
 [runtime]
 type = "docker"
-execd_image = "opensandbox/execd:v1.1.0"
+execd_image = "${EXECD_IMAGE}"
 
 [egress]
 image = "opensandbox/egress:v1.1.7"

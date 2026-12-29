@@ -5,7 +5,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import { requestHeaders } from "../../src/sandbox/index.js";
 import type { SandboxPool } from "../../src/sandbox/sdk.js";
-import { gated, run, startOpenSandboxServer, stdoutOf } from "../helpers/opensandbox-server.js";
+import { poolCgroup, removePool } from "../helpers/contract-runtimes.js";
+import { EXECD_IMAGE, gated, run, runOnDockerHost, startOpenSandboxServer, stdoutOf } from "../helpers/opensandbox-server.js";
 
 test("run sandbox lifecycle against the pinned OpenSandbox server", { skip: gated }, async () => {
   const server = await startOpenSandboxServer();
@@ -142,18 +143,9 @@ test("run sandbox lifecycle against the pinned OpenSandbox server", { skip: gate
   }
 });
 
-const EXECD_IMAGE = "opensandbox/execd:v1.1.0";
-
-/** What a script prints when it runs as root on the engine's host, with its cgroups and processes. */
-function runOnDockerHost(script: string): string {
-  const options = ["--rm", "--privileged", "--pid", "host", "--cgroupns", "host", "--entrypoint", "sh"];
-  return run("docker", ["run", ...options, EXECD_IMAGE, "-c", script]).stdout.trim();
-}
-
 test("the server gives a pool its limits before it creates a sandbox in it", { skip: gated }, async () => {
-  const systemd = run("docker", ["info", "--format", "{{.CgroupDriver}}"]).stdout.trim() === "systemd";
   const name = `contract_${process.pid}`;
-  const cgroup = `opensandbox_${name}${systemd ? ".slice" : ""}`;
+  const { cgroup, systemd } = poolCgroup(name);
   const limits = () => runOnDockerHost(`cd /sys/fs/cgroup/${cgroup} && cat memory.max cpu.max pids.max`).split("\n");
   const server = await startOpenSandboxServer();
   const create = (sandboxId: string, pool: SandboxPool) =>
@@ -180,7 +172,7 @@ test("the server gives a pool its limits before it creates a sandbox in it", { s
   } finally {
     run("docker", ["rm", "--force", `sandbox-${first}`, `sandbox-${second}`, `sandbox-${refused}`], false);
     await server.stop();
-    runOnDockerHost(`${systemd ? "nsenter -t 1 -m systemctl stop " : "rmdir /sys/fs/cgroup/"}${cgroup} || true`);
+    removePool(name);
   }
 });
 

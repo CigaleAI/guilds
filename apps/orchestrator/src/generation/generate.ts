@@ -7,9 +7,9 @@ import { completeRun, getRun, listMessages, mergeRunMetadata, type MessageRow, t
 import { agentHome } from "../lib/agent-file.js";
 import { isJsonObject } from "../lib/json.js";
 import { INPUT_TOKEN_LIMIT_MESSAGE } from "../llm/tokens.js";
-import { slotPorts } from "../machines/index.js";
 import { writeLog } from "../observability/log.js";
 import { agentSandbox, applyRunScripts, seatEnvironment } from "../sandbox/index.js";
+import { INSTANCE_PORTS } from "../sandbox/ports.js";
 import type { SandboxHandle } from "../sandbox/sdk.js";
 import type { Scripts } from "../scripts/catalog.js";
 import { modelSourceOf, type RunConfigSnapshot, type RunScriptSnapshot, type ToolCall } from "../db/schema/index.js";
@@ -364,12 +364,11 @@ export class RunGenerator {
     return true;
   }
 
-  /** The home of the run's instance on its machine's host, created when it is missing; the run keeps the host it ran on. */
+  /** The home of the run's instance on its host, created when it is missing; the run keeps the host it ran on. */
   private async prepareHome(gen: Generation): Promise<boolean> {
     const { db, events, machines } = this.services;
-    const machineId = gen.agent.machine_id;
     try {
-      const workspace = await machines.workspace(machineId);
+      const workspace = await machines.workspace(gen.agent.home_machine_id);
       await workspace.prepare(gen.agent.instance_id, gen.snapshot.browser);
       if (machines.sandboxes.workspace || machines.sandboxes.machineHost) {
         gen.log.host_id = workspace.identity.hostId;
@@ -392,7 +391,7 @@ export class RunGenerator {
   }
 
   /**
-   * The machine's container, and the agent's on it with the run's environment. An agent with
+   * The instance's container, and the agent's view of it with the run's environment. An agent with
    * scripting gets its pinned scripts in place; `scripts/` in the home of one without is left as it is.
    */
   private async runSandboxes(gen: Generation, env: Record<string, string>): Promise<RunSandboxes | null> {
@@ -516,7 +515,7 @@ export class RunGenerator {
       org_slug: agent.org_slug,
       cancel_event: generations.cancelEvent(runId),
       instance_id: seat.instanceId,
-      cdp_port: snapshot.browser ? slotPorts(seat.slot).cdp : null,
+      cdp_port: snapshot.browser ? INSTANCE_PORTS.cdp : null,
       run_kind: gen.run.kind,
       secret_names: secrets.refs.map((ref) => ref.name),
       memory_replaced_by: await memoryReplacedBy(db, gen.run),
@@ -544,7 +543,6 @@ export class RunGenerator {
     return {
       track_command: (executionId) => generations.trackCommand(runId, sandboxes.agent, executionId),
       ensure_browser: snapshot.browser ? () => machines.ensureRunBrowser(agent, sandboxes.machine) : null,
-      touch_browser: snapshot.browser ? () => machines.touchSandbox(agent.id, agent.instance_id) : null,
       cdp_target: snapshot.browser ? () => machines.sandboxes.cdpTarget(sandboxes.machine, agentSeat(agent)) : null,
       before_command: null,
       secret_store: secrets.secretStore(agent),

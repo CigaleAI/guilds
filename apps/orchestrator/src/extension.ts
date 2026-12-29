@@ -17,8 +17,6 @@ import type { Queryable } from "./db/pg.js";
 export type SandboxProvider = GenerationSandboxes & {
   start(): Promise<void>;
   close(): Promise<void>;
-  /** Destroys every sandbox that runs one agent alone, labelled with `agent_id`; returns how many. */
-  destroyAgentSandboxes?(): Promise<number>;
   mountedRoot?(machineId: string): Promise<string | null>;
 };
 

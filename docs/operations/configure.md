@@ -42,10 +42,10 @@ does not reach the container.
 
 | Variable | Value |
 |---|---|
-| `STATE_ROOT` | An absolute path on this host. The stack keeps its state under it. A relative path is refused, because the sandbox server mounts each machine's directory by this path. The path is on a Unix filesystem: PostgreSQL and the machines need ownership, permissions, and links under it. `./setup.sh` tries them from a container and refuses a path where one fails |
+| `STATE_ROOT` | An absolute path on this host. The stack keeps its state under it. A relative path is refused, because the sandbox server mounts each home by this path. The path is on a Unix filesystem: PostgreSQL and the machines need ownership, permissions, and links under it. `./setup.sh` tries them from a container and refuses a path where one fails |
 | `SECRETS_MASTER_KEY` | 32 random bytes, as hex, base64, or base64url (`./setup.sh` writes hex). It encrypts every stored credential: connector logins, model keys, platform keys, and secrets. `.env` holds its only copy. A lost key loses them all. The server refuses to start without it, and refuses the all-zero key unless `ALLOW_ZERO_MASTER_KEY=1` ([Development](#development)) |
 | `POSTGRES_PASSWORD` | The database password. Generated |
-| `OPENSANDBOX_API_KEY` | The key the server and the sandbox server share. Each machine's command daemon token is derived from it, so after it changes, a machine's container is replaced when its next work starts. Generated |
+| `OPENSANDBOX_API_KEY` | The key the server and the sandbox server share. Each instance's command daemon token is derived from it, so after it changes, an instance's container is replaced when its next work starts. Generated |
 
 ## Images
 
@@ -119,7 +119,7 @@ its own keys under **Settings**, **Model keys**
 A change takes effect at the next `docker compose up`, which starts the
 sandbox server again. A machine's running container stays on the
 network it was created on until it stops
-([Maintain](maintain.md#move-running-machines-to-another-network)).
+([Maintain](maintain.md#move-running-instances-to-another-network)).
 
 ## Reaching the MCP server from a sandbox
 
@@ -152,7 +152,7 @@ box from another computer, and where that callback is registered.
 | Variable | Default | Role |
 |---|---|---|
 | `MAX_CONCURRENT_GENERATIONS` | `0` | Generations running at once across the whole box. `0` is no ceiling. Each organisation's own cap applies under it |
-| `MAX_INSTANCES_PER_AGENT` | `1` | Instances one agent may have, from 1 to 8. Each instance has its own home and machine slot and generates one run at a time. An extension's policy sets its own cap instead |
+| `MAX_INSTANCES_PER_AGENT` | `1` | Instances one agent may have, from 1 to 8. Each instance has its own container and home and generates one run at a time. An extension's policy sets its own cap instead |
 | `HARNESSES_OFF` | empty | Coding harnesses the box turns off, separated by commas or spaces: `claude-code`, `codex`, `cursor`, `antigravity`. They stay in the runtime image, but Settings does not offer them, the API refuses them as a new pick, and a run of an agent still on one fails at start. An unknown name stops the box from starting ([Harnesses](../concepts/coding/harnesses.md#turning-a-harness-off)) |
 | `WORKSPACE_MAX_MIB` | `10240` | The host-wide cap on one agent's home, in MiB. An agent's own `max_workspace_mib` takes effect only below it ([Agent home](../concepts/agent-home.md)) |
 | `CODE_RESULT_MAX_BYTES` | `8192` | The cap on what the code helper returns from the agent's machine, in bytes. A value under `1024` falls back to the default |

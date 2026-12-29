@@ -8,10 +8,9 @@ import { configSnapshot } from "../../src/generation/snapshot.js";
 import { INTERRUPTED_CONTENT } from "../../src/generation/tool-calls.js";
 import type { MessageRow } from "../../src/db/runs.js";
 import type { AttachmentRef, ResolvedAgentConfig } from "../../src/db/schema/index.js";
-import type { MachineSpec } from "../../src/sandbox/index.js";
 import { answerOps, sandboxHelperRequest, type HostCodeSandbox } from "../helpers/code-sandbox.js";
 import { tempDir } from "../helpers/env.js";
-import { AGENT_CONFIG, FakeDB, FakeSandboxes, makeLoop } from "../helpers/generation.js";
+import { AGENT_CONFIG, agentRow, FakeDB, FakeSandboxes, makeLoop } from "../helpers/generation.js";
 import { toolFixture } from "../helpers/toolbox.js";
 import { createToolHooks } from "../../src/toolbox/index.js";
 import { HARNESS_HELPER, runCodeHelper } from "../../src/toolbox/code.js";
@@ -56,12 +55,7 @@ async function subscriptionLoop(lines: string[], check: Record<string, unknown> 
   const db = new FakeDB(configSnapshot(SUBSCRIBER, { tools: [], secrets: [], mcp: [] }, "direct"));
   db.agent.config = { ...SUBSCRIBER };
   const sandboxes = new FakeSandboxes();
-  const machines: MachineSpec[] = [];
-  sandboxes.ensure = (async (machine: MachineSpec) => {
-    machines.push(machine);
-    sandboxes.running.add(machine.id);
-    return stub.sandbox;
-  }) as unknown as FakeSandboxes["ensure"];
+  sandboxes.container = stub.sandbox;
   const port = await freePort();
   const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { harnessMcpUrl: `http://127.0.0.1:${port}` });
   listeners.push(await serveHarnessMcp(loop, port));
@@ -71,11 +65,9 @@ async function subscriptionLoop(lines: string[], check: Record<string, unknown> 
     published.push(event[0]);
     await publish(runId, ...event);
   };
-  sandboxes.connectRunning = (async (machineId: string) =>
-    sandboxes.running.has(machineId) ? stub.sandbox : null) as unknown as FakeSandboxes["connectRunning"];
   const rows = () => (db.messages as Row[]).slice(2);
   const errors = () => db.run.errors as Array<{ operation: string; message: string }>;
-  return { ...stub, db, loop, machines, sandboxes, published, rows, errors };
+  return { ...stub, db, loop, sandboxes, published, rows, errors };
 }
 
 /** Fails every op `op` of the sandbox's helper with `error`, as a helper envelope says it. */
@@ -405,7 +397,7 @@ describe("a turn lost with the orchestrator", () => {
     const [init, first] = recordedEvents("claude-code");
     const event = JSON.parse(first!) as { message: Record<string, unknown> };
     const reported = JSON.stringify({ ...event, message: { ...event.message, usage: { input_tokens: 30, output_tokens: 7, cache_read_input_tokens: 600 } } });
-    const { loop, db, sandbox, sandboxes, rows, bin, calls } = await subscriptionLoop([init!, reported, HANG]);
+    const { loop, db, sandbox, rows, bin, calls } = await subscriptionLoop([init!, reported, HANG]);
     // What the process that died left: a started turn on the machine, its first row, and its record.
     const ctx = toolFixture({ run_id: "r_1", agent_id: "a_1", guild_id: "g_1", sandbox, secrets: {} });
     await runCodeHelper(ctx.run, createToolHooks(), { op: "start", call_id: "turn_1_r_1", harness: "claude-code", prompt: "use bash twice" }, { helper: HARNESS_HELPER });
@@ -413,7 +405,7 @@ describe("a turn lost with the orchestrator", () => {
     const call = { id: "toolu_01", type: "function", function: { name: "Read", arguments: "{}" } };
     db.messages.push({ id: 3, seq: 2, payload: { role: "assistant", content: "I'll look.", tool_calls: [call] }, metadata: { generation: 1, from_harness: "claude-code" }, created_at: new Date() });
     db.run.metadata = { harness_turn: { call_id: "turn_1_r_1", generation: 1, harness: "claude-code", session_id: null, log_path: ".runs/r_1/turn_1_r_1.harness.jsonl" } };
-    sandboxes.running.add("mach_1");
+    await loop.runtimes.start(agentRow());
     await new Promise((resolve) => setTimeout(resolve, 300));
 
     await loop.reconcile();

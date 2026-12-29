@@ -7,18 +7,17 @@ the repositories it picks, caches, and toolchains. The machine's
 container comes and goes, but the home stays.
 
 Every command an agent runs starts in its home. The operator reaches
-the same folder from the agent's **CLI** tab, a terminal on the
-machine. Each agent has a disk cap that bounds how large its home may
+the same folder from the agent's **CLI** tab, a terminal in the
+instance's container. Each agent has a disk cap that bounds how large its home may
 grow.
 
 ## Why it exists
 
-An agent needs a place that survives between runs. The machine's
-container stops when it is idle ([Machines](machines.md#the-containers-lifecycle)),
-so each agent's files live in a folder on the host that the container
-mounts. When the next
-run starts a new container, the agent finds its files where it left
-them.
+An agent needs a place that survives between runs. An instance's
+container stops when it is idle
+([Machines](machines.md#an-instances-lifecycle)), so its files live in a
+folder on the host that the container mounts. When the next run starts a
+new container, the agent finds its files where it left them.
 
 The disk cap keeps one agent from filling the machine's disk for the
 others.
@@ -27,10 +26,11 @@ others.
 
 ### What the home holds
 
-A machine has one folder on the host. Inside it, each agent on the
-machine has its own home, named after the agent's id. The container
-mounts the machine's folder at `/home`, so an agent sees its home at
-`/home/<agent id>`.
+A machine has one folder on the host. Inside it, each instance made on
+the machine has its own home, named after the instance's id, which is
+the agent's id for its first instance. The instance's container mounts
+that home alone, at `/home/<agent id>`. A home stays in the folder it
+was made in when its agent changes machine.
 
 The home holds:
 
@@ -48,13 +48,13 @@ The home holds:
 - `.gitconfig`, caches, and toolchains
 
 Runtime files that must stay out of every home, such as git tokens,
-the terminal's token, and logs, live in a separate folder per agent
-that goes away with the container.
+the terminal's token, and logs, live in a separate folder that goes
+away with the container.
 
 Two agents on one machine each keep their own home, secrets, Chrome
 profile, logins, and tab. So they can hold two accounts on one site.
-They can still read each other's files: agents on one machine trust
-each other ([Machines](machines.md#trust-between-agents)).
+Neither reads the other's files
+([Machines](machines.md#trust-between-agents)).
 
 ### The environment of every command
 
@@ -62,8 +62,7 @@ Every command the orchestrator runs for an agent runs in the agent's
 home. Each command gets its own environment: the agent's home, its
 ports, and every secret that reaches the agent
 ([Environment](#environment)). The container's own environment
-carries none of them, only the token its command daemon requires. Commands run as root in the container, for every
-agent.
+carries none of them, only the token its command daemon requires. Commands run as root in the container.
 
 The secrets are resolved at the start of each generation, from the
 run's snapshot. A secret change reaches the agent's next generation.
@@ -117,17 +116,16 @@ starts, and removed with its instance.
 ## In the app
 
 **CLI** tab, on every agent's inspector: nothing starts until
-**Start the terminal** is clicked. That wakes the agent's machine and
+**Start the terminal** is clicked. That starts the instance and
 embeds a bash session in the agent's home, `/home/<agent id>`, as
 root, with `HOME` and the agent's port block set and no secret values.
-The shell reaches the files of every agent on the machine. The
-machine stays up for 5 minutes after the last input on it.
+The instance stays up for 5 minutes after the last input on it.
 
-When the connection drops while the machine runs, the terminal
-reconnects on its own. When the machine has stopped, the terminal
+When the connection drops while the instance runs, the terminal
+reconnects on its own. When the instance has stopped, the terminal
 shows **Connection Closed** and stays closed: reconnecting does not
-wake the machine. **Restart the terminal**, next to the status, wakes
-it and opens a fresh session.
+start it. **Restart the terminal**, next to the status, starts it and
+opens a fresh session.
 
 **Usage** tab: the disk the agent's home uses against its cap, as
 measured after the last generation, and the disk its machine uses
@@ -164,7 +162,7 @@ agent's Settings, Machine section ([Machines](machines.md#the-machine-picker)):
 | Over the cap | the next generation fails at start with `workspace.full` |
 | Measured | after each generation, and again before a generation when the stored size was over |
 | CLI tab | on every agent; root shell in the home; no secret values |
-| Machine wake-up from the CLI tab | stays up 5 minutes after the last input |
+| Instance started from the CLI tab | stays up 5 minutes after the last input |
 | Secrets in commands | resolved at generation start; a change reaches the next generation |
 | Paths for host-side tools | must stay inside the home; links refused on write |
 
@@ -174,16 +172,15 @@ agent's Settings, Machine section ([Machines](machines.md#the-machine-picker)):
 
 | What | Path |
 | --- | --- |
-| The machine's folder on the host | `WORKSPACE_ROOT/<machine id>`, mounted at `/home` |
-| The agent's home on the host | `WORKSPACE_ROOT/<machine id>/<agent id>` |
+| The machine's folder on the host | `WORKSPACE_ROOT/<machine id>` |
+| The agent's home on the host | `WORKSPACE_ROOT/<machine id>/<agent id>`, under the machine it was made on (`home_machine_id` of its instance) |
 | The agent's home in the container | `/home/<agent id>` |
 | Runtime files (git tokens, the terminal's token, logs) | `/run/guilds/<agent id>/`, which goes with the container |
 
 A home belongs to an agent's instance. Every agent has a primary
 instance whose id is the agent id, so the paths above hold for it
-unchanged. Another instance of the same agent has a home, a runtime
-folder and a port range of its own, named by its instance id
-(`inst_…`), with its own harness logins and its own disk count.
+unchanged. Another instance of the same agent has a container, a home
+and a runtime folder of its own, named by its instance id (`inst_…`), with its own harness logins and its own disk count.
 
 ### Environment
 
@@ -192,15 +189,14 @@ maintenance) runs in the agent's home and carries in its own
 environment:
 
 - `HOME` and `GUILDS_AGENT_HOME`, the agent's home
-- `PORT`, the first port of the agent's block, and `GUILDS_PORTS`,
-  the whole block (`20000+100·slot` to `20000+100·slot+99`)
+- `PORT`, `20000`, the first port of the block for the agent's own
+  servers, and `GUILDS_PORTS`, the whole block (`20000` to `20099`)
 - every secret that reaches the agent, as a variable named after the
   secret, and each of the agent's secret aliases, holding the value
   of the secret it names ([Secrets](secrets.md))
 
 MCP token payloads never enter that environment. They only join run
-redaction. Commands run as root in the container, for every agent
-([Security register](../architecture/security-register.md#sec-24--agents-on-one-machine-can-read-each-others-homes-tokens-and-sessions)).
+redaction. Commands run as root in the instance's container.
 
 ### `max_workspace_mib`
 
@@ -208,13 +204,13 @@ redaction. Commands run as root in the container, for every agent
 home may grow, in MiB. It is a positive integer. The stored default is
 10240 (10 GiB).
 
-- After each generation the orchestrator measures the home and stores
-  it as `workspace_mib` on the agent, and measures the machine's
-  directory and stores it as `workspace_mib` on the machine.
+- After each generation the orchestrator measures the instance's home and
+  stores it on the instance. A machine's `workspace_mib` is the sum of
+  its instances' sizes, and an agent's the sum of its own.
 - The effective cap is the agent's `max_workspace_mib`, and never
   above the host's `WORKSPACE_MAX_MIB` (default 10240).
-- At generation start, a stored size above its cap is measured again
-  and stored. Above the effective cap, or with the machine above its
+- At generation start, when the home's or the machine's stored size is
+  above its cap, the home is measured again and stored. Above the effective cap, or with the machine above its
   own `max_workspace_mib`, the generation fails with `workspace.full`
   ("… holds N MiB, above the N MiB limit; free space from the CLI
   tab") until the operator frees space or raises the cap. A failed
@@ -228,15 +224,14 @@ home may grow, in MiB. It is a positive integer. The stored default is
 
 | Route | What it does |
 | --- | --- |
-| `POST /api/agents/:id/cli` | wakes the agent's machine and starts its terminal; `{ "status": "ready" }` |
+| `POST /api/agents/:id/cli` | starts the agent's instance and its terminal; `{ "status": "ready" }` |
 | `/api/agents/:id/cli/tty` and `/api/agents/:id/cli/tty/*` | proxies ttyd's page and WebSocket, every HTTP method |
 
-A machine on which an agent generates is used as is. The orchestrator
-runs
+The orchestrator runs
 `agent-cli-start <agent id> <terminal port> <first port> <last port>`
-in it. The helper starts ttyd on port `7700+slot` with bash in the
+in the container. The helper starts ttyd on port `7700` with bash in the
 agent's home, or finds it already answering, and prints the secret
-path segment it serves under. The segment is random per agent and kept
+path segment it serves under. The segment is random per container and kept
 under `/run/guilds/<agent id>/`.
 
 ttyd answers only under `/t/<secret>` and returns 404 elsewhere, for
@@ -244,12 +239,11 @@ the WebSocket too.
 
 The orchestrator proxies ttyd's page and WebSocket at
 `/api/agents/:id/cli/tty/*` and prepends that segment to every
-upstream path. The agent id finds the agent's machine, and its slot
-the port. The sandbox host's proxy drops `Authorization`, so a header
+upstream path. The instance's id finds its container. The sandbox host's proxy drops `Authorization`, so a header
 cannot carry the segment. The port refuses anything that did not come
 through the proxy. Operator input on the proxied view restarts the
-machine's idle timer, at most once every 30 seconds
-([Machines](machines.md#the-container)).
+instance's idle timer, at most once every 30 seconds
+([Machines](machines.md#idle-timer)).
 
 The shell runs as root with `HOME`, `GUILDS_AGENT_HOME`, `PORT`, and
 `GUILDS_PORTS` set for the agent, `HISTFILE` at `.bash_history` in

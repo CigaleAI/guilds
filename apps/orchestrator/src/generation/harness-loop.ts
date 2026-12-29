@@ -278,7 +278,7 @@ export class HarnessLoop {
     const { db, machines } = this.services;
     try {
       const agent = await db.getAgent(run.agent_id, run.instance_id);
-      const sandbox = agent ? await machines.sandboxes.connectRunning(agent.machine_id) : null;
+      const sandbox = agent ? await machines.runningSandbox(agent) : null;
       if (agent === null || sandbox === null) {
         return { session: null, log: null };
       }

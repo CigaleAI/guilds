@@ -152,7 +152,7 @@ for (const kind of ["mounted", "remote"] as const) {
       second = newInstanceId();
       await insertInstance(
         database.pool,
-        { id: second, agentId, ordinal: 2, machineId: primary.machine_id, machineSlot: primary.machine_slot + 5, state: "ready" },
+        { id: second, agentId, ordinal: 2, machineId: primary.machine_id, state: "ready" },
         new Date(),
       );
     });
@@ -168,7 +168,7 @@ for (const kind of ["mounted", "remote"] as const) {
     async function home(instanceId: string): Promise<string> {
       const agent = await getAgent(database.pool, agentId);
       assert.ok(agent);
-      return path.join(homesRoot, agent.machine_id, instanceId);
+      return path.join(homesRoot, agent.home_machine_id, instanceId);
     }
 
     /** Writes `content` at `file` in the instance's home. */
@@ -233,7 +233,7 @@ for (const kind of ["mounted", "remote"] as const) {
         workingDirectories.push(options.workingDirectory);
         return helperAnswer({ truncated: false }, `diff in ${options.envs?.GUILDS_AGENT_HOME}`);
       };
-      t.mock.method(loop.machines.sandboxes, "ensure", async () => ({ id: "sbx_diff", commands: { run } }));
+      t.mock.method(loop.machines.sandboxes, "ensure", async () => ({ sandbox: { id: "sbx_diff", commands: { run } }, creation: "rt_diff" }));
       const diff = await app.inject({ method: "GET", url: `/api/runs/${runId}/turns/turn_1/changes/app/diff`, headers: OWNER });
       assert.equal(diff.statusCode, 200, diff.body);
       assert.deepEqual(diff.json(), { repository: "app", diff: `diff in /home/${second}`, truncated: false });
@@ -279,7 +279,7 @@ for (const kind of ["mounted", "remote"] as const) {
       assert.equal(stored.rowCount, 1);
     });
 
-    test("a video of a run on #2 lands in #2's home on the machine it moved to while the video downloaded", { timeout: 60_000 }, async () => {
+    test("a video of a run on #2 lands in #2's home when the agent changes machine while the video downloads", { timeout: 60_000 }, async () => {
       const run = await loop.runs.createRun(agentId, null, [], { instanceId: second });
       await database.pool.query("UPDATE runs SET status = 'completed' WHERE id = $1", [run.id]);
       const jobId = newId("vid");
@@ -297,17 +297,15 @@ for (const kind of ["mounted", "remote"] as const) {
       )).id;
       beforeDownload = async () => {
         beforeDownload = async () => undefined;
-        await loop.machines.moveAgent(agentId, target);
+        await loop.machines.assignMachine(agentId, target);
       };
       await videos.tick();
       await idle();
 
-      assert.equal((await getAgent(database.pool, agentId))?.machine_id, target, "the agent moved during the download");
-      const landed = await home(second);
-      assert.notEqual(landed, from);
-      assert.deepEqual(readFileSync(path.join(landed, "videos", "fox.mp4")), MP4, "the video is in #2's home on its new machine");
+      assert.equal((await getAgent(database.pool, agentId))?.machine_id, target, "the agent changed machine during the download");
+      assert.equal(await home(second), from, "its home stays where it is");
+      assert.deepEqual(readFileSync(path.join(from, "videos", "fox.mp4")), MP4);
       assert.equal(existsSync(path.join(await home(agentId), "videos", "fox.mp4")), false, "not in the primary's home");
-      assert.equal(existsSync(path.join(from, "videos", "fox.mp4")), false, "not on the machine it left");
     });
   });
 }

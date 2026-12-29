@@ -181,11 +181,9 @@ A pushing agent needs its repository added with a credential: a
 GitHub login, or an access token for any HTTPS git host. It gives the
 turn a token to push ([Tokens](repositories.md#tokens)).
 
-Subscription agents of a team often sit on one `code` machine. Agents
-on one machine can read each other's homes, tokens, and sessions
-([Machines](../machines.md),
-[SEC-24](../../architecture/security-register.md#sec-24--agents-on-one-machine-can-read-each-others-homes-tokens-and-sessions)).
-An agent whose data must stay apart goes on a machine of its own.
+Subscription agents of a team often sit on one `code` machine. They
+share its CPUs and memory, and none reads another's home, tokens, or
+sessions ([Machines](../machines.md#trust-between-agents)).
 
 ## In the app
 

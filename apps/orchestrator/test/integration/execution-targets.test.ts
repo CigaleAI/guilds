@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { buildApp } from "../../src/app.js";
 import { artifactStore } from "../../src/artifacts/store.js";
 import { listAgents } from "../../src/db/agents.js";
-import { moveAgent } from "../../src/machines/placement.js";
+import { assignMachine } from "../../src/machines/placement.js";
 import type { ExecutionTargets } from "../../src/policy/targets.js";
 import { NotesStore } from "../../src/notes/store.js";
 import { OPEN_POLICY, PolicyError } from "../../src/policy/index.js";
@@ -98,7 +98,7 @@ test("execution targets partition placement and commit with their resources", as
     });
     assert.equal(response.statusCode, 409, response.body);
   }
-  await assert.rejects(moveAgent(db, agentId, west.json().id, { targets }), PolicyError);
+  await assert.rejects(assignMachine(db, agentId, west.json().id, { targets }), PolicyError);
   assert.equal((await listAgents(db, guildId))[0]?.machine_id, east.json().id);
 
   const second = await post(machines, { name: "east-two", execution_target: "east" });
@@ -106,10 +106,10 @@ test("execution targets partition placement and commit with their resources", as
   const ambiguous = await post(agents, { ...body, name: "uncertain" });
   assert.equal(ambiguous.statusCode, 422, ambiguous.body);
   const destination = second.json().id;
-  await assert.rejects(moveAgent(db, agentId, destination, { targets, executionTarget: "west" }), PolicyError);
-  const move = await moveAgent(db, agentId, destination, { targets, executionTarget: "east" });
-  assert.equal(move?.to.machineId, destination);
-  await moveAgent(db, agentId, east.json().id, { targets });
+  await assert.rejects(assignMachine(db, agentId, destination, { targets, executionTarget: "west" }), PolicyError);
+  await assignMachine(db, agentId, destination, { targets, executionTarget: "east" });
+  assert.equal((await listAgents(db, guildId))[0]?.machine_id, destination);
+  await assignMachine(db, agentId, east.json().id, { targets });
   await db.query("DELETE FROM test_placements WHERE resource = $1", [destination]);
 
   const captured = await post(`${guilds}/${guildId}/recipes`, {});

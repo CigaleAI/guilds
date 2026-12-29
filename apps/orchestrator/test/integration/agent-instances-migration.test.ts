@@ -77,16 +77,16 @@ async function rejects(sql: string, params: unknown[], constraint: string): Prom
   await assert.rejects(pool.query(sql, params), (error: { constraint?: string }) => error.constraint === constraint);
 }
 
-test("every agent becomes its own ready primary, in its slot, with its disk and logins", async () => {
+test("every agent becomes its own ready primary, with its home where it was, its disk and its logins", async () => {
   const one = await listInstances(pool, "a_one");
   assert.equal(one.length, 1);
   assert.deepEqual(
-    { id: one[0]?.id, ordinal: one[0]?.ordinal, machine: one[0]?.machine_id, slot: one[0]?.machine_slot, state: one[0]?.state, mib: one[0]?.workspace_mib },
-    { id: "a_one", ordinal: 1, machine: "mach_1", slot: 0, state: "ready", mib: 120 },
+    { id: one[0]?.id, ordinal: one[0]?.ordinal, machine: one[0]?.machine_id, home: one[0]?.home_machine_id, state: one[0]?.state, mib: one[0]?.workspace_mib },
+    { id: "a_one", ordinal: 1, machine: "mach_1", home: "mach_1", state: "ready", mib: 120 },
   );
   assert.deepEqual(one[0]?.harness_logins, { claude: { seen_at: now, account: "one@example.test" } });
   const two = await listInstances(pool, "a_two");
-  assert.deepEqual([two[0]?.machine_slot, two[0]?.workspace_mib, two[0]?.harness_logins], [3, null, {}]);
+  assert.deepEqual([two[0]?.workspace_mib, two[0]?.harness_logins], [null, {}]);
   const columns = await pool.query(
     `SELECT column_name FROM information_schema.columns
       WHERE table_name = 'agents' AND column_name IN ('machine_slot', 'workspace_mib', 'harness_logins')`,
@@ -120,22 +120,16 @@ test("a run cannot name another agent's instance, and an active run cannot lack 
   await pool.query("UPDATE public.runs SET instance_id = 'a_one' WHERE id = 'run_completed'");
 });
 
-test("an instance cannot sit on another machine than its agent's, nor take a taken slot", async () => {
+test("an instance cannot sit on another machine than its agent's, nor take the primary's ordinal", async () => {
   await assert.rejects(
     withTransaction(pool, (client) =>
-      insertInstance(client, { id: newInstanceId(), agentId: "a_one", ordinal: 2, machineId: "mach_2", machineSlot: 0, state: "ready" }, new Date()),
+      insertInstance(client, { id: newInstanceId(), agentId: "a_one", ordinal: 2, machineId: "mach_2", state: "ready" }, new Date()),
     ),
     (error: { constraint?: string }) => error.constraint === "agent_instances_placement_fkey",
   );
-  await assert.rejects(
-    withTransaction(pool, (client) =>
-      insertInstance(client, { id: newInstanceId(), agentId: "a_one", ordinal: 2, machineId: "mach_1", machineSlot: 3, state: "ready" }, new Date()),
-    ),
-    (error: { constraint?: string }) => error.constraint === "agent_instances_slot_key",
-  );
   await rejects(
-    `INSERT INTO public.agent_instances (id, org_id, agent_id, ordinal, machine_id, machine_slot, state, created_at)
-     VALUES ('inst_x', 'org_1', 'a_one', 1, 'mach_1', 9, 'ready', $1)`,
+    `INSERT INTO public.agent_instances (id, org_id, agent_id, ordinal, machine_id, home_machine_id, state, created_at)
+     VALUES ('inst_x', 'org_1', 'a_one', 1, 'mach_1', 'mach_1', 'ready', $1)`,
     [now],
     "agent_instances_primary",
   );
@@ -143,7 +137,7 @@ test("an instance cannot sit on another machine than its agent's, nor take a tak
 
 test("a second instance holds its own runs, is protected, and goes with its agent", async () => {
   const second = newInstanceId();
-  await insertInstance(pool, { id: second, agentId: "a_one", ordinal: 2, machineId: "mach_1", machineSlot: 5, state: "ready" }, new Date());
+  await insertInstance(pool, { id: second, agentId: "a_one", ordinal: 2, machineId: "mach_1", state: "ready" }, new Date());
   await pool.query(
     `INSERT INTO public.runs (id, agent_id, status, config_snapshot, created_at, updated_at, org_id, instance_id, instance_ordinal)
      VALUES ('run_second', 'a_one', 'active', '{}', $1, $1, 'org_1', $2, 2)`,
@@ -154,19 +148,10 @@ test("a second instance holds its own runs, is protected, and goes with its agen
     homes.map((home) => `${home.machineId}/${home.folder}/${home.reason}`).sort(),
     ["mach_1/a_one/instance", "mach_1/a_two/instance", `mach_1/${second}/instance`, `mach_1/.staging-${second}/staging`].sort(),
   );
-  await pool.query(
-    `INSERT INTO public.agent_moves (agent_id, from_machine_id, to_machine_id, worker, created_at) VALUES ('a_two', 'mach_1', 'mach_2', '{}', $1)`,
-    [now],
-  );
-  const moving = await protectedHomes(pool);
-  assert.ok(moving.some((home) => home.machineId === "mach_2" && home.folder === "a_two" && home.reason === "moving"));
-  await rejects("DELETE FROM public.machines WHERE id = 'mach_2'", [], "agent_moves_to_machine_fkey");
-
   await pool.query("DELETE FROM public.agents WHERE id = 'a_one'");
   assert.equal((await pool.query("SELECT 1 FROM public.agent_instances WHERE agent_id = 'a_one'")).rowCount, 0);
   assert.equal((await pool.query("SELECT 1 FROM public.runs WHERE agent_id = 'a_one'")).rowCount, 0);
   await pool.query("DELETE FROM public.orgs WHERE id = 'org_1'").catch(() => undefined);
   await pool.query("DELETE FROM public.guilds WHERE id = 'guild_1'");
   assert.equal((await pool.query("SELECT 1 FROM public.agent_instances")).rowCount, 0);
-  assert.equal((await pool.query("SELECT 1 FROM public.agent_moves")).rowCount, 0);
 });

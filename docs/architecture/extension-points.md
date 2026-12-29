@@ -112,8 +112,8 @@ and `trusted-header`. Paths below are under
   subscription-agent (`maxSubscriptionAgents`, every agent that holds
   a harness, as `countsAsSubscriptionAgent` reads it), each counted
   by the agents' instances, guild, machine
-  (`maxMachines`), agents-per-machine (`maxAgentsPerMachine`, never
-  above core's 32), and concurrent-run caps; the monthly Studio and
+  (`maxMachines`), instances-per-machine (`maxAgentsPerMachine`), and
+  concurrent-run caps; the monthly Studio and
   Builder quota and their generation budgets; the organisation's own
   MCP servers; and monthly calls on a connector's platform login by
   slug. `OPEN_POLICY` caps nothing, and every organisation runs
@@ -137,7 +137,7 @@ and `trusted-header`. Paths below are under
   an eligible `execution_target` or select the sole eligible target.
   Refuse an ambiguous choice. Core verifies the organisation, explicit
   target and named machines, then applies its visibility, resource
-  and slot checks. A mismatch returns 409.
+  and capacity checks. A mismatch returns 409.
 
   Preview reads are advisory. In write mode, lock the placement records
   on the supplied transaction until commit. Machine and guild creation
@@ -171,31 +171,45 @@ and `trusted-header`. Paths below are under
   initial machine. When any hook returns `defer-machine`, the organisation
   starts empty. All hooks still run and share the transaction.
 - **Sandbox provider.** `GenerationSandboxes`
-  (`generation/machines.ts`), keyed by machine: `ensure(machine)`,
-  `connectRunning`, `destroy`, `listRunningMachineIds`, and an
-  optional `harnessesOf(machineId)` (the harness CLIs the machine's
-  container carries). On an agent's seat (agent id, machine id, slot,
-  browser language): `startBrowser`, `stopBrowser`, `purgeAgent`
-  (`"verified"` once no process of the instance is left, `"unverified"`
-  when the runtime cannot tell, which recycles the machine's container
-  before the slot is freed; it rejects on a failed stop),
-  `novncTarget`, `cdpTarget` (the upstream base and headers of the
-  agent's DevTools relay), `startCli`, and `cliTarget`. An optional
+  (`generation/machines.ts`), keyed by instance. A container is
+  described by a `RuntimeSpec` and found by a `RuntimeKey`, an instance
+  and the machine whose pool it is in (`sandbox/runtime.ts`,
+  exported as `./sandbox/runtime.js`):
+
+  | Call | Contract |
+  | --- | --- |
+  | `ensure(spec, creation)` | The instance's running container and the creation it is labelled with: the one that holds the instance's identity when it is as `spec` describes, else a new one, made once the other is gone. It throws rather than start a second one |
+  | `connectRunning(key)` | The running container, or null |
+  | `destroy(key)` | Returns once no container is listed for the instance; throws when one stays |
+  | `listContainers()` | Every container of this orchestrator, in any state. Those of a host it did not reach are left out, so an absence proves nothing |
+  | `removeContainer(container)` | Removes one listed container, on the host its `hostId` names; throws when it stays |
+
+  On a container and an agent's seat (agent id, instance id, machine id,
+  browser language): `startBrowser`, `novncTarget`, `cdpTarget` (the
+  upstream base and headers of the agent's DevTools relay), `startCli`,
+  and `cliTarget`. An optional `harnessesOf(machineId)` gives the
+  harness CLIs the machine's containers carry. An optional
   `machineHost(machineId)` gives the host id, workspace root, and
-  proxy URL a machine runs with. `SandboxProvider` adds `start`,
-  `close`, and an optional `destroyAgentSandboxes` the boot layout
-  step calls. Core's `RunSandboxes` runs on `OPENSANDBOX_URL` and
-  `WORKSPACE_ROOT`, every machine on this host. One a provider builds
-  derives its containers' command daemon tokens from the `apiKey` it is
-  given ([The command daemon](orchestrator.md#the-command-daemon)).
+  proxy URL a machine runs with. `SandboxProvider` adds `start` and
+  `close`. Core's `RunSandboxes` runs on `OPENSANDBOX_URL` and
+  `WORKSPACE_ROOT`, every machine on this host. It creates each
+  container in its machine's
+  [resource pool](deployment.md#resource-pools), so its server is the
+  one this project builds. One a provider builds derives its
+  containers' command daemon tokens from the `apiKey` it is given
+  ([The command daemon](orchestrator.md#the-command-daemon)). One given
+  a `hostId` labels its containers with it and lists those alone.
   The headers a target returns are sent with every request to it. A
   provider can supply
   `workspace(machineId)` for asynchronous preparation, file access,
-  profile storage, moves, snapshots and removal. Its calls name a home
-  by its instance's id, an `InstanceId`. Return an opaque
-  `AgentFiles` for remote homes. Scripts and disk measurements run
-  through the sandbox. A move requires the same host, generation and
-  volume. Only mounted roots participate in legacy layout migration.
+  profile storage, snapshots and removal. Its calls name a home
+  by its instance's id, an `InstanceId`, and the machine is the one the
+  home is stored under, which is not always the one the agent is on.
+  Return an opaque `AgentFiles` for remote homes. Scripts and disk
+  measurements run through the sandbox. An agent changes machine only
+  between two whose workspaces have the same `identity`: host,
+  generation and volume. Only mounted roots participate in legacy layout
+  migration.
   Providers with placement must supply `cleanup.capture` inside the
   deletion transaction and an idempotent `cleanup.destroy` for the
   recorded target. The `machine_cleanup` queue survives deletion and

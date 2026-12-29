@@ -158,11 +158,6 @@ export async function measureWorkspace(run: ToolRun, hooks: ToolHooks): Promise<
   return measured(await runCodeHelper(run, hooks, { op: "workspace_size" }));
 }
 
-/** The size of the agent's machine's directory in MiB: every home on it. */
-export async function measureMachine(run: ToolRun, hooks: ToolHooks): Promise<number> {
-  return measured(await runCodeHelper(run, hooks, { op: "machine_size" }));
-}
-
 function measured(result: CodeResult): number {
   const mib = Number(result.meta.mib);
   if (!Number.isFinite(mib)) {

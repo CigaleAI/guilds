@@ -279,12 +279,9 @@ const CONNECTED: ModelCredentialsProvider = {
   modelCredentials: async (orgId, provider) => (orgId === "org_1" && provider === "openrouter" ? { apiKey: "or-key" } : null),
 };
 
-function browserHooks(touched: string[] = []): ToolHooks {
+function browserHooks(): ToolHooks {
   return createToolHooks({
     cdp_target: async () => TARGET,
-    touch_browser: () => {
-      touched.push("touch");
-    },
   });
 }
 
@@ -295,10 +292,9 @@ test("the browse service runs fastbrowse with the System One key and the agent's
     return runResult({ status: "complete", steps: [stepResult()] });
   });
   const published: Array<Record<string, unknown>> = [];
-  const touched: string[] = [];
   const service = browseService(fastbrowse, CONNECTED, published);
   const run = createToolRun({ run_id: "r_1", agent_id: "a_1", instance_id: primaryInstanceId("a_1"), guild_id: "guild_1", sandbox: null, secrets: { TOKEN: "s3cret" } });
-  const outcome = await service.run(run, browserHooks(touched), toolInvocation("browse", {}, "call_9"), REQUEST);
+  const outcome = await service.run(run, browserHooks(), toolInvocation("browse", {}, "call_9"), REQUEST);
   assert.equal(outcome.metadata.status, "complete");
   assert.equal(outcome.metadata.browser_usage?.model, "openrouter/openai/gpt-5-mini");
   assert.deepEqual(fastbrowse.started[0]?.env, {
@@ -311,7 +307,6 @@ test("the browse service runs fastbrowse with the System One key and the agent's
   assert.deepEqual(published, [
     { event: "tool.progress", run_id: "r_1", tool_call_id: "call_9", lines: ["click at https://shop.test/?token=[REDACTED:TOKEN]"] },
   ]);
-  assert.deepEqual(touched, ["touch"]);
 });
 
 test("the browse service stops the run when the run is cancelled", async () => {

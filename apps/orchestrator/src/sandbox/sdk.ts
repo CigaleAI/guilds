@@ -10,12 +10,31 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { Type } from "typebox";
+import { Value } from "typebox/value";
 import { orchestratorRoot } from "../lib/paths.js";
+import { errorMessage } from "../observability/log.js";
 
 export class SandboxError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "SandboxError";
+  }
+}
+
+/** The server already holds a container with the identity a create named. */
+export class SandboxTakenError extends SandboxError {
+  constructor(sandboxId: string) {
+    super(`a container already holds the identity ${sandboxId}`);
+    this.name = "SandboxTakenError";
+  }
+}
+
+/** The server could not give a machine's resource pool its limits, so it created no container in it. */
+export class SandboxPoolError extends SandboxError {
+  constructor(pool: string, reason: string) {
+    super(`the instance cannot start: the resource pool of machine ${pool} is not in place: ${reason}`);
+    this.name = "SandboxPoolError";
   }
 }
 
@@ -36,9 +55,11 @@ export type SandboxTime = Date | string | number;
 /** The labels a container carries, by name. */
 export type SandboxLabels = Record<string, string>;
 
-/** A sandbox as its manager lists or describes it: its id, its creation and expiry, and its labels. */
+/** A sandbox as its manager lists or describes it: its id, its state, its creation and expiry, and its labels. */
 export type SandboxInfo = {
   id: string;
+  /** `Running`, `Pending` for one created and not started yet, or a state it does not run in. */
+  status?: { state: string };
   created_at?: SandboxTime;
   createdAt?: SandboxTime;
   expires_at?: SandboxTime | null;
@@ -395,16 +416,6 @@ export function stderrOf(result: CommandResult | null | undefined): string {
   return messages.map((item) => item.text ?? "").join("\n").trim();
 }
 
-/** When a listed sandbox was created, in milliseconds since the epoch; 0 when it does not say. */
-export function createdAtOf(info: SandboxInfo): number {
-  const raw = info.created_at ?? info.createdAt;
-  if (raw === undefined) {
-    return 0;
-  }
-  const time = new Date(raw).getTime();
-  return Number.isNaN(time) ? 0 : time;
-}
-
 /** The headers a request to the endpoint carries, from whichever builder it has, else its own. */
 export function endpointHeaders(endpoint: SandboxEndpoint, config: ConnectionConfig): Record<string, string> {
   const build = endpoint.build_request_headers ?? endpoint.buildRequestHeaders;
@@ -479,6 +490,29 @@ function rawExtensions(extensions: SandboxExtensions): RawExtensions {
     raw["opensandbox.extensions.resource-pool-pids"] = String(extensions.pool.maxProcesses);
   }
   return raw;
+}
+
+/** An error the SDK throws for a call the server refused, with the server's code. */
+const ServerRefusal = Type.Object({ error: Type.Object({ code: Type.String() }) });
+
+/**
+ * Creates a sandbox. A refusal of the identity it names throws `SandboxTakenError`, one of its
+ * pool `SandboxPoolError`; no container is created then.
+ */
+async function createRaw(raw: SandboxSdk, options: RawCreateOptions): Promise<unknown> {
+  try {
+    return await raw.Sandbox.create(options);
+  } catch (error) {
+    const extensions = options.extensions;
+    const code = Value.Check(ServerRefusal, error) ? error.error.code : null;
+    if (code === "DOCKER::SANDBOX_ALREADY_EXISTS") {
+      throw new SandboxTakenError(extensions?.["opensandbox.extensions.sandbox-id"] ?? "");
+    }
+    if (code === "DOCKER::RESOURCE_POOL_FAILED") {
+      throw new SandboxPoolError(extensions?.["opensandbox.extensions.resource-pool"] ?? "", errorMessage(error));
+    }
+    throw error;
+  }
 }
 
 /** The hooks the SDK calls as a command runs: the start hook the handlers or the options name. */
@@ -623,7 +657,7 @@ export function wrapOpenSandbox(raw: SandboxSdk): OpenSandboxModule {
     },
     Sandbox: {
       async create(image: string, options: SandboxCreateOptions) {
-        const created = await raw.Sandbox.create({
+        const created = await createRaw(raw, {
           image,
           timeoutSeconds: options.timeoutSeconds === undefined ? options.timeout : options.timeoutSeconds,
           env: options.env,

@@ -35,6 +35,7 @@ import { HarnessMcpServer } from "./harness-mcp.js";
 import { runTakesMessages } from "./lifecycle.js";
 import { INSTANCE_REMOVED, InstanceLifecycle } from "./instance-lifecycle.js";
 import { AgentMachines, type GenerationSandboxes } from "./machines.js";
+import { InstanceRuntimes } from "./runtimes.js";
 import {
   generationArtifacts,
   RunPreparation,
@@ -49,7 +50,7 @@ import { toolServices, type ToolServices } from "../toolbox/services.js";
 import { WorkspaceLimits } from "./workspace.js";
 import type { GenerationArtifacts } from "./prepare.js";
 
-/** How long a loop's machines wait idle before they stop, and how often its scheduler wakes the due schedules. */
+/** How long an instance waits idle before it stops, and how often its scheduler wakes the due schedules. */
 export type GenerationLoopTimings = { idleTimeoutMs: number; schedulerTickMs: number };
 
 export const LOOP_TIMINGS: GenerationLoopTimings = { idleTimeoutMs: 5 * 60 * 1000, schedulerTickMs: 30_000 };
@@ -128,6 +129,8 @@ export class GenerationLoop implements GroupRunner {
   generations: ActiveGenerations;
   events: RunEventBus;
   machines: AgentMachines;
+  /** The containers the agents' instances run in. */
+  runtimes: InstanceRuntimes;
   /** Adds and removes the agents' instances. */
   instances: InstanceLifecycle;
   preparation: RunPreparation;
@@ -157,7 +160,8 @@ export class GenerationLoop implements GroupRunner {
     this.generations = new ActiveGenerations(db, this.admission, this.policy);
     this.events = services.events;
     this.credentials = services.credentials;
-    this.machines = new AgentMachines({ db, sandboxes, workspaceRoot, generations: this.generations }, timings.idleTimeoutMs);
+    this.runtimes = new InstanceRuntimes({ db, sandboxes, generations: this.generations }, timings.idleTimeoutMs);
+    this.machines = new AgentMachines({ db, sandboxes, workspaceRoot, generations: this.generations, runtimes: this.runtimes });
     this.instances = new InstanceLifecycle({ db, machines: this.machines, generations: this.generations });
     const { groupRouter } = services;
     this.groupChat = services.groupChat;
@@ -273,7 +277,7 @@ export class GenerationLoop implements GroupRunner {
     for (const stop of this.accessWatches.values()) stop();
     this.accessWatches.clear();
     const scheduler = this.runs.stopScheduler();
-    this.machines.cancelTimers();
+    this.runtimes.cancelTimers();
     await scheduler;
     await this.groupChat.stopDispatchers();
     const runIds = this.generations.runIds();
@@ -363,9 +367,9 @@ export class GenerationLoop implements GroupRunner {
   /**
    * Deletes the agent once its runs stop and its machine lets it go: its deletion is recorded
    * first, so it takes no work from then on and boot finishes it when the process stops midway;
-   * then every instance's processes stop and its home goes; then its notes and its row. A stop
-   * that is not proven, or a home that is not removed, is 503, the agent left deleting with its
-   * rows and slots: a repeat or the next boot retries the deletion, and nothing else does.
+   * then every instance stops and its home goes; then its notes and its row. A stop that does
+   * not go through, or a home that is not removed, is 503, the agent left deleting with its
+   * rows: a repeat or the next boot retries the deletion, and nothing else does.
    */
   async deleteAgent(agentId: string): Promise<void> {
     const agent = await this.db.getAgent(agentId);
@@ -395,9 +399,8 @@ export class GenerationLoop implements GroupRunner {
     }
   }
 
-  /** At boot, finishes each move and each agent deletion the process stopped in the middle of. */
+  /** At boot, finishes each instance's add or removal and each agent deletion the process stopped in the middle of. */
   async resumeLifecycle(): Promise<void> {
-    await this.machines.resumeMoves();
     await this.instances.resumeAll();
     for (const agentId of await this.db.listDeletingAgents()) {
       logOperationFailure(await this.resumeDeletion(agentId));
@@ -415,10 +418,10 @@ export class GenerationLoop implements GroupRunner {
   }
 
   /**
-   * Deletes the guild with its agents once their runs stop and their machines let them go. Every
-   * agent's processes stop before any home goes; a stop that is not proven is 503, every home, row
-   * and slot of the guild kept. A home that is not removed is 503 too: the homes removed before it
-   * stay removed, and every row, slot and note is kept. No pending deletion is recorded, so only an
+   * Deletes the guild with its agents once their runs stop and their instances stop. Every
+   * agent stops before any home goes; a stop that does not go through is 503, every home and row
+   * of the guild kept. A home that is not removed is 503 too: the homes removed before it
+   * stay removed, and every row and note is kept. No pending deletion is recorded, so only an
    * explicit retry finishes it; removing a missing home is a no-op.
    */
   async deleteGuild(guildId: string): Promise<void> {
@@ -457,7 +460,7 @@ export class GenerationLoop implements GroupRunner {
       if (failure !== null) {
         throw new RunRequestError(
           503,
-          `could not stop an agent's processes (${failure.message}); the guild was not deleted: retry the deletion`,
+          `could not stop an agent (${failure.message}); the guild was not deleted: retry the deletion`,
         );
       }
       for (const agent of agents) {
@@ -598,7 +601,9 @@ export class GenerationLoop implements GroupRunner {
     }
   }
 
+  /** Settles what the process before left: the instances' containers, unfinished lifecycle work, then the runs. */
   async reconcile(): Promise<void> {
+    await this.runtimes.reconcile();
     await this.resumeLifecycle();
     const now = new Date();
     for (const run of await this.db.listActiveRuns()) {
@@ -626,7 +631,6 @@ export class GenerationLoop implements GroupRunner {
       }
     }
     await this.groupChat.resumeAll();
-    await this.machines.armIdleForRunning();
   }
 
   async listRunViews(agentId: string): Promise<RunView[]> {
@@ -657,19 +661,20 @@ export class GenerationLoop implements GroupRunner {
     return this.runDetail(row);
   }
 
-  /** Admits a generation of the run on its agent; the agent's machine stops counting down to its idle stop. */
+  /** Admits a generation of the run on its agent; its instance stops counting down to its idle stop. */
   async beginGeneration(runId: string, agentId: string, instanceId?: string, scheduleId?: string): Promise<void> {
-    this.watchGeneration(runId, await this.generations.start(runId, agentId, instanceId, scheduleId ?? null));
+    await this.generations.start(runId, agentId, instanceId, scheduleId ?? null);
+    this.watchGeneration(runId);
   }
 
-  /** Begins the generation of a revalidated claim's run; its machine stops counting down to its idle stop. */
+  /** Begins the generation of a revalidated claim's run; its instance stops counting down to its idle stop. */
   beginClaimed(claim: Claim): void {
     this.generations.begin(claim);
-    this.watchGeneration(claim.runId, claim.machineId);
+    this.watchGeneration(claim.runId);
   }
 
-  /** Watches a begun generation's access, and keeps the machine it generates on from its idle stop. */
-  private watchGeneration(runId: string, machineId: string | null): void {
+  /** Watches a begun generation's access, and keeps the instance it generates on from its idle stop. */
+  private watchGeneration(runId: string): void {
     const orgId = this.generations.orgOf(runId);
     if (orgId && this.policy !== OPEN_POLICY) {
       this.accessWatches.set(runId, watchExecution(this.policy, orgId, () => {
@@ -677,21 +682,22 @@ export class GenerationLoop implements GroupRunner {
         void this.interruptCommand(runId).then(logOperationFailure);
       }));
     }
-    if (machineId !== null) {
-      this.machines.cancelIdle(machineId);
+    const instanceId = this.generations.instanceOf(runId);
+    if (instanceId !== null) {
+      this.runtimes.idle.cancel(instanceId);
     }
   }
 
   /**
-   * Ends the run's generation. The machine it ran on, once no agent generates there, goes when
-   * it changed meanwhile and otherwise counts down to its idle stop.
+   * Ends the run's generation. The instance it ran on stops when a change meanwhile no longer
+   * fits its container, and otherwise counts down to its idle stop.
    */
   endGeneration(runId: string): void {
     this.accessWatches.get(runId)?.();
     this.accessWatches.delete(runId);
-    const machineId = this.generations.end(runId);
-    if (machineId !== null && !this.generations.isMachineBusy(machineId)) {
-      this.machines.releaseMachine(machineId);
+    const ended = this.generations.end(runId);
+    if (ended !== null) {
+      this.machines.releaseInstance(ended);
     }
   }
 

@@ -146,7 +146,7 @@ messages and notes stay.
 | Only admin of a guild | Cannot be removed from the organisation |
 | Owners | Only an owner adds, promotes, demotes, or removes one |
 | Another organisation's data | Answers 404 |
-| Limits in core | None, except 32 agents per machine at most |
+| Limits in core | None |
 
 ## Reference
 
@@ -242,7 +242,7 @@ blocked. Each limit is one cap, or none:
 | `maxInstancesPerAgent` | Instances of one agent; 1 when left out, never above 8. Null leaves it to the caps on agents, up to 8 |
 | `maxGuilds` | Guilds |
 | `maxMachines` | Machines |
-| `maxAgentsPerMachine` | Instances on one machine, every agent's counted; core's ceiling of 32 holds above it |
+| `maxAgentsPerMachine` | Instances on one machine, every agent's counted |
 | `maxConcurrentRuns` | Generations at once |
 | `monthlyCoachRuns` | Studio and Builder generations a month, counted together |
 | `maxMcpServers` | Remote MCP servers the organisation adds of its own |

@@ -29,6 +29,7 @@ import { harnessLoopDatabase, type HarnessLoopDatabase } from "./harness-loop.js
 import { harnessMcpDatabase, type HarnessMcpDatabase } from "./harness-mcp.js";
 import { instanceLifecycleDatabase, type InstanceLifecycleDatabase } from "./instance-lifecycle.js";
 import { agentMachinesDatabase, type AgentMachinesDatabase } from "./machines.js";
+import { instanceRuntimesDatabase, type InstanceRuntimesDatabase } from "./runtimes.js";
 import { runPreparationDatabase, type RunPreparationDatabase } from "./prepare.js";
 import { runSecretsDatabase, type RunSecretsDatabase } from "./run-secrets.js";
 import { runsDatabase, type RunsDatabase } from "./runs.js";
@@ -66,6 +67,7 @@ function loopDatabase(db: Queryable) {
 export type GenerationDatabase = ActiveGenerationsDatabase &
   RunEventsDatabase &
   AgentMachinesDatabase &
+  InstanceRuntimesDatabase &
   RunPreparationDatabase &
   ModelCompletionDatabase &
   CodingRunsDatabase &
@@ -87,6 +89,7 @@ export function generationDatabase(db: Queryable): GenerationDatabase {
     ...activeGenerationsDatabase(db),
     ...runEventsDatabase(db),
     ...agentMachinesDatabase(db),
+    ...instanceRuntimesDatabase(db),
     ...runPreparationDatabase(db),
     ...modelCompletionDatabase(db),
     ...codingRunsDatabase(db),

@@ -13,7 +13,6 @@ import type { Completion } from "../../src/llm/completion.js";
 import { createToolHooks } from "../../src/toolbox/index.js";
 import { callSegment, decodeEnvelope, INLINE_REQUEST_MAX, runCodeHelper } from "../../src/toolbox/code.js";
 import { REGISTRY } from "../../src/toolbox/index.js";
-import type { MachineSpec } from "../../src/sandbox/index.js";
 import { answerOps, HostCodeSandbox } from "../helpers/code-sandbox.js";
 import { HEX_MASTER_KEY, storeKeys, tempDir } from "../helpers/env.js";
 import type { ResolvedAgentConfig, RunConfigSnapshot } from "../../src/db/schema/index.js";
@@ -185,13 +184,8 @@ describe("subscription runs at the start of a generation", () => {
 
   function codingSandboxes(sandbox: HostCodeSandbox) {
     const sandboxes = new FakeSandboxes();
-    const machines: MachineSpec[] = [];
-    sandboxes.ensure = (async (machine: MachineSpec) => {
-      machines.push(machine);
-      sandboxes.running.add(machine.id);
-      return sandbox;
-    }) as unknown as FakeSandboxes["ensure"];
-    return { sandboxes, machines };
+    sandboxes.container = sandbox;
+    return sandboxes;
   }
 
   test("a generation uses the agent's max_workspace_mib when it is below the host cap", async () => {
@@ -204,7 +198,7 @@ describe("subscription runs at the start of a generation", () => {
     db.agent.config = { ...SUBSCRIBER, max_workspace_mib: 2, repositories: ["shop", "admin"] };
     db.agent.instance_workspace_mib = 50;
     live.streamCompletion = scripted(db, []) as typeof live.streamCompletion;
-    const { sandboxes } = codingSandboxes(sandbox);
+    const sandboxes = codingSandboxes(sandbox);
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes);
     await loop.generator.generate("r_1", 1);
     assert.equal(db.llm_histories.length, 0);
@@ -219,17 +213,17 @@ describe("subscription runs at the start of a generation", () => {
     const db = new FakeDB(configSnapshot(legacy, { tools: [], secrets: [], mcp: [] }, "schedule"));
     db.agent.config = { ...legacy };
     live.streamCompletion = scripted(db, []) as typeof live.streamCompletion;
-    const { sandboxes, machines } = codingSandboxes(sandbox);
+    const sandboxes = codingSandboxes(sandbox);
     await makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes).generator.generate("r_1", 1);
     assert.equal(db.llm_histories.length, 0);
-    assert.equal(machines.length, 0, "the machine is not woken");
+    assert.equal(sandboxes.created.length, 0, "the instance is not started");
     const errors = db.run.errors as Array<Record<string, unknown>>;
     assert.equal(errors.at(-1)?.operation, "harness.missing");
     assert.match(String(errors.at(-1)?.message), /no harness is picked: choose Claude Code, Codex, Cursor, or Antigravity in the agent's Settings/);
 
     const plain = new FakeDB(configSnapshot({ ...AGENT_CONFIG }, { tools: [], secrets: [], mcp: [] }, "schedule"));
     live.streamCompletion = scripted(plain, []) as typeof live.streamCompletion;
-    await makeLoop(plain, {}, tempDir("guilds-gen-"), codingSandboxes(sandbox).sandboxes).generator.generate("r_1", 1);
+    await makeLoop(plain, {}, tempDir("guilds-gen-"), codingSandboxes(sandbox)).generator.generate("r_1", 1);
     assert.equal(plain.llm_histories.length, 1);
   });
 
@@ -238,10 +232,10 @@ describe("subscription runs at the start of a generation", () => {
     const db = withRepositories(new FakeDB(subscriptionSnapshot()), ["shop"]);
     db.agent.config = { ...SUBSCRIBER, repositories: ["shop", "billing"] };
     live.streamCompletion = scripted(db, []) as typeof live.streamCompletion;
-    const { sandboxes, machines } = codingSandboxes(sandbox);
+    const sandboxes = codingSandboxes(sandbox);
     await makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes).generator.generate("r_1", 1);
     assert.equal(db.llm_histories.length, 0);
-    assert.equal(machines.length, 0, "the machine is not woken");
+    assert.equal(sandboxes.created.length, 0, "the instance is not started");
     const errors = db.run.errors as Array<Record<string, unknown>>;
     assert.equal(errors.at(-1)?.operation, "coding.repositories_gone");
     assert.match(String(errors.at(-1)?.message), /this agent picks billing, which it can no longer use/);
@@ -259,7 +253,7 @@ describe("subscription runs at the start of a generation", () => {
     };
     db.agent.config = { ...SUBSCRIBER, repositories: ["shop", "admin"] };
     live.streamCompletion = scripted(db, []) as typeof live.streamCompletion;
-    await makeLoop(db, {}, tempDir("guilds-gen-"), codingSandboxes(sandbox).sandboxes).generator.generate("r_1", 1);
+    await makeLoop(db, {}, tempDir("guilds-gen-"), codingSandboxes(sandbox)).generator.generate("r_1", 1);
     assert.equal(db.llm_histories.length, 0);
     const errors = db.run.errors as Array<Record<string, unknown>>;
     assert.equal(errors.at(-1)?.operation, "harness.credential");
@@ -273,7 +267,7 @@ describe("subscription runs at the start of a generation", () => {
     const db = withRepositories(new FakeDB(subscriptionSnapshot()), ["shop", "admin"]);
     db.agent.config = { ...SUBSCRIBER, repositories: ["shop", "admin"] };
     live.streamCompletion = scripted(db, []) as typeof live.streamCompletion;
-    await makeLoop(db, {}, tempDir("guilds-gen-"), codingSandboxes(sandbox).sandboxes).generator.generate("r_1", 1);
+    await makeLoop(db, {}, tempDir("guilds-gen-"), codingSandboxes(sandbox)).generator.generate("r_1", 1);
     assert.equal(db.llm_histories.length, 0);
     const errors = db.run.errors as Array<Record<string, unknown>>;
     assert.equal(errors.at(-1)?.operation, "harness.not_installed");
@@ -316,7 +310,7 @@ describe("subscription runs at the start of a generation", () => {
     };
     db.agent.config = { ...AGENT_CONFIG };
     live.streamCompletion = scripted(db, []) as typeof live.streamCompletion;
-    const { sandboxes } = codingSandboxes(sandbox);
+    const sandboxes = codingSandboxes(sandbox);
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes);
     await loop.generator.generate("r_1", 1);
     assert.equal(sizes.length, 1);
@@ -382,10 +376,7 @@ describe("repositories in a subscription generation", () => {
     const db = withRepositories(new FakeDB(configSnapshot(SUBSCRIBER, { tools: [], secrets: [], mcp: [] }, "schedule")), ["shop"], url);
     db.agent.config = { ...SUBSCRIBER, repositories: ["shop"] };
     const sandboxes = new FakeSandboxes();
-    sandboxes.ensure = (async (machine: MachineSpec) => {
-      sandboxes.running.add(machine.id);
-      return sandbox;
-    }) as unknown as FakeSandboxes["ensure"];
+    sandboxes.container = sandbox;
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes);
     return { sandbox, db, loop };
   }
@@ -401,7 +392,7 @@ describe("repositories in a subscription generation", () => {
     assert.equal(git(["config", "--global", "user.name"]), "researcher");
     assert.equal(git(["config", "--global", "user.email"]), "a_1@agents.guilds.run");
     assert.equal(git(["status", "--porcelain"]), "");
-    loop.machines.cancelIdle("a_1");
+    loop.runtimes.cancelTimers();
   });
 
   test("a generation uses the guild's commit author email", async () => {
@@ -421,7 +412,7 @@ describe("repositories in a subscription generation", () => {
       }).trim();
     assert.equal(git(["config", "--global", "user.email"]), "dev@example.com");
     assert.equal(git(["config", "--global", "user.name"]), "researcher");
-    loop.machines.cancelIdle("a_1");
+    loop.runtimes.cancelTimers();
   });
 
   test("a repository that cannot be cloned fails the generation at start", async () => {

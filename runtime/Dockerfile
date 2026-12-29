@@ -61,7 +61,7 @@ RUN set -eu; \
     echo "${sum}  /usr/local/bin/ttyd" | sha256sum -c -; \
     chmod 755 /usr/local/bin/ttyd
 
-# gost relays each browser slot's DevTools port from every interface to Chrome's loopback
+# gost relays the browser's DevTools port from every interface to Chrome's loopback
 # port, setting each request's Host to Chrome's, started by agent-browser-start. Release
 # tarball, pinned and checksum-verified.
 ARG GOST_VERSION=3.3.0
@@ -187,7 +187,6 @@ COPY claude-code-managed-settings.json /etc/claude-code/managed-settings.json
 
 COPY agent-browser-start /usr/local/bin/agent-browser-start
 COPY agent-cli-start /usr/local/bin/agent-cli-start
-COPY agent-stop /usr/local/bin/agent-stop
 COPY agent-lib.sh /usr/local/lib/guilds/agent-lib.sh
 COPY guilds-websockify /usr/local/bin/guilds-websockify
 COPY guilds-browser /usr/local/bin/guilds-browser
@@ -215,7 +214,7 @@ ENV GIT_CONFIG_COUNT=3 \
     GIT_CONFIG_VALUE_1=/usr/local/bin/guilds-git-credential \
     GIT_CONFIG_KEY_2=credential.https://.useHttpPath \
     GIT_CONFIG_VALUE_2=true
-RUN chmod 755 /usr/local/bin/agent-browser-start /usr/local/bin/agent-cli-start /usr/local/bin/agent-stop \
+RUN chmod 755 /usr/local/bin/agent-browser-start /usr/local/bin/agent-cli-start \
         /usr/local/bin/guilds-websockify \
         /usr/local/bin/guilds-browser /usr/local/bin/guilds-script-run /usr/local/bin/guilds-locale \
         /usr/local/bin/guilds-code /usr/local/bin/guilds-harness /usr/local/bin/guilds-git-credential \

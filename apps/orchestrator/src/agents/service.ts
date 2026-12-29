@@ -39,7 +39,7 @@ import { integrationState, SYSTEM_ONE } from "../instance/integrations.js";
 import { newId } from "../lib/ids.js";
 import { assertModelConnected, type ModelCredentialsProvider } from "../llm/credentials.js";
 import { agentNeedsOf } from "../machines/index.js";
-import { freeSlot, placeAgent, placementMachine, type Placement } from "../machines/placement.js";
+import { assertMachineHasRoom, placeAgent, placementMachine, type Placement } from "../machines/placement.js";
 import type { NotesStore } from "../notes/store.js";
 import {
   assertCanCreateAgent,
@@ -74,7 +74,7 @@ export type AgentServices = {
   /** The generation loop that runs the agents; absent on a box without one. */
   generation:
     | (Pick<GenerationLoop, "isDeletingGuild" | "isAgentBusy" | "deleteAgent"> & {
-        machines: Pick<AgentMachines, "moveAgent" | "agentBrowserChanged">;
+        machines: Pick<AgentMachines, "assignMachine" | "agentBrowserChanged">;
         instances?: Pick<InstanceLifecycle, "add" | "remove" | "copyLogins">;
         generations?: Pick<ActiveGenerations, "isInstanceBusy">;
       })
@@ -249,7 +249,7 @@ export async function listBrokenTaskEmbeds(
 
 /**
  * Adds an agent to its guild, on the machine its placement names or else the organisation's only
- * one, in the lowest free slot there, with its task's creation logged against `actor`. The agent
+ * one, with its task's creation logged against `actor`. The agent
  * gets its Memory in the artifact store, or its notes folder where there is no store; when that
  * fails, the agent goes again.
  */
@@ -274,10 +274,10 @@ export async function addAgent(
       orgId: row.org_id, guildId: row.id, machineId: placement.machineId, requested: placement.executionTarget,
     }, "write");
     const machine = await placementMachine(client, { orgId: row.org_id, target }, placement.machineId, agentNeedsOf(agent.config));
-    const slot = await freeSlot(client, machine, placement.maxAgentsPerMachine ?? undefined);
+    await assertMachineHasRoom(client, machine, 1, placement.maxAgentsPerMachine ?? null);
     const inserted = await insertAgent(
       client,
-      { ...agent, task, taskHash: hashTaskContent(task), machineId: machine.id, machineSlot: slot },
+      { ...agent, task, taskHash: hashTaskContent(task), machineId: machine.id },
       now,
     );
     await recordFileChange(client, actor, {
@@ -416,8 +416,8 @@ function assertRenameable(services: AgentServices, agent: AgentRow): void {
 }
 
 /**
- * Writes the agent's new config and profile, on the machine `placement` chose: the agent moves
- * first, and moves back when the write fails.
+ * Writes the agent's new config and profile, on the machine `placement` chose: the agent is
+ * assigned to it first, and back when the write fails.
  */
 async function writeAgentSettings(
   services: AgentServices,
@@ -428,7 +428,7 @@ async function writeAgentSettings(
   const { machine, maxAgentsPerMachine, moves, executionTarget } = placement;
   const needs = agentNeedsOf(change.config);
   if (moves) {
-    await generationOf(services).machines.moveAgent(agent.id, machine.id, {
+    await generationOf(services).machines.assignMachine(agent.id, machine.id, {
       maxAgentsPerMachine, needs, executionTarget, targets: services.policy.targets,
     });
   }
@@ -445,7 +445,7 @@ async function writeAgentSettings(
     });
   } catch (error) {
     if (moves) {
-      await generationOf(services).machines.moveAgent(agent.id, agent.machine_id, {
+      await generationOf(services).machines.assignMachine(agent.id, agent.machine_id, {
         targets: services.policy.targets,
         executionTarget,
         needs: agentNeedsOf(agent.config),
@@ -552,7 +552,7 @@ export async function moveAgentToMachine(
     instances: (await listInstances(services.db, agent.id)).length,
   });
   if (moves) {
-    await generationOf(services).machines.moveAgent(agent.id, machine.id, {
+    await generationOf(services).machines.assignMachine(agent.id, machine.id, {
       maxAgentsPerMachine, executionTarget, targets: services.policy.targets,
     });
   }
@@ -611,7 +611,7 @@ export async function addAgentInstance(
   await assertCanCreateAgent(services.policy, services.db, agent.org_id, agent.config);
   const caps = {
     maxInstancesPerAgent: instancesPerAgent(limits),
-    maxPerMachine: limits.maxAgentsPerMachine ?? undefined,
+    maxPerMachine: limits.maxAgentsPerMachine,
   };
   return instancesOf(services).add(agent.id, ordinal, caps, copyLogins);
 }

@@ -141,8 +141,8 @@ export function applyWorkspaceSweep(entries: SweepEntry[]): string[] {
 }
 
 /**
- * The advisory lock every write of a folder's owner holds in shared mode (migration 0040's
- * triggers on `agent_instances` and `agent_moves`) and the sweeper holds exclusively while it
+ * The advisory lock every write of a folder's owner holds in shared mode (the
+ * trigger on `agent_instances`) and the sweeper holds exclusively while it
  * deletes.
  */
 export const HOME_OWNERSHIP_LOCK = 720_144_601;

@@ -1,0 +1,191 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import {
+  imageFingerprint,
+  machinePool,
+  machineSpec,
+  RuntimeOwnershipError,
+  runtimeLabels,
+  runtimeMatches,
+  type MachineSpec,
+} from "../../src/sandbox/runtime.js";
+import { SandboxPoolError } from "../../src/sandbox/sdk.js";
+import { ENGINE_IMAGE, homeOf, runtimeOf, SandboxEngine, STANDARD } from "../helpers/sandbox-engine.js";
+
+const KEY = { instanceId: runtimeOf("a_1").instanceId, machineId: "mach_1" };
+
+test("a machine row is a pool of its tier's size, a custom one of its own", () => {
+  assert.deepEqual(machineSpec({ id: "m", org_id: "o", box: "code", cpu: null, memory_mib: null }), {
+    id: "m", orgId: "o", box: "code", cpu: 2, memoryMib: 4096,
+  });
+  assert.deepEqual(machinePool(machineSpec({ id: "m", org_id: "o", box: "custom", cpu: 1.5, memory_mib: 3072 })), {
+    name: "m", cpu: 1.5, memoryMib: 3072, maxProcesses: 6144,
+  });
+  assert.equal(machinePool({ ...STANDARD, memoryMib: 1024 }).maxProcesses, 4096, "a small machine keeps the least a pool allows");
+});
+
+test("a container's labels are label-safe, and one that differs in any but its creation is not the instance's", () => {
+  const origin = { creation: "rt_1", image: `registry.example/agent-runtime@sha256:${"ab".repeat(32)}`, token: "t1", hostId: "west" };
+  const labels = runtimeLabels(runtimeOf("a_1"), origin);
+  assert.equal(labels.image, imageFingerprint(origin.image));
+  for (const value of Object.values(labels)) {
+    assert.match(value, /^[A-Za-z0-9_.-]{1,63}$/);
+  }
+  assert.equal(runtimeMatches({ ...labels, creation: "rt_0" }, labels), true);
+  const others = [
+    runtimeLabels({ ...runtimeOf("a_1"), memoryMib: 4096 }, origin),
+    runtimeLabels(runtimeOf("a_1", { ...STANDARD, id: "mach_2" }), origin),
+    runtimeLabels(runtimeOf("a_1"), { ...origin, image: "agent-runtime:next" }),
+    runtimeLabels(runtimeOf("a_1"), { ...origin, token: "t2" }),
+    runtimeLabels(runtimeOf("a_1"), { ...origin, hostId: "east" }),
+  ];
+  for (const other of others) {
+    assert.equal(runtimeMatches(other, labels), false);
+  }
+  assert.equal(runtimeMatches(undefined, labels), false);
+});
+
+test("two instances on one machine get a container each, in the machine's pool, with their own home alone", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  const extra = "i_0123456789abcdef";
+  await sandboxes.ensure(runtimeOf("a_1"), "rt_1");
+  await sandboxes.ensure(runtimeOf(extra), "rt_2");
+  assert.deepEqual(engine.containers.map((item) => item.id), ["a_1", extra]);
+  for (const [index, instanceId] of ["a_1", extra].entries()) {
+    const created = engine.created[index];
+    assert.equal(created?.image, ENGINE_IMAGE);
+    assert.deepEqual(created?.volumes, [
+      { name: "home", host: { path: homeOf(sandboxes, "mach_1", instanceId) }, mountPath: `/home/${instanceId}`, readOnly: false },
+    ]);
+    assert.equal(existsSync(homeOf(sandboxes, "mach_1", instanceId)), true);
+    assert.deepEqual(created?.resource, { cpu: "1", memory: "2048Mi" });
+    assert.equal(created?.extensions["opensandbox.extensions.resource-pool"], "mach_1");
+    assert.deepEqual(Object.keys(created?.env ?? {}), ["EXECD_ACCESS_TOKEN"], "no other secret reaches the container's environment");
+  }
+  assert.notEqual(engine.created[0]?.env.EXECD_ACCESS_TOKEN, engine.created[1]?.env.EXECD_ACCESS_TOKEN);
+});
+
+test("simultaneous starts of one instance, from two orchestrators, end in one container", async () => {
+  const engine = new SandboxEngine();
+  const [first, second] = [await engine.provider(), await engine.provider()];
+  const started = await Promise.all([first.ensure(runtimeOf("a_1"), "rt_1"), second.ensure(runtimeOf("a_1"), "rt_2")]);
+  assert.equal(engine.created.length, 1);
+  assert.deepEqual(started.map(({ sandbox }) => sandbox.id), ["a_1", "a_1"]);
+  assert.deepEqual(started.map(({ creation }) => creation), ["rt_1", "rt_1"], "both name the container that won");
+});
+
+test("a container another start is creating is waited for once it is listed, never killed", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  await sandboxes.ensure(runtimeOf("a_1"), "rt_1");
+  const [container] = engine.containers;
+  assert.ok(container);
+  container.state = "Pending";
+  engine.unlisted.add("a_1");
+  assert.equal((await sandboxes.ensure(runtimeOf("a_1"), "rt_2")).creation, "rt_1");
+  assert.deepEqual([engine.created.length, engine.killed], [1, []]);
+});
+
+test("a container left running is kept, and one of another size or that exited is replaced", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  await sandboxes.ensure(runtimeOf("a_1"), "rt_1");
+  assert.equal((await sandboxes.ensure(runtimeOf("a_1"), "rt_2")).creation, "rt_1");
+  assert.deepEqual(engine.killed, []);
+
+  const larger: MachineSpec = { ...STANDARD, box: "code", cpu: 2, memoryMib: 4096 };
+  assert.equal((await sandboxes.ensure(runtimeOf("a_1", larger), "rt_3")).creation, "rt_3");
+  assert.deepEqual(engine.killed, ["a_1"]);
+
+  for (const container of engine.containers) {
+    container.state = "Terminated";
+  }
+  assert.equal(await sandboxes.connectRunning(KEY), null);
+  assert.equal((await sandboxes.ensure(runtimeOf("a_1", larger), "rt_4")).creation, "rt_4");
+  assert.equal(engine.containers.length, 1);
+});
+
+test("a container that is starting is waited for", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  await sandboxes.ensure(runtimeOf("a_1"), "rt_1");
+  const [container] = engine.containers;
+  assert.ok(container);
+  container.state = "Pending";
+  assert.equal((await sandboxes.ensure(runtimeOf("a_1"), "rt_2")).creation, "rt_1");
+  assert.equal(engine.created.length, 1);
+});
+
+test("an instance whose container does not go starts nothing and says why", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  engine.containers = [{ id: "a_1", state: "Running", metadata: { instance_id: "a_1", machine_id: "mach_9" } }];
+  engine.stuck.add("a_1");
+  await assert.rejects(sandboxes.ensure(runtimeOf("a_1"), "rt_1"), (error: unknown) => {
+    assert.ok(error instanceof RuntimeOwnershipError);
+    assert.match(error.message, /instance a_1 is unavailable: its container does not stop/);
+    return true;
+  });
+  await assert.rejects(sandboxes.destroy(KEY), RuntimeOwnershipError);
+  assert.deepEqual(engine.created, []);
+});
+
+test("an identity held by a container with no label of the instance is not taken over", async () => {
+  const engine = new SandboxEngine();
+  engine.containers = [{ id: "a_1", state: "Running", metadata: {} }];
+  await assert.rejects(
+    (await engine.provider()).ensure(runtimeOf("a_1"), "rt_1"),
+    /instance a_1 is unavailable: a container it does not recognise holds its identity/,
+  );
+  assert.deepEqual(engine.killed, []);
+});
+
+test("a create refused for the machine's pool names the machine and the reason", async () => {
+  const engine = new SandboxEngine();
+  engine.refusePools("cgroup.procs: permission denied");
+  await assert.rejects((await engine.provider()).ensure(runtimeOf("a_1"), "rt_1"), (error: unknown) => {
+    assert.ok(error instanceof SandboxPoolError);
+    assert.match(error.message, /pool of machine mach_1 is not in place: cgroup\.procs: permission denied/);
+    return true;
+  });
+});
+
+test("the containers listed are those of this host's machines, in every state", async () => {
+  const engine = new SandboxEngine();
+  engine.containers = [
+    { id: "a_1", state: "Terminated", metadata: { instance_id: "a_1", machine_id: "mach_1", host_id: "west", creation: "rt_1" } },
+    { id: "sbx_shared", state: "Running", metadata: { machine_id: "mach_1", host_id: "west" } },
+    { id: "a_2", state: "Running", metadata: { instance_id: "a_2", machine_id: "mach_2", host_id: "east" } },
+    { id: "unrelated", state: "Running", metadata: {} },
+  ];
+  const sandboxes = await engine.provider({ hostId: "west" });
+  const listed = await sandboxes.listContainers();
+  assert.deepEqual(listed, [
+    { sandboxId: "a_1", hostId: "west", instanceId: "a_1", machineId: "mach_1", creation: "rt_1", running: false },
+    { sandboxId: "sbx_shared", hostId: "west", instanceId: null, machineId: "mach_1", creation: null, running: true },
+  ]);
+  for (const container of listed) {
+    await sandboxes.removeContainer(container);
+  }
+  assert.deepEqual(engine.containers.map((item) => item.id), ["a_2", "unrelated"]);
+});
+
+test("a worker leaves another worker's container alone, and makes no directory of its own", async () => {
+  const engine = new SandboxEngine();
+  const workspaceRoot = path.join((await engine.provider()).workspaceRoot, "unmounted");
+  const worker = await engine.provider({ workspaceRoot, generation: "g2", hostId: "west" });
+  await worker.ensure(runtimeOf("a_1"), "rt_1");
+  assert.equal(existsSync(workspaceRoot), false);
+  const [container] = engine.containers;
+  assert.equal(container?.metadata.worker_generation, "g2");
+  assert.equal(container.metadata.host_id, "west");
+  container.metadata = { ...container.metadata, worker_generation: "g1" };
+  for (const refused of [worker.ensure(runtimeOf("a_1"), "rt_2"), worker.connectRunning(KEY), worker.destroy(KEY)]) {
+    await assert.rejects(refused, /a container of another worker holds its identity/);
+  }
+  assert.deepEqual(engine.killed, []);
+  assert.deepEqual(await worker.listContainers(), []);
+});

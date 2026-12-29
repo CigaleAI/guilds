@@ -99,7 +99,7 @@ In `apps/orchestrator`, run as `pnpm --filter @guildsrun/orchestrator <script>`:
 | `models:snapshot` | Rewrites the bundled models.dev snapshot, `src/llm/models-dev.snapshot.json` |
 | `sweep:workspaces` | Lists, or with `--apply` removes, orphan machine directories and agent homes ([Maintain](../operations/maintain.md#free-disk-space)) |
 | `typesafe:replay` | Replays the group-chat recipient choice for one message ([Group chat](../concepts/group-chat.md)) |
-| `browse:spike` | Runs one browse task on an agent's Chrome through the CDP bridge and prints each step, the result, and its cost ([Browser](../concepts/browser.md)) |
+| `browse:spike` | Runs one browse task through the CDP bridge on the Chrome of a running agent, and prints each step, the result, and its cost ([Browser](../concepts/browser.md)) |
 | `test`, `test:unit` | Every test, or the unit tests alone ([Tests](#tests)) |
 | `cycles` | The import-cycle check; `cycles --write` rewrites its list ([Lint and format](#lint-and-format)) |
 | `compat:verify`, `compat:digest` | Checks, or rewrites, the fixture digests ([Tests](#tests)) |

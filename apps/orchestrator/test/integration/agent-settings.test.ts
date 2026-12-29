@@ -81,7 +81,7 @@ test(
           calls.push(`delete ${agentId}`);
         },
         machines: {
-          moveAgent: async (agentId, machineId) => {
+          assignMachine: async (agentId, machineId) => {
             calls.push(`move ${agentId} ${machineId}`);
           },
           agentBrowserChanged: async (agentId) => {

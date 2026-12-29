@@ -12,7 +12,6 @@ import { sleep } from "../../src/lib/event.js";
 import { orchestratorRoot } from "../../src/lib/paths.js";
 import { mcpPool } from "../../src/mcp/pool.js";
 import { NotesStore } from "../../src/notes/store.js";
-import type { MachineSpec } from "../../src/sandbox/index.js";
 import { agentSchedules } from "../../src/schedules/service.js";
 import { agentScripts } from "../../src/scripts/catalog.js";
 import { connect } from "../../src/seed/connect.js";
@@ -50,6 +49,16 @@ function subscriptionOnlyStamp(): number {
  * Puts the database back as it stood before the subscription-only migration: the wake-up's chain
  * column and index, with later schema additions and migration records removed.
  */
+/** Undoes 0043 and 0042: instances take a slot of their machine again, and have no container of their own. */
+async function rewindInstanceRuntimesMigrations(pool: Parameters<typeof applyMigrations>[0]): Promise<void> {
+  await pool.query("DROP TABLE public.instance_runtimes");
+  await pool.query("ALTER TABLE public.machines ADD COLUMN workspace_mib integer");
+  await pool.query("ALTER TABLE public.agent_instances ADD COLUMN machine_slot smallint");
+  await pool.query(`UPDATE public.agent_instances i SET machine_slot = seated.slot
+                      FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY machine_id ORDER BY id) - 1 AS slot
+                              FROM public.agent_instances) seated WHERE seated.id = i.id`);
+}
+
 /** Undoes 0040: the agents take back their primary instance's slot, disk, and logins. */
 async function rewindAgentInstancesMigration(pool: Parameters<typeof applyMigrations>[0]): Promise<void> {
   await pool.query(`ALTER TABLE public.agents ADD COLUMN machine_slot smallint, ADD COLUMN workspace_mib integer,
@@ -63,7 +72,6 @@ async function rewindAgentInstancesMigration(pool: Parameters<typeof applyMigrat
   await pool.query("ALTER TABLE public.schedules DROP COLUMN instance_id, DROP COLUMN paused_reason, DROP COLUMN paused_instance_id");
   await pool.query("ALTER TABLE public.run_wakes DROP CONSTRAINT run_wakes_cancel_reason_check");
   await pool.query("ALTER TABLE public.run_wakes ADD CONSTRAINT run_wakes_cancel_reason_check CHECK (cancel_reason IN ('replaced', 'agent', 'operator', 'limit'))");
-  await pool.query("DROP TABLE public.agent_moves");
   await pool.query("DROP TABLE public.agent_instances");
   await pool.query("DROP FUNCTION public.take_home_ownership_lock()");
   await pool.query("ALTER TABLE public.agents DROP COLUMN deleting_at");
@@ -73,6 +81,7 @@ async function rewindAgentInstancesMigration(pool: Parameters<typeof applyMigrat
 async function rewindSubscriptionOnlyMigration(pool: Parameters<typeof applyMigrations>[0]): Promise<void> {
   await pool.query("DROP TABLE public.guild_daily_usage");
   await pool.query("DROP TABLE public.daily_usage_collection");
+  await rewindInstanceRuntimesMigrations(pool);
   await rewindAgentInstancesMigration(pool);
   await pool.query("DROP TABLE public.machine_cleanup");
   await pool.query("DROP TABLE public.video_jobs");
@@ -97,10 +106,7 @@ test("a coding agent migrated to a subscription agent runs a turn of its CLI, an
   const stub = stubCliSandbox("claude", recordedEvents("claude-code"));
   answerOps(stub.sandbox, { check: { installed: true, version: "9.9.9 (stub)", credential: "secret" } });
   const sandboxes = new FakeSandboxes();
-  sandboxes.ensure = (async (machine: MachineSpec) => {
-    sandboxes.running.add(machine.id);
-    return stub.sandbox;
-  }) as unknown as FakeSandboxes["ensure"];
+  sandboxes.container = stub.sandbox;
   const port = await freePort();
   const loop = generationLoop(
     db,

@@ -50,9 +50,8 @@ reading back a written file from a container, and refuses a path
 where one fails. It holds the host-side trees:
 
 - `workspaces/`: the **sandbox** tree: one directory per machine id,
-  bind-mounted at `/home` in that machine's container, with one home
-  per agent on it (`workspaces/<machine id>/<agent id>`, which the
-  agent sees as `/home/<agent id>`). A home holds packages and
+  with the homes made on it (`workspaces/<machine id>/<agent id>`), each
+  bind-mounted alone at `/home/<agent id>` in its instance's container. A home holds packages and
   scratch, materialised `scripts/` (canonical source is the agent's
   `script` artifact rows), and `.browser/` for the
   Chromium profile. OpenSandbox may mount only this prefix
@@ -128,9 +127,9 @@ Ports:
   development overlay publishes it on loopback
 - `make dev` serves the operator app's Vite server on 5173, on
   loopback
-- each agent's browser, terminal, and own servers use the ports of
-  its slot in its machine's container
-  ([Slots and ports](../concepts/machines.md#slots-and-ports))
+- each agent's browser, terminal, and own servers use fixed
+  ports of its instance's container
+  ([Display and ports](../concepts/machines.md#display-and-ports))
 
 ### The sandboxes' network
 
@@ -380,28 +379,24 @@ each other's addresses
 to the public internet. Sandbox egress and the
 orchestrator share the host's NAT.
 
-An agent has artifact rows in PostgreSQL and one persistent home on
-its machine. Every agent on a machine shares its container and runs
-commands there as root. Agents on one machine can read each other's
-homes, git tokens, Chrome sessions, and the environment of a command
-running at the same moment. A machine never spans organisations
-([SEC-24](security-register.md#sec-24--agents-on-one-machine-can-read-each-others-homes-tokens-and-sessions)).
+An agent has artifact rows in PostgreSQL and one persistent home per
+instance. An instance runs its commands as root in a container of its
+own, which mounts its home alone, so agents on one machine share its CPU
+and memory and nothing else. A machine never spans organisations
+([Trust between agents](../concepts/machines.md#trust-between-agents)).
 
-Containers on the Docker bridge reach each other's addresses. A
-container's command daemon refuses its neighbours. Its agents' noVNC
-and DevTools relay ports do not
+A container's noVNC and DevTools relay ports take no credential. The
+sandboxes' network keeps other containers from reaching them
 ([SEC-113](security-register.md#sec-113--a-sandbox-can-drive-the-browsers-of-another-sandbox-on-its-bridge)).
 
-The machine's container may stop after 5 idle minutes with no agent
-on it generating. It is recreated on the next generation of one of
-its agents, or when an operator opens the Browser or CLI tab.
+An instance's container stops after 5 idle minutes. It is recreated on
+the instance's next generation, or when an operator opens its Browser or
+CLI tab.
 
-The CLI tab is a root shell on that machine for any operator of the
-agent. It sees the files and processes of every agent on the
-machine. It carries no secret values, but can read those of a
-command running there. Its port answers only under a path segment
-that is random per agent and that only the orchestrator's proxy
-knows.
+The CLI tab is a root shell in that container for any operator of the
+agent. It carries no secret values, but can read those of a command
+running there. Its port answers only under a path segment that is random
+per container and that only the orchestrator's proxy knows.
 
 The home is also a folder on the orchestrator's host. Tools that
 take a path in it have the orchestrator open it directly, only
@@ -414,8 +409,8 @@ files. The check-then-open race that remains is SEC-3 in the
 ### Subscription agents
 
 A subscription agent's turn runs `guilds-harness` in the container,
-which starts the harness CLI there. The CLI runs any command on the
-machine as root with open egress. The harness runs on the operator's subscription
+which starts the harness CLI there. The CLI runs any command in
+the container as root with open egress. The harness runs on the operator's subscription
 token or on a login stored in the agent's home. An organisation
 model key never reaches it. The sandbox helpers run inside the
 container and never open a path in its home from the orchestrator

@@ -7,6 +7,7 @@ import type { InstanceId } from "../lib/instance-ids.js";
 import { GuildNameTaken, RowMissing } from "./errors.js";
 import { guildOperatorsColumn, type GuildOperatorRow } from "./guilds.js";
 import { formatJsonb } from "./codecs.js";
+import { machineWorkspaceMib, type MachineQueryRow } from "./machines.js";
 import { type Queryable, stamp, withTransaction } from "./pg.js";
 import {
   agents,
@@ -42,19 +43,19 @@ export type GuildAgentRow = AgentSummaryRow &
     | "task_updated_at"
     | "machine_id"
   > & {
-    /** The slot of the agent's primary instance. */
-    machine_slot: AgentInstance["machine_slot"];
     machine_name: Machine["name"];
     machine_box: Machine["box"];
   };
 
 /**
  * An agent as one of its instances sees it: the agent's definition, with the instance it was read
- * for (the primary unless another is named) giving the slot, logins, and disk of that home.
+ * for (the primary unless another is named) giving the logins and disk of that home.
  */
 export type AgentRow = GuildAgentRow & {
     instance_id: InstanceId;
     instance_ordinal: AgentInstance["ordinal"];
+    /** The machine under whose directory the instance's home is stored. */
+    home_machine_id: AgentInstance["home_machine_id"];
     /** The lifecycle state of the instance the row was read for. */
     instance_state: AgentInstance["state"];
     /** When a deletion of the agent started; it takes no work from then on. Null for a live agent. */
@@ -68,7 +69,8 @@ export type AgentRow = GuildAgentRow & {
     machine_cpu: Machine["cpu"];
     machine_memory_mib: Machine["memory_mib"];
     machine_max_workspace_mib: Machine["max_workspace_mib"];
-    machine_workspace_mib: Machine["workspace_mib"];
+    /** The disk the instances on its machine use, as last measured. */
+    machine_workspace_mib: MachineQueryRow["workspace_mib"];
     machine_harnesses: Machine["harnesses"];
     guild_name: Guild["name"];
     guild_about: Guild["about"];
@@ -209,9 +211,8 @@ export async function listAgents(pool: Queryable, guildId: string): Promise<Guil
   const result = await pool.query<GuildAgentRow>(
     `SELECT a.id, a.guild_id, a.org_id, a.name, a.focus, a.wake_triggers, a.avatar_shape, a.avatar_color, a.config,
             a.created_at, a.updated_at, a.task, a.task_version, a.task_hash, a.task_updated_at,
-            a.machine_id, i.machine_slot, m.name AS machine_name, m.box AS machine_box
+            a.machine_id, m.name AS machine_name, m.box AS machine_box
      FROM agents a JOIN machines m ON m.id = a.machine_id
-     JOIN agent_instances i ON i.id = a.id
      WHERE a.guild_id = $1 ORDER BY a.created_at`,
     [guildId],
   );
@@ -228,17 +229,16 @@ export async function guildHasOperatorNamed(db: Queryable, guildId: string, name
   return Boolean(result.rowCount);
 }
 
-/** A new agent as written: its task and the machine slot it sits in decided. */
+/** A new agent as written: its task and the machine it sits on decided. */
 export type AgentInsert = NewAgent & {
   task: string;
   taskHash: string;
   machineId: string;
-  machineSlot: number;
 };
 
 /**
- * Inserts an agent into its guild's organisation with its primary instance, ready, in the machine
- * slot decided; returns the organisation and the task's first version.
+ * Inserts an agent into its guild's organisation with its primary instance, ready, on the
+ * machine decided; returns the organisation and the task's first version.
  */
 export async function insertAgent(
   db: Queryable,
@@ -257,8 +257,8 @@ export async function insertAgent(
      FROM guilds p WHERE p.id = $2
      RETURNING id, org_id, task_version, machine_id, created_at
      ), primary_instance AS (
-       INSERT INTO agent_instances (id, org_id, agent_id, ordinal, machine_id, machine_slot, state, created_at)
-       SELECT id, org_id, id, 1, machine_id, $13, 'ready', created_at FROM inserted
+       INSERT INTO agent_instances (id, org_id, agent_id, ordinal, machine_id, home_machine_id, state, created_at)
+       SELECT id, org_id, id, 1, machine_id, machine_id, 'ready', created_at FROM inserted
      )
      SELECT org_id, task_version FROM inserted`,
     [
@@ -274,7 +274,6 @@ export async function insertAgent(
       agent.taskHash,
       agent.wakeTriggers ?? "",
       agent.machineId,
-      agent.machineSlot,
     ],
   );
   const row = result.rows[0] ?? null;
@@ -333,9 +332,9 @@ export async function getAgent(
        (SELECT SUM(w.workspace_mib)::integer FROM agent_instances w WHERE w.agent_id = a.id) AS workspace_mib,
        i.harness_logins, i.id AS instance_id, i.ordinal AS instance_ordinal,
        i.state AS instance_state, i.workspace_mib AS instance_workspace_mib, a.deleting_at,
-       a.machine_id, i.machine_slot, m.name AS machine_name, m.box AS machine_box,
+       a.machine_id, i.home_machine_id, m.name AS machine_name, m.box AS machine_box,
        m.cpu AS machine_cpu, m.memory_mib AS machine_memory_mib,
-       m.max_workspace_mib AS machine_max_workspace_mib, m.workspace_mib AS machine_workspace_mib,
+       m.max_workspace_mib AS machine_max_workspace_mib, ${machineWorkspaceMib("m")} AS machine_workspace_mib,
        m.harnesses AS machine_harnesses,
        p.name AS guild_name, p.about AS guild_about, p.description AS guild_description,
        p.keep_tool_result_generations AS guild_keep_tool_result_generations,

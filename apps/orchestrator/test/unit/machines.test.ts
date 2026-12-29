@@ -7,27 +7,24 @@ import { layOutAgentHomes } from "../../src/machines/layout.js";
 import { tempDir } from "../helpers/env.js";
 import {
   AGENT_MINIMUMS,
-  MAX_AGENTS_PER_MACHINE,
   MachineError,
   OVERCOMMIT,
   agentDirectory,
   agentMinimum,
   agentNeedsOf,
-  agentsBySlot,
+  agentsByInstance,
   agentsMinimum,
   allocatedWorkspaceMib,
   belowMinimumMessage,
   carriesHarness,
   harnessMissingMessage,
-  lowestFreeSlot,
+  instanceCeiling,
   machineCapacity,
-  machineDirectory,
   machineFromRow,
   machineSize,
   machineSizeChanged,
   plannedLoad,
   sizeMeets,
-  slotPorts,
   validateMachineInput,
   type MachineAgent,
   type MachineRow,
@@ -147,41 +144,6 @@ test("an update keeps what the body leaves out, and drops the size when the tier
   );
 });
 
-test("a slot sets the agent's display, its ports, and its own port block, none of them shared", () => {
-  assert.deepEqual(slotPorts(0), {
-    display: 10,
-    vnc: 5910,
-    cdp: 9300,
-    cdpRelay: 9400,
-    novnc: 6100,
-    ttyd: 7700,
-    proxy: 9500,
-    portsFrom: 20000,
-    portsTo: 20099,
-  });
-  const seen = new Set<number>();
-  for (let slot = 0; slot < MAX_AGENTS_PER_MACHINE; slot += 1) {
-    const ports = slotPorts(slot);
-    const fixed = [ports.vnc, ports.cdp, ports.cdpRelay, ports.novnc, ports.ttyd, ports.proxy];
-    for (const port of [...fixed, ports.portsFrom, ports.portsTo]) {
-      assert.equal(seen.has(port), false, `port ${port} is taken twice`);
-      seen.add(port);
-      assert.ok(port < 65536);
-    }
-    // X listens on no TCP port; were it to, 6000 + display stays clear of every agent's noVNC.
-    assert.ok(6000 + ports.display < slotPorts(0).novnc);
-  }
-  assert.throws(() => slotPorts(MAX_AGENTS_PER_MACHINE), MachineError);
-  assert.throws(() => slotPorts(-1), MachineError);
-});
-
-test("placement takes the lowest free slot, under the policy's cap and core's ceiling", () => {
-  assert.equal(lowestFreeSlot([]), 0);
-  assert.equal(lowestFreeSlot([0, 1, 3]), 2);
-  assert.equal(lowestFreeSlot([0, 1], 2), null);
-  assert.equal(lowestFreeSlot(Array.from({ length: MAX_AGENTS_PER_MACHINE }, (_, slot) => slot), 100), null);
-});
-
 test("a machine's planned load sums its agents' minimums, against its size times the overcommit", () => {
   assert.deepEqual(
     plannedLoad([
@@ -196,14 +158,13 @@ test("a machine's planned load sums its agents' minimums, against its size times
   });
 });
 
-function machineAgent(id: string, slots: number[], overrides: Partial<MachineAgent> = {}): MachineAgent {
+function machineAgent(id: string, instances: number, overrides: Partial<MachineAgent> = {}): MachineAgent {
   return {
     id,
     name: id,
     guild_id: "g_1",
     guild_name: "guild",
-    slot: slots[0] ?? 0,
-    slots,
+    instances,
     browser: false,
     model: null,
     harness: null,
@@ -212,29 +173,28 @@ function machineAgent(id: string, slots: number[], overrides: Partial<MachineAge
   };
 }
 
-test("a machine's reserved disk and planned load count each agent once per slot its instances take", () => {
-  const twoByTwo = [machineAgent("a_1", [0, 1]), machineAgent("a_2", [2, 3], { browser: true })];
+test("a machine's reserved disk and planned load count each agent once per instance it has", () => {
+  const twoByTwo = [machineAgent("a_1", 2), machineAgent("a_2", 2, { browser: true })];
   assert.equal(allocatedWorkspaceMib(twoByTwo), 4 * 10240);
-  assert.equal(allocatedWorkspaceMib([machineAgent("a_1", [0]), machineAgent("a_2", [1], { max_workspace_mib: 2048 })]), 10240 + 2048);
+  assert.equal(allocatedWorkspaceMib([machineAgent("a_1", 1), machineAgent("a_2", 1, { max_workspace_mib: 2048 })]), 10240 + 2048);
   assert.equal(allocatedWorkspaceMib([]), 0);
-  assert.deepEqual(plannedLoad(agentsBySlot(twoByTwo)), { cpu: 2 * 0.5 + 2 * 1, memory_mib: 2 * 256 + 2 * 2048 });
+  assert.deepEqual(plannedLoad(agentsByInstance(twoByTwo)), { cpu: 2 * 0.5 + 2 * 1, memory_mib: 2 * 256 + 2 * 2048 });
   const item = machineItem({ ...CUSTOM, agents: twoByTwo }, new Set(["g_1"]));
   assert.equal(item.allocated_workspace_mib, 4 * 10240);
   assert.equal(item.planned_cpu, 3);
   assert.equal(item.planned_mib, 2 * 256 + 2 * 2048);
   const hidden = machineItem({ ...CUSTOM, agents: twoByTwo }, new Set());
   assert.equal(hidden.allocated_workspace_mib, 4 * 10240, "hidden agents' instances reserve their disk too");
-  assert.equal(hidden.hidden_slots, 4);
+  assert.equal(hidden.hidden_instances, 4);
 });
 
-test("the boot layout destroys per-agent sandboxes and moves each home into its machine's directory", async () => {
+test("the boot layout moves each home into its machine's directory", async () => {
   const root = tempDir("guilds-layout-");
   mkdirSync(path.join(root, "a_1", ".browser"), { recursive: true });
   writeFileSync(path.join(root, "a_1", ".browser", "Cookies"), "logged-in");
   mkdirSync(path.join(root, "a_2"));
   mkdirSync(path.join(root, "mach_1", "a_2"), { recursive: true });
   writeFileSync(path.join(root, "mach_1", "a_2", "kept.txt"), "already laid out");
-  let destroyed = 0;
   await layOutAgentHomes({
     placements: async () => [
       { machineId: "mach_1", agentId: "a_1" },
@@ -242,12 +202,7 @@ test("the boot layout destroys per-agent sandboxes and moves each home into its 
       { machineId: "mach_1", agentId: "a_3" },
     ],
     workspaceRootFor: async () => root,
-    destroyAgentSandboxes: async () => {
-      destroyed += 1;
-      return 2;
-    },
   });
-  assert.equal(destroyed, 1);
   assert.equal(readFileSync(path.join(root, "mach_1", "a_1", ".browser", "Cookies"), "utf8"), "logged-in");
   assert.equal(existsSync(path.join(root, "a_1")), false);
   assert.equal(readFileSync(path.join(root, "mach_1", "a_2", "kept.txt"), "utf8"), "already laid out");
@@ -310,7 +265,13 @@ test("a machine body: each refusal names what is wrong", () => {
   }
 });
 
-test("a machine's directory is under the workspace root, and an agent's home in its machine's", () => {
-  assert.equal(machineDirectory("/srv/workspaces", "mach_1"), path.join("/srv/workspaces", "mach_1"));
+test("an agent's home is under its machine's directory, under the workspace root", () => {
   assert.equal(agentDirectory("/srv/workspaces", "mach_1", primaryInstanceId("a_1")), path.join("/srv/workspaces", "mach_1", "a_1"));
+});
+
+test("an instance's ceiling follows what its agent runs, and never exceeds its machine", () => {
+  const large = { cpu: 8, memory_mib: 8192 };
+  assert.deepEqual(instanceCeiling({ browser: true, harness: null }, large), { cpu: 1, memory_mib: 2048 });
+  assert.deepEqual(instanceCeiling({ browser: false, harness: "codex" }, large), { cpu: 2, memory_mib: 4096 });
+  assert.deepEqual(instanceCeiling({ browser: false, harness: null }, { cpu: 0.5, memory_mib: 512 }), { cpu: 0.5, memory_mib: 512 });
 });

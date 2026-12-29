@@ -288,6 +288,20 @@
       "when": 1797613200000,
       "tag": "0041_guild_daily_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797616800000,
+      "tag": "0042_instance_runtimes",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797620400000,
+      "tag": "0043_drop_machine_slots",
+      "breakpoints": true
     }
   ]
 }

@@ -119,10 +119,6 @@ async function addSecondInstance(id: string): Promise<InstanceId> {
   const primary = await getAgent(database.pool, id);
   assert.ok(primary);
   const instanceId = newInstanceId();
-  const slots = await database.pool.query<{ free: number }>(
-    "SELECT MAX(machine_slot) + 1 AS free FROM agent_instances WHERE machine_id = $1",
-    [primary.machine_id],
-  );
   await insertInstance(
     database.pool,
     {
@@ -130,7 +126,6 @@ async function addSecondInstance(id: string): Promise<InstanceId> {
       agentId: id,
       ordinal: 2,
       machineId: primary.machine_id,
-      machineSlot: Number(slots.rows[0]?.free),
       state: "ready",
     },
     minute(0),

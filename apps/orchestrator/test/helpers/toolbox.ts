@@ -56,7 +56,6 @@ export function toolFixture(fields: ToolFixtureFields): ToolFixture {
     wakes = null,
     track_command = null,
     ensure_browser = null,
-    touch_browser = null,
     cdp_target = null,
     before_command = null,
     secret_store = null,
@@ -65,6 +64,6 @@ export function toolFixture(fields: ToolFixtureFields): ToolFixture {
   return {
     services: { notes, artifacts, files, group_chat, issues, schedules, scripts, db, events, browse, images, videos, wakes },
     run: createToolRun({ instance_id: primaryInstanceId(run.agent_id), ...run }),
-    hooks: { track_command, ensure_browser, touch_browser, cdp_target, before_command, secret_store },
+    hooks: { track_command, ensure_browser, cdp_target, before_command, secret_store },
   };
 }

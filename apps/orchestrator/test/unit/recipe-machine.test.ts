@@ -19,13 +19,12 @@ function machineWith(box: MachineBox, agents: number, harnesses: Harness[] | nul
     harnesses,
     agents: Array.from(
       { length: agents },
-      (_, slot): MachineAgent => ({
-        id: `a_${slot}`,
-        name: `agent-${slot}`,
+      (_, index): MachineAgent => ({
+        id: `a_${index}`,
+        name: `agent-${index}`,
         guild_id: "g_1",
         guild_name: "desk",
-        slot,
-        slots: [slot],
+        instances: 1,
         browser: false,
         model: "deepinfra/zai-org/GLM-5.3-Flash",
         harness: null,
@@ -93,10 +92,14 @@ test("more roles than the machine has room for under the cap is one finding nami
   const full = machineFindings(recipe, machineWith("standard", 2), { maxAgents: 4, private: false });
   assert.deepEqual(
     full.map((finding) => [finding.code, finding.path, finding.message]),
-    [["machine.full", "machine_id", "shared has 2 free slots; the recipe needs 3"]],
+    [["machine.full", "machine_id", "shared has room for 2 more instances; the recipe needs 3"]],
   );
   const over = machineFindings(recipe, machineWith("standard", 6), { maxAgents: 4, private: false });
-  assert.equal(over[0]!.message, "shared has 0 free slots; the recipe needs 3", "room is never negative");
+  assert.equal(over[0]!.message, "shared has room for 0 more instances; the recipe needs 3", "room is never negative");
+});
+
+test("a machine under a plan that caps no machine has room for any number of roles", () => {
+  assert.deepEqual(machineFindings(recipeOnSubscription("codex"), machineWith("standard", 40), { maxAgents: null, private: false }), []);
 });
 
 test("a machine hosting a guild the operator cannot see is refused, alongside the other findings", () => {
@@ -114,29 +117,29 @@ test("a role takes a seat per instance it asks for, and its size findings are na
   // Three roles, the first with three instances: five seats.
   assert.deepEqual(machineFindings(recipe, machineWith("code", 0), { maxAgents: 5, private: false }), []);
   const full = machineFindings(recipe, machineWith("code", 1), { maxAgents: 5, private: false });
-  assert.deepEqual(full.map((finding) => finding.message), ["shared has 4 free slots; the recipe needs 5"]);
+  assert.deepEqual(full.map((finding) => finding.message), ["shared has room for 4 more instances; the recipe needs 5"]);
   const small = machineFindings(recipe, machineWith("standard", 0), { maxAgents: 8, private: false });
   assert.deepEqual(small.map((finding) => finding.code), ["machine.size"], "one finding for the role, not one per instance");
 });
 
-/** A machine whose one agent runs `instances` instances, in slots 0 onwards. */
+/** A machine whose one agent runs `instances` instances. */
 function machineWithOneAgentOf(instances: number): MachineWithAgents {
   const machine = machineWith("code", 1);
-  machine.agents[0]!.slots = Array.from({ length: instances }, (_, slot) => slot);
+  machine.agents[0]!.instances = instances;
   return machine;
 }
 
-test("room counts the slots an agent's instances take, not the agents", () => {
+test("room counts the agents' instances, not the agents", () => {
   const recipe = recipeOnSubscription("codex");
   const rules = { maxAgents: 6, private: false };
-  // One agent with four instances leaves two of six slots: too few for three roles.
+  // One agent with four instances leaves room for two of six: too few for three roles.
   const full = machineFindings(recipe, machineWithOneAgentOf(4), rules);
   assert.deepEqual(
     full.map((finding) => [finding.code, finding.message]),
-    [["machine.full", "shared has 2 free slots; the recipe needs 3"]],
+    [["machine.full", "shared has room for 2 more instances; the recipe needs 3"]],
   );
-  assert.deepEqual(machineFindings(recipe, machineWithOneAgentOf(6), rules)[0]!.message, "shared has 0 free slots; the recipe needs 3");
-  assert.deepEqual(machineFindings(recipe, machineWithOneAgentOf(3), rules), [], "three free slots fit three roles exactly");
+  assert.deepEqual(machineFindings(recipe, machineWithOneAgentOf(6), rules)[0]!.message, "shared has room for 0 more instances; the recipe needs 3");
+  assert.deepEqual(machineFindings(recipe, machineWithOneAgentOf(3), rules), [], "room for three takes three roles exactly");
 });
 
 test("a role's instances are a whole number from 1 to 8, one left unsaid", () => {

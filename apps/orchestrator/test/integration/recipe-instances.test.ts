@@ -60,7 +60,7 @@ test("a captured agent with two instances applies with two, refused while the pl
     assert.ok(primary);
     await insertInstance(
       db,
-      { id: newInstanceId(), agentId: primary.id, ordinal: 2, machineId: primary.machine_id, machineSlot: primary.machine_slot + 3, state: "ready" },
+      { id: newInstanceId(), agentId: primary.id, ordinal: 2, machineId: primary.machine_id, state: "ready" },
       new Date(),
     );
 
@@ -98,7 +98,6 @@ test("a captured agent with two instances applies with two, refused while the pl
         [2, "ready", target.machine_id],
       ],
     );
-    assert.equal(new Set(instances.map((instance) => instance.machine_slot)).size, 2, "each instance has a slot of its own");
 
     const aborted = await call("POST", `/api/applies/${made.id}/abort`);
     assert.ok(aborted.statusCode < 300, aborted.body);
@@ -112,7 +111,7 @@ test("a captured agent with two instances applies with two, refused while the pl
 test("a machine one many-instance agent fills refuses a recipe before any write; an exact fit applies", { timeout: 60_000 }, async () => {
   process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
   const database = await connect(await createIsolatedDatabase(`${dbName}_slots`));
-  const notes = new NotesStore(tempDir("guilds-recipe-slots-notes-"), templatesRoot());
+  const notes = new NotesStore(tempDir("guilds-recipe-instances-notes-"), templatesRoot());
   await notes.ensureSystemPrompt();
   const db = database.pool;
   await connectModelProvider(db, "org_home", "openrouter");
@@ -135,7 +134,7 @@ test("a machine one many-instance agent fills refuses a recipe before any write;
   const agentCount = async () =>
     (await db.query<{ count: number }>(`SELECT COUNT(*)::int AS count FROM agent_instances`)).rows[0]!.count;
   try {
-    const source = await call("POST", "/api/guilds", { name: "slots-source" });
+    const source = await call("POST", "/api/guilds", { name: "instances-source" });
     assert.equal(source.statusCode, 201, source.body);
     const sourceId = String(source.json().id);
     const agent = await call("POST", `/api/guilds/${sourceId}/agents`, {
@@ -148,11 +147,11 @@ test("a machine one many-instance agent fills refuses a recipe before any write;
     for (const ordinal of [2, 3]) {
       await insertInstance(
         db,
-        { id: newInstanceId(), agentId: primary.id, ordinal, machineId: primary.machine_id, machineSlot: primary.machine_slot + ordinal, state: "ready" },
+        { id: newInstanceId(), agentId: primary.id, ordinal, machineId: primary.machine_id, state: "ready" },
         new Date(),
       );
     }
-    // One agent, three instances: three of the machine's five slots are taken; the recipe needs three more.
+    // One agent, three instances: the machine has room for two more under a cap of five; the recipe needs three more.
     const captured = await call("POST", `/api/guilds/${sourceId}/recipes`, {});
     assert.equal(captured.statusCode, 201, captured.body);
     const recipeId = String(captured.json().id);
@@ -160,37 +159,37 @@ test("a machine one many-instance agent fills refuses a recipe before any write;
 
     const preview = await call("POST", `/api/recipes/${recipeId}/preview`, {});
     assert.equal(preview.statusCode, 200, preview.body);
-    const machine = (preview.json().machines as Array<{ id: string; agents: number; slots: number }>).find(
+    const machine = (preview.json().machines as Array<{ id: string; agents: number; instances: number }>).find(
       (item) => item.id === primary.machine_id,
     );
-    assert.deepEqual(machine && [machine.agents, machine.slots], [1, 3], "the preview reports slots, not agents");
+    assert.deepEqual(machine && [machine.agents, machine.instances], [1, 3], "the preview reports instances beside agents");
     const listed = await call("GET", "/api/orgs/org_home/machines");
     assert.equal(listed.statusCode, 200, listed.body);
-    const listedMachine = (listed.json() as Array<{ id: string; agents: Array<{ id: string; slots: number[] }>; hidden_slots: number }>).find(
+    const listedMachine = (listed.json() as Array<{ id: string; agents: Array<{ id: string; instances: number }>; hidden_instances: number }>).find(
       (item) => item.id === primary.machine_id,
     );
     assert.deepEqual(
-      listedMachine?.agents.map((item) => [item.id, item.slots.length]),
+      listedMachine?.agents.map((item) => [item.id, item.instances]),
       [[primary.id, 3]],
-      "the machine listing gives each agent its slots",
+      "the machine listing counts each agent's instances",
     );
-    assert.equal(listedMachine?.hidden_slots, 0);
+    assert.equal(listedMachine?.hidden_instances, 0);
     const before = [await guildCount(), await agentCount()];
     const refused = await call("POST", `/api/recipes/${recipeId}/apply`, {
-      guild_name: "slots-target",
+      guild_name: "instances-target",
       names: [{ role: "worker", name: "worker-two" }],
     });
     assert.ok(refused.statusCode >= 400, refused.body);
-    assert.match(refused.body, /2 free slots; the recipe needs 3/);
+    assert.match(refused.body, /room for 2 more instances; the recipe needs 3/);
     assert.deepEqual([await guildCount(), await agentCount()], before, "nothing is written");
 
     limits.maxAgentsPerMachine = 6;
     const applied = await call("POST", `/api/recipes/${recipeId}/apply`, {
-      guild_name: "slots-target",
+      guild_name: "instances-target",
       names: [{ role: "worker", name: "worker-two" }],
     });
     assert.equal(applied.statusCode, 201, applied.body);
-    assert.equal(await agentCount(), 6, "three free slots take three instances exactly");
+    assert.equal(await agentCount(), 6, "room for three takes three instances exactly");
   } finally {
     await app.close();
     await database.close();

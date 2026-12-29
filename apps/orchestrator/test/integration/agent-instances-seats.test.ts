@@ -29,7 +29,7 @@ import { agentDirectory } from "../../src/machines/index.js";
 import { agentRunDir, prepareWorkspace, seatEnvironment } from "../../src/sandbox/index.js";
 import { pendingCleanupIds } from "../../src/db/machine-cleanup.js";
 import { listMachineIds } from "../../src/db/machines.js";
-import { applyWorkspaceSweepLocked, HOME_OWNERSHIP_LOCK, keptFolders, planWorkspaceSweep, type SweepOwners } from "../../src/sandbox/sweep.js";
+import { applyWorkspaceSweepLocked, keptFolders, planWorkspaceSweep, type SweepOwners } from "../../src/sandbox/sweep.js";
 import { connect } from "../../src/seed/connect.js";
 import { addTestAgent } from "../helpers/agents.js";
 import { tempDir } from "../helpers/env.js";
@@ -72,7 +72,6 @@ before(async () => {
       agentId: AGENT,
       ordinal: 2,
       machineId,
-      machineSlot: primary.machine_slot + 7,
       state: "ready",
     },
     now,
@@ -99,20 +98,19 @@ function newRun(runId: string, instanceId: InstanceId) {
   };
 }
 
-test("each instance is a seat of its own: home, runtime folder, ports, and git token file", async () => {
+test("each instance is a seat of its own: home, runtime folder, and git token file", async () => {
   const primary = await getAgent(database.pool, AGENT);
   const other = await getAgent(database.pool, AGENT, second);
   assert.ok(primary && other);
   assert.equal(primary.instance_id, AGENT);
   assert.deepEqual(
-    [other.instance_id, other.instance_ordinal, other.machine_slot],
-    [second, 2, primary.machine_slot + 7],
+    [other.instance_id, other.instance_ordinal],
+    [second, 2],
   );
   const [left, right] = [agentSeat(primary), agentSeat(other)];
   assert.equal(left.agentId, right.agentId, "both seats work for one agent");
   assert.equal(agentHome(right.instanceId), `/home/${second}`);
   assert.notEqual(seatEnvironment(left).HOME, seatEnvironment(right).HOME);
-  assert.notEqual(seatEnvironment(left).PORT, seatEnvironment(right).PORT);
   assert.notEqual(agentRunDir(left.instanceId), agentRunDir(right.instanceId));
   assert.notEqual(gitTokensPath(left.instanceId), gitTokensPath(right.instanceId));
   assert.equal(
@@ -181,7 +179,7 @@ function agedHome(root: string, folder: string): string {
 async function insertThirdInstance(db: Queryable, id: InstanceId): Promise<void> {
   const primary = await getAgent(database.pool, AGENT);
   assert.ok(primary);
-  await insertInstance(db, { id, agentId: AGENT, ordinal: 3, machineId, machineSlot: primary.machine_slot + 5, state: "ready" }, new Date());
+  await insertInstance(db, { id, agentId: AGENT, ordinal: 3, machineId, state: "ready" }, new Date());
 }
 
 test("a home that gains an owner after the sweep planned it survives the stale plan; a true orphan goes", async () => {
@@ -227,28 +225,6 @@ test("the sweep waits for an owner write in flight in another session, then keep
   } finally {
     writer.release();
     await database.pool.query("DELETE FROM agent_instances WHERE id = $1", [third]);
-  }
-});
-
-test("starting a move holds the ownership lock shared until it commits", async () => {
-  const writer = await database.pool.connect();
-  try {
-    await writer.query("BEGIN");
-    await writer.query(
-      `INSERT INTO agent_moves (agent_id, from_machine_id, to_machine_id, worker, created_at) VALUES ($1, $2, $2, '{}', now())`,
-      [AGENT, machineId],
-    );
-    const held = await database.pool.query<{ mode: string }>(
-      "SELECT mode FROM pg_locks WHERE locktype = 'advisory' AND objid = $1 AND granted",
-      [HOME_OWNERSHIP_LOCK],
-    );
-    assert.deepEqual(held.rows.map((row) => row.mode), ["ShareLock"]);
-    // The sweeper's exclusive lock cannot be taken while the move's write is open.
-    const tried = await database.pool.query<{ got: boolean }>("SELECT pg_try_advisory_lock($1) AS got", [HOME_OWNERSHIP_LOCK]);
-    assert.equal(tried.rows[0]?.got, false);
-  } finally {
-    await writer.query("ROLLBACK");
-    writer.release();
   }
 });
 
@@ -413,7 +389,6 @@ test("an organisation with agents is not deleted; once its guilds go, it leaves 
       agentId: "a_gone",
       ordinal: 2,
       machineId: gone.machine_id,
-      machineSlot: gone.machine_slot + 1,
       state: "ready",
     },
     now,

@@ -22,12 +22,14 @@ const MACHINE_KEYS = [
   "cpu",
   "memory_mib",
   "max_workspace_mib",
-  "workspace_mib",
   "harnesses",
 ] as const;
 
-/** A machine as stored: its numeric `cpu` is the text the driver reads it as. */
-export type MachineQueryRow = Pick<Machine, (typeof MACHINE_KEYS)[number]>;
+/**
+ * A machine as stored: its numeric `cpu` is the text the driver reads it as. `workspace_mib` is
+ * the disk its instances use, the sum of their homes as last measured; null until one was.
+ */
+export type MachineQueryRow = Pick<Machine, (typeof MACHINE_KEYS)[number]> & { workspace_mib: number | null };
 
 /** An agent on a machine, as the machine listing reads it from the agent and its config. */
 export type MachineAgentQueryRow = HostedAgentConfig & {
@@ -35,9 +37,8 @@ export type MachineAgentQueryRow = HostedAgentConfig & {
   name: string;
   guild_id: string;
   guild_name: string;
-  slot: number;
-  /** Every slot the agent's instances take on the machine, its primary's included. */
-  slots: number[];
+  /** How many instances the agent has on the machine, its primary included. */
+  instances: number;
   max_workspace_mib: AgentConfig["max_workspace_mib"];
 };
 
@@ -58,33 +59,31 @@ export type HostedAgentConfig = Pick<AgentConfig, "browser" | "model" | "harness
 
 const AGENT_PLACEMENT_KEYS = ["org_id", "guild_id", "config", "machine_id"] as const;
 
-/**
- * Where an agent sits, with its organisation and config, locked for the rest of the transaction;
- * `machine_slot` is its primary instance's.
- */
+/** Where an agent sits, with its organisation and config, locked for the rest of the transaction. */
 export type AgentPlacementRow = Pick<
   InferSelectModel<typeof agents>,
   (typeof AGENT_PLACEMENT_KEYS)[number]
-> & { machine_slot: number };
+>;
 
-const MACHINE_COLUMNS = pickColumns(machines, MACHINE_KEYS);
+/** The disk the instances of the machine `machine` names use, as last measured. */
+export function machineWorkspaceMib(machine: "m" | "machines"): string {
+  return `(SELECT SUM(used.workspace_mib)::integer FROM agent_instances used WHERE used.machine_id = ${machine}.id)`;
+}
+
+const MACHINE_COLUMNS = `${pickColumns(machines, MACHINE_KEYS)}, ${machineWorkspaceMib("machines")} AS workspace_mib`;
 
 const MACHINES_WITH_AGENTS = `
-  SELECT ${pickColumns(machines, MACHINE_KEYS, "m")},
+  SELECT ${pickColumns(machines, MACHINE_KEYS, "m")}, ${machineWorkspaceMib("m")} AS workspace_mib,
          (SELECT COALESCE(
                    jsonb_agg(jsonb_build_object(
                                'id', a.id, 'name', a.name, 'guild_id', a.guild_id, 'guild_name', g.name,
-                               'slot', i.machine_slot,
-                               'slots', (SELECT jsonb_agg(s.machine_slot ORDER BY s.machine_slot)
-                                           FROM agent_instances s
-                                          WHERE s.agent_id = a.id AND s.machine_id = m.id),
+                               'instances', (SELECT COUNT(*) FROM agent_instances i WHERE i.agent_id = a.id),
                                'browser', COALESCE((a.config->>'browser')::boolean, FALSE),
                                'model', a.config->'model', 'harness', a.config->'harness',
                                'max_workspace_mib', a.config->'max_workspace_mib')
-                             ORDER BY i.machine_slot),
+                             ORDER BY a.created_at, a.id),
                    '[]'::jsonb)
             FROM agents a JOIN guilds g ON g.id = a.guild_id
-            JOIN agent_instances i ON i.id = a.id
            WHERE a.machine_id = m.id) AS agents
     FROM machines m`;
 
@@ -130,15 +129,6 @@ export async function lockMachine(
     [orgId, machineId],
   );
   return result.rows[0] ?? null;
-}
-
-/** The slots the instances on a machine sit in, every agent's instances counted. */
-export async function listMachineSlots(db: Queryable, machineId: string): Promise<number[]> {
-  const result = await db.query<{ machine_slot: number }>(
-    `SELECT machine_slot FROM agent_instances WHERE machine_id = $1`,
-    [machineId],
-  );
-  return result.rows.map((row) => row.machine_slot);
 }
 
 /** The settings of each agent on a machine that say what it needs of the machine. */
@@ -189,8 +179,8 @@ export async function getMachine(
   return result.rows[0] ?? null;
 }
 
-/** The instances seated on a machine, every agent's: what its slots and `maxAgentsPerMachine` count. */
-export async function countMachineAgents(pool: Queryable, machineId: string): Promise<number> {
+/** The instances on a machine, every agent's: what `maxAgentsPerMachine` counts. */
+export async function countMachineInstances(pool: Queryable, machineId: string): Promise<number> {
   const result = await pool.query<{ count: number }>(
     `SELECT COUNT(*)::int AS count FROM agent_instances WHERE machine_id = $1`,
     [machineId],
@@ -204,6 +194,16 @@ export async function countOrgMachines(db: Queryable, orgId: string): Promise<nu
     [orgId],
   );
   return result.rows[0]?.count ?? 0;
+}
+
+/** Whether anything is left on the machine: an instance's home, or a container in its pool. */
+export async function machineHoldsInstances(db: Queryable, machineId: string): Promise<boolean> {
+  const result = await db.query(
+    `SELECT 1 FROM agent_instances WHERE home_machine_id = $1
+     UNION ALL SELECT 1 FROM instance_runtimes WHERE machine_id = $1 LIMIT 1`,
+    [machineId],
+  );
+  return Boolean(result.rowCount);
 }
 
 /** Whether any agent sits on the machine. */
@@ -293,9 +293,7 @@ export async function lockAgentPlacement(
   agentId: string,
 ): Promise<AgentPlacementRow | null> {
   const result = await db.query<AgentPlacementRow>(
-    `SELECT ${pickColumns(agents, AGENT_PLACEMENT_KEYS, "a")}, i.machine_slot
-       FROM agents a JOIN agent_instances i ON i.id = a.id
-      WHERE a.id = $1 FOR UPDATE OF a, i`,
+    `SELECT ${pickColumns(agents, AGENT_PLACEMENT_KEYS, "a")} FROM agents a WHERE a.id = $1 FOR UPDATE`,
     [agentId],
   );
   return result.rows[0] ?? null;
@@ -308,14 +306,6 @@ export async function setMachineHarnesses(
   harnesses: string[],
 ): Promise<void> {
   await pool.query(`UPDATE machines SET harnesses = $2 WHERE id = $1`, [machineId, harnesses]);
-}
-
-export async function setMachineWorkspaceMib(
-  pool: Queryable,
-  machineId: string,
-  mib: number,
-): Promise<void> {
-  await pool.query(`UPDATE machines SET workspace_mib = $2 WHERE id = $1`, [machineId, mib]);
 }
 
 export async function listMachineIds(pool: Queryable): Promise<string[]> {

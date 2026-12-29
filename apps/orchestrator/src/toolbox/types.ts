@@ -110,7 +110,7 @@ export type ToolRun = {
   agent_home: string;
   /** The instance the run works from: whose home, runtime folder, and logins it reaches. */
   instance_id: InstanceId;
-  /** Chrome's DevTools port for the agent's browser, from its slot; null without one. */
+  /** Chrome's DevTools port for the agent's browser; null without one. */
   cdp_port: number | null;
   /** What a cancel of the run sets; null when nothing cancels the work. */
   cancel_event: CancelEvent | null;
@@ -138,10 +138,8 @@ export type ToolRun = {
 export type ToolHooks = {
   /** Keeps the command the run waits on, so a cancel interrupts it; null when the run's commands are not tracked. */
   track_command: ((executionId: string | null) => void) | null;
-  /** Starts the agent's Chrome when it is not up and keeps it from its idle stop; null without a browser. */
+  /** Starts the agent's Chrome when it is not up; null without a browser. */
   ensure_browser: (() => Promise<void>) | null;
-  /** Counts browser work under way as activity: the idle stops of the agent's Chrome and machine restart; null without a browser. */
-  touch_browser: (() => void) | null;
   /** The upstream base and headers of the agent's DevTools relay; null without a browser. */
   cdp_target: (() => Promise<CdpTarget>) | null;
   /** Runs before each sandbox command a tool runs and each harness poll: replaces repository tokens close to expiry. */
@@ -206,7 +204,6 @@ export function createToolHooks(partial: Partial<ToolHooks> = {}): ToolHooks {
   return {
     track_command: null,
     ensure_browser: null,
-    touch_browser: null,
     cdp_target: null,
     before_command: null,
     secret_store: null,

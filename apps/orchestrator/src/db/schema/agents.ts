@@ -339,12 +339,13 @@ export const agents = pgTable(
 );
 
 /** Where an instance stands: only a `ready` one is claimed, given a run, or reached by a route. */
-export const INSTANCE_STATES = ["provisioning", "ready", "moving", "removing"] as const;
+export const INSTANCE_STATES = ["provisioning", "ready", "removing"] as const;
 export type InstanceState = (typeof INSTANCE_STATES)[number];
 
 /**
- * A seat an agent works from: a home, a machine slot, and a claim on one generation at a time. The
- * primary (ordinal 1) carries the agent's id; every instance sits on its agent's machine.
+ * A seat an agent works from: a home and a claim on one generation at a time. The primary
+ * (ordinal 1) carries the agent's id; every instance sits on its agent's machine. Its home
+ * stays under the machine it was made on, `home_machine_id`, whichever machine it sits on.
  */
 export const agentInstances = pgTable(
   "agent_instances",
@@ -354,7 +355,7 @@ export const agentInstances = pgTable(
     agent_id: text("agent_id").notNull(),
     ordinal: smallint("ordinal").notNull(),
     machine_id: text("machine_id").notNull(),
-    machine_slot: smallint("machine_slot").notNull(),
+    home_machine_id: text("home_machine_id").notNull(),
     state: text("state", { enum: INSTANCE_STATES }).notNull().default("provisioning"),
     workspace_mib: integer("workspace_mib"),
     harness_logins: jsonb("harness_logins").$type<HarnessLogins>().notNull().default(sql`'{}'::jsonb`),
@@ -367,14 +368,8 @@ export const agentInstances = pgTable(
     check("agent_instances_primary", sql`(${table.ordinal} = 1) = (${table.id} = ${table.agent_id})`),
     check(
       "agent_instances_state_check",
-      sql`${table.state} IN ('provisioning', 'ready', 'moving', 'removing')`,
+      sql`${table.state} IN ('provisioning', 'ready', 'removing')`,
     ),
-    check(
-      "agent_instances_slot_range",
-      sql`${table.machine_slot} >= 0 AND ${table.machine_slot} < 32`,
-    ),
-    // Deferrable in the database (a move swaps slots in one transaction); drizzle cannot say so.
-    unique("agent_instances_slot_key").on(table.machine_id, table.machine_slot),
     foreignKey({
       columns: [table.org_id, table.agent_id],
       foreignColumns: [agents.org_id, agents.id],
@@ -385,39 +380,50 @@ export const agentInstances = pgTable(
       foreignColumns: [agents.id, agents.machine_id],
       name: "agent_instances_placement_fkey",
     }),
+    foreignKey({
+      columns: [table.org_id, table.home_machine_id],
+      foreignColumns: [machines.org_id, machines.id],
+      name: "agent_instances_home_machine_fkey",
+    }).onDelete("restrict"),
     index("agent_instances_by_machine").on(table.machine_id),
+    index("agent_instances_by_home_machine").on(table.home_machine_id),
   ],
 );
 
-/** The worker that holds the homes of a move: which workspace provider, and its identity there. */
-export type AgentMoveWorker = { provider: string; id: string };
+/**
+ * What is known of an instance's container: `starting` from before it is created until the create
+ * answers, `running`, `stopping` from before it is removed until it is gone, and `unknown` when a
+ * start or a stop did not go through and what holds the instance's identity is still to be read.
+ */
+export const RUNTIME_STATES = ["starting", "running", "stopping", "unknown"] as const;
+export type RuntimeState = (typeof RUNTIME_STATES)[number];
 
-/** A move of an agent's instances to another machine, under way: boot resumes it on `worker`. */
-export const agentMoves = pgTable(
-  "agent_moves",
+/**
+ * The container of an instance that has one, from its start to its confirmed stop: a stopped
+ * instance has no row. Its container's identity is the instance's id, and `creation` the label
+ * that tells which start made it.
+ */
+export const instanceRuntimes = pgTable(
+  "instance_runtimes",
   {
-    agent_id: text("agent_id").primaryKey(),
-    from_machine_id: text("from_machine_id").notNull(),
-    to_machine_id: text("to_machine_id").notNull(),
-    worker: jsonb("worker").$type<AgentMoveWorker>().notNull(),
-    created_at: timestamptz("created_at").notNull(),
+    instance_id: text("instance_id").$type<InstanceId>().primaryKey(),
+    machine_id: text("machine_id").notNull(),
+    state: text("state", { enum: RUNTIME_STATES }).notNull(),
+    creation: text("creation").notNull(),
   },
   (table) => [
+    check("instance_runtimes_state_check", sql`${table.state} IN ('starting', 'running', 'stopping', 'unknown')`),
     foreignKey({
-      columns: [table.agent_id],
-      foreignColumns: [agents.id],
-      name: "agent_moves_agent_fkey",
+      columns: [table.instance_id],
+      foreignColumns: [agentInstances.id],
+      name: "instance_runtimes_instance_fkey",
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.from_machine_id],
+      columns: [table.machine_id],
       foreignColumns: [machines.id],
-      name: "agent_moves_from_machine_fkey",
+      name: "instance_runtimes_machine_fkey",
     }).onDelete("restrict"),
-    foreignKey({
-      columns: [table.to_machine_id],
-      foreignColumns: [machines.id],
-      name: "agent_moves_to_machine_fkey",
-    }).onDelete("restrict"),
+    index("instance_runtimes_by_machine").on(table.machine_id),
   ],
 );
 

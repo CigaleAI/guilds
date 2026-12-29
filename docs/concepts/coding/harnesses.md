@@ -114,7 +114,7 @@ and the Antigravity CLI are proprietary, so they are installed only
 when the image is built with them. `./setup.sh` builds an image with
 all four. The published image carries Codex only.
 
-When a machine's container is created, the platform reads which
+When a container is created on a machine, the platform reads which
 harness CLIs its image carries. A harness the image lacks is shown as
 unavailable in the app, and a run on it fails at start.
 
@@ -273,7 +273,7 @@ needs:
   command. When a login was seen, it starts with "Runs on its login,
   last seen `<when>`."
 - **Check login**, shown when the harness has no granted secret,
-  wakes the machine and looks for the login in the agent's home. It
+  starts the instance and looks for the login in the agent's home. It
   toasts "Logged in as `<account>`", "Login found" when the login does
   not say whose it is, "No login found", or "The harness isn't in this
   machine's image".
@@ -474,7 +474,7 @@ docker build --build-arg HARNESSES= --tag agent-runtime:0.4 runtime/
 
 The image lists the CLIs it carries in
 `/usr/local/share/guilds/harnesses`, one per line. The orchestrator
-reads it when it creates a machine's container and keeps it on the
+reads it when it creates a container on a machine and keeps it on the
 machine's row as `harnesses`.
 
 The Antigravity binary sits under `/opt/antigravity/<version>` and

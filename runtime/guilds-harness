@@ -1012,7 +1012,7 @@ def _pid_running(pid: int) -> bool:
 
 
 def _live_parents() -> dict[int, int]:
-    """The parent of every live process on the machine, by pid; empty where there is no /proc.
+    """The parent of every live process in the container, by pid; empty where there is no /proc.
     Zombies are left out: they have ended."""
     parents: dict[int, int] = {}
     try:

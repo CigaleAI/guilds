@@ -5,7 +5,7 @@ Usage: guilds-code <base64 JSON request> | guilds-code @<request file>
 
 The orchestrator runs this once per op: `git_setup` (the agent's git identity, and its
 repositories cloned or fetched, pushing turned off in each it only reads), `checkpoint` and `diff` (a harness turn's checkpoints of the working
-trees, and the change between them), `workspace_size` and `machine_size`. A request names an
+trees, and the change between them), and `workspace_size`. A request names an
 `op` plus its arguments; a large request arrives as a file under /run/guilds/requests, which
 this helper reads and deletes. The helper prints one base64 JSON envelope:
 {"ok": true, "text": ..., "meta": {...}} or {"ok": false, "error": ...}. `text` is already
@@ -422,9 +422,10 @@ def op_diff(spec: dict[str, Any]) -> dict[str, Any]:
 # --- workspace --------------------------------------------------------------
 
 
-def _size(path: Path) -> dict[str, Any]:
+def op_workspace_size(_spec: dict[str, Any]) -> dict[str, Any]:
+    """The agent's home."""
     completed = subprocess.run(
-        ["du", "-sk", str(path)], capture_output=True, text=True, check=False, timeout=120
+        ["du", "-sk", str(HOME)], capture_output=True, text=True, check=False, timeout=120
     )
     try:
         kib = int(completed.stdout.split()[0])
@@ -434,22 +435,11 @@ def _size(path: Path) -> dict[str, Any]:
     return {"text": f"{mib} MiB", "meta": {"mib": mib}}
 
 
-def op_workspace_size(_spec: dict[str, Any]) -> dict[str, Any]:
-    """The agent's home."""
-    return _size(HOME)
-
-
-def op_machine_size(_spec: dict[str, Any]) -> dict[str, Any]:
-    """The machine's directory: every agent home on it."""
-    return _size(HOME.parent)
-
-
 OPS = {
     "git_setup": op_git_setup,
     "checkpoint": op_checkpoint,
     "diff": op_diff,
     "workspace_size": op_workspace_size,
-    "machine_size": op_machine_size,
 }
 
 

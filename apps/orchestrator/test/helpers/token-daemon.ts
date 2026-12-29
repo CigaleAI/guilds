@@ -57,7 +57,7 @@ export async function startTokenDaemonServer(): Promise<TokenDaemonServer> {
     if (request.method === "POST") {
       const body = await readJson(request);
       const container = {
-        id: `sbx_${containers.length + 1}`,
+        id: (body.extensions as Record<string, string>)["opensandbox.extensions.sandbox-id"] ?? "",
         env: body.env as Record<string, string>,
         metadata: body.metadata as Record<string, string>,
       };

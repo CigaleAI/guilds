@@ -283,10 +283,10 @@ test("an organisation's machines host its agents: placement, tiers, resizes, mov
     assert.equal(nullCap.statusCode, 422, nullCap.body);
     assert.deepEqual(nullCap.json().detail[0].loc, ["body", "max_workspace_mib"]);
 
-    // A running machine resized gets a new container; its directory stays.
+    // A running instance of a resized machine gets a new container; its home stays.
     const started = await app.inject({ method: "POST", url: `/api/agents/${coderId}/cli`, headers: AUTH });
     assert.equal(started.statusCode, 200, started.body);
-    assert.equal(sandboxes.running.get(codeId)?.memoryMib, 4096);
+    assert.equal(sandboxes.created.at(-1)?.memoryMib, 4096);
     const resized = await app.inject({
       method: "PATCH",
       url: `/api/orgs/org_home/machines/${codeId}`,
@@ -295,7 +295,7 @@ test("an organisation's machines host its agents: placement, tiers, resizes, mov
     });
     assert.equal(resized.statusCode, 200, resized.body);
     assert.equal(resized.json().cpu, 2.5);
-    assert.deepEqual(sandboxes.destroyed, [codeId]);
+    assert.deepEqual(sandboxes.destroyed, [coderId]);
     assert.ok(existsSync(path.join(workspaceRoot, codeId, coderId)));
     const renamed = await app.inject({
       method: "PATCH",
@@ -304,9 +304,9 @@ test("an organisation's machines host its agents: placement, tiers, resizes, mov
       payload: { name: "big-builder" },
     });
     assert.equal(renamed.statusCode, 200, renamed.body);
-    assert.deepEqual(sandboxes.destroyed, [codeId], "a rename keeps the container");
+    assert.deepEqual(sandboxes.destroyed, [coderId], "a rename keeps the container");
 
-    // A subscription agent cannot move to a machine below its minimum; an agent on a key moves with its home.
+    // A subscription agent cannot move to a machine below its minimum; an agent on a key does, its home left where it is.
     const blocked = await app.inject({
       method: "PUT",
       url: `/api/agents/${coderId}/machine`,
@@ -326,8 +326,8 @@ test("an organisation's machines host its agents: placement, tiers, resizes, mov
     });
     assert.equal(moved.statusCode, 200, moved.body);
     assert.equal(moved.json().machine_id, codeId);
-    assert.equal(readFileSync(path.join(workspaceRoot, codeId, scripterId, "notes.txt"), "utf8"), "keep");
-    assert.equal(existsSync(home), false);
+    assert.equal(readFileSync(path.join(home, "notes.txt"), "utf8"), "keep");
+    assert.equal(existsSync(path.join(workspaceRoot, codeId, scripterId)), false);
     const numberedMachine = await app.inject({
       method: "PUT",
       url: `/api/agents/${scripterId}/machine`,

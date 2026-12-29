@@ -224,7 +224,7 @@ async function createAgent(skeleton: Skeleton, role: RecipeRole, recipe: RecipeD
 }
 
 /**
- * Gives a new agent the instances its role asks for beyond the first, each `ready` in a slot of
+ * Gives a new agent the instances its role asks for beyond the first, each `ready` on
  * the agent's machine. A new agent has no runs: each home is made when its first run starts.
  * Undoing the apply deletes the agent, and its instances with it.
  */
@@ -235,7 +235,7 @@ async function addRoleInstances(skeleton: Skeleton, agentId: string, count: numb
   const { limits } = await skeleton.apply.policy.standing(skeleton.orgId);
   const caps = {
     maxInstancesPerAgent: instancesPerAgent(limits),
-    maxPerMachine: skeleton.maxAgentsPerMachine ?? undefined,
+    maxPerMachine: skeleton.maxAgentsPerMachine,
   };
   for (let ordinal = 2; ordinal <= count; ordinal += 1) {
     const result = await addInstance(skeleton.apply.db, { agentId, ordinal, caps }, skeleton.now);

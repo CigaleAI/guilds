@@ -1,13 +1,14 @@
 /**
  * An agent's instances: the seats it works from. The agent is the definition (name, Task,
- * configuration, access, Memory); an instance is a home, a machine slot, and a claim on one
+ * configuration, access, Memory); an instance is a home and a claim on one
  * generation at a time. Every agent has a primary instance, ordinal 1, that carries the agent's id.
  */
 import type { InferSelectModel } from "drizzle-orm";
 import { newId } from "../lib/ids.js";
 import { RowMissing } from "./errors.js";
+import { countMachineInstances } from "./machines.js";
 import { type Queryable, stamp, withTransaction } from "./pg.js";
-import { agentInstances, type AgentMoveWorker, type InstanceState } from "./schema/index.js";
+import { agentInstances, type InstanceState } from "./schema/index.js";
 import { countTerminalFailure } from "./usage.js";
 
 import { asInstanceId, type InstanceId } from "../lib/instance-ids.js";
@@ -17,9 +18,6 @@ export function newInstanceId(): InstanceId {
   return asInstanceId(newId("inst"));
 }
 
-/** The slots of one machine, each taken by one instance; the schema's own ceiling. */
-const MACHINE_SLOTS = 32;
-
 /** The most instances one agent may have, whatever its policy says. */
 export const MAX_INSTANCES_PER_AGENT = 8;
 
@@ -27,10 +25,10 @@ export type AgentInstance = InferSelectModel<typeof agentInstances>;
 
 export type InstanceRow = Pick<
   AgentInstance,
-  "agent_id" | "ordinal" | "machine_id" | "machine_slot" | "state" | "workspace_mib" | "harness_logins" | "created_at"
+  "agent_id" | "ordinal" | "machine_id" | "home_machine_id" | "state" | "workspace_mib" | "harness_logins" | "created_at"
 > & { id: InstanceId };
 
-const INSTANCE_COLUMNS = `id, agent_id, ordinal, machine_id, machine_slot, state, workspace_mib, harness_logins, created_at`;
+const INSTANCE_COLUMNS = `id, agent_id, ordinal, machine_id, home_machine_id, state, workspace_mib, harness_logins, created_at`;
 
 /** An instance to write: its agent, where it sits, and the state it starts in. */
 export type InstanceInsert = {
@@ -38,24 +36,24 @@ export type InstanceInsert = {
   agentId: string;
   ordinal: number;
   machineId: string;
-  machineSlot: number;
   state: InstanceState;
 };
 
 /**
- * Inserts an instance of an agent, in the organisation and on the machine of its agent. The
- * placement key refuses a machine other than the agent's when the transaction commits.
+ * Inserts an instance of an agent, in the organisation and on the machine of its agent, its home
+ * stored beside the primary's. The placement key refuses a machine other than the agent's when the
+ * transaction commits.
  */
 export async function insertInstance(db: Queryable, instance: InstanceInsert, now: Date): Promise<void> {
   const result = await db.query(
-    `INSERT INTO agent_instances (id, org_id, agent_id, ordinal, machine_id, machine_slot, state, created_at)
-     SELECT $1, a.org_id, a.id, $3, $4, $5, $6, $7 FROM agents a WHERE a.id = $2`,
+    `INSERT INTO agent_instances (id, org_id, agent_id, ordinal, machine_id, home_machine_id, state, created_at)
+     SELECT $1, a.org_id, a.id, $3, $4, p.home_machine_id, $5, $6
+       FROM agents a JOIN agent_instances p ON p.id = a.id WHERE a.id = $2`,
     [
       instance.id,
       instance.agentId,
       instance.ordinal,
       instance.machineId,
-      instance.machineSlot,
       instance.state,
       stamp(now),
     ],
@@ -121,12 +119,12 @@ export async function setInstanceWorkspaceMib(
   await db.query(`UPDATE agent_instances SET workspace_mib = $2 WHERE id = $1`, [instanceId, mib]);
 }
 
-/** A folder that has an owner: the home of an instance on one machine, or a login copy's staging. */
+/** A folder that has an owner: the home of an instance under one machine, or a login copy's staging. */
 export type ProtectedHome = {
   machineId: string;
   /** The folder's name under the machine's homes: an instance id, or a staging folder's name. */
   folder: string;
-  reason: "instance" | "moving" | "staging";
+  reason: "instance" | "staging";
 };
 
 /** The staging folder of a login copy into `instanceId`, beside the destination's home. */
@@ -134,25 +132,20 @@ export function stagingFolder(instanceId: InstanceId): string {
   return `.staging-${instanceId}`;
 }
 
-/**
- * Every folder under a machine's homes that has an owner: each instance's home on its machine, in
- * any state; each instance of a move under way, under both machines; and the staging folder of a
- * login copy under way. The workspace sweeper and the boot layout read this and nothing else.
- */
 /** A login copy under way: the machine and the instance whose staging folder it fills. */
 export type StagingCopy = { machineId: string; instanceId: InstanceId };
 
+/**
+ * Every folder under a machine's homes that has an owner: each instance's home where it is stored,
+ * in any state, and the staging folder of a login copy under way. The workspace sweeper and the
+ * boot layout read this and nothing else.
+ */
 export async function protectedHomes(db: Queryable, stagings: readonly StagingCopy[] = []): Promise<ProtectedHome[]> {
-  const result = await db.query<{ machine_id: string; folder: string; reason: "instance" | "moving" }>(
-    `SELECT i.machine_id, i.id AS folder, 'instance' AS reason FROM agent_instances i
-     UNION ALL
-     SELECT m.from_machine_id, i.id, 'moving' FROM agent_moves m JOIN agent_instances i ON i.agent_id = m.agent_id
-     UNION ALL
-     SELECT m.to_machine_id, i.id, 'moving' FROM agent_moves m JOIN agent_instances i ON i.agent_id = m.agent_id
-     ORDER BY 1, 2`,
+  const result = await db.query<{ machine_id: string; folder: string }>(
+    `SELECT home_machine_id AS machine_id, id AS folder FROM agent_instances ORDER BY 1, 2`,
   );
   return [
-    ...result.rows.map((row) => ({ machineId: row.machine_id, folder: row.folder, reason: row.reason })),
+    ...result.rows.map((row) => ({ machineId: row.machine_id, folder: row.folder, reason: "instance" as const })),
     ...stagings.map((staging) => ({
       machineId: staging.machineId,
       folder: stagingFolder(staging.instanceId),
@@ -170,61 +163,14 @@ export async function lockAgentInstances(db: Queryable, agentId: string): Promis
   return result.rows;
 }
 
-/** An instance's new slot on the machine its agent moves to. */
-export type InstanceSlot = { instanceId: InstanceId; slot: number };
-
 /**
- * Seats the agent and every instance on `machineId`, each in its slot, the instances `moving`, in
- * the transaction `db` runs: the placement key checks the agent's row and its instances' together
- * when the transaction commits, and the slot key checks no slot is taken twice.
+ * Puts the agent and every instance on `machineId`, their homes left where they are, in the
+ * transaction `db` runs: the placement key checks the agent's row and its instances' together when
+ * the transaction commits.
  */
-export async function moveAgentInstances(
-  db: Queryable,
-  agentId: string,
-  machineId: string,
-  slots: readonly InstanceSlot[],
-): Promise<void> {
+export async function setAgentMachine(db: Queryable, agentId: string, machineId: string): Promise<void> {
   await db.query(`UPDATE agents SET machine_id = $2 WHERE id = $1`, [agentId, machineId]);
-  for (const { instanceId, slot } of slots) {
-    await db.query(
-      `UPDATE agent_instances SET machine_id = $3, machine_slot = $4, state = 'moving' WHERE agent_id = $1 AND id = $2`,
-      [agentId, instanceId, machineId, slot],
-    );
-  }
-}
-
-/** A move of an agent's instances under way, as `agent_moves` records it. */
-export type AgentMove = {
-  agentId: string;
-  fromMachineId: string;
-  toMachineId: string;
-  worker: AgentMoveWorker;
-};
-
-/** Records a move under way, in the transaction that moves the agent's rows. */
-export async function insertAgentMove(db: Queryable, move: AgentMove, now: Date = new Date()): Promise<void> {
-  await db.query(
-    `INSERT INTO agent_moves (agent_id, from_machine_id, to_machine_id, worker, created_at) VALUES ($1, $2, $3, $4, $5)`,
-    [move.agentId, move.fromMachineId, move.toMachineId, JSON.stringify(move.worker), stamp(now)],
-  );
-}
-
-/** Every move under way, oldest first: boot resumes each once its homes have moved. */
-export async function listAgentMoves(db: Queryable): Promise<AgentMove[]> {
-  const result = await db.query<{ agent_id: string; from_machine_id: string; to_machine_id: string; worker: AgentMoveWorker }>(
-    `SELECT agent_id, from_machine_id, to_machine_id, worker FROM agent_moves ORDER BY created_at, agent_id`,
-  );
-  return result.rows.map((row) => ({
-    agentId: row.agent_id, fromMachineId: row.from_machine_id, toMachineId: row.to_machine_id, worker: row.worker,
-  }));
-}
-
-/** Ends a move whose homes are in place: its instances `ready`, its `agent_moves` row gone. */
-export async function finishAgentMove(db: Queryable, agentId: string): Promise<void> {
-  await withTransaction(db, async (client) => {
-    await client.query(`UPDATE agent_instances SET state = 'ready' WHERE agent_id = $1 AND state = 'moving'`, [agentId]);
-    await client.query(`DELETE FROM agent_moves WHERE agent_id = $1`, [agentId]);
-  });
+  await db.query(`UPDATE agent_instances SET machine_id = $2 WHERE agent_id = $1`, [agentId, machineId]);
 }
 
 /** Records the intent to delete an agent: it takes no work from here on. False when it is gone. */
@@ -244,8 +190,8 @@ export async function listDeletingAgents(db: Queryable): Promise<string[]> {
   return result.rows.map((row) => row.id);
 }
 
-/** The caps an added instance counts against: the agent's instances, and the slots of its machine. */
-export type InstanceCaps = { maxInstancesPerAgent: number; maxPerMachine: number | undefined };
+/** The caps an added instance counts against: the agent's instances, and those on its machine; null caps no machine. */
+export type InstanceCaps = { maxInstancesPerAgent: number; maxPerMachine: number | null };
 
 /** An instance to add: its agent, the ordinal it takes, and the caps it counts against. */
 export type AddInstanceRequest = { agentId: string; ordinal: number; caps: InstanceCaps };
@@ -254,9 +200,8 @@ export type AddInstanceRequest = { agentId: string; ordinal: number; caps: Insta
 export type AddInstanceRefusal = "ordinal_taken" | "agent_full" | "machine_full" | "agent_missing";
 
 /**
- * Adds an instance of the agent at `ordinal`, `provisioning`, in the lowest free slot of the
- * agent's machine, in one transaction with the agent and its machine locked: the instance cap and
- * the machine's slots count instances, this one included.
+ * Adds an instance of the agent at `ordinal`, `provisioning`, on the agent's machine, in one
+ * transaction with the agent and its machine locked: both caps count instances, this one included.
  */
 export async function addInstance(
   db: Queryable,
@@ -281,21 +226,11 @@ export async function addInstance(
     if (instances.length + 1 > Math.min(caps.maxInstancesPerAgent, MAX_INSTANCES_PER_AGENT)) {
       return { refused: "agent_full" };
     }
-    const slots = await client.query<{ machine_slot: number }>(
-      `SELECT machine_slot FROM agent_instances WHERE machine_id = $1`,
-      [machineId],
-    );
-    const ceiling = Math.min(caps.maxPerMachine ?? MACHINE_SLOTS, MACHINE_SLOTS);
-    if (slots.rows.length + 1 > ceiling) {
+    if (caps.maxPerMachine !== null && (await countMachineInstances(client, machineId)) + 1 > caps.maxPerMachine) {
       return { refused: "machine_full" };
     }
-    const used = new Set(slots.rows.map((row) => row.machine_slot));
-    let slot = 0;
-    while (used.has(slot)) {
-      slot += 1;
-    }
     const id = newInstanceId();
-    await insertInstance(client, { id, agentId, ordinal, machineId, machineSlot: slot, state: "provisioning" }, now);
+    await insertInstance(client, { id, agentId, ordinal, machineId, state: "provisioning" }, now);
     const row = await getInstance(client, agentId, id);
     if (row === null) {
       throw new RowMissing("instance insert failed");

@@ -118,10 +118,10 @@ test(
       });
       assert.equal(started.statusCode, 200, started.body);
       assert.deepEqual(started.json(), { status: "ready" });
-      assert.ok(sandboxes.running.has(machineId));
+      assert.ok(sandboxes.running.includes(agentId));
       assert.deepEqual(sandboxes.browserStarts, []);
       assert.equal(sandboxes.cliStarts, 1);
-      assert.ok(generation.machines.idle.has(machineId));
+      assert.ok(generation.runtimes.idle.has(agentId));
 
       const page = await app.inject({
         method: "GET",
@@ -144,10 +144,10 @@ test(
       await app.listen({ host: "127.0.0.1", port: 0 });
       const address = app.server.address();
       const port = typeof address === "object" && address ? address.port : 0;
-      generation.machines.cancelIdle(machineId);
+      generation.runtimes.cancelTimers();
       t.mock.timers.enable({ apis: ["setTimeout"] });
-      generation.machines.armIdle(machineId);
-      const armed = generation.machines.idle.get(machineId);
+      generation.runtimes.armIdle(agentId, agentId);
+      const armed = generation.runtimes.idle.get(agentId);
       const socket = await openWs(
         `ws://127.0.0.1:${port}/api/agents/${agentId}/cli/tty/ws`,
         AUTH,
@@ -158,7 +158,7 @@ test(
         socket.send('{"AuthToken":"x","columns":80,"rows":24}');
         const echoed = await wsRecv(socket);
         assert.equal(echoed.text, 'echo-text:{"AuthToken":"x","columns":80,"rows":24}');
-        const restarted = generation.machines.idle.get(machineId);
+        const restarted = generation.runtimes.idle.get(agentId);
         assert.ok(restarted);
         assert.notEqual(restarted, armed, "operator input restarts the idle timer");
         policy.standing = limitedPolicy({}, new PolicyError(402, "suspended")).standing;
@@ -191,8 +191,8 @@ test(
         sandboxes.cliTarget = cliTarget;
       }
 
-      generation.machines.cancelIdle(machineId);
-      sandboxes.running.delete(machineId);
+      generation.runtimes.cancelTimers();
+      sandboxes.containers = [];
       const startsBeforeStopped = sandboxes.cliStarts;
       const stoppedToken = await app.inject({
         method: "GET",
@@ -206,7 +206,7 @@ test(
         1000,
         "a stopped machine closes the terminal normally, so ttyd stops reconnecting",
       );
-      assert.ok(!sandboxes.running.has(machineId), "a refused reconnect does not wake the machine");
+      assert.ok(!sandboxes.running.includes(agentId), "a refused reconnect does not start the instance");
       assert.equal(sandboxes.cliStarts, startsBeforeStopped, "nor start its terminal");
 
       const browserAgent = await app.inject({
@@ -226,19 +226,17 @@ test(
       assert.deepEqual(sandboxes.browserStarts, [], "the CLI tab starts no Chrome");
       assert.equal(browserAgent.json().machine_id, machineId, "both agents share the organisation's machine");
 
-      generation.machines.cancelIdle(machineId);
-      sandboxes.running.delete(machineId);
+      generation.runtimes.cancelTimers();
+      sandboxes.containers = [];
       assert.equal(
         await refusedCloseCode(`ws://127.0.0.1:${port}/api/agents/${browserId}/browser/vnc/websockify`, AUTH, "binary"),
         1013,
         "the Browser view on a stopped machine keeps its close code",
       );
-      assert.ok(!sandboxes.running.has(machineId), "a refused Browser view does not wake the machine");
+      assert.ok(!sandboxes.running.includes(browserId), "a refused Browser view does not start the instance");
       assert.deepEqual(sandboxes.browserStarts, [], "nor start Chrome");
     } finally {
-      for (const id of [...generation.machines.idle.keys()]) {
-        generation.machines.cancelIdle(id);
-      }
+      generation.runtimes.cancelTimers();
       try {
         app.server.closeAllConnections();
       } catch {

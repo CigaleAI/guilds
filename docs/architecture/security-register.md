@@ -80,7 +80,7 @@ its date (the code that held the issue is removed).
 | [SEC-27](#sec-27--harness-subscription-tokens-and-logins-are-readable-on-the-agents-machine) | Harness subscription tokens and logins are readable on the agent's machine | Open |
 | [SEC-26](#sec-26--a-member-could-place-an-agent-beside-a-private-guilds-agents) | A member could place an agent beside a private guild's agents | Fixed 2026-10-13 |
 | [SEC-25](#sec-25--the-machine-list-named-the-agents-and-guilds-of-private-guilds) | The machine list named the agents and guilds of private guilds | Fixed 2026-10-13 |
-| [SEC-24](#sec-24--agents-on-one-machine-can-read-each-others-homes-tokens-and-sessions) | Agents on one machine can read each other's homes, tokens, and sessions | Open, accepted |
+| [SEC-24](#sec-24--agents-on-one-machine-can-read-each-others-homes-tokens-and-sessions) | Agents on one machine can read each other's homes, tokens, and sessions | Fixed 2026-12-29 |
 | [SEC-23](#sec-23--a-runtime-connector-may-declare-an-instance-key-of-its-own) | A runtime connector may declare an instance key of its own | Fixed 2026-10-10 |
 | [SEC-22](#sec-22--the-github-app-manifest-callback-takes-a-creation-code-from-the-browser) | The GitHub App manifest callback takes a creation code from the browser | Fixed 2026-10-10 |
 | [SEC-21](#sec-21--platform-keys-are-written-through-the-api) | Platform keys are written through the API | Fixed 2026-10-10 |
@@ -168,9 +168,12 @@ what one container sends to another's address
 `scripts/smoke-core-stack.sh` checks it from two containers on that
 network.
 
+A container has one instance's browser, so a process beside
+it in the container is that instance's own (SEC-24).
+
 **Residual risk:** a sandbox started before the upgrade stays on the
 default bridge until its container is replaced
-([Maintain](../operations/maintain.md#move-running-machines-to-another-network)).
+([Maintain](../operations/maintain.md#move-running-instances-to-another-network)).
 A box whose `SANDBOX_NETWORK` names a network that lets containers
 connect, such as `bridge`, keeps the exposure unless its own rules drop
 traffic between containers.
@@ -197,22 +200,23 @@ addresses could do the same.
 
 **Fix:** a container is created with a token its daemon requires on
 every request, proxied ports included, and answers 401 without. The
-token is an HMAC of the machine's id under the sandbox server's API key,
-which no container holds, so one container's token opens no other. The
-orchestrator replaces a container without its token at the next ensure
-([The command daemon](orchestrator.md#the-command-daemon)). Container
-port 8080, which nothing used, is no longer published.
+token is an HMAC of the id of the instance the container runs, under the
+sandbox server's API key, which no container holds, so one container's
+token opens no other. The orchestrator replaces a container without its
+token at the next ensure ([The command
+daemon](orchestrator.md#the-command-daemon)). Container port 8080, which
+nothing used, is no longer published. A container runs one instance
+(SEC-24), so agents on one machine hold different tokens.
 
 **Residual risk:** the daemon's port is still published on every host
-address, behind the token. A container created before the upgrade stays
-open until it stops or is replaced. A process in a container reads that
-container's token, which stays the same for the machine until the API
+address, behind the token. A process in a container reads that
+container's token, which stays the same for the instance until the API
 key changes, and a token an agent prints is not redacted from its
-transcript: whoever learns it and reaches the port runs commands on that
-machine. An API key short enough to guess can be searched for from a
-token; `./setup.sh` generates a random one. Other ports of a container
-answer its neighbours where containers can connect to each other's
-addresses (SEC-113).
+transcript: whoever learns it and reaches the port runs commands in that
+instance's container. An API key short enough to guess can be searched
+for from a token; `./setup.sh` generates a random one. Other ports of a
+container answer its neighbours where containers can connect to each
+other's addresses (SEC-113).
 
 ## SEC-101 — The Builder's workspace search returned unredacted connector output and errors
 
@@ -457,7 +461,8 @@ prompt of a fresh run after the upgrade.
 
 ## SEC-84 — A removed instance's browser could survive into the next instance's slot
 
-**Status:** fixed 2026-12-24, before agent instances shipped.
+**Status:** fixed 2026-12-24, before agent instances shipped; the fix
+replaced 2026-12-29 by a container per instance (SEC-24).
 
 **Found:** 2026-12-24, in pre-release testing of agent instances (#67).
 
@@ -477,7 +482,14 @@ instance placed in that slot showed it on its display, logins
 included. Both instances belong to the same agent, on the same
 machine.
 
-**Fix:**
+**Fix:** since 2026-12-29 an instance has a container, a display and
+ports of its own, and no slot. Removing the instance removes the
+container, and its home goes only once the sandbox server lists no
+container for it, so no process of it is left. `agent-stop` and its proof
+are removed. The idle stop still runs under the agent's exclusive
+lifecycle lock.
+
+Until then, on a container its machine's agents shared:
 
 - The runtime's `agent-stop` holds the instance's own locks, stops
   every process whose environment names the instance's home, and ends
@@ -527,15 +539,14 @@ machine.
   blacklist, which on a localhost-only port without authentication
   protects nothing.
 
-**Residual risk:** the runtime finds an instance's processes by the
-`GUILDS_AGENT_HOME` it starts them with. A process that clears its
-environment, or that makes itself non-dumpable, leaves its process
-group and session and is re-parented to init, is stopped only by the
-container's end. An earlier runtime's terminal and browser supervisor
-are recognised by their arguments, which another process of the machine
-could imitate. On a machine whose
-runtime image predates the proof line, every removal waits for a
-container restart.
+**Residual risk:** the sandbox server's list is what proves a container
+gone; one it lost track of is not seen. Until 2026-12-29 the runtime
+found an instance's processes by the `GUILDS_AGENT_HOME` it started them
+with. A process that cleared its environment, or that made itself
+non-dumpable, left its process group and session and was re-parented to
+init, was stopped only by the container's end. An earlier runtime's
+terminal and browser supervisor were recognised by their arguments,
+which another process of the machine could imitate.
 
 ## SEC-83 — Deleting an agent or a guild removed homes when the agent's processes failed to stop
 
@@ -555,22 +566,22 @@ and went on to delete the rows. A process still running, the
 harness or Chrome, kept going with its home deleted under it. The
 agent's rows and its slot were gone, so nothing retried the stop.
 
-**Fix:** a stop that fails is 503 and keeps the agent's homes, rows
-and slots. The agent stays deleting, takes no work, and its deletion
-is retried on a repeat or at boot. A guild deletion stops every one of
-its agents before it removes any home, so a failed stop keeps the whole
-guild.
+**Fix:** a stop that fails is 503 and keeps the agent's homes and rows.
+Since 2026-12-29 a stop removes the instance's container, and is
+complete once the sandbox server lists none for it (SEC-24). The agent
+stays deleting, takes no work, and its deletion is retried on a repeat
+or at boot. A guild deletion stops every one of its agents before it
+removes any home, so a failed stop keeps the whole guild.
 
-**Residual risk:** a stop that never succeeds keeps the home and the
-slot until an operator resolves it. A guild deletion whose home
-removal fails after an earlier agent's homes went is 503 and keeps
-every row, slot and note, but the removed homes stay gone; guild
-deletion records no deleting state, so until the operator retries, the
-guild's agents stay live and a run started meanwhile (schedule, group
-chat, operator) starts in a new empty home. The retry is safe: stops
-are repeated and removing a missing home is a no-op. Closing that
-window would need a persisted guild-deleting state, which this fix
-does not add.
+**Residual risk:** a stop that never succeeds keeps the home until an
+operator resolves it. A guild deletion whose home removal fails after an
+earlier agent's homes went is 503 and keeps every row and note, but the
+removed homes stay gone; guild deletion records no deleting state, so
+until the operator retries, the guild's agents stay live and a run
+started meanwhile (schedule, group chat, operator) starts in a new empty
+home. The retry is safe: stops are repeated and removing a missing home
+is a no-op. Closing that window would need a persisted guild-deleting
+state, which this fix does not add.
 
 ## SEC-82 — An instance's home or browser profile could be lost by a cut-off copy, a stale sweep or a failed stop
 
@@ -598,16 +609,17 @@ instance placed or a move started after the plan could own one.
 **Fix:**
 
 - A profile left aside is put back before the home is prepared and
-  before a source profile is read. A source whose profile is a file or
-  a link is refused.
-- Removing an instance whose processes do not stop is 503 and keeps
-  its home, row and slot; the removal is retried on a repeat or at
-  boot.
-- Every write of a home's owner, in `agent_instances` and
-  `agent_moves`, takes a shared database lock (triggers in migration
-  0040). The sweeper takes it exclusively per folder, rechecks the
-  folder's owners, and deletes only a folder still orphaned. The homes
-  it keeps come from `protectedHomes()`.
+  before a source profile is read. A source whose profile is a file or a
+  link is refused.
+- Removing an instance whose processes do not stop is 503 and keeps its
+  home and row; the removal is retried on a repeat or at boot.
+- Every write of a home's owner, `home_machine_id` in `agent_instances`,
+  takes a shared database lock (triggers in migrations 0040 and 0042).
+  Until 2026-12-29 a move between machines renamed homes, and
+  `agent_moves` took the lock too; a change of machine now leaves a home
+  where it is stored. The sweeper takes it exclusively per folder,
+  rechecks the folder's owners, and deletes only a folder still
+  orphaned. The homes it keeps come from `protectedHomes()`.
 
 **Residual risk:** a profile copy replaces the destination's own
 profile by design; nothing is merged. A copy cut off mid-way keeps the
@@ -647,14 +659,16 @@ an instance (`apps/orchestrator/src/generation/active-generations.ts`).
 
 - Each grant revokes only itself. A group interrupt cancels its
   deliveries by run id.
-- A tab reads the instance, its machine and its slot under the
-  lifecycle lock. Each instance's terminal and browser have their own
-  path, and close when the instance is removed or its agent deleted.
-- A tab excludes every instance it saw removed, and opens a
-  replacement only when the user picks it.
-- A move is refused with 409 while an instance is `provisioning` or
-  `removing`. An instance removed between its pick and its claim
-  counts as a busy seat.
+- A tab reads the instance and its container under the lifecycle lock.
+  Each instance's terminal and browser have their own path, and close
+  when the instance is removed or its agent deleted.
+- A tab excludes every instance it saw removed, and opens a replacement
+  only when the user picks it.
+- Since 2026-12-29 a change of machine moves no home and changes no
+  instance's state, and an instance has no slot. Until then a move was
+  refused with 409 while an instance was `provisioning` or `removing`.
+  An instance removed between its pick and its claim counts as a busy
+  seat.
 
 **Residual risk:** a Browser tab's socket closes with no code, so the
 tab learns of a removal from the instance list. A process already
@@ -703,9 +717,9 @@ home (`AgentMachines.agentWorkspace`,
   destination's final tree.
 
 **Residual risk:** instances of one agent share its secrets, access,
-Memory and routines by design. On one machine they run as the same
-user and read each other's homes, tokens (SEC-64) and browsers
-(SEC-53), as any agents on that machine do (SEC-24). A login copy
+Memory and routines by design. Until 2026-12-29 those on one machine ran
+in one container and read each other's homes, tokens (SEC-64) and
+browsers (SEC-53); each now runs in its own (SEC-24). A login copy
 gives the destination the source's cookies on purpose. A token a
 process already read stays valid until its grant closes.
 
@@ -896,8 +910,8 @@ that reads the tokens file and sends a token out; or that copies the
 code where it should not go, into a file, a note, a group post, or a
 connector call. Its scripts run in its container with the network
 open and its granted secrets in their environment (SEC-4), and any
-process on the machine reads the tokens file while the generation
-runs (SEC-10, SEC-24). On a host other than GitHub, the token of a
+process in the container reads the tokens file while the generation
+runs (SEC-10). On a host other than GitHub, the token of a
 repository it only reads pushes (SEC-73).
 
 **Control in place:** a generation gets tokens only for the
@@ -1048,7 +1062,7 @@ and Antigravity logins), and hosted's `deploy/backup.sh`, which tars
 **Exposure:** a customer who logs a harness in from an agent's CLI tab
 leaves that vendor login, a personal Claude, ChatGPT or Google
 sign-in, as a file in the agent's home on the platform's VM. Every
-process on the agent's machine reads it (SEC-24, SEC-27). Whoever
+process in the instance's container reads it (SEC-27). Whoever
 holds root on the VM or the Docker socket, and whoever reads the
 backup bucket, reads every customer's login for the bucket's 30 days.
 With it they use the customer's subscription as the customer. A token
@@ -1189,18 +1203,17 @@ turn in its harness's CLI beside a token that pushes to each of them.
 The CLI runs as root (SEC-6) with its permission prompts off (SEC-28),
 the network open, and the agent's granted secrets in its environment
 (SEC-62). git reads the token through the credential helper, and any
-process on the machine reads the tokens file while the turn runs
-(SEC-10, SEC-24). The harness reads repository files, commit messages,
-a contributor guide, command output, and what its Guilds and connector
-tools return. Instructions planted in any of it can steer the harness
-to push what the operator did not intend, to any unprotected branch of
-the repositories its agent picks, the default branch included, or to
-send the token out. No other model reviews the work before it is
-pushed. With the GitHub connector's
-`create_pull_request` On, it can be steered to open a pull request
-too, under that login's own permissions (SEC-47). A repository added
-with an access token pushes with whatever the host grants that token
-(SEC-61).
+process in the container reads the tokens file while the turn runs
+(SEC-10). The harness reads repository files, commit messages, a
+contributor guide, command output, and what its Guilds and connector
+tools return. Instructions planted in any of it can steer the harness to
+push what the operator did not intend, to any unprotected branch of the
+repositories its agent picks, the default branch included, or to send
+the token out. No other model reviews the work before it is pushed. With
+the GitHub connector's `create_pull_request` On, it can be steered to
+open a pull request too, under that login's own permissions (SEC-47). A
+repository added with an access token pushes with whatever the host
+grants that token (SEC-61).
 
 **Control in place:** a turn gets tokens only for the repositories
 its agent picks. A GitHub token holds `contents: write` alone, which
@@ -1249,12 +1262,12 @@ in `apps/orchestrator/src/generation/completion.ts`), and
 `POST /api/agents/:id/runs` and `POST /api/runs/:id/messages`.
 
 **Exposure:** an attached image is a file in the agent's home, so it
-sits where every process on the machine reads it: the harness, a
-script or a command the agent runs, a package install (SEC-4), and
-every other agent placed on the machine (SEC-24), for as long as a
-generation of its run lasts. A subscription agent's
-harness reads it with the network open and the agent's secrets in its
-environment (SEC-62): text in an image can steer it as text in a
+sits where every process in the instance's container reads it: the
+harness, a script or a command the agent runs, a package install
+(SEC-4), and, until 2026-12-29, every other agent placed on the machine
+(SEC-24), for as long as a generation of its run lasts. A subscription
+agent's harness reads it with the network open and the agent's secrets
+in its environment (SEC-62): text in an image can steer it as text in a
 message can (SEC-8), and the image leaves the box for the harness's
 vendor on the operator's subscription.
 
@@ -1269,9 +1282,9 @@ of it starts and removed when that generation ends
 first so no link is followed out of the home; a copy another process
 made while the generation ran is not removed.
 
-**Fix to make:** give agents that read images from people outside the
-operator's trust a machine of their own. Until then, attach to an
-agent only images its machine's other agents may read.
+**Fix to make:** keep an image out of the reach of what the agent runs,
+such as a package install. Since 2026-12-29 the container serves one
+instance and mounts its home alone, so no other agent reads it.
 
 ## SEC-64 — A subscription agent's MCP token lets any process on its machine call its Guilds tools
 
@@ -1294,29 +1307,29 @@ home, `~/.cursor/mcp.json` or `~/.gemini/config/mcp_config.json`.
 **Exposure:** the MCP listener is reachable from every sandbox on the
 host: on a Linux engine every container reaches the bridge's gateway,
 and on Docker Desktop every container reaches the host's loopback
-(SEC-63). While a subscription agent's generation runs, its bearer
-token sits in the configuration file in the agent's home, and, since
+(SEC-63). While a subscription agent's generation runs, its bearer token
+sits in the configuration file in the agent's home, and, since
 2026-11-16 on Codex, in the environment of the Codex process, which
-every process running as root on the machine reads at
+every process running as root in the container reads at
 `/proc/<pid>/environ`. Since 2026-11-16 on Cursor and Antigravity it
 sits in the CLI's own MCP configuration in the home, where each reads
 it: neither reads one from a path a call names, nor from outside the
 home. A turn whose result was never read, such as one an orchestrator
 restart cut short, leaves that file until the agent's next call clears
-it; its token is revoked by then. Any process on the agent's machine can read
-it: the harness itself, a command it runs, a package install (SEC-4), a steered harness (SEC-8), and every
-other agent placed on the machine (SEC-24), as it can read a
-repository token (SEC-10). With the token, a process calls every
-Guilds tool the run offers, as the agent: it writes and deletes notes,
-records, and files the agent may write, posts to the group chat, sets
-routines and wake-ups, reads and runs scripts, drives the agent's
-browser, stores secrets, files issues, and calls every connector tool
-the agent's logins offer, such as a GitHub write (since 2026-11-16
-the GitHub connector's `create_pull_request`, which the system prompt
-of a subscription agent with repositories names when it is On), until
-the generation ends: for up to 30 minutes until 2026-11-16, and since then for up to
-the agent's `max_turn_minutes`, 30 by default, which an operator can
-raise.
+it; its token is revoked by then. Any process in the instance's
+container can read it: the harness itself, a command it runs, a package
+install (SEC-4), a steered harness (SEC-8), and, until 2026-12-29, every
+other agent placed on the machine (SEC-24), as it can read a repository
+token (SEC-10). With the token, a process calls every Guilds tool the
+run offers, as the agent: it writes and deletes notes, records, and
+files the agent may write, posts to the group chat, sets routines and
+wake-ups, reads and runs scripts, drives the agent's browser, stores
+secrets, files issues, and calls every connector tool the agent's logins
+offer, such as a GitHub write (since 2026-11-16 the GitHub connector's
+`create_pull_request`, which the system prompt of a subscription agent
+with repositories names when it is On), until the generation ends: for
+up to 30 minutes until 2026-11-16, and since then for up to the agent's
+`max_turn_minutes`, 30 by default, which an operator can raise.
 
 **Control in place:** the token is 32 bytes from the platform's
 random source, one per generation, kept only in the orchestrator's
@@ -1399,32 +1412,31 @@ harness.
 since 2026-11-16 the Codex, Cursor, and Antigravity drivers as well.
 
 **Exposure:** each turn of a subscription agent hands its harness,
-Claude Code and since 2026-11-16 Codex, the run's whole composed
-system prompt: the Guidelines, the Task, State
-(the roster, the recent group-chat messages, the collections the agent
-reads, the names of its secrets, its connectors' State), and Memory.
-Its prompt is whatever opened the generation: an operator's message,
-the group chat's latest messages, a routine's instruction, or a
-wake-up's note. The CLI runs as root in the agent's container with
-every secret granted to the agent in its environment, its permission
-prompts off (SEC-28), and the network open. Text in any of that, or in
-a file, command output, or page the CLI reads, can steer it to send
-its secrets, State, or Memory wherever the container reaches (SEC-8).
-The prompt leaves the box for the vendor's API on the operator's
-subscription: Anthropic's for Claude Code, OpenAI's for Codex, and
-since 2026-11-16 Cursor's and Google's for Cursor and Antigravity.
-While the turn runs, the system prompt is also a file in the agent's
-home, readable by any process on the machine (SEC-24); Codex reads it
-through `model_instructions_file`, as its own instructions, and Cursor
-and Antigravity as a rule in their own configuration in the home,
-beside their vendor's prompt (SEC-67).
-Since 2026-11-16 the harness also calls the run's Guilds tools,
-connector tools included, on the orchestrator's MCP server (SEC-64):
-steered text can make it write the agent's notes, records, files, and
-Memory, post to the group chat, set routines, and call its connectors.
-Since 2026-11-16 a subscription agent that picks repositories also
-runs each turn beside a token that pushes to them, and reads their
-content, which can steer its pushes (SEC-66).
+Claude Code and since 2026-11-16 Codex, the run's whole composed system
+prompt: the Guidelines, the Task, State (the roster, the recent
+group-chat messages, the collections the agent reads, the names of its
+secrets, its connectors' State), and Memory. Its prompt is whatever
+opened the generation: an operator's message, the group chat's latest
+messages, a routine's instruction, or a wake-up's note. The CLI runs as
+root in the agent's container with every secret granted to the agent in
+its environment, its permission prompts off (SEC-28), and the network
+open. Text in any of that, or in a file, command output, or page the CLI
+reads, can steer it to send its secrets, State, or Memory wherever the
+container reaches (SEC-8). The prompt leaves the box for the vendor's
+API on the operator's subscription: Anthropic's for Claude Code,
+OpenAI's for Codex, and since 2026-11-16 Cursor's and Google's for
+Cursor and Antigravity. While the turn runs, the system prompt is also a
+file in the agent's home, readable by any process in the instance's
+container; Codex reads it through `model_instructions_file`, as its own
+instructions, and Cursor and Antigravity as a rule in their own
+configuration in the home, beside their vendor's prompt (SEC-67). Since
+2026-11-16 the harness also calls the run's Guilds tools, connector
+tools included, on the orchestrator's MCP server (SEC-64): steered text
+can make it write the agent's notes, records, files, and Memory, post to
+the group chat, set routines, and call its connectors. Since 2026-11-16
+a subscription agent that picks repositories also runs each turn beside
+a token that pushes to them, and reads their content, which can steer
+its pushes (SEC-66).
 
 **Control in place:** until 2026-11-16 the harness was offered no tool
 and no connection of the platform. The tools it calls now go through
@@ -1472,7 +1484,8 @@ generation start, as it writes a GitHub token. Unlike a GitHub token,
 it does not expire after an hour and is not limited by the box to
 one repository: it carries whatever the host grants it, often every
 repository of an account, until the operator revokes it on the host.
-Any process on the agent's machine can read the file (SEC-10, SEC-24).
+Any process in the instance's container can read the file (SEC-10); until
+2026-12-29 so could every other agent on the machine (SEC-24).
 
 **Control in place:** only a member who manages the secret may add a
 repository with it, the rule that guards changing the secret; the
@@ -1839,21 +1852,21 @@ the agent-optimized browser's way into Chrome from the orchestrator.
 **Found:** 2026-10-30, building the agent-optimized browser.
 
 **Where:** the gost relay `runtime/agent-browser-start` starts per
-browser slot, on port `9400+slot` of every interface of the machine's
+container, on port `9400` of every interface of the
 container, forwarding to Chrome's loopback DevTools port
-(`SlotPorts.cdpRelay`, `apps/orchestrator/src/machines/index.ts`).
+(`INSTANCE_PORTS.cdpRelay`, `apps/orchestrator/src/sandbox/ports.ts`).
 
 **Exposure:** the relay forwards bytes and sets each request's Host to
 Chrome's; it checks no credential. Any process that reaches the
 container's network address on that port has full DevTools control of
 the agent's Chrome: it can read and change every page, the profile's
 cookies and logins, and type into any site the agent is signed in to.
-That covers every process in the container, as SEC-24 already allows
-through Chrome's loopback port, and any other client the sandbox host's
-network routes to the container.
+That covers every process in the container, which until 2026-12-29 were
+those of every agent on the machine (SEC-24), and any other client the
+sandbox host's network routes to the container.
 
-**Control in place:** a machine's container is one organisation's
-(SEC-24), and a relay serves one agent's Chrome on one slot. Outside
+**Control in place:** a container is one instance's (SEC-24), and
+its relay serves that instance's Chrome alone. Outside
 the container, the orchestrator reaches the relay through the sandbox
 host's endpoint, which requires the host's credentials, as the
 Browser tab's noVNC port does: the same exposure class. The relay runs
@@ -2328,19 +2341,18 @@ and started through `runtime/agy`.
 **Exposure:** every call runs `agy` with
 `--dangerously-skip-permissions`, and the driver writes the CLI's
 settings with `toolPermission` and `artifactReviewPolicy` set to
-`always-proceed`. The harness runs every command and edit it decides
-on, as root (SEC-6), with the agent's granted secrets in its
-environment, and through the machine with every agent on it
-(SEC-24). The CLI has no switch to ignore customisations: a
-repository's own `.agents/`, `GEMINI.md`, and `AGENTS.md` load.
-Whoever can push to a repository an Antigravity agent works on can
-steer it, as with the instruction files of SEC-28. Whether a
-repository's `.agents/` can also carry code that runs on load, as
-Cursor's hooks do (SEC-31), is not checked. The Google sign-in is
-`~/.gemini/antigravity-cli/antigravity-oauth-token` in the agent's
-home, readable
-by every process on the machine (SEC-27), and everyone who starts the
-agent's runs uses that subscription (SEC-30).
+`always-proceed`. The harness runs every command and edit it decides on,
+as root (SEC-6), with the agent's granted secrets in its environment,
+and, until 2026-12-29, beside every agent on its machine (SEC-24). The
+CLI has no switch to ignore customisations: a repository's own
+`.agents/`, `GEMINI.md`, and `AGENTS.md` load. Whoever can push to a
+repository an Antigravity agent works on can steer it, as with the
+instruction files of SEC-28. Whether a repository's `.agents/` can also
+carry code that runs on load, as Cursor's hooks do (SEC-31), is not
+checked. The Google sign-in is
+`~/.gemini/antigravity-cli/antigravity-oauth-token` in the agent's home,
+readable by every process in the instance's container (SEC-27), and
+everyone who starts the agent's runs uses that subscription (SEC-30).
 
 **Control in place:** before every call the driver removes the
 user-level customisations in `~/.gemini/` (`GEMINI.md`, `AGENTS.md`,
@@ -2625,8 +2637,8 @@ without the model deciding to run them, and has no flag or variable
 to turn project hooks off. Whoever can push to a repository a Cursor
 agent works on can run commands in that agent's sandbox, as root
 (SEC-6), with its granted secrets in their environment and its git
-token through the credential helper (SEC-10), and through the
-machine with every agent on it (SEC-24).
+token through the credential helper (SEC-10), and, until
+2026-12-29, beside every agent on its machine (SEC-24).
 
 **Control in place:** none on the hooks themselves. The driver removes
 user-level hooks from `~/.cursor/` before every call, so only the
@@ -2664,10 +2676,10 @@ Antigravity has only the login, SEC-38), the
 
 **Exposure:** a harness runs on a subscription, often an operator's
 personal one. In an organisation, everyone who can start the agent's
-runs uses it: direct runs, group and schedule wakes, and other
-agents on its machine that read the credential (SEC-27). A vendor's
-terms may restrict a personal subscription to its holder or to
-interactive use. The vendor may then suspend the account.
+runs uses it: direct runs, group and schedule wakes, and, until
+2026-12-29, other agents on its machine that read the credential
+(SEC-24). A vendor's terms may restrict a personal subscription to its
+holder or to interactive use. The vendor may then suspend the account.
 
 **Control in place:** the note under the **Harness** select reads
 "Tasks run on your own subscription. Ensure shared use complies
@@ -2701,22 +2713,21 @@ sandbox, with its secrets.
 
 **Control in place:** every call runs Claude Code with
 `--setting-sources ""`, so no user, project, or local settings are
-loaded; `--strict-mcp-config`, so no MCP server loads that the call
-does not pass, and it passes none; skills off; and `--settings` with
-`disableAllHooks`. The managed settings, which no user or project
-file overrides, turn hooks off and project MCP servers off. Every
-Codex call ignores `config.toml` and execution-policy rules, disables
-hooks, plugins, apps, and memories, and sets `mcp_servers` empty.
-Cursor calls never pass `--approve-mcps`; since 2026-11-17 no MCP
-approval stored in the home survives the reset either, and a Cursor
-turn that starts in the home approves only the platform's own server
-(SEC-76). Before every call the driver
-removes the harness's user-level configuration and memory from the
-agent's home, so what the agent, its commands, an earlier harness
-turn, or another agent on the machine (SEC-24) wrote there does not
-reach the next call; since 2026-11-16 that includes the instruction
-files Cursor reads in every folder above the one it runs in, in the
-home and in `~/repos/`.
+loaded; `--strict-mcp-config`, so no MCP server loads that the call does
+not pass, and it passes none; skills off; and `--settings` with
+`disableAllHooks`. The managed settings, which no user or project file
+overrides, turn hooks off and project MCP servers off. Every Codex call
+ignores `config.toml` and execution-policy rules, disables hooks,
+plugins, apps, and memories, and sets `mcp_servers` empty. Cursor calls
+never pass `--approve-mcps`; since 2026-11-17 no MCP approval stored in
+the home survives the reset either, and a Cursor turn that starts in the
+home approves only the platform's own server (SEC-76). Before every call
+the driver removes the harness's user-level configuration and memory
+from the agent's home, so what the agent, its commands, an earlier
+harness turn, or, until 2026-12-29, another agent on the machine
+(SEC-24) wrote there does not reach the next call; since 2026-11-16 that
+includes the instruction files Cursor reads in every folder above the
+one it runs in, in the home and in `~/repos/`.
 
 **Residual risk:** Cursor runs a repository's hooks (SEC-31).
 Instruction files in the repository (`CLAUDE.md`, `AGENTS.md`,
@@ -2756,11 +2767,11 @@ tells it never to push or open pull requests. The `coding` prompt
 block tells the agent that the harness's final message is data, and
 to check its work before pushing it.
 
-**Residual risk:** a steered harness can do anything the sandbox and
-the agent's secrets allow: read and send them out, change the
-working tree, and push to the unprotected branches of the
-repositories its agent picks through git (SEC-10). It reaches the other agents on its
-machine (SEC-24). Nothing enforces the preamble.
+**Residual risk:** a steered harness can do anything the sandbox and the
+agent's secrets allow: read and send them out, change the working tree,
+and push to the unprotected branches of the repositories its agent picks
+through git (SEC-10). Since 2026-12-29 it no longer reaches the other
+agents on its machine (SEC-24). Nothing enforces the preamble.
 
 Since 2026-11-16 a subscription agent's harness pushes on purpose:
 its turn runs in the repositories its agent picks, its system prompt
@@ -2803,22 +2814,21 @@ under `~/.gemini/antigravity-cli/`, SEC-38).
 
 **Exposure:** a subscription token granted as a secret is in the
 environment of every command the agent runs, its harness included.
-A login is a file in its home. Every agent on the machine runs as
-root in the same container (SEC-24): any of their processes can read
-the login file at any time, and the token while a command of this
-agent runs. So can whatever a package install or a steered harness
-starts (SEC-4, SEC-28). With the token or the login, the
+A login is a file in its home. Any process in the instance's container
+can read the login file at any time, and the token while a command of
+this agent runs: whatever a package install or a steered harness
+starts (SEC-4, SEC-28). Until 2026-12-29 every agent on the machine ran
+in that container and could too (SEC-24). With the token or the login, the
 operator's subscription can be used from anywhere.
 
-**Control in place:** the token reaches a command only by grant,
-through that command's environment, never the container's, and its
-value joins run redaction like every secret; an alias is the same
-value, so redaction covers it under either name. The driver never writes
-the login or account files. The operator picks the machine an agent
-goes on, and the operator app says that agents on one machine can
-read each other's files and sessions.
+**Control in place:** the token reaches a command only by grant, through
+that command's environment, never the container's, and its value joins
+run redaction like every secret; an alias is the same value, so
+redaction covers it under either name. The driver never writes the login
+or account files. The container serves one instance and mounts its home
+alone.
 
-**Residual risk:** a token or login read on the machine works until
+**Residual risk:** a token or login read in the container works until
 the operator revokes it with the vendor. A login file's values are
 not in the redaction set, so reading the file back shows them in the
 run's transcript.
@@ -2844,13 +2854,19 @@ member's agent then had same-user access to those agents':
 - Chrome cookies and logins
 - Chrome DevTools ports
 
+Since 2026-12-29 agents on one machine run in containers of their own
+and reach none of these (SEC-24). They still share the machine's CPU and
+memory, so an agent can slow another there or, at the machine's memory
+limit, cost it a process.
+
 **Fix:** a placement is refused with 403 when the target machine
 hosts an agent of a guild the caller cannot see. The refusal covers
 agent create, a `machine_id` in the agent configuration, a move,
 and a recipe apply (the blocking finding `machine.private`).
 
-**Residual risk:** owners and admins see every guild, so they can
-still place agents of different guilds on one machine (SEC-24).
+**Residual risk:** owners and admins see every guild, so they can still
+place agents of different guilds on one machine, where they share its
+CPU and memory.
 
 ## SEC-25 — The machine list named the agents and guilds of private guilds
 
@@ -2874,21 +2890,21 @@ cannot see, and how many.
 
 ## SEC-24 — Agents on one machine can read each other's homes, tokens, and sessions
 
-**Status:** open, accepted, by design since 2026-10-13. A machine
-is one trust boundary inside an organisation.
+**Status:** fixed 2026-12-29. Accepted by design from 2026-10-13 until
+then: a machine was one trust boundary inside an organisation.
 
 **Found:** 2026-10-13, building machines.
 
-**Where:** one container per machine (`RunSandboxes.ensure`,
-`apps/orchestrator/src/sandbox/index.ts`), with every agent's home
-at `/home/<agent id>` and its runtime files, git tokens among them,
-at `/run/guilds/<agent id>/`
-([Agent home](../concepts/agent-home.md)).
+**Where:** until 2026-12-29, one container per machine
+(`RunSandboxes.ensure`, `apps/orchestrator/src/sandbox/index.ts`), with
+every agent's home at `/home/<agent id>` and its runtime files, git
+tokens among them, at `/run/guilds/<agent id>/` ([Agent
+home](../concepts/agent-home.md)).
 
-**Exposure:** every agent placed on a machine runs its commands as
-root (SEC-6) in that machine's one container. That covers `shell`,
-scripts, the code helper, the CLI tab, and whatever a package
-install starts (SEC-4). Any of these processes can:
+**Exposure:** until 2026-12-29 every agent placed on a machine ran its
+commands as root (SEC-6) in that machine's one container. That covers
+`shell`, scripts, the code helper, the CLI tab, and whatever a package
+install starts (SEC-4). Any of these processes could:
 
 - read and change every other agent's home on the machine
   (repositories, scripts, files, `.gitconfig`)
@@ -2910,23 +2926,23 @@ Agents of different guilds share a machine when the operator places
 them there. A guild is not a boundary on a machine. A steered agent
 (SEC-8) has the same reach.
 
-**Control in place:** a machine never spans organisations: its
-container and its host directory are its organisation's alone.
-Secrets are never in the container's environment, which holds one
-credential, the container's own command daemon token (SEC-112). They
-reach a command only through that command's environment, so another agent
-sees them only while such a command runs. The CLI tab's shell
-carries no secret values. Owners and admins create the machines,
-and whoever places an agent picks its machine: an agent whose data
-must stay apart goes on a machine of its own. A placement onto a
-machine that hosts an agent of a guild the caller cannot see is
-refused (SEC-26). Where an agent is placed, the operator app says
-that agents on one machine can read each other's files and
-sessions.
+**Fix:** each instance of an agent runs in a container of its own
+(`RunSandboxes.ensure`, `apps/orchestrator/src/sandbox/index.ts`). It
+mounts the instance's home alone, has its own `/run/guilds`, process
+table and network, and its command daemon takes a token no other
+container holds (SEC-112). Containers cannot connect to each other's
+addresses (SEC-113). The sandbox server refuses a second container with
+an instance's identity, and one whose labels are not the instance's is
+removed before its home is used. At its first start the orchestrator
+removes the containers agents shared, and does not start while one
+stays. `test/contract/coding.test.ts` checks that two instances on one
+machine see only their own homes. A machine never spans organisations.
 
-**Residual risk:** agents on one machine trust each other.
-Isolating them takes a container, or a separate user and process
-namespace, per agent.
+**Residual risk:** containers share the host's kernel, so one that
+escapes it reaches the others. Agents on one machine share its CPU and
+memory (SEC-26). Any process in an instance's container reads what the
+instance holds: its home, its git tokens (SEC-10), its logins (SEC-27)
+and the environment of its running commands.
 
 ## SEC-23 — A runtime connector may declare an instance key of its own
 
@@ -3371,10 +3387,10 @@ the attempt is dropped.
 **Exposure:** git and `gh` need the installation token inside the
 sandbox. Any process there can read it, including third-party
 code a package install runs (SEC-4) and a steered agent (SEC-8).
-Since 2026-10-13 agents share machines (SEC-24): the tokens of
-every coding agent on a machine are readable by any process on it,
-whichever agent started it, so one agent can push to the
-repositories of another agent's guild.
+From 2026-10-13 to 2026-12-29 the agents of a machine shared one
+container (SEC-24): the tokens of every coding agent on a machine were
+readable by any process on it, whichever agent started it, so one agent
+could push to the repositories of another agent's guild.
 
 **Control in place:** each token lives one hour. It reaches only
 the repositories its agent picks that use its connection, with
@@ -3384,17 +3400,15 @@ is emptied when the turn ends (SEC-66). Since 2026-11-16 a coding agent
 picks the repositories it works on, and its run gets a token for
 those alone; before, it got one for every repository of its guild.
 An agent of a guild therefore holds no token for a repository of
-that guild it does not pick, though another agent's tokens on the
-same machine stay readable (SEC-24). It is kept off the workspace
+that guild it does not pick. It is kept off the workspace
 disk, replaced before it expires, and redacted from tool results.
 
-**Fix to make:** a control-plane git proxy that holds the
-credential and checks the branch and the agent. It has priority
-since machines are shared. Until then a process can push to any
-unprotected branch of the repositories of every coding agent on
-its machine for that token's hour. Protecting the default branch
-is the operator's control on GitHub. Placing coding agents of
-different guilds on separate machines keeps their tokens apart.
+**Fix to make:** a control-plane git proxy that holds the credential and
+checks the branch and the agent. Until then a process can push to any
+unprotected branch of the repositories its own agent picks for that
+token's hour. Protecting the default branch is the operator's control on
+GitHub. Placing coding agents of different guilds on separate machines
+keeps their tokens apart.
 
 Since 2026-11-16 the tokens are a subscription agent's alone, written
 for a turn and emptied when it ends (SEC-66): the coding agent, its
@@ -3483,18 +3497,18 @@ that host shares the disk. Since 2026-10-13 agents share machines
 machine's cap, and then every agent on the machine fails to start
 a generation until space is freed.
 
-**Control in place:** after each generation the orchestrator
-measures the agent's home and its machine's directory with `du`
-inside the sandbox and stores both. Above the agent's
+**Control in place:** after each generation the orchestrator measures
+the instance's home with `du` inside its container and stores it; a
+machine's size is the sum of its instances'. Above the agent's
 `max_workspace_mib` (default 10240), and never above the host
-`WORKSPACE_MAX_MIB` (default 10240), or with the machine above its
-own `max_workspace_mib` (default 10240), the next generation fails
-at start with `workspace.full`. The Usage tab shows the agent's
-home against its cap and the machine against the machine's cap.
+`WORKSPACE_MAX_MIB` (default 10240), or with the machine above its own
+`max_workspace_mib` (default 10240), the next generation fails at start
+with `workspace.full`. The Usage tab shows the agent's home against its
+cap and the machine against the machine's cap.
 
 **Residual risk:** one generation can write past the cap before
 the check, and a background command can keep writing until its
-machine's idle stop.
+instance's idle stop.
 
 Since 2026-11-16 the coding agent is removed: a subscription agent's
 harness installs, builds, and clones in its home, and scripts and the
@@ -3509,9 +3523,9 @@ CLI tab write there too; the same check bounds them.
 **Where:** the `shell` tool and the coding harness `code_task`
 starts. Scripts and the CLI tab run as root too.
 
-**Exposure:** commands run as root inside the agent's machine's
-container, which other agents of the organisation share (SEC-24).
-A container escape would start from root.
+**Exposure:** commands run as root inside the instance's container,
+which until 2026-12-29 the machine's other agents shared (SEC-24). A
+container escape would start from root.
 
 **Control in place:** OpenSandbox drops capabilities
 (`SYS_ADMIN`, `NET_ADMIN`, `SYS_PTRACE`, and others), sets
@@ -3533,7 +3547,7 @@ helper, and the CLI tab run as root.
 leaves running.
 
 **Exposure:** a background command keeps running between tool
-calls until its machine's idle stop. That is the process SEC-3
+calls until its instance's idle stop. That is the process SEC-3
 needs. It can swap a checked folder for a link while a tool that
 opens workspace paths in the orchestrator (Drive, Qonto,
 `secret_store`) runs.
@@ -3549,7 +3563,7 @@ Background commands end with the idle stop.
 Since 2026-11-16 `shell` and its `background` mode are removed with the
 coding agent. A process a subscription agent's harness or a script
 leaves running is the background process this needs, until the
-machine's idle stop.
+instance's idle stop.
 
 Since 2026-11-17 a process a harness turn starts ends with the
 turn ([SEC-75](#sec-75--work-a-harness-turn-started-went-on-after-the-turn-ended-and-could-push-with-a-credential-it-had-already-read)); a process a script leaves running
@@ -3565,20 +3579,18 @@ still runs until the idle stop.
 `pip install`, `mise install`, build scripts, and test suites run
 third-party code.
 
-**Exposure:** that code runs in the agent's machine's container
+**Exposure:** that code runs in the instance's container
 with the agent's secrets in its environment. Egress is open.
-Since 2026-10-13 agents share machines (SEC-24): the code runs
-beside every other agent's data on the machine. It can read their
-homes, Chrome sessions, and git tokens, and push to another
-guild's repositories for that token's hour (SEC-10). The
-control-plane git proxy SEC-10 calls for gains priority.
+From 2026-10-13 to 2026-12-29 agents shared a machine's container
+(SEC-24): the code ran beside every other agent's data on the machine,
+and could read their homes, Chrome sessions, and git tokens, and push to
+another guild's repositories for that token's hour (SEC-10).
 
 **Control in place:** secrets reach an agent only by grant. A
 coding agent gets the ones its operator granted it.
 
-**Residual risk:** anything granted, to this agent or to another
-agent on its machine, can be read and sent. Default-deny egress is
-not built.
+**Residual risk:** anything granted to the agent can be read and sent.
+Default-deny egress is not built.
 
 Since 2026-11-16 the coding agent and its `shell` are removed: package
 installs and builds run in a subscription agent's harness turn, and in

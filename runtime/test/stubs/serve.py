@@ -1,6 +1,7 @@
 """Stands in for a browser component: answers every connection to 127.0.0.1:<port> with an empty
 JSON object over HTTP, which is all agent-browser-start asks of noVNC, the relay and Chrome.
 Usage: serve.py <port> [the component's own arguments, kept for its command line].
+It writes its pid to $STUB_STATE/server.<port> once it listens.
 With STUB_TERM_SECONDS set, it takes that long to exit on TERM, as Chrome does.
 With STUB_CONNECTIONS_FILE set, it appends one line to that file per accepted connection."""
 
@@ -34,6 +35,8 @@ server = socket.socket()
 server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 server.bind(("127.0.0.1", int(sys.argv[1])))
 server.listen(64)
+with open(f"{os.environ['STUB_STATE']}/server.{sys.argv[1]}", "w") as pid_file:
+    pid_file.write(str(os.getpid()))
 while True:
     connection, _ = server.accept()
     if os.environ.get("STUB_CONNECTIONS_FILE"):

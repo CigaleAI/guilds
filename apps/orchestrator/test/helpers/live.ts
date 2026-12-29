@@ -5,10 +5,12 @@ import path from "node:path";
 import WebSocket, { WebSocketServer } from "ws";
 import { AsyncEvent } from "../../src/lib/event.js";
 import type { Completion, ModelEvent } from "../../src/llm/completion.js";
-import type { AgentSeat, MachineSpec, StopProof } from "../../src/sandbox/index.js";
+import type { AgentSeat } from "../../src/sandbox/index.js";
+import type { RuntimeSpec } from "../../src/sandbox/runtime.js";
+import { FakeContainers } from "./containers.js";
 
-/** A sandbox provider for HTTP tests: machines that run, agents' browsers and terminals, nothing real. */
-export class ExportSandboxes {
+/** A sandbox provider for HTTP tests: instances that run, their browsers and terminals, nothing real. */
+export class ExportSandboxes extends FakeContainers {
   novncBase = "http://127.0.0.1:9";
   novncHeaders: Record<string, string> = { "OPEN-SANDBOX-API-KEY": "compat-test" };
   cdpBase = "http://127.0.0.1:9";
@@ -17,23 +19,18 @@ export class ExportSandboxes {
   cliHeaders: Record<string, string> = { "OPEN-SANDBOX-API-KEY": "compat-test" };
   cliToken = "f".repeat(48);
   cliStarts = 0;
-  /** Running machines, by id, with the size each was ensured with. */
-  running = new Map<string, MachineSpec>();
   /** Agents whose Chrome started, in order. */
   browserStarts: string[] = [];
-  /** Agents whose processes stopped, with what stopped. */
-  stopped: Array<{ agentId: string; what: "browser" | "purge" }> = [];
-  /** Machines whose containers went. */
-  destroyed: string[] = [];
   workspaceRoot: string;
 
   constructor(workspaceRoot: string) {
+    super();
     this.workspaceRoot = workspaceRoot;
   }
 
-  private sandbox(machineId: string) {
+  protected handle(instanceId: string) {
     return {
-      id: `sbx_${machineId}`,
+      id: instanceId,
       commands: {
         async run(command: string) {
           return {
@@ -48,27 +45,13 @@ export class ExportSandboxes {
     };
   }
 
-  async ensure(machine: MachineSpec) {
-    this.running.set(machine.id, machine);
-    mkdirSync(path.join(this.workspaceRoot, machine.id), { recursive: true });
-    return this.sandbox(machine.id);
-  }
-
-  async connectRunning(machineId: string) {
-    return this.running.has(machineId) ? this.sandbox(machineId) : null;
+  override async ensure(spec: RuntimeSpec, creation: string) {
+    mkdirSync(path.join(this.workspaceRoot, spec.homeMachineId, spec.instanceId), { recursive: true });
+    return super.ensure(spec, creation);
   }
 
   async startBrowser(_sandbox: unknown, seat: AgentSeat): Promise<void> {
     this.browserStarts.push(seat.agentId);
-  }
-
-  async stopBrowser(_sandbox: unknown, seat: AgentSeat): Promise<void> {
-    this.stopped.push({ agentId: seat.agentId, what: "browser" });
-  }
-
-  async purgeAgent(_sandbox: unknown, seat: AgentSeat): Promise<StopProof> {
-    this.stopped.push({ agentId: seat.agentId, what: "purge" });
-    return "verified";
   }
 
   async novncTarget(_sandbox: unknown, _seat: AgentSeat): Promise<[string, Record<string, string>]> {
@@ -86,15 +69,6 @@ export class ExportSandboxes {
 
   async cliTarget(_sandbox: unknown, _seat: AgentSeat, token: string): Promise<[string, Record<string, string>]> {
     return [`${this.cliBase}/t/${token}`, { ...this.cliHeaders }];
-  }
-
-  async destroy(machineId: string): Promise<void> {
-    this.destroyed.push(machineId);
-    this.running.delete(machineId);
-  }
-
-  async listRunningMachineIds(): Promise<Set<string>> {
-    return new Set(this.running.keys());
   }
 }
 

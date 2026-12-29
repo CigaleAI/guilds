@@ -1,6 +1,5 @@
 import { mkdirSync } from "node:fs";
 import { asInstanceId, primaryInstanceId } from "../../src/lib/instance-ids.js";
-import type { AgentMove } from "../../src/db/instances.js";
 import path from "node:path";
 import {
   PLATFORM_SEED_TOOLS,
@@ -27,8 +26,9 @@ import type { Completion } from "../../src/llm/completion.js";
 import { McpPool } from "../../src/mcp/pool.js";
 import { NotesStore } from "../../src/notes/store.js";
 import { MemoryMcpDatabase } from "./mcp-database.js";
-import type { AgentSeat, MachineSpec, StopProof } from "../../src/sandbox/index.js";
-import { SandboxError } from "../../src/sandbox/sdk.js";
+import type { AgentSeat } from "../../src/sandbox/index.js";
+import { SandboxError, type SandboxHandle } from "../../src/sandbox/sdk.js";
+import { FakeContainers, FakeRuntimeRows } from "./containers.js";
 import { HEX_MASTER_KEY, tempDir } from "./env.js";
 import { templatesRoot } from "./fixtures.js";
 import { TEST_CREDENTIALS } from "./models.js";
@@ -263,7 +263,7 @@ export class FakeCommands {
 /** The machine fields of an agent row on its organisation's default machine. */
 export const AGENT_MACHINE = {
   machine_id: "mach_1",
-  machine_slot: 0,
+  home_machine_id: "mach_1",
   machine_name: "default",
   machine_box: "standard",
   machine_cpu: null,
@@ -272,43 +272,30 @@ export const AGENT_MACHINE = {
   machine_workspace_mib: null,
 };
 
-/** A sandbox provider that records what generation asks of its machines, and runs nothing. */
-export class FakeSandboxes {
+/** A sandbox provider that records what generation asks of it, and runs nothing. */
+export class FakeSandboxes extends FakeContainers {
   commands: {
     commands?: string[];
     run: (command: string, opts?: unknown, handlers?: unknown) => Promise<unknown>;
     interrupt?: (executionId: string) => Promise<void>;
   } = new FakeCommands();
-  /** Machines ensured, in order. */
-  created: MachineSpec[] = [];
-  /** Machines whose containers went. */
-  destroyed: string[] = [];
-  running = new Set<string>();
   /** Agents whose Chrome started, in order. */
   browser_starts: string[] = [];
-  /** Agents whose processes stopped, with what stopped. */
-  stopped: Array<{ agentId: string; what: "browser" | "purge" }> = [];
-  /** The instances whose processes were purged, in order. */
-  purgedInstances: string[] = [];
-  /** Instances whose Chrome started, and whose Chrome stopped, in order. */
+  /** Instances whose Chrome started, in order. */
   browser_instance_starts: string[] = [];
-  browser_instance_stops: string[] = [];
   browser_failure: string | null = null;
   /** Every view start or target, with the seat it was for. */
-  views: Array<{ what: "browser" | "novnc" | "cli" | "cli_target"; machineId: string; instanceId: string; slot: number }> = [];
+  views: Array<{ what: "browser" | "novnc" | "cli" | "cli_target"; machineId: string; instanceId: string }> = [];
 
   private view(what: "browser" | "novnc" | "cli" | "cli_target", seat: AgentSeat): void {
-    this.views.push({ what, machineId: seat.machineId, instanceId: seat.instanceId, slot: seat.slot });
+    this.views.push({ what, machineId: seat.machineId, instanceId: seat.instanceId });
   }
 
-  async ensure(machine: MachineSpec) {
-    this.created.push(machine);
-    this.running.add(machine.id);
-    return { id: "sbx_fake", commands: this.commands };
-  }
+  /** The container every instance is given; one whose commands are recorded when a test sets none. */
+  container: { id: string; commands: object } | null = null;
 
-  async connectRunning(machineId: string) {
-    return this.running.has(machineId) ? { id: "sbx_fake", commands: this.commands } : null;
+  protected handle(_instanceId: string): SandboxHandle {
+    return (this.container ?? { id: "sbx_fake", commands: this.commands }) as SandboxHandle;
   }
 
   async startBrowser(_sandbox: unknown, seat: AgentSeat): Promise<void> {
@@ -318,20 +305,6 @@ export class FakeSandboxes {
     this.view("browser", seat);
     this.browser_starts.push(seat.agentId);
     this.browser_instance_starts.push(seat.instanceId);
-  }
-
-  async stopBrowser(_sandbox: unknown, seat: AgentSeat): Promise<void> {
-    this.stopped.push({ agentId: seat.agentId, what: "browser" });
-    this.browser_instance_stops.push(seat.instanceId);
-  }
-
-  /** What each purge proves: `verified`, as a current runtime does, until a test sets `unverified`. */
-  purgeProof: StopProof = "verified";
-
-  async purgeAgent(_sandbox: unknown, seat: AgentSeat): Promise<StopProof> {
-    this.stopped.push({ agentId: seat.agentId, what: "purge" });
-    this.purgedInstances.push(seat.instanceId);
-    return this.purgeProof;
   }
 
   async novncTarget(_sandbox: unknown, seat: AgentSeat): Promise<[string, Record<string, string>]> {
@@ -360,18 +333,9 @@ export class FakeSandboxes {
     this.view("cli_target", seat);
     return [`http://cli.test/t/${token}`, { "OPEN-SANDBOX-API-KEY": "k" }];
   }
-
-  async listRunningMachineIds(): Promise<Set<string>> {
-    return new Set(this.running);
-  }
-
-  async destroy(machineId: string): Promise<void> {
-    this.destroyed.push(machineId);
-    this.running.delete(machineId);
-  }
 }
 
-export class FakeDB {
+export class FakeDB extends FakeRuntimeRows {
   run: Record<string, unknown>;
   agent: Record<string, unknown>;
   messages: Array<Record<string, unknown>>;
@@ -389,6 +353,7 @@ export class FakeDB {
 
   /** A store holding one active run, `r_1`, whose snapshot is `runSnapshot()` with `snapshot` over it. */
   constructor(snapshot: Partial<RunConfigSnapshot> = {}) {
+    super();
     const now = new Date();
     this.run = {
       id: "r_1",
@@ -428,7 +393,9 @@ export class FakeDB {
   /** Sizes, logins and harness lists a generation stores are dropped until a test records them. */
   async setInstanceWorkspaceMib(_agentId: string, _mib: number): Promise<void> {}
 
-  async setMachineWorkspaceMib(_machineId: string, _mib: number): Promise<void> {}
+  async getMachine(_orgId: string, _machineId: string): Promise<null> {
+    return null;
+  }
 
   async markHarnessLogin(_agentId: string, _login: FoundHarnessLogin, _now: Date): Promise<void> {}
 
@@ -653,9 +620,7 @@ export class FakeDB {
   }
 
   /** Instances a test adds beside the primary, which `listInstances` always lists first. */
-  extraInstances: Array<{ id: string; ordinal: number; machine_slot: number }> = [];
-  /** The moves under way, as `agent_moves` would hold them. */
-  agentMoves: AgentMove[] = [];
+  extraInstances: Array<{ id: string; ordinal: number; home_machine_id: string }> = [];
   /** The agents whose deletion was recorded and not finished. */
   deletingAgents: string[] = [];
 
@@ -677,17 +642,9 @@ export class FakeDB {
       created_at: new Date(0),
     };
     return [
-      { ...base, id: primaryInstanceId(agentId), ordinal: 1, machine_slot: Number(this.agent.machine_slot ?? 0) },
+      { ...base, id: primaryInstanceId(agentId), ordinal: 1, home_machine_id: String(this.agent.home_machine_id ?? "mach_1") },
       ...this.extraInstances.map((instance) => ({ ...base, ...instance, id: asInstanceId(instance.id) })),
     ];
-  }
-
-  async listAgentMoves() {
-    return [...this.agentMoves];
-  }
-
-  async finishAgentMove(agentId: string) {
-    this.agentMoves = this.agentMoves.filter((move) => move.agentId !== agentId);
   }
 
   async markAgentDeleting(agentId: string) {
@@ -727,7 +684,7 @@ export class FakeDB {
   }
 }
 
-export class RecordingDB {
+export class RecordingDB extends FakeRuntimeRows {
   agent: Record<string, unknown>;
   run: Record<string, unknown> | null = null;
   create_args: Record<string, unknown> | null = null;
@@ -742,6 +699,7 @@ export class RecordingDB {
   mcp_server: Record<string, unknown> | null = null;
 
   constructor(agent: Record<string, unknown>) {
+    super();
     this.agent = agent;
     attachScripts(this, new MemoryScriptDB());
   }
@@ -749,7 +707,9 @@ export class RecordingDB {
   /** Sizes, logins and harness lists a generation stores are dropped until a test records them. */
   async setInstanceWorkspaceMib(_agentId: string, _mib: number): Promise<void> {}
 
-  async setMachineWorkspaceMib(_machineId: string, _mib: number): Promise<void> {}
+  async getMachine(_orgId: string, _machineId: string): Promise<null> {
+    return null;
+  }
 
   async markHarnessLogin(_agentId: string, _login: FoundHarnessLogin, _now: Date): Promise<void> {}
 
@@ -777,12 +737,6 @@ export class RecordingDB {
   async listInstances(_agentId: string): Promise<never[]> {
     return [];
   }
-
-  async listAgentMoves(): Promise<AgentMove[]> {
-    return [];
-  }
-
-  async finishAgentMove(_agentId: string): Promise<void> {}
 
   async markAgentDeleting(_agentId: string): Promise<boolean> {
     return true;
@@ -1359,18 +1313,25 @@ export function secretReaches(
   return grants.some((grant) => grant.guild_id === target.guildId || grant.agent_id === target.agentId);
 }
 
-/** The lifecycle reads of a database holding only primaries, with no move or deletion under way. */
+/** The lifecycle reads of a database holding only primaries, none of them running, with no deletion under way. */
 export const QUIET_LIFECYCLE = {
-  async listInstances(_agentId: string): Promise<never[]> {
+  async listInstances(agentId: string) {
+    return [{
+      id: primaryInstanceId(agentId), agent_id: agentId, ordinal: 1, machine_id: "mach_1",
+      home_machine_id: "mach_1", state: "ready" as const, workspace_mib: null, harness_logins: {}, created_at: new Date(0),
+    }];
+  },
+  async getRuntime(_instanceId: string): Promise<null> {
+    return null;
+  },
+  async listRuntimes(): Promise<never[]> {
     return [];
   },
+  async saveRuntime(): Promise<void> {},
+  async deleteRuntime(_instanceId: string): Promise<void> {},
   async countActiveRunsByInstance(_agentId: string): Promise<Map<string, number>> {
     return new Map();
   },
-  async listAgentMoves(): Promise<AgentMove[]> {
-    return [];
-  },
-  async finishAgentMove(_agentId: string): Promise<void> {},
   async markAgentDeleting(_agentId: string): Promise<boolean> {
     return true;
   },
@@ -1403,8 +1364,7 @@ export function guildDb(agentIds: string[]) {
       return agentIds.map((id) => ({ id }));
     },
     async getAgent(agentId: string) {
-      const slot = agentIds.indexOf(agentId);
-      return slot < 0 ? null : agentRow({ id: agentId, machine_slot: slot });
+      return agentIds.includes(agentId) ? agentRow({ id: agentId, instance_id: primaryInstanceId(agentId) }) : null;
     },
     async deleteGuild(guildId: string) {
       db.purged.push(guildId);

@@ -10,6 +10,7 @@ import {
   listHostedAgentConfigs,
   listMachines,
   lockMachine,
+  machineHoldsInstances,
   machineHostsAgents,
   orgHasOtherMachines,
   updateMachine,
@@ -30,7 +31,7 @@ import {
   machineSize,
   machineSizeChanged,
   machineWithAgentsFromRow,
-  agentsBySlot,
+  agentsByInstance,
   plannedLoad,
   sizeLabel,
   sizeMeets,
@@ -55,7 +56,7 @@ export type MachineServices = {
 export type MachineMember = { membership: OrgMembershipRow; userId: string };
 
 /** An agent on a machine as the viewer sees it: who it is, its guild, its model source, and what it runs there. */
-export type MachineItemAgent = Pick<MachineAgent, "id" | "name" | "guild_id" | "guild_name" | "browser" | "slots"> & {
+export type MachineItemAgent = Pick<MachineAgent, "id" | "name" | "guild_id" | "guild_name" | "browser" | "instances"> & {
   model_source: ModelSource["kind"];
 };
 
@@ -72,8 +73,8 @@ export type MachineItem = Pick<MachineRow, "id" | "name" | "box" | "max_workspac
     planned_mib: number;
     agents: MachineItemAgent[];
     hidden_agents: number;
-    /** The slots the hidden agents' instances take. */
-    hidden_slots: number;
+    /** How many instances the hidden agents have. */
+    hidden_instances: number;
   };
 
 /** The machine as the operator app shows it to a viewer who sees the guilds `visibleGuildIds` names. */
@@ -83,7 +84,7 @@ export function machineItem(
 ): MachineItem {
   const size = machineSize(machine);
   const visible = machine.agents.filter((agent) => visibleGuildIds.has(agent.guild_id));
-  const planned = plannedLoad(agentsBySlot(machine.agents).map(agentNeedsOf));
+  const planned = plannedLoad(agentsByInstance(machine.agents).map(agentNeedsOf));
   return {
     id: machine.id,
     name: machine.name,
@@ -102,11 +103,11 @@ export function machineItem(
       guild_id: agent.guild_id,
       guild_name: agent.guild_name,
       browser: agent.browser,
-      slots: agent.slots,
+      instances: agent.instances,
       model_source: modelSourceOf(agent).kind,
     })),
     hidden_agents: machine.agents.length - visible.length,
-    hidden_slots: agentsBySlot(machine.agents.filter((agent) => !visibleGuildIds.has(agent.guild_id))).length,
+    hidden_instances: agentsByInstance(machine.agents.filter((agent) => !visibleGuildIds.has(agent.guild_id))).length,
   };
 }
 
@@ -212,7 +213,8 @@ async function resizeMachine(
 }
 
 /**
- * Deletes a machine no agent sits on. One that still hosts agents is refused, and so is the
+ * Deletes a machine no agent sits on. One that still hosts agents is refused, and so are one that
+ * still stores a home or runs an instance of an agent now on another machine, and the
  * organisation's last machine. Null when there is no such machine.
  */
 async function dropMachine({ db, containers }: MachineServices, orgId: string, machineId: string): Promise<MachineRow | null> {
@@ -224,6 +226,9 @@ async function dropMachine({ db, containers }: MachineServices, orgId: string, m
     }
     if (await machineHostsAgents(client, machineId)) {
       throw new MachineError(409, "agents are on this machine; move or delete them first");
+    }
+    if (await machineHoldsInstances(client, machineId)) {
+      throw new MachineError(409, "this machine still stores the homes of agents that moved to another; it can be deleted once they are");
     }
     if (!(await orgHasOtherMachines(client, orgId, machineId))) {
       throw new MachineError(409, "an organisation keeps at least one machine");
@@ -251,7 +256,7 @@ export async function createMachine(
   return viewMachine(services.db, member, machine.id);
 }
 
-/** Changes a machine; a new size restarts the sandboxes on it. */
+/** Changes a machine; a new size restarts the instances on it. */
 export async function changeMachine(
   services: MachineServices,
   member: MachineMember,
@@ -281,7 +286,7 @@ export async function changeMachine(
   return viewMachine(services.db, member, machineId);
 }
 
-/** Deletes a machine that hosts no agent, with its sandboxes. */
+/** Deletes a machine that hosts no agent and stores no home, with its directory. */
 export async function removeMachine(
   services: MachineServices,
   member: MachineMember,

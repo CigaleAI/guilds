@@ -28,8 +28,6 @@ export type MachineWorkspace = {
   identity: WorkerIdentity;
   prepare(instanceId: InstanceId, browser: boolean): Promise<void>;
   files(instanceId: InstanceId): WorkspaceDir;
-  hasHome(instanceId: InstanceId): Promise<boolean>;
-  move(instanceId: InstanceId, destination: string): Promise<boolean>;
   remove(instanceId: InstanceId): Promise<void>;
   removeMachine(): Promise<void>;
   snapshot(snapshotId: string): Promise<void>;
@@ -345,16 +343,6 @@ export class MountedWorkspace implements MachineWorkspace {
 
   async hasHome(instanceId: InstanceId): Promise<boolean> {
     return await directory(this.machine) && await directory(child(this.machine, instanceId));
-  }
-
-  async move(instanceId: InstanceId, destination: string): Promise<boolean> {
-    if (!(await this.hasHome(instanceId))) return false;
-    const target = child(this.root, destination);
-    await ensure(target);
-    const home = child(target, instanceId);
-    if (await directory(home)) throw new SandboxError("destination home already exists");
-    await rename(child(this.machine, instanceId), home);
-    return true;
   }
 
   async remove(instanceId: InstanceId): Promise<void> {

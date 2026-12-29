@@ -87,7 +87,6 @@ export class BrowseService {
           target,
           signal: stop.signal,
           onStep: async (text) => {
-            hooks.touch_browser?.();
             await events.publish(run.run_id, "tool.progress", {
               run_id: run.run_id,
               tool_call_id: call.id,

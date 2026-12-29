@@ -12,7 +12,7 @@ from typing import Any
 from playwright.async_api import async_playwright
 
 VIEWPORT = {"width": 1280, "height": 720}
-# The agent's home and runtime files; each agent on a machine has its own Chrome on its own port.
+# The agent's home and runtime files.
 HOME = Path(os.environ["GUILDS_AGENT_HOME"]) if os.environ.get("GUILDS_AGENT_HOME") else Path.home()
 SCREENSHOT = HOME / "screenshots" / "latest.jpg"
 LOCALE_CACHE = Path(os.environ.get("GUILDS_LOCALE_CACHE") or f"/run/guilds/{HOME.name}/locale.json")

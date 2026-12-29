@@ -14,8 +14,8 @@ export function hostsOnlyVisible(machine: MachineWithAgents, visible: ReadonlySe
 }
 
 /**
- * Refuses placing an agent on a machine that hosts an agent of a guild the user cannot see: agents
- * on one machine can read each other's homes and sessions (SEC-24).
+ * Refuses placing an agent on a machine that hosts an agent of a guild the user cannot see: the
+ * agents on one machine share its CPU and memory, so one can slow or stop another's work (SEC-26).
  */
 export async function assertCanPlaceOn(db: Queryable, orgId: string, machineId: string, userId: string): Promise<void> {
   const row = await getMachineWithAgents(db, orgId, machineId);

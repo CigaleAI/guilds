@@ -1,0 +1,4 @@
+#!/usr/bin/perl
+# Stands in for timeout <seconds> <command>: SIGALRM ends the command when the time is up.
+alarm shift;
+exec @ARGV or die "$ARGV[0]: $!";
