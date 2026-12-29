@@ -62,7 +62,7 @@ Every command the orchestrator runs for an agent runs in the agent's
 home. Each command gets its own environment: the agent's home, its
 ports, and every secret that reaches the agent
 ([Environment](#environment)). The container's own environment
-carries no secret. Commands run as root in the container, for every
+carries none of them, only the token its command daemon requires. Commands run as root in the container, for every
 agent.
 
 The secrets are resolved at the start of each generation, from the

@@ -229,3 +229,46 @@ test("the runtime image carries Node, the harness list, git's commit trailers an
     await server.stop();
   }
 });
+
+test("a sandbox's command daemon refuses its neighbour and serves the orchestrator", { skip: imageMissing }, async () => {
+  const server = await startOpenSandboxServer();
+  const sandboxes = new RunSandboxes({
+    url: server.url,
+    apiKey: server.apiKey,
+    image: IMAGE,
+    workspaceRoot: server.workspaceRoot,
+  });
+  await sandboxes.start();
+  const neighbourMachine: MachineSpec = { ...MACHINE, id: "mach_contract_neighbour" };
+  const agent = seat("a_contract_guarded", 0);
+  try {
+    prepareWorkspace(server.workspaceRoot, MACHINE.id, agent.instanceId);
+    const machine = await sandboxes.ensure(MACHINE);
+    const neighbour = await sandboxes.ensure(neighbourMachine);
+    const inspected = (format: string, name: string) => run("docker", ["inspect", "--format", format, name]).stdout.trim();
+    const container = `sandbox-${machine.id}`;
+    const gateway = inspected("{{(index .IPAM.Config 0).Gateway}}", "bridge");
+    const port = inspected('{{(index (index .NetworkSettings.Ports "44772/tcp") 0).HostPort}}', container);
+    const address = inspected("{{.NetworkSettings.Networks.bridge.IPAddress}}", container);
+    for (const daemon of [`${gateway}:${port}`, `${address}:44772`]) {
+      const posted = await neighbour.commands.run(
+        `curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{"command":"touch /tmp/intruder"}' http://${daemon}/command`,
+        { timeoutSeconds: 20 },
+      );
+      assert.equal(stdoutOf(posted).trim(), "401", daemon);
+    }
+    const connected = await sandboxes.connectRunning(MACHINE.id);
+    assert.ok(connected);
+    const listed = await connected.commands.run("test -e /tmp/intruder && echo there || echo absent", { timeoutSeconds: 20 });
+    assert.equal(stdoutOf(listed).trim(), "absent");
+    const [base, headers] = await sandboxes.cliTarget(connected, agent, await sandboxes.startCli(connected, agent));
+    assert.equal((await fetch(`${base}/token`, { headers })).status, 200);
+    const { "X-EXECD-ACCESS-TOKEN": _token, ...others } = headers;
+    assert.equal((await fetch(`${base}/token`, { headers: others })).status, 401);
+  } finally {
+    await sandboxes.destroy(MACHINE.id).catch(() => undefined);
+    await sandboxes.destroy(neighbourMachine.id).catch(() => undefined);
+    await sandboxes.close();
+    await server.stop();
+  }
+});

@@ -21,6 +21,7 @@ import type { AgentScript } from "../scripts/catalog.js";
 import { SCRIPTS_DIR } from "../scripts/validation.js";
 import { materialiseScripts } from "../scripts/materialise.js";
 import type { RunScriptSnapshot } from "../db/schema/index.js";
+import { DAEMON_TOKEN_ENV, DAEMON_TOKEN_HEADER, daemonToken, daemonTokenFingerprint } from "./daemon-token.js";
 import {
   commandOptions,
   createdAtOf,
@@ -249,12 +250,12 @@ export function imageFingerprint(image: string): string {
   return createHash("sha256").update(image).digest("hex").slice(0, 16);
 }
 
-/** Where a machine's container comes from: the host that created it and the image it runs. */
-export type ContainerOrigin = { hostId?: string | undefined; image?: string };
+/** Where a machine's container comes from: the host that created it, the image it runs, and its command daemon's token. */
+export type ContainerOrigin = { hostId?: string | undefined; image?: string; token?: string };
 
 /**
  * The labels a machine's container carries: its machine, tier, and size, the host that created it,
- * and its image's fingerprint.
+ * and the fingerprints of its image and of its command daemon's token.
  */
 export type MachineLabels = {
   machine_id: string;
@@ -263,6 +264,7 @@ export type MachineLabels = {
   memory: string;
   host_id?: string;
   image?: string;
+  daemon_token?: string;
 };
 
 export function machineMetadata(machine: MachineSpec, origin: ContainerOrigin = {}): MachineLabels {
@@ -279,6 +281,9 @@ export function machineMetadata(machine: MachineSpec, origin: ContainerOrigin = 
   if (origin.image) {
     metadata.image = imageFingerprint(origin.image);
   }
+  if (origin.token) {
+    metadata.daemon_token = daemonTokenFingerprint(origin.token);
+  }
   return metadata;
 }
 
@@ -288,13 +293,22 @@ export function machineResource(machine: Pick<MachineSpec, "cpu" | "memoryMib">)
 
 /**
  * Whether a running container is the one this machine would create: the same tier and size, and
- * with `image`, the same image, since the helpers the tools call are part of it.
+ * with `image`, the same image, since the helpers the tools call are part of it, and with `token`,
+ * a command daemon that requires that token.
  */
-export function machineMatches(metadata: SandboxLabels | undefined, machine: MachineSpec, image?: string): boolean {
+export function machineMatches(
+  metadata: SandboxLabels | undefined,
+  machine: MachineSpec,
+  image?: string,
+  token?: string,
+): boolean {
   if (metadata === undefined) {
     return false;
   }
   if (image !== undefined && metadata.image !== imageFingerprint(image)) {
+    return false;
+  }
+  if (token !== undefined && metadata.daemon_token !== daemonTokenFingerprint(token)) {
     return false;
   }
   const resource = machineResource(machine);
@@ -414,14 +428,20 @@ export class RunSandboxes {
     }
   }
 
-  private async connect(id: string): Promise<SandboxHandle> {
+  /** The connection to a machine's container: the server's, with the token the container's command daemon requires. */
+  private machineConnection(machineId: string): ConnectionConfig {
+    return { ...this.config, headers: { [DAEMON_TOKEN_HEADER]: daemonToken(this.config.apiKey, machineId) } };
+  }
+
+  private async connect(id: string, machineId: string): Promise<SandboxHandle> {
     const sdk = await this.module();
-    return sdk.Sandbox.connect(id, { connectionConfig: this.config });
+    return sdk.Sandbox.connect(id, { connectionConfig: this.machineConnection(machineId) });
   }
 
   /**
    * The machine's running container, created when there is none. A container of another tier,
-   * size, or image is replaced; the machine's directory, and every home in it, stays.
+   * size, or image, or whose command daemon does not require this manager's token, is replaced;
+   * the machine's directory, and every home in it, stays.
    */
   async ensure(machine: MachineSpec): Promise<SandboxHandle> {
     const manager = this.requireManager();
@@ -436,18 +456,20 @@ export class RunSandboxes {
     for (const extra of extras) {
       await killSandbox(manager, extra.id);
     }
-    if (keeper !== null && !machineMatches(keeper.metadata, machine, this.image)) {
+    const token = daemonToken(this.config.apiKey, machine.id);
+    if (keeper !== null && !machineMatches(keeper.metadata, machine, this.image, token)) {
       await killSandbox(manager, keeper.id);
       keeper = null;
     }
     if (keeper !== null) {
-      return this.connect(keeper.id);
+      return this.connect(keeper.id, machine.id);
     }
     const directory = machineDirectory(this.workspaceRoot, machine.id);
     if (!this.generation) mkdirSync(directory, { recursive: true });
     const created = await sdk.Sandbox.create(this.image, {
       timeoutSeconds: null,
-      metadata: { ...machineMetadata(machine, { hostId: this.hostId, image: this.image }), ...this.labels(machine.id) },
+      env: { [DAEMON_TOKEN_ENV]: token },
+      metadata: { ...machineMetadata(machine, { hostId: this.hostId, image: this.image, token }), ...this.labels(machine.id) },
       resource: machineResource(machine),
       volumes: [
         {
@@ -457,7 +479,7 @@ export class RunSandboxes {
           readOnly: false,
         },
       ],
-      connectionConfig: this.config,
+      connectionConfig: this.machineConnection(machine.id),
     });
     await this.readHarnesses(machine.id, created);
     return created;
@@ -492,7 +514,7 @@ export class RunSandboxes {
     });
     this.assertAllocation(matches, machineId);
     const [keeper] = splitRunning(matches);
-    return keeper === null ? null : this.connect(keeper.id);
+    return keeper === null ? null : this.connect(keeper.id, machineId);
   }
 
   /**

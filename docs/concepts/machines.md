@@ -178,11 +178,10 @@ For the same reason, an operator cannot place an agent on a machine
 that hosts an agent of a guild they cannot see
 ([Security register](../architecture/security-register.md#sec-26--a-member-could-place-an-agent-beside-a-private-guilds-agents)).
 
-Agents on different machines share no files or processes, and their
-containers cannot connect to each other's addresses. They can still
-reach each other through the ports each container has published on the
-host
-([Security register](../architecture/security-register.md#sec-102--a-sandbox-reached-the-command-daemon-of-every-other-sandbox-on-its-docker-host)).
+Agents on different machines share no files or processes. Their
+containers cannot connect to each other's addresses, and a container's
+command daemon refuses a request without that container's token
+([Security register](../architecture/security-register.md#sec-112--a-sandbox-could-run-commands-in-another-sandbox-through-its-command-daemon)).
 
 ### Instances
 

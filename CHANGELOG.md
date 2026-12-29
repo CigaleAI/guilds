@@ -12,9 +12,8 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 extensions with such rules.** Machines' containers run on a Docker
 network of their own, `guilds_sandboxes`, where they cannot connect to
 each other's addresses. They ran on Docker's default bridge, `docker0`,
-where they could. They still reach each other through the ports
-published on the host
-([SEC-102](docs/architecture/security-register.md#sec-102--a-sandbox-reached-the-command-daemon-of-every-other-sandbox-on-its-docker-host)).
+where they could
+([SEC-113](docs/architecture/security-register.md#sec-113--a-sandbox-can-drive-the-browsers-of-another-sandbox-on-its-bridge)).
 The MCP listener's address does not change, and neither does stored
 data. `docker compose up` creates the network and starts the sandbox
 server on it. A rule that matches `docker0` no longer matches a
@@ -48,6 +47,28 @@ list of containers. On a box with more than 100, the containers past the
 first page were missed when machines were counted down to their idle stop
 at startup and when the boot step removed old agent sandboxes. A machine
 that matched more than 100 containers kept the rest when it was stopped.
+
+**Fixed.** A sandbox can no longer run commands in another one through
+its command daemon
+([SEC-112](docs/architecture/security-register.md#sec-112--a-sandbox-could-run-commands-in-another-sandbox-through-its-command-daemon)).
+Each machine's daemon requires a token of its own, which the
+orchestrator derives from `OPENSANDBOX_API_KEY` and the machine's id.
+A container created before the upgrade is replaced when work next starts
+on its machine with none under way; homes stay, and processes left
+running in the container end. The same happens after
+`OPENSANDBOX_API_KEY` changes. **Breaking for extensions** whose
+sandbox provider calls a container's daemon or ports itself: send the
+headers `novncTarget`, `cdpTarget` and `cliTarget` return.
+
+**Changed.** The OpenSandbox server is built from its pinned commit with
+`scripts/opensandbox-server.patch` applied, and its image tag names both.
+The update commands build it and recreate the server. A create request
+can set the sandbox's id, a second create with that id is a 409, and can
+set the cgroup the container is created under. Container port 8080 is no
+longer published. **Breaking for whoever builds or names the image
+outside `./setup.sh`**, an extending repository included: copy the patch
+beside `scripts/images.sh`, and take the name from
+`scripts/images.sh opensandbox-image`.
 
 **Changed.** The organisation policy's `maxAgents`, `maxBrowserAgents`
 and `maxSubscriptionAgents` now count instances: an agent with three

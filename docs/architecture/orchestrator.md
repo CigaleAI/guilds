@@ -27,7 +27,8 @@ lives is the [Code map](code-map.md).
   `@sentry/profiling-node`, and `@sentry/node-native` for event loop
   stall stacks
 - Tests: `node:test` through `tsx`
-- OpenSandbox server commit `473ff611d93670a149ce6600f27ed194b18cce89`,
+- OpenSandbox server commit `473ff611d93670a149ce6600f27ed194b18cce89`
+  with `scripts/opensandbox-server.patch`,
   `opensandbox/execd:v1.1.0`, runtime `agent-runtime:0.4` (every
   machine), TypeScript SDK from that same commit
   (`sdks/sandbox/javascript`)
@@ -911,8 +912,10 @@ configuration. An extension may supply a sandbox provider of its own
 A manager's work:
 
 - ensure one matching container per machine, labelled with its
-  `machine_id`, tier, size, and image fingerprint, with the
-  machine's directory mounted at `/home`
+  `machine_id`, tier, size, and the fingerprints of its image and of
+  its command daemon's token, with the machine's directory mounted at
+  `/home`. A container of another tier, size, image, or token is
+  replaced at the next ensure
 - read the harness CLIs a new container's image carries
 - execute and interrupt commands
 - start and stop an agent's browser (`agent-browser-start`,
@@ -927,6 +930,10 @@ secrets in its own environment. Files and interrupts are the
 machine's.
 
 OpenSandbox SDK objects do not escape the sandbox module.
+
+Each container runs `execd`, the command daemon, which runs its
+commands, serves its files, and proxies its ports
+([The command daemon](#the-command-daemon)).
 
 A CDP client in the orchestrator reaches an agent's Chrome through a
 CDP bridge (`browse/bridge.ts`), which its caller opens for one use
@@ -1061,6 +1068,28 @@ binding is on. `secret_request` is offered only on direct runs. `report_issue` i
 Tool output: custom filter, exact-value secret redaction, byte cap,
 then `remaining_tool_calls: N`. Official tool HTTP clients go
 through `ADAPTER_PROXY_URL` when it is set and direct otherwise.
+
+### The command daemon
+
+The manager creates a container with a token in `EXECD_ACCESS_TOKEN`.
+The container's `execd` answers 401 to any request without that token
+in `X-EXECD-ACCESS-TOKEN`, a request to a port it proxies included.
+
+The token is `daemonToken` (`sandbox/daemon-token.ts`): HMAC-SHA256,
+keyed by the sandbox server's API key, of a fixed prefix and the
+machine's id. It is stored nowhere: a manager with the same key derives
+it again after a restart. Each machine has its own. The container's
+`daemon_token` label holds the token's fingerprint, so the next ensure
+replaces a container created without a token or under another API key.
+While an agent on the machine generates, its running container is used
+as it is: one without a token answers, and one under another key
+refuses.
+
+The manager sends the token with every command and file call. The
+headers `novncTarget`, `cdpTarget`, and `cliTarget` return hold it, for
+the browser and terminal proxies and the CDP bridge. The sandbox server
+passes it on to the daemon. A process in a container can read that
+container's token.
 
 ### Connector calls
 

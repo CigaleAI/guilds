@@ -145,7 +145,7 @@ Docker drops what one container on it sends to another's address.
 | Another sandbox's address on the network | No |
 | The OpenSandbox server's address on the network | No |
 | A port published on an address of the host that containers reach, the MCP listener's among them | Yes |
-| Another sandbox's ports, through the port of the host OpenSandbox publishes them on | Yes ([SEC-102](security-register.md#sec-102--a-sandbox-reached-the-command-daemon-of-every-other-sandbox-on-its-docker-host)) |
+| Another sandbox's command daemon, through the port of the host OpenSandbox publishes it on | The port answers; the daemon refuses a request without that sandbox's token ([SEC-112](security-register.md#sec-112--a-sandbox-could-run-commands-in-another-sandbox-through-its-command-daemon)) |
 | The internet | Yes |
 
 Compose creates the network before it starts the OpenSandbox server,
@@ -193,11 +193,28 @@ sandboxes' network.
 
 `./setup.sh` builds two images on the host (`scripts/images.sh`):
 
-- the OpenSandbox server from its pinned commit, tagged with the
-  commit's first eight characters
-  (`guilds-opensandbox-server:473ff611`), built once
+- the OpenSandbox server from its pinned commit with
+  `scripts/opensandbox-server.patch` applied
+  (`guilds-opensandbox-server`), tagged with the first eight characters
+  of the commit and of the patch's git hash, built once per tag
 - `agent-runtime:0.4`, which every machine runs, from `runtime/`,
   rebuilt from Docker's cache each time
+
+The patch adds to the server, on the Docker runtime:
+
+- `opensandbox.extensions.sandbox-id`, a create request's extension
+  that sets the sandbox's id: a letter or digit, then letters, digits,
+  `_`, and `-`, 64 at most. The container is named `sandbox-<id>`. A
+  create whose id is taken is a 409 with the code
+  `DOCKER::SANDBOX_ALREADY_EXISTS`
+- `opensandbox.extensions.cgroup-parent`, which sets the cgroup the
+  container is created under: `<name>.slice` on a systemd engine or
+  `/<name>` on a cgroupfs one, its name of letters, digits, and `_`.
+  Any other value is a 400
+- one published port per container: the command daemon's
+
+`docker-compose.yml` names the image by its tag, and
+`scripts/images.sh opensandbox-image` prints it.
 
 The runtime's build arguments choose what it carries. `BROWSER` is
 `chrome` by default: Google Chrome on amd64, and Debian's Chromium
@@ -218,7 +235,7 @@ builds `apps/web` and Storybook. The final stage copies `src`,
 `scripts`, `drizzle`, `drizzle.config.ts`, and that build, and runs
 `node` as PID 1 so a SIGTERM reaches the server.
 
-A version tag publishes the orchestrator, runtime, and OpenSandbox
+A version tag publishes the orchestrator, runtime, and patched OpenSandbox
 server images on ghcr.io (`.github/workflows/images.yml`), for amd64
 and arm64. That runtime is built with `BROWSER=chromium` and
 `HARNESSES` empty: it carries Chromium and none of the proprietary
@@ -237,7 +254,11 @@ The sandbox profile is the `opensandbox-config` in
 `docker-compose.yml`:
 
 - the Docker runtime on [the sandboxes' network](#the-sandboxes-network),
-  with `opensandbox/execd:v1.1.0` as the command daemon
+  with `opensandbox/execd:v1.1.0` as the command daemon. The daemon
+  listens on container port 44772, published on a port of every host
+  address the engine picks. It answers 401 to a request without its
+  container's token
+  ([The command daemon](orchestrator.md#the-command-daemon))
 - host mounts limited to `STATE_ROOT/workspaces`
   (`allowed_host_paths`)
 - one sandbox and one persistent directory per machine, one home per
@@ -321,6 +342,11 @@ commands there as root. Agents on one machine can read each other's
 homes, git tokens, Chrome sessions, and the environment of a command
 running at the same moment. A machine never spans organisations
 ([SEC-24](security-register.md#sec-24--agents-on-one-machine-can-read-each-others-homes-tokens-and-sessions)).
+
+Containers on the Docker bridge reach each other's addresses. A
+container's command daemon refuses its neighbours. Its agents' noVNC
+and DevTools relay ports do not
+([SEC-113](security-register.md#sec-113--a-sandbox-can-drive-the-browsers-of-another-sandbox-on-its-bridge)).
 
 The machine's container may stop after 5 idle minutes with no agent
 on it generating. It is recreated on the next generation of one of

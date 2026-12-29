@@ -97,6 +97,10 @@ test("a container of another tier, size, or image is not the machine's", () => {
   // A standard machine and a custom one of the same size are different tiers.
   assert.equal(machineMatches(metadata, { ...STANDARD, box: "custom" }, pinned), false);
   assert.equal(machineMatches(metadata, { ...STANDARD, memoryMib: 4096 }, pinned), false);
+  const guarded = machineMetadata(STANDARD, { image: pinned, token: "t1" });
+  assert.equal(machineMatches(guarded, STANDARD, pinned, "t1"), true);
+  assert.equal(machineMatches(guarded, STANDARD, pinned, "t2"), false);
+  assert.equal(machineMatches(metadata, STANDARD, pinned, "t1"), false, "a container created without a token");
   assert.equal(machineMatches({ kind: "standard" }, STANDARD), false);
   assert.equal(machineMatches(undefined, STANDARD), false);
 });
@@ -311,6 +315,7 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
     metadata: { run_id: "r_1" },
     resource: { cpu: "1", memory: "512Mi" },
     volumes: [{ name: "workspace", host: { path: "/tmp/ws" }, mount_path: "/home/agent", read_only: false }],
+    extensions: { sandboxId: "mach_1", cgroupParent: "guilds_org.slice" },
     connection_config: config,
   });
   let initId = "";
@@ -331,6 +336,10 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
   const createCall = calls.find((item) => Array.isArray(item) && item[0] === "create") as [string, Record<string, unknown>];
   assert.equal(createCall[1].image, "python:3.12-slim");
   assert.equal(createCall[1].timeoutSeconds, null);
+  assert.deepEqual(createCall[1].extensions, {
+    "opensandbox.extensions.sandbox-id": "mach_1",
+    "opensandbox.extensions.cgroup-parent": "guilds_org.slice",
+  });
   assert.deepEqual((createCall[1].volumes as Array<Record<string, unknown>>)[0]?.mountPath, "/home/agent");
   const managerCall = calls.find((item) => Array.isArray(item) && item[0] === "manager") as [string, Record<string, unknown>];
   assert.equal((managerCall[1].connectionConfig as { useServerProxy?: boolean }).useServerProxy, true);
@@ -452,7 +461,7 @@ test("ensure runs one container per machine, at its size, with its directory at 
   assert.equal(created[0]?.image, "agent-runtime:0.4");
   assert.deepEqual(created[0]?.resource, { cpu: "1", memory: "2048Mi" });
   assert.equal((created[0]?.metadata as Record<string, string>).machine_id, "mach_1");
-  assert.equal(created[0]?.env, undefined, "no secret reaches the container's environment");
+  assert.deepEqual(Object.keys(created[0]?.env ?? {}), ["EXECD_ACCESS_TOKEN"], "no other secret reaches the container's environment");
   assert.equal(created[0]?.entrypoint, undefined);
   const volume = (created[0]?.volumes as Array<Record<string, unknown>>)[0];
   assert.equal(volume?.mountPath, "/home");
@@ -460,7 +469,7 @@ test("ensure runs one container per machine, at its size, with its directory at 
   assert.equal(existsSync(path.join(root, "mach_1")), true);
   assert.deepEqual(created[1]?.resource, { cpu: "3", memory: "6144Mi" });
   // A running container of the machine's size is kept; one of another size is replaced.
-  listed = [{ id: "sbx_live", metadata: machineMetadata(STANDARD, { image: "agent-runtime:0.4" }) }];
+  listed = [{ id: "sbx_live", metadata: created[0]?.metadata }];
   const kept = await sandboxes.ensure(STANDARD);
   assert.equal(kept.id, "sbx_live");
   assert.equal(created.length, 2);

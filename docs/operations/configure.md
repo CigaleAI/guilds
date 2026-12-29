@@ -45,7 +45,7 @@ does not reach the container.
 | `STATE_ROOT` | An absolute path on this host. The stack keeps its state under it. A relative path is refused, because the sandbox server mounts each machine's directory by this path. The path is on a Unix filesystem: PostgreSQL and the machines need ownership, permissions, and links under it. `./setup.sh` tries them from a container and refuses a path where one fails |
 | `SECRETS_MASTER_KEY` | 32 random bytes, as hex, base64, or base64url (`./setup.sh` writes hex). It encrypts every stored credential: connector logins, model keys, platform keys, and secrets. `.env` holds its only copy. A lost key loses them all. The server refuses to start without it, and refuses the all-zero key unless `ALLOW_ZERO_MASTER_KEY=1` ([Development](#development)) |
 | `POSTGRES_PASSWORD` | The database password. Generated |
-| `OPENSANDBOX_API_KEY` | The key the server and the sandbox server share. Generated |
+| `OPENSANDBOX_API_KEY` | The key the server and the sandbox server share. Each machine's command daemon token is derived from it, so after it changes, a machine's container is replaced when its next work starts. Generated |
 
 ## Images
 
@@ -54,8 +54,9 @@ does not reach the container.
 | `ORCHESTRATOR_IMAGE` | `guilds-orchestrator:local` | The orchestrator image the stack runs. `docker compose up --build` builds it from the checkout under this tag |
 | `SANDBOX_IMAGE` | `agent-runtime:0.4` | The image every machine runs. `./setup.sh` builds `agent-runtime:0.4` from `runtime/` |
 
-The OpenSandbox server runs `guilds-opensandbox-server:473ff611`,
-which `./setup.sh` builds from the pinned commit.
+The OpenSandbox server runs the `guilds-opensandbox-server` image
+`docker-compose.yml` names, which `./setup.sh` builds from the pinned
+commit and this repository's patch.
 
 ## Integrations
 
