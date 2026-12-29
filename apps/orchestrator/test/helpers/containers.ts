@@ -1,4 +1,4 @@
-import type { RuntimeRow } from "../../src/db/runtimes.js";
+import type { RecordedRuntime, RuntimeRow } from "../../src/db/runtimes.js";
 import type { InstanceId } from "../../src/lib/instance-ids.js";
 import type { RuntimeContainer, RuntimeKey, RuntimeSpec } from "../../src/sandbox/runtime.js";
 import type { SandboxHandle } from "../../src/sandbox/sdk.js";
@@ -75,9 +75,20 @@ export class FakeRuntimeRows {
     return [...this.runtimes.values()];
   }
 
-  async saveRuntime(runtime: Omit<RuntimeRow, "agent_id">): Promise<void> {
+  async saveRuntime(runtime: RecordedRuntime): Promise<void> {
     const { instance_id, machine_id, state, creation } = runtime;
-    this.runtimes.set(instance_id, { instance_id, machine_id, state, creation, agent_id: this.agentOf(instance_id) });
+    const kept = this.runtimes.get(instance_id);
+    const memory_kills = kept?.creation === creation ? kept.memory_kills : 0;
+    this.runtimes.set(instance_id, { instance_id, machine_id, state, creation, memory_kills, agent_id: this.agentOf(instance_id) });
+  }
+
+  async recordMemoryKills(container: Pick<RuntimeRow, "instance_id" | "creation">, kills: number): Promise<string | null> {
+    const row = this.runtimes.get(container.instance_id);
+    if (row?.creation !== container.creation || row.memory_kills >= kills) {
+      return null;
+    }
+    this.runtimes.set(row.instance_id, { ...row, memory_kills: kills });
+    return "default";
   }
 
   async deleteRuntime(instanceId: InstanceId): Promise<void> {

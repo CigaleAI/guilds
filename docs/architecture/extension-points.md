@@ -179,7 +179,7 @@ and `trusted-header`. Paths below are under
   | Call | Contract |
   | --- | --- |
   | `ensure(spec, creation)` | The instance's running container and the creation it is labelled with: the one that holds the instance's identity when it is as `spec` describes, else a new one, made once the other is gone. It throws rather than start a second one |
-  | `connectRunning(key)` | The running container, or null |
+  | `connectRunning(key)` | The running container, or null. Its commands run in the container itself, where core reads the container's memory from `/sys/fs/cgroup` ([Instances' containers](orchestrator.md#instances-containers)) |
   | `destroy(key)` | Returns once no container is listed for the instance; throws when one stays |
   | `listContainers()` | Every container of this orchestrator, in any state. Those of a host it did not reach are left out, so an absence proves nothing |
   | `removeContainer(container)` | Removes one listed container, on the host its `hostId` names; throws when it stays |

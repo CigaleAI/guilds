@@ -3,6 +3,7 @@ import { asAgentId, asInstanceId } from "../../src/lib/instance-ids.js";
 import { RunSandboxes, type SandboxHostSettings } from "../../src/sandbox/index.js";
 import type { MachineSpec, RuntimeSpec } from "../../src/sandbox/runtime.js";
 import { wrapOpenSandbox, type SandboxFilter, type SandboxLabels } from "../../src/sandbox/sdk.js";
+import { memoryReport } from "./container-memory.js";
 import { tempDir } from "./env.js";
 
 export const STANDARD: MachineSpec = { id: "mach_1", orgId: "org_1", box: "standard", cpu: 1, memoryMib: 2048 };
@@ -30,7 +31,8 @@ export type EngineCreate = {
   extensions: Record<string, string>;
 };
 
-type EngineContainer = { id: string; state: string; metadata: SandboxLabels };
+/** A container, with how many of its processes were ended for memory, and how often at its own ceiling; none when left out. */
+type EngineContainer = { id: string; state: string; metadata: SandboxLabels; kills?: number; ceilingHits?: number };
 
 /** An error the server's refusal reads as through the SDK. */
 function refusal(code: string, message: string): Error {
@@ -86,8 +88,22 @@ export class SandboxEngine {
     this.createRefusal = refusal("DOCKER::RESOURCE_POOL_FAILED", reason);
   }
 
+  /** Ends a process in the container because it, or its pool, reached its limit. */
+  endProcess(id: string, limit: "ceiling" | "pool"): void {
+    for (const container of this.containers.filter((item) => item.id === id)) {
+      container.kills = (container.kills ?? 0) + 1;
+      container.ceilingHits = (container.ceilingHits ?? 0) + (limit === "ceiling" ? 1 : 0);
+    }
+  }
+
   private handle(id: string) {
-    return { id, commands: { run: async (command: string) => this.run(command) } };
+    return { id, commands: { run: async (command: string) => (command.includes("memory.events") ? this.memoryOf(id) : this.run(command)) } };
+  }
+
+  /** What the container's cgroup says: a ceiling of 2 GiB, of which it held at most 1 GiB. */
+  private memoryOf(id: string) {
+    const container = this.containers.find((item) => item.id === id);
+    return memoryReport({ kills: container?.kills ?? 0, ceilingHits: container?.ceilingHits ?? 0, ceilingMib: 2048, peakMib: 1024 });
   }
 
   private create(options: EngineCreate) {

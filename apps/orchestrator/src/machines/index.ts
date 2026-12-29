@@ -161,11 +161,15 @@ export function sizeMeets(size: MachineSize, minimum: MachineSize): boolean {
   return size.cpu >= minimum.cpu && size.memory_mib >= minimum.memory_mib;
 }
 
+/** An amount of memory in words: "512 MiB", "4 GiB". */
+export function memoryLabel(mib: number): string {
+  const gib = mib / 1024;
+  return mib < 1024 ? `${mib} MiB` : `${Number.isInteger(gib) ? gib : gib.toFixed(1)} GiB`;
+}
+
 /** A size in words: "2 CPUs and 4 GiB". */
 export function sizeLabel(size: MachineSize): string {
-  const gib = size.memory_mib / 1024;
-  const memory = size.memory_mib < 1024 ? `${size.memory_mib} MiB` : `${Number.isInteger(gib) ? gib : gib.toFixed(1)} GiB`;
-  return `${size.cpu} ${size.cpu === 1 ? "CPU" : "CPUs"} and ${memory}`;
+  return `${size.cpu} ${size.cpu === 1 ? "CPU" : "CPUs"} and ${memoryLabel(size.memory_mib)}`;
 }
 
 /** Why an agent cannot go on a machine below its minimum. */

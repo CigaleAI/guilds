@@ -61,9 +61,16 @@ import {
   type HarnessUsageRecord,
   type HarnessUsageStep,
 } from "./harness-rows.js";
-import { harnessTurnFailure, unconnectedTurnFailure, type HarnessTurnEnding } from "./harness-ending.js";
+import {
+  harnessTurnFailure,
+  isCliKilled,
+  outOfMemoryTurnFailure,
+  unconnectedTurnFailure,
+  type HarnessTurnEnding,
+} from "./harness-ending.js";
 import { harnessNeverConnected, type HarnessGrant, type HarnessMcpServer } from "./harness-mcp.js";
 import { harnessTurnPrompt, placeAttachments, runAttachments } from "./harness-prompt.js";
+import { memoryKillCause, type MemoryKill, type MemoryPressure } from "./memory-pressure.js";
 import { pendingToolCalls, toolCallsOf, type GenerationTools } from "./tool-calls.js";
 import { maintenanceRun } from "./workspace.js";
 
@@ -152,14 +159,16 @@ export function harnessLoopDatabase(db: Queryable): HarnessLoopDatabase {
 
 /**
  * What subscription agents' turns are run with, built once by the loop: the machines a lost turn
- * is stopped on, the MCP server each turn's harness calls its Guilds tools on, and the store the
- * images attached to a turn's messages are read from; none on a box that keeps no images.
+ * is stopped on, the MCP server each turn's harness calls its Guilds tools on, what tells a CLI
+ * ended for memory, and the store the images attached to a turn's messages are read from; none on a
+ * box that keeps no images.
  */
 export type HarnessLoopServices = {
   db: HarnessLoopDatabase;
   events: RunEventBus;
   machines: AgentMachines;
   mcp: HarnessMcpServer;
+  memory: Pick<MemoryPressure, "claimKill">;
   attachments: AttachmentService | null;
 };
 
@@ -235,9 +244,30 @@ export class HarnessLoop {
       await events.recordError(gen, "generation.max_steps", new RunLimitError("generation.max_steps", STEP_LIMIT_MESSAGE));
       return;
     }
-    const failure = harnessTurnFailure(gen, ending, turn.log_path);
+    const failure = await this.turnFailure(gen, turn, ending);
     if (failure !== null) {
       await events.recordError(gen, failure.code, failure);
+    }
+  }
+
+  /** The run error of a turn that did not exit cleanly, naming memory when the kernel ended its CLI for it; null for one that did. */
+  private async turnFailure(
+    gen: SubscriptionGeneration,
+    turn: HarnessRunTurn,
+    ending: HarnessTurnEnding,
+  ): Promise<HarnessTurnError | null> {
+    const kill = isCliKilled(ending) ? await this.cliMemoryKill(gen.agent) : null;
+    return kill === null
+      ? harnessTurnFailure(gen, ending, turn.log_path)
+      : outOfMemoryTurnFailure(gen, memoryKillCause(kill));
+  }
+
+  /** What ended the agent's CLI for memory; null when nothing did, or the container does not tell, which the check after the turn reports. */
+  private async cliMemoryKill(agent: AgentRow): Promise<MemoryKill | null> {
+    try {
+      return await this.services.memory.claimKill(agent.instance_id);
+    } catch {
+      return null;
     }
   }
 

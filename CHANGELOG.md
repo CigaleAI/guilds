@@ -97,6 +97,15 @@ running stays on the default bridge until it stops, 5 minutes after its
 last work. To move them all after the upgrade, remove them
 ([Maintain](docs/operations/maintain.md#move-running-instances-to-another-network)).
 
+**Added.** A process of an agent that the kernel stopped for memory is
+shown on its run, which says whether the instance reached its own ceiling
+or its machine reached its limit
+([When memory runs out](docs/concepts/machines.md#when-memory-runs-out)).
+The run error is `memory.full`, or `harness.out_of_memory` when the
+process was the coding harness of a subscription agent. The instance's
+next work starts a new container. Migration `0044` adds
+`instance_runtimes.memory_kills`.
+
 **Fixed.** The diff of a turn that ran on an agent's second instance is
 read from that instance's home, where the turn worked. It was looked up
 in the primary's home and not found. A run whose instance was removed

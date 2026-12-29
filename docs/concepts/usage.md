@@ -292,8 +292,9 @@ A run whose failure was counted has `usage_failure_counted` in its
 `metadata`, set in the transaction that completes it, so completing it
 again counts nothing. A run whose last error is `generation.cancelled`
 was cancelled and did not fail. `wake.cancelled`, recorded after the
-cap error when a capped run's pending wake-up is cancelled, is passed
-over: the error before it decides.
+cap error when a capped run's pending wake-up is cancelled, and
+`memory.full`, a process stopped for memory, are passed over: the error
+before them decides.
 
 ### HTTP
 

@@ -6,7 +6,7 @@
  */
 import type { AgentRow } from "../db/agents.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
-import { deleteRuntime, getRuntime, listRuntimes, saveRuntime, type RuntimeRow } from "../db/runtimes.js";
+import { deleteRuntime, getRuntime, listRuntimes, saveRuntime, type RecordedRuntime, type RuntimeRow } from "../db/runtimes.js";
 import { newId } from "../lib/ids.js";
 import { asAgentId, isInstanceId, type InstanceId } from "../lib/instance-ids.js";
 import { KeyedLock } from "../lib/lock.js";
@@ -93,7 +93,7 @@ export class InstanceRuntimes {
   private readonly sandboxes: InstanceRuntimesServices["sandboxes"];
   private readonly generations: InstanceRuntimesServices["generations"];
   private readonly locks = new KeyedLock();
-  /** Instances whose container no longer fits a change made while they generated. */
+  /** Instances whose container is not to be used again, which their generation still runs in. */
   private readonly stale = new Set<string>();
 
   constructor(services: InstanceRuntimesServices, idleTimeoutMs: number) {
@@ -131,26 +131,32 @@ export class InstanceRuntimes {
     }
   }
 
+  /** Whether no start uses the container again: a change made it stale, or a process in it was ended for memory. */
+  private isStale(row: RuntimeRow): boolean {
+    return this.stale.has(row.instance_id) || row.memory_kills > 0;
+  }
+
   /**
-   * Removes the container `row` records when it is in another machine's pool or a change made it
-   * stale, and records the start, a running container left as it is. Returns what is recorded.
+   * Removes the container `row` records when it is in another machine's pool or stale, and records
+   * the start, a running container left as it is and any other a new creation. Returns what is recorded.
    */
-  private async recordStart(agent: AgentRow, row: RuntimeRow | null): Promise<Omit<RuntimeRow, "state" | "agent_id">> {
+  private async recordStart(agent: AgentRow, row: RuntimeRow | null): Promise<Omit<RecordedRuntime, "state">> {
     const { instance_id: instanceId, machine_id: machineId } = agent;
-    const moved = row !== null && row.machine_id !== machineId;
-    if (row !== null && (moved || this.stale.has(instanceId))) {
+    const removed = row !== null && (row.machine_id !== machineId || this.isStale(row));
+    if (removed) {
       await this.sandboxes.destroy({ instanceId, machineId: row.machine_id });
     }
-    const runtime = { instance_id: instanceId, machine_id: machineId, creation: row?.creation ?? newId("rt") };
-    if (row?.state !== "running" || moved) {
+    const kept = removed ? null : row;
+    const runtime = { instance_id: instanceId, machine_id: machineId, creation: kept?.creation ?? newId("rt") };
+    if (kept?.state !== "running") {
       await this.db.saveRuntime({ ...runtime, state: "starting" });
     }
     return runtime;
   }
 
-  /** The container in the pool of the machine the agent left, when it still runs and no change made it stale. */
+  /** The container in the pool of the machine the agent left, when it still runs and is not stale. */
   private async leftRunning(row: RuntimeRow): Promise<SandboxHandle | null> {
-    return row.state !== "running" || this.stale.has(row.instance_id)
+    return row.state !== "running" || this.isStale(row)
       ? null
       : this.sandboxes.connectRunning({ instanceId: row.instance_id, machineId: row.machine_id });
   }
@@ -213,9 +219,14 @@ export class InstanceRuntimes {
     const rows = (await this.db.listRuntimes()).filter((row) =>
       "machineId" in changed ? row.machine_id === changed.machineId : row.agent_id === changed.agentId);
     for (const { instance_id: instanceId } of rows) {
-      this.stale.add(instanceId);
-      logOperationFailure(await this.stopUnlessClaimed(instanceId));
+      await this.replaceInstance(instanceId);
     }
+  }
+
+  /** Stops the instance now, or once its generation ends when it has one: its next start has a new container. */
+  async replaceInstance(instanceId: string): Promise<void> {
+    this.stale.add(instanceId);
+    logOperationFailure(await this.stopUnlessClaimed(instanceId));
   }
 
   /** An instance whose generation ended: it stops when a change meanwhile no longer fits it, and counts down to its idle stop otherwise. */

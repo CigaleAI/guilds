@@ -173,6 +173,7 @@ async function liveSubscriptionTurn(
       events,
       machines: null as never,
       mcp,
+      memory: { claimKill: async () => null },
       attachments: null,
     });
     const gen = {

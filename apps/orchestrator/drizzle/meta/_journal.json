@@ -302,6 +302,13 @@
       "when": 1797620400000,
       "tag": "0043_drop_machine_slots",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797624000000,
+      "tag": "0044_runtime_memory_kills",
+      "breakpoints": true
     }
   ]
 }

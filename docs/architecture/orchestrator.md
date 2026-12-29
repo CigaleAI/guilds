@@ -954,6 +954,27 @@ A running instance no generation has gets an idle timer. Startup fails
 when the containers cannot be listed, or when one that names no instance
 cannot be removed: it mounts every home of its machine.
 
+At the end of each generation, and every minute once the containers are
+settled, `MemoryPressure` (`generation/memory-pressure.ts`) looks for
+processes the kernel ended for memory
+([When memory runs out](../concepts/machines.md#when-memory-runs-out)).
+It runs a command in the container that prints the container's own
+cgroup files under `/sys/fs/cgroup` (`sandbox/memory.ts`), so it needs
+nothing of the host:
+
+| Read | Used for |
+| --- | --- |
+| `oom_kill` in `memory.events` | the processes ended in this container, whichever limit was reached |
+| `oom` in `memory.events` | how often this container's own ceiling was the limit: above 0, the cause is the ceiling, and otherwise the pool |
+| `memory.max`, `memory.peak` | the ceiling and the most memory held, for the message. Files the container cached count in the peak, so a peak at the ceiling does not say the ceiling was the cause |
+
+`instance_runtimes.memory_kills` holds the count last noticed. The count
+is raised in one statement, for the row's `creation` alone, and only the
+caller that raises it reports: two looks at once report once, and a
+restarted orchestrator reports what is new. The container is then
+replaced as one a change no longer fits. A look that does not go through
+is logged as `memory.check`, and the next one finds what it missed.
+
 ### The CDP bridge
 
 Each container runs `execd`, the command daemon, which runs its
@@ -1072,8 +1093,8 @@ harness after the snapshot's `max_turn_minutes`, gives Claude Code
 the snapshot's `max_steps` as `--max-turns`
 (`HARNESS_TAKES_MAX_TURNS`), records `generation.max_steps` when it
 stops there, and ends with `harness.start`, `harness.failed`,
-`harness.lost`, `harness.unresponsive`, or `harness.timed_out` when it
-does not exit cleanly. A turn offered a tool whose harness never
+`harness.out_of_memory`, `harness.lost`, `harness.unresponsive`, or
+`harness.timed_out` when it does not exit cleanly. A turn offered a tool whose harness never
 listed or called one on its grant (`harnessNeverConnected`) records
 `harness.mcp_unconnected` first, however it ends but a cancel. The server runs the harness's calls through
 `ToolCalls.executeHarnessCall`, one at a time per grant; a call past

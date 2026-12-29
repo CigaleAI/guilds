@@ -162,6 +162,33 @@ replaces the containers it affects: an idle one stops at once, and one
 that generates stops when its generation ends. The next work starts a
 new one. A secret change replaces none.
 
+### When memory runs out
+
+An instance has a ceiling of its own, and the instances of one machine
+share the machine's memory. When either is full, the kernel ends a
+process of the instance: a command, a browser page, or the coding
+harness. The container stays up, and one full machine can cost several
+instances a process.
+
+The orchestrator looks for this in every running instance at the end of
+each generation and every minute. When it finds one:
+
+- The run whose generation the container last ran shows it, with whose
+  limit was reached: "a process of this agent was stopped for memory:
+  the instance reached its 2 GiB ceiling", or "its machine build reached
+  its limit". The generation goes on, unless the process was its
+  harness.
+- The instance's container is replaced: an idle instance stops at once,
+  and one that generates stops when its generation ends. The next work
+  starts a new container, with the home as it was.
+
+The container tells how many processes it lost, and not which. Any of
+them can be one the container needs, so every container that lost one is
+replaced.
+
+An instance that reaches its own ceiling needs lighter work. A machine
+that reaches its limit needs more memory, or fewer agents at work on it.
+
 ### Trust between agents
 
 Commands run as root in the instance's own container. It mounts the
@@ -173,7 +200,7 @@ command daemon refuses a request without that container's token
 
 What agents on one machine share is its CPU and memory. When they
 together reach the machine's memory, the kernel ends a process of one of
-them. So an agent can slow another on its machine, or cost it a process.
+them ([When memory runs out](#when-memory-runs-out)). So an agent can slow another on its machine, or cost it a process.
 An operator cannot place an agent on a machine that hosts an agent of a
 guild they cannot see
 ([Security register](../architecture/security-register.md#sec-26--a-member-could-place-an-agent-beside-a-private-guilds-agents)).
@@ -259,6 +286,7 @@ The recipe apply preview has the same picker, and warns the same way
 | Resize | refused below the minimum of an agent on it; replaces its instances' containers |
 | Idle stop | per instance, 5 minutes after its last generation or tab input |
 | Stop | refused while the instance generates |
+| A process stopped for memory | shown on the run; the instance's container is replaced once it is free |
 | Change of machine | takes effect at each instance's next start; no home moves |
 
 ## Reference
@@ -444,6 +472,10 @@ identity does not go, or the machine's pool is not in place.
 | `running` | the container runs |
 | `stopping` | written before the container is removed |
 | `unknown` | a start or a stop failed, and the container is still to be looked at |
+
+The row's `memory_kills` counts the processes of its container noticed
+ended for memory, from 0 for each `creation`. A start removes a container
+whose count is not 0 and creates another.
 
 An instance without a row is stopped. The orchestrator compares the
 rows with the containers of its host at startup and every minute

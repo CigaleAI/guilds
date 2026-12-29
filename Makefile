@@ -46,7 +46,7 @@ COMPOSE_ALL := $(COMPOSE) -f $(CORE)/docker-compose.yml $(EXTENSION_COMPOSE_FILE
 contract: contract-opensandbox contract-model
 
 contract-opensandbox:
-	RUN_OPENSANDBOX_CONTRACT=1 pnpm --filter @guildsrun/orchestrator exec node --import tsx --test test/contract/opensandbox.test.ts test/contract/coding.test.ts
+	RUN_OPENSANDBOX_CONTRACT=1 pnpm --filter @guildsrun/orchestrator exec node --import tsx --test test/contract/opensandbox.test.ts test/contract/coding.test.ts test/contract/memory.test.ts
 
 contract-model:
 	@if [ ! -f .env ]; then echo "MODEL_CONTRACT_MODEL and MODEL_CONTRACT_API_KEY are required in .env"; exit 1; fi

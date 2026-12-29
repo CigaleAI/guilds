@@ -79,6 +79,21 @@ export function harnessTurnFailure(
   );
 }
 
+/** What a CLI that SIGKILL ended exits with: as the supervisor waits for it, and as a shell it runs in says it. */
+const KILLED_EXIT_CODES: ReadonlySet<number> = new Set([-9, 137]);
+
+/** Whether the turn's CLI was ended from outside: it exited on SIGKILL, or its supervisor went without recording how. */
+export function isCliKilled(ending: HarnessTurnEnding): boolean {
+  const code = ending.result?.exit_code ?? null;
+  return ending.settled === "exited" && (code === null || KILLED_EXIT_CODES.has(code));
+}
+
+/** The run error of a turn of `gen` whose CLI the kernel ended for memory; `cause` says whose limit was reached. */
+export function outOfMemoryTurnFailure(gen: SubscriptionGeneration, cause: string): HarnessTurnError {
+  const label = HARNESS_INFO[gen.snapshot.harness].label;
+  return new HarnessTurnError("harness.out_of_memory", `${label} was stopped for memory: ${cause}`);
+}
+
 /**
  * The run error of a turn of `gen` whose harness never connected to the guild's tools it was
  * offered, and so ran without them; its log, at `logPath`, holds what the harness did instead.
