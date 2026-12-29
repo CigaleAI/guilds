@@ -312,7 +312,8 @@ export type DetachRefusal = "missing" | "primary" | "video_pending";
  * complete, each that ended in failure counted in its guild's daily usage; the routines that name
  * it are paused with the reason and the instance kept as history; the pending wake-ups of its runs
  * are cancelled `instance_removed`; its runs lose their instance, keeping its ordinal; and it
- * becomes `removing`. Refused while a run of it has a video job `pending` or `settled`.
+ * becomes `removing`. An instance left `provisioning` has none of these and only changes state.
+ * Refused while a run of it has a video job `pending` or `settled`.
  */
 export async function detachInstance(
   db: Queryable,
@@ -322,7 +323,7 @@ export async function detachInstance(
 ): Promise<DetachRefusal | null> {
   return withTransaction(db, async (client) => {
     const locked = await client.query<{ id: string; ordinal: number }>(
-      `SELECT id, ordinal FROM agent_instances WHERE agent_id = $1 AND id = $2 AND state IN ('ready', 'removing') FOR UPDATE`,
+      `SELECT id, ordinal FROM agent_instances WHERE agent_id = $1 AND id = $2 AND state IN ('provisioning', 'ready', 'removing') FOR UPDATE`,
       [agentId, instanceId],
     );
     const instance = locked.rows[0];

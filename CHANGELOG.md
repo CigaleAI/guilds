@@ -8,6 +8,11 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Fixed.** Adding an instance whose home can't be made no longer leaves
+an instance that holds its ordinal and machine slot until the next
+start. The failed add is discarded, and a repeat at the same ordinal
+adds it. An instance left `provisioning` can be removed.
+
 **Fixed.** An agent's **Chat** shows the final reply, or the failed tool
 call, of a run that finishes quickly or whose live stream falls silent,
 and stops showing it as running, without reloading the page.

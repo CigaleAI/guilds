@@ -215,6 +215,11 @@ stay on their own instance. A box allows one instance per agent unless
 `MAX_INSTANCES_PER_AGENT` allows more, up to 8
 ([Configure](../operations/configure.md)).
 
+An add that fails after its instance is recorded, such as a home that
+can't be made, is discarded: its ordinal and machine slot are free for
+a repeat. If the discard fails too, the instance stays `provisioning`
+until it is removed or the orchestrator next starts.
+
 ## In the app
 
 ### Sidebar

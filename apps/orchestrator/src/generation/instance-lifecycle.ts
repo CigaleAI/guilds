@@ -84,7 +84,9 @@ export class InstanceLifecycle {
 
   /**
    * Adds an instance at `ordinal`: its row `provisioning` in the lowest free slot, then its home
-   * made empty, then `ready`, and waiters signalled. A repeat at a taken ordinal is 409.
+   * made empty, then `ready`, and waiters signalled. A repeat at a taken ordinal is 409. An add
+   * that fails once its row is in is discarded, home then row, so its ordinal and slot are free
+   * for a repeat; one whose discard fails too stays `provisioning` for a removal or the next boot.
    */
   async add(agentId: string, ordinal: number, caps: InstanceCaps, copyLogins = false): Promise<AddedInstance> {
     if (!Number.isInteger(ordinal) || ordinal < 2 || ordinal > 8) {
@@ -102,21 +104,37 @@ export class InstanceLifecycle {
         throw new RunRequestError(status, message);
       }
       const added = result.instance;
-      await machines.prepareInstanceHome(agent, added.id);
       generations.holdInstance(added.id);
-      let logins: AddedInstance["logins"] = "none";
       try {
+        await machines.prepareInstanceHome(agent, added.id);
+        let logins: AddedInstance["logins"] = "none";
         if (copyLogins && agent.config.browser === true) {
           const failure = await this.copyPrimaryProfile(agent, added);
           logOperationFailure(failure);
           logins = failure === null ? "copied" : "failed";
         }
         await db.setInstanceState(added.id, "ready");
+        return { ...added, state: "ready", logins };
+      } catch (error) {
+        logOperationFailure(await this.discard(agent, added));
+        throw error;
       } finally {
         generations.releaseInstance(added.id);
       }
-      return { ...added, state: "ready", logins };
     });
+  }
+
+  /** Discards an instance whose add failed, its home then its row; returns the failure that stopped it. */
+  private async discard(agent: AgentRow, added: InstanceRow): Promise<OperationFailure | null> {
+    try {
+      return await this.finishRemoval(agent, added.id, added.machine_slot);
+    } catch (error) {
+      return {
+        message: "instance discard failed",
+        fields: { agent_id: agent.id, instance_id: added.id, machine_id: added.machine_id, operation: "instance.add" },
+        error,
+      };
+    }
   }
 
   /**
@@ -195,8 +213,8 @@ export class InstanceLifecycle {
   }
 
   /**
-   * Removes an idle instance other than the primary: held, its runs detached and its routines
-   * paused in one transaction, then its processes stopped and its home removed, then its row. A
+   * Removes an idle instance other than the primary, one left `provisioning` by a failed add
+   * included: held, its runs detached and its routines paused in one transaction, then its processes stopped and its home removed, then its row. A
    * stop that is not proven, or a home that is not removed, is 503, the instance left `removing`
    * with its row and slot: a repeat or the next boot retries the removal, and nothing else does.
    * A repeat after the row went is 404.
