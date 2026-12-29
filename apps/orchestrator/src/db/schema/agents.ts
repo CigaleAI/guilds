@@ -212,6 +212,8 @@ export type RunHarnessTurn = {
   harness: Harness;
   session_id: string | null;
   log_path: string;
+  /** Set from before the CLI's start is asked until what came of it is known: it may start yet. */
+  launching?: true;
 };
 
 /** A note a run's task inlines, as the run's agent read it when the run started. */

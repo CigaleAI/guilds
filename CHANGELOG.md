@@ -170,7 +170,8 @@ again.
 **Fixed.** A subscription agent's harness that was not seen to stop, as
 one a restart cut off on a host that does not answer, shares its home
 with no later turn: its container is replaced before the instance's next
-one ([The container](docs/concepts/machines.md#the-container)).
+one. A turn whose start fails has its harness stopped too, since it may
+have started all the same ([The container](docs/concepts/machines.md#the-container)).
 
 **Fixed.** An agent is not placed on a machine beside an agent of a guild
 the caller cannot see when the two are placed at the same time

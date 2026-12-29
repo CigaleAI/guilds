@@ -240,7 +240,8 @@ Run reconciliation:
    harness's own tools without one. The container is
    [retired](../concepts/machines.md#the-container) when the harness was
    not seen to stop: its host could not be read, it could not be reached,
-   or the read of the log or the stop did not go through
+   the read of the log or the stop did not go through, or the turn was
+   `launching` and has no state there, so its CLI may start yet
 3. append interruption tool results for unresolved committed tool
    calls
 4. leave direct runs, and runs an operator resumed, active and
@@ -1189,8 +1190,12 @@ through `events.commitMessage`: one parser per CLI
 `generation/parse-cursor.ts`, `generation/parse-antigravity.ts`) and
 the steps the turn's reader from `HARNESS_TURN_STEPS` makes of its
 events (`generation/harness-rows.ts`), the reply holding the turn's usage
-at `cost_source: subscription`. It keeps the session in
-`metadata.harness_turn` for the next generation to resume, stops the
+at `cost_source: subscription`. It records the turn in
+`metadata.harness_turn` before it asks for the start, and keeps the
+session there for the next generation to resume. Whichever way a turn
+ends once its start was asked, other than by the CLI's exit, the loop
+stops the harness, and retires the container unless the stop is
+confirmed. It stops the
 harness after the snapshot's `max_turn_minutes`, gives Claude Code
 the snapshot's `max_steps` as `--max-turns`
 (`HARNESS_TAKES_MAX_TURNS`), records `generation.max_steps` when it

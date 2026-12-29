@@ -543,8 +543,12 @@ under the call id `turn_<generation>_<run id>`
    and Antigravity have no such limit, so `max_turn_minutes` and
    `max_tool_calls` bound their turns. A run whose `metadata.harness_turn` holds a session resumes
    it; a new run starts a new session. The run records
-   `metadata.harness_turn` at the start and again once the CLI reports
-   its session. The generation's grant on the orchestrator's MCP server
+   `metadata.harness_turn` before `start` is asked, with `launching`,
+   again without it once `start` answered, and once the CLI reports
+   its session. A `start` that fails may have started the CLI all the
+   same, as when its answer is lost: the harness gets `stop`, and the
+   container is [retired](machines.md#the-container) unless the CLI was
+   seen to exit, or `start` answered with a refusal and left nothing. The generation's grant on the orchestrator's MCP server
    opens before the start: the CLI is given its URL and token for that
    one call
    ([The MCP server](../tools-and-connectors/tools-in-a-run.md#the-mcp-server)).
@@ -590,10 +594,10 @@ under the call id `turn_<generation>_<run id>`
 
 | Operation | Cause |
 | --- | --- |
-| `harness.start` | `start` failed: "`<Harness>` did not start: `<reason>`" |
+| `harness.start` | `start` failed: "`<Harness>` did not start: `<reason>`"; the harness got `stop`, since it may have started all the same |
 | `harness.failed` | the CLI exited otherwise, or its turn ended in error: "`<Harness>`'s turn failed (`<detail>`)", the detail the most telling of the CLI's error, its stderr's last lines, or its exit code |
 | `harness.out_of_memory` | the kernel ended the CLI for memory: "`<Harness>` was stopped for memory: `<whose limit was reached>`" ([Memory](#a-process-stopped-for-memory)) |
-| `harness.lost` | a poll found the turn's state gone, or the CLI exited and its result could not be read |
+| `harness.lost` | a poll found the turn's state gone, and the container is retired, or the CLI exited and its result could not be read |
 | `harness.unresponsive` | three polls in a row failed; the harness got `stop` |
 | `harness.timed_out` | the turn ran its snapshot's `max_turn_minutes`: "`<Harness>` was stopped after `<minutes>` minutes."; the harness got `stop` |
 | `generation.max_steps` | Claude Code ended its turn at its `max_steps` model calls: "max_steps reached". The run stays open, as a model's run does at the limit |
@@ -652,8 +656,9 @@ leaves the reply with no `usage` and `usage_extent: "none"`.
 | Cursor | the `result` event's `usage`: `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens` | the invocation's; input counts the cache's reads and writes | none: its events carry no usage before `result` |
 | Antigravity | the `result` event's `usage`: `input_tokens`, `output_tokens`, `cache_read_tokens` | the conversation's total less what the run's earlier Antigravity replies recorded, as Codex's; input counts the cache's reads | each `agent_response` step's `usage` once the step is done, in the same fields |
 
-`metadata.harness_turn` holds `call_id`, `generation`, `harness`, `session_id`, and
-`log_path`. The turn's raw log stays at `log_path` in the agent's home,
+`metadata.harness_turn` holds `call_id`, `generation`, `harness`, `session_id`,
+`log_path`, and `launching`, true while what came of the CLI's `start` is
+not known. The turn's raw log stays at `log_path` in the agent's home,
 `.runs/<run id>/turn_<generation>_<run id>.harness.jsonl`
 ([Agent home](agent-home.md)). A turn in repositories that changed
 one appends an entry to `metadata.turn_changes`
@@ -895,7 +900,8 @@ CLI's report of the whole turn when the CLI finished it, else its
 model calls' as `partial`, else `usage_extent: "none"`
 ([Harness turns](#harness-turns)). A turn whose instance is stopped
 has no log read and records no reply. When the container runs, or may,
-and the CLI was not seen to stop, the container is
+and the CLI was not seen to stop, or the turn was `launching` and has no
+state there yet, the container is
 [retired](machines.md#the-container): the instance's next generation has
 a new one, on the same home.
 

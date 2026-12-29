@@ -31,3 +31,6 @@ export class SandboxCommandError extends Error {
     this.name = "SandboxCommandError";
   }
 }
+
+/** A refusal a sandbox helper answered with: its op ended, so nothing of it is still to come. */
+export class HelperRefusedError extends SandboxCommandError {}

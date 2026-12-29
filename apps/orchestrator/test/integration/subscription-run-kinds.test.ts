@@ -20,13 +20,14 @@ import { NotesStore } from "../../src/notes/store.js";
 import { agentSchedules } from "../../src/schedules/service.js";
 import { agentScripts } from "../../src/scripts/catalog.js";
 import { connect } from "../../src/seed/connect.js";
-import { answerOps } from "../helpers/code-sandbox.js";
+import { answerOps, loseAnswer } from "../helpers/code-sandbox.js";
 import { HEX_MASTER_KEY, tempDir } from "../helpers/env.js";
 import { templatesRoot } from "../helpers/fixtures.js";
 import { FakeSandboxes } from "../helpers/generation.js";
 import { HANG, mcpLine, RECORDED_SESSION, recordedEvents, stubCliSandbox, stubsRunning } from "../helpers/harness-cli.js";
 import { codeDefaultMachine } from "../helpers/machines.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
+import { until } from "../helpers/until.js";
 
 // Each way a run starts, driven through its edge for a Claude Code subscription agent against the
 // stand-in CLI: an operator's message with an image, a group delivery, a routine's firing, a
@@ -56,6 +57,7 @@ let app: FastifyInstance;
 let listener: FastifyInstance;
 let loop: GenerationLoop;
 let stub: ReturnType<typeof stubCliSandbox>;
+let sandboxes: FakeSandboxes;
 
 before(async () => {
   process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
@@ -68,7 +70,7 @@ before(async () => {
   const attachments = attachmentService(db, new MemoryBlobStore());
   stub = stubCliSandbox("claude", recordedEvents("claude-code"));
   answerOps(stub.sandbox, { check: { installed: true, version: "9.9.9 (stub)", credential: "secret" } });
-  const sandboxes = new FakeSandboxes();
+  sandboxes = new FakeSandboxes();
   sandboxes.container = stub.sandbox;
   const port = await freePort();
   loop = generationLoop(
@@ -180,6 +182,26 @@ test("an image attached to a message is named to the harness as a file in the ag
   const home = await loop.machines.agentWorkspace(agent);
   assert.ok(typeof home === "string");
   assert.ok(!existsSync(path.join(home, ...relative.split("/"))), "the image leaves the agent's home once the turn ends");
+});
+
+test("a turn whose launch went through and never answered leaves no harness running, and the next message has a turn", { timeout: 120_000 }, async () => {
+  const { agentId } = await subscriber("kinds-lost-launch");
+  const before = stub.calls().length;
+  stub.replay([INIT!, HANG]);
+  loseAnswer(stub.sandbox, "start", () => until("the CLI started", () => stub.calls().length > before));
+  const created = await app.inject({ method: "POST", url: `/api/agents/${agentId}/runs`, headers: HEADERS, payload: { message: "Tidy the notes." } });
+  assert.equal(created.statusCode, 202, created.body);
+  const runId = String(created.json().id);
+  const failed = await settled(runId);
+  assert.deepEqual(failed.errors.map((error: { operation: string }) => error.operation), ["harness.start"]);
+  assert.equal(stubsRunning(stub.bin), false, "what the launch started was stopped");
+  assert.ok(!sandboxes.destroyed.includes(agentId), "the container is used again: its harness was seen to exit");
+
+  stub.replay([INIT!, ...REPLY]);
+  const next = await app.inject({ method: "POST", url: `/api/runs/${runId}/messages`, headers: HEADERS, payload: { content: "Go on." } });
+  assert.equal(next.statusCode, 202, next.body);
+  assert.equal((await settled(runId)).errors.length, 1, "the next turn adds no error");
+  assert.equal(stub.calls().at(-1)?.stdin, "Tidy the notes.\n\nGo on.", "the message the failed turn was given is given again");
 });
 
 test("a group delivery runs a new session on the chat's latest messages, and the agent posts with group_post", { timeout: 120_000 }, async () => {

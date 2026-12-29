@@ -5,7 +5,7 @@ import { isJsonObject, isObjectNode, type JsonObject } from "../lib/json.js";
 import { stderrOf, stdoutOf, type CommandResult } from "../sandbox/sdk.js";
 import { executeCommand } from "./shell.js";
 import type { ToolHooks, ToolRun } from "./types.js";
-import { SandboxCommandError, ToolLimitError } from "./errors.js";
+import { HelperRefusedError, SandboxCommandError, ToolLimitError } from "./errors.js";
 
 // The sandbox helpers the orchestrator runs on an agent's machine: `guilds-code` for its
 // repositories and sizes, `guilds-harness` for its harness. The orchestrator never opens a
@@ -84,7 +84,7 @@ async function requestFileCommand(run: ToolRun, helper: string, request: SentReq
   return `python3 ${helper} @${requestPath}`;
 }
 
-/** The helper's result from its envelope; throws with its error text, or with stderr when it printed no envelope. */
+/** The helper's result from its envelope; throws `HelperRefusedError` with its error text, or with stderr when it printed no envelope. */
 function helperResult(execution: CommandResult): CodeResult {
   let envelope: HelperEnvelope;
   try {
@@ -94,7 +94,7 @@ function helperResult(execution: CommandResult): CodeResult {
     throw new SandboxCommandError(`code helper failed${detail ? `: ${detail}` : ""}`);
   }
   if (!envelope.ok) {
-    throw new SandboxCommandError(envelope.error ?? "code helper failed");
+    throw new HelperRefusedError(envelope.error ?? "code helper failed");
   }
   return { text: envelope.text, meta: envelope.meta };
 }

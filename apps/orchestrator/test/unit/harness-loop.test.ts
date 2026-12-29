@@ -7,9 +7,9 @@ import { attachmentHomePath, harnessTurnPrompt, runAttachments } from "../../src
 import { configSnapshot } from "../../src/generation/snapshot.js";
 import { INTERRUPTED_CONTENT } from "../../src/generation/tool-calls.js";
 import type { MessageRow } from "../../src/db/runs.js";
-import type { AttachmentRef, ResolvedAgentConfig } from "../../src/db/schema/index.js";
+import type { AttachmentRef, ResolvedAgentConfig, RunHarnessTurn } from "../../src/db/schema/index.js";
 import { memoryReport } from "../helpers/container-memory.js";
-import { answerOps, sandboxHelperRequest, type HostCodeSandbox } from "../helpers/code-sandbox.js";
+import { answerOps, loseAnswer, sandboxHelperRequest, type HostCodeSandbox } from "../helpers/code-sandbox.js";
 import { tempDir } from "../helpers/env.js";
 import { AGENT_CONFIG, agentRow, FakeDB, FakeSandboxes, makeLoop } from "../helpers/generation.js";
 import { toolFixture } from "../helpers/toolbox.js";
@@ -410,21 +410,23 @@ describe("a subscription agent's generation runs a turn of its harness", () => {
   });
 
   test("a turn whose state is gone ends the generation with harness.lost", async () => {
-    const { loop, sandbox, errors } = await subscriptionLoop(recordedEvents("claude-code"));
+    const { loop, db, sandbox, errors } = await subscriptionLoop(recordedEvents("claude-code"));
     answerOps(sandbox, { poll: { missing: true } });
     await loop.generator.generate("r_1", 1);
     assert.equal(errors().at(-1)?.operation, "harness.lost");
+    assert.equal(db.runtimes.get("a_1")?.retired, true, "nothing says that its harness ended");
     assert.match(String(errors().at(-1)?.message), /^Claude Code's state is gone: its container restarted/);
   });
 
-  test("a CLI that does not start ends the generation with harness.start", async () => {
-    const { loop, sandbox, errors, calls, rows } = await subscriptionLoop(recordedEvents("claude-code"));
+  test("a CLI that does not start ends the generation with harness.start, its container kept", async () => {
+    const { loop, db, sandbox, errors, calls, rows } = await subscriptionLoop(recordedEvents("claude-code"));
     failOp(sandbox, "start", "claude is not installed in this image");
     await loop.generator.generate("r_1", 1);
     assert.equal(errors().at(-1)?.operation, "harness.start");
     assert.match(String(errors().at(-1)?.message), /^Claude Code did not start: claude is not installed in this image$/);
     assert.equal(calls().length, 0);
     assert.equal(rows().length, 0);
+    assert.equal(db.runtimes.get("a_1")?.retired, false, "a refused start leaves nothing running");
   });
 
   test("a harness without a credential fails at start, as a coding agent's does", async () => {
@@ -569,12 +571,86 @@ describe("the container of a harness that was not seen to stop", () => {
 
   test("is retired when a turn of this process fails with its harness still running", async () => {
     const { loop, db, sandbox } = await subscriptionLoop([...recordedEvents("claude-code").slice(0, 2), HANG]);
-    db.mergeRunMetadata = async () => {
-      throw new Error("the database is away");
+    const merge = db.mergeRunMetadata.bind(db);
+    db.mergeRunMetadata = async (runId, extra, now) => {
+      if ((extra as { harness_turn?: RunHarnessTurn }).harness_turn?.launching !== true) throw new Error("the database is away");
+      await merge(runId, extra, now);
     };
     failOp(sandbox, "stop", "the sandbox is not answering");
     await loop.generator.generate("r_1", 1);
     assert.equal(db.runtimes.get("a_1")?.retired, true);
+    loop.runtimes.cancelTimers();
+  });
+});
+
+describe("a launch whose answer is lost", () => {
+  /** A loop whose next launch runs and never answers, its CLI at work until it is stopped, and the run's record of its turn. */
+  const lostLaunch = async () => {
+    const lost = await subscriptionLoop([...recordedEvents("claude-code").slice(0, 2), HANG]);
+    loseAnswer(lost.sandbox, "start", () => until("the CLI started", () => lost.calls().length > 0));
+    return { ...lost, turn: () => (lost.db.run.metadata as { harness_turn?: RunHarnessTurn }).harness_turn };
+  };
+
+  test("has its harness stopped, and its container kept once the harness was seen to exit", async () => {
+    const { loop, db, errors, calls, bin, turn } = await lostLaunch();
+    await loop.generator.generate("r_1", 1);
+    assert.deepEqual(errors().map((error) => [error.operation, error.message]), [
+      ["harness.start", "Claude Code did not start: the connection ended before the answer"],
+    ]);
+    assert.deepEqual([calls().length, stubsRunning(bin)], [1, false]);
+    assert.equal(db.runtimes.get("a_1")?.retired, false);
+    assert.deepEqual([turn()?.call_id, turn()?.launching], ["turn_1_r_1", undefined]);
+    loop.runtimes.cancelTimers();
+  });
+
+  test("has its container retired when the stop does not go through", async () => {
+    const { loop, db, sandbox } = await lostLaunch();
+    failOp(sandbox, "stop", "the sandbox is not answering");
+    await loop.generator.generate("r_1", 1);
+    assert.equal(db.runtimes.get("a_1")?.retired, true);
+    loop.runtimes.cancelTimers();
+  });
+
+  test("has its container retired when the stop finds no turn: it may start yet", async () => {
+    const { loop, db, sandbox, calls } = await subscriptionLoop(recordedEvents("claude-code"));
+    const run = sandbox.commands.run;
+    sandbox.commands.run = async (command, opts) => {
+      if (sandboxHelperRequest(sandbox, command)?.op === "start") throw new SandboxError("the container does not answer");
+      return run(command, opts);
+    };
+    await loop.generator.generate("r_1", 1);
+    assert.deepEqual([calls().length, db.runtimes.get("a_1")?.retired], [0, true]);
+    loop.runtimes.cancelTimers();
+  });
+
+  test("is on the run's record from before it is asked, until it is answered", async () => {
+    const { loop, db, sandbox } = await subscriptionLoop(recordedEvents("claude-code"));
+    const turn = () => (db.run.metadata as { harness_turn?: RunHarnessTurn }).harness_turn;
+    const asked: Array<RunHarnessTurn | undefined> = [];
+    const run = sandbox.commands.run;
+    sandbox.commands.run = async (command, opts) => {
+      if (sandboxHelperRequest(sandbox, command)?.op === "start") asked.push(turn());
+      return run(command, opts);
+    };
+    await loop.generator.generate("r_1", 1);
+    assert.deepEqual(asked, [{
+      call_id: "turn_1_r_1", generation: 1, harness: "claude-code", session_id: null, log_path: ".runs/r_1/turn_1_r_1.harness.jsonl", launching: true,
+    }]);
+    assert.equal(turn()?.launching, undefined);
+  });
+
+  test("and lost with the orchestrator has its container retired at boot when the turn has no state there, once", async () => {
+    const { loop, db } = await subscriptionLoop(recordedEvents("claude-code"));
+    const launching = { call_id: "turn_1_r_1", generation: 1, harness: "claude-code", session_id: "s_1", log_path: ".runs/r_1/turn_1_r_1.harness.jsonl", launching: true };
+    Object.assign(db.run, { instance_id: "a_1", metadata: { harness_turn: launching } });
+    await loop.runtimes.start(agentRow());
+    await loop.reconcile();
+    assert.equal(db.runtimes.get("a_1")?.retired, true);
+    const { launching: _launching, ...ended } = launching;
+    assert.deepEqual((db.run.metadata as { harness_turn?: RunHarnessTurn }).harness_turn, ended);
+    await loop.runtimes.start(agentRow());
+    await loop.reconcile();
+    assert.equal(db.runtimes.get("a_1")?.retired, false, "the container that took its place is kept");
     loop.runtimes.cancelTimers();
   });
 });
