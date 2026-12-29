@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { daemonToken } from "../../src/sandbox/daemon-token.js";
 import { machineMetadata, RunSandboxes, type MachineSpec } from "../../src/sandbox/index.js";
 import {
   listSandboxes,
@@ -11,6 +12,7 @@ import {
 import { tempDir } from "../helpers/env.js";
 
 const IMAGE = "agent-runtime:0.4";
+const API_KEY = "test";
 const MACHINE: MachineSpec = { id: "mach_1", orgId: "org_1", box: "standard", cpu: 1, memoryMib: 2048 };
 
 /** `count` sandboxes labelled `metadata`, the newest first, as the server lists them: `<prefix>_<count>` to `<prefix>_1`. */
@@ -58,14 +60,14 @@ async function serverRunning(running: SandboxInfo[]) {
     },
   });
   const sandboxes = new RunSandboxes(
-    { url: "http://opensandbox:8080", apiKey: "test", image: IMAGE, workspaceRoot: tempDir("guilds-listing-") },
+    { url: "http://opensandbox:8080", apiKey: API_KEY, image: IMAGE, workspaceRoot: tempDir("guilds-listing-") },
     { sdk },
   );
   await sandboxes.start();
   return { sandboxes, killed, connected };
 }
 
-const ONE_MACHINE = newestFirst("sbx", 250, machineMetadata(MACHINE, { image: IMAGE }));
+const ONE_MACHINE = newestFirst("sbx", 250, machineMetadata(MACHINE, { image: IMAGE, token: daemonToken(API_KEY, MACHINE.id) }));
 
 test("ensure keeps a machine's oldest container and kills every other, on whichever page each is", async () => {
   const { sandboxes, killed } = await serverRunning(ONE_MACHINE);
