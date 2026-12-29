@@ -89,7 +89,9 @@ generates, and 503 when its container stays, for a repeat to finish.
   `RuntimeKey`, and `destroy` returns once the container is gone.
   `fits`, `listContainers` and `removeContainer` are new. A provider says which
   machines it could not read (`unreadMachines`), and answers for an
-  instance whose host is gone for good as for a stopped one.
+  instance whose host is gone for good as for a stopped one. Core lists
+  once a pass, and neither a pass nor startup waits on a machine that was
+  not read.
   `removeContainer` returns `removed`, or `replaced` when another
   container has the listed one's sandbox id by then, which it leaves
   alone.

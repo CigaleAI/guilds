@@ -50,7 +50,7 @@ async function watched(runtimes: ContractRuntimes, machine: MachineSpec, seats: 
   const memory = new MemoryPressure({
     db,
     sandboxes: runtimes.sandboxes,
-    runtimes: { replaceInstance: async (instanceId) => void replaced.push(instanceId) },
+    runtimes: { replaceInstance: async (instanceId) => void replaced.push(instanceId), listReadRuntimes: async () => db.listRuntimes() },
     events: {
       recordError: async ({ runId }: RunGeneration, _operation, cause) => {
         shown.set(runId, [...(shown.get(runId) ?? []), cause instanceof Error ? cause.message : ""]);

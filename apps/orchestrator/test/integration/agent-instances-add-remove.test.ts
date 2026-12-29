@@ -76,7 +76,7 @@ async function setup(remote: boolean, place: { orgId: string; guildId: string } 
     assert.ok(agent);
     await runtimes.start(agent);
   };
-  return { agentId, root, sandboxes, generations, machines, lifecycle, home, start };
+  return { agentId, root, sandboxes, generations, runtimes, machines, lifecycle, home, start };
 }
 
 function newRun(runId: string, agentId: string, instanceId: InstanceId) {
@@ -205,6 +205,24 @@ for (const remote of [false, true]) {
     assert.equal((await getInstance(database.pool, agentId, kept.id))?.state, "ready", "an unrelated instance stays");
     assert.ok(existsSync(path.join(home(kept.id), "file")));
     assert.ok(await getInstance(database.pool, agentId, agentId), "the primary stays");
+  });
+
+  test(`a boot that cannot read an unfinished instance's host leaves it, asking nothing of the host, on ${where}`, async (t) => {
+    const { agentId, lifecycle, home, sandboxes, runtimes } = await setup(remote);
+    const removing = await lifecycle.add(agentId, 2, CAPS);
+    await setInstanceState(database.pool, removing.id, "removing");
+    sandboxes.unreadMachines = [removing.home_machine_id];
+    const stops = t.mock.method(sandboxes, "destroy");
+    await runtimes.reconcile();
+    await lifecycle.resumeAll();
+    assert.equal(stops.mock.callCount(), 0);
+    assert.equal((await getInstance(database.pool, agentId, removing.id))?.state, "removing");
+    assert.ok(existsSync(home(removing.id)));
+
+    sandboxes.unreadMachines = [];
+    await runtimes.reconcile();
+    await lifecycle.resumeAll();
+    assert.equal(await getInstance(database.pool, agentId, removing.id), null);
   });
 
   test(`a removal whose container does not stop keeps its home and its row removing until a boot stops it, on ${where}`, async () => {

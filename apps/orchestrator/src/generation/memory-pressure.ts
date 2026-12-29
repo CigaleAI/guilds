@@ -5,7 +5,7 @@
  * nothing in the container tells which process it was, so none that had one ended is used again.
  */
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
-import { getRuntime, listRuntimes, recordMemoryKills, type RuntimeRow } from "../db/runtimes.js";
+import { getRuntime, recordMemoryKills, type RuntimeRow } from "../db/runtimes.js";
 import type { InstanceId } from "../lib/instance-ids.js";
 import { within } from "../lib/within.js";
 import { memoryLabel } from "../machines/index.js";
@@ -26,7 +26,6 @@ const MEMORY_OPERATION = "memory.full";
 /** The db/ functions memory pressure is noticed through. */
 export type MemoryPressureDatabase = {
   getRuntime: BoundQuery<typeof getRuntime>;
-  listRuntimes: BoundQuery<typeof listRuntimes>;
   recordMemoryKills: BoundQuery<typeof recordMemoryKills>;
 };
 
@@ -34,7 +33,6 @@ export type MemoryPressureDatabase = {
 export function memoryPressureDatabase(db: Queryable): MemoryPressureDatabase {
   return {
     getRuntime: bindQuery(db, getRuntime),
-    listRuntimes: bindQuery(db, listRuntimes),
     recordMemoryKills: bindQuery(db, recordMemoryKills),
   };
 }
@@ -43,7 +41,7 @@ export function memoryPressureDatabase(db: Queryable): MemoryPressureDatabase {
 export type MemoryPressureServices = {
   db: MemoryPressureDatabase;
   sandboxes: Pick<GenerationSandboxes, "connectRunning">;
-  runtimes: Pick<InstanceRuntimes, "replaceInstance">;
+  runtimes: Pick<InstanceRuntimes, "replaceInstance" | "listReadRuntimes">;
   events: Pick<RunEventBus, "recordError">;
 };
 
@@ -146,9 +144,9 @@ export class MemoryPressure {
     }, kill);
   }
 
-  /** Checks every running instance, all at once, so one that does not answer holds up no other. */
+  /** Checks every running instance on the hosts the last reconciliation read, all at once, so one that does not answer holds up no other. */
   async checkRunning(): Promise<void> {
-    const running = (await this.services.db.listRuntimes()).filter((row) => row.state === "running");
+    const running = (await this.services.runtimes.listReadRuntimes()).filter((row) => row.state === "running");
     const failures = await Promise.all(running.map((row) => this.check(row.instance_id)));
     failures.forEach((failure) => logOperationFailure(failure, "warn"));
   }

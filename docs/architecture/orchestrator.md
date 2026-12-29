@@ -962,7 +962,12 @@ and compares them with the rows:
 | The one container the row records, running | the row is `running` |
 | Any other container of an instance | removed, and the row with it. One replaced since it was listed is left for the next pass |
 | A row without its container | the row is removed: the instance is stopped |
-| A row whose machine is on a host that could not be read | left as it is, whatever its state |
+| A row whose machine is on a host that could not be read | left as it is, whatever its state, for the pass that reads it |
+
+A pass lists the containers once. It settles an instance under that
+instance's lock, and only while its row still says what the pass read
+before the listing: one that started or stopped since is left to the
+next pass.
 
 The pass every minute then stops each instance that does not generate
 and whose container no longer
@@ -971,7 +976,16 @@ the restart cut off is first read from its container.
 
 A running instance no generation has gets an idle timer. Startup fails
 when the containers cannot be listed, or when one that names no instance
-cannot be removed: it mounts every home of its machine.
+cannot be removed: it mounts every home of its machine. `RunSandboxes`
+lists one host, so in core a sandbox server that does not answer fails
+startup. With a provider of several hosts, a host that does not answer is
+one whose machines were not read, and startup goes on without it:
+
+- The rest of a pass (the instances that no longer fit, and the look for
+  processes ended for memory) asks nothing of that host.
+- At startup, a deletion or a removal that a restart cut off there waits
+  for the next startup or a repeat, and a harness turn cut off there is
+  ended without its log.
 
 At the end of each generation, and every minute once the containers are
 settled, `MemoryPressure` (`generation/memory-pressure.ts`) looks for

@@ -173,9 +173,12 @@ export class AgentMachines {
     });
   }
 
-  /** The container of the instance `agent` was loaded as, as it runs; null when it is stopped. */
+  /**
+   * The container of the instance `agent` was loaded as, as the last reconciliation left it; null
+   * when it is stopped, or on a host that pass could not read.
+   */
   async runningSandbox(agent: AgentRow): Promise<SandboxHandle | null> {
-    return this.runtimes.connect(agent);
+    return this.runtimes.isUnread(agent.home_machine_id) ? null : this.runtimes.connect(agent);
   }
 
   /** Starts the agent's Chrome for a browser call, once a generation. */

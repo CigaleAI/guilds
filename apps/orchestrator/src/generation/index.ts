@@ -16,6 +16,7 @@ import { coreModelCredentials, type ModelCredentialsProvider } from "../llm/cred
 import type { NotesStore } from "../notes/store.js";
 import { errorMessage, errorName, writeLog } from "../observability/log.js";
 import { OPEN_POLICY, watchExecution, type OrgPolicy } from "../policy/index.js";
+import { SandboxError } from "../sandbox/sdk.js";
 import { agentSchedules, type Schedules } from "../schedules/service.js";
 import { agentScripts, type Scripts } from "../scripts/catalog.js";
 import { defaultGroupRouter } from "../typesafe/group.js";
@@ -415,9 +416,13 @@ export class GenerationLoop implements GroupRunner {
     }
   }
 
-  /** Finishes one recorded deletion; returns the failure that stopped it. */
+  /** Finishes one recorded deletion, unless the host of the agent's homes was not read; returns the failure that stopped it. */
   private async resumeDeletion(agentId: string): Promise<OperationFailure | null> {
     try {
+      const agent = await this.db.getAgent(agentId);
+      if (agent !== null && this.runtimes.isUnread(agent.home_machine_id)) {
+        throw new SandboxError("the host of the agent's homes could not be read");
+      }
       await this.deleteAgent(agentId);
       return null;
     } catch (error) {

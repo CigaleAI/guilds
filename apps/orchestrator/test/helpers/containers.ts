@@ -14,6 +14,8 @@ export abstract class FakeContainers {
   containers: RuntimeContainer[] = [];
   /** The machines whose host the provider cannot read. */
   unreadMachines: string[] = [];
+  /** How many times the containers were listed. */
+  listings = 0;
   /** What each start asked for, in order, a container kept included. */
   created: RuntimeSpec[] = [];
   /** Instances whose container went, in order. */
@@ -80,6 +82,7 @@ export abstract class FakeContainers {
   }
 
   async listContainers(): Promise<ContainerListing> {
+    this.listings += 1;
     const containers = this.containers.filter((item) => !this.unreadMachines.includes(item.machineId));
     return { containers, unreadMachines: this.unreadMachines };
   }

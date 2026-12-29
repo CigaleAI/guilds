@@ -51,7 +51,7 @@ export type InstanceLifecycleServices = {
   db: InstanceLifecycleDatabase;
   machines: Pick<AgentMachines, "prepareInstanceHome" | "removeInstanceHome" | "copyBrowserProfile">;
   generations: ActiveGenerations;
-  runtimes: Pick<InstanceRuntimes, "stop">;
+  runtimes: Pick<InstanceRuntimes, "stop" | "isUnread">;
 };
 
 const ADD_REFUSALS = {
@@ -313,6 +313,10 @@ export class InstanceLifecycle {
         return null;
       }
       const fields = { agent_id: instance.agent_id, instance_id: instance.id, machine_id: instance.machine_id };
+      if (this.services.runtimes.isUnread(instance.home_machine_id)) {
+        writeLog("warn", `instance left ${instance.state} waits for a boot that reads its host`, { ...fields, operation: `instance.${instance.state}` });
+        return null;
+      }
       writeLog("info", `instance left ${instance.state} is finished at boot`, { ...fields, operation: `instance.${instance.state}` });
       return await this.finishRemoval(agent, instance);
     } catch (error) {

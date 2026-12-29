@@ -461,6 +461,22 @@ describe("a turn lost with the orchestrator", () => {
   });
 });
 
+describe("a lost harness turn on a host the boot could not read", () => {
+  test("is not looked for there, its open call still interrupted", async (t) => {
+    const { loop, db, rows, sandboxes } = await subscriptionLoop(recordedEvents("claude-code"));
+    const call = { id: "toolu_01", type: "function", function: { name: "Read", arguments: "{}" } };
+    db.messages.push({ id: 3, seq: 2, payload: { role: "assistant", content: "", tool_calls: [call] }, metadata: { generation: 1, from_harness: "claude-code" }, created_at: new Date() });
+    db.run.metadata = { harness_turn: { call_id: "turn_1_r_1", generation: 1, harness: "claude-code", session_id: "s_1", log_path: ".runs/r_1/turn_1_r_1.harness.jsonl" } };
+    await loop.runtimes.start(agentRow());
+    sandboxes.unreadMachines = [agentRow().home_machine_id];
+    const connects = t.mock.method(sandboxes, "connectRunning");
+    await loop.reconcile();
+    assert.equal(connects.mock.callCount(), 0);
+    assert.equal(rows().at(-1)?.metadata.from_harness, "claude-code");
+    loop.runtimes.cancelTimers();
+  });
+});
+
 describe("a harness turn's prompt and outcome", () => {
   const row = (seq: number, payload: Record<string, unknown>, metadata: Record<string, unknown> = {}): MessageRow =>
     ({ id: seq, run_id: "r", seq, payload, metadata, created_at: "", cost_usd: null }) as unknown as MessageRow;

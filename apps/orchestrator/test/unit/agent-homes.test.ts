@@ -142,6 +142,20 @@ for (const remote of [false, true]) {
     assert.deepEqual(cut.db.deletingAgents, []);
   });
 
+  test(`a boot that cannot read the host of a deleted agent's homes asks nothing of it, and the next that can finishes the deletion on ${where}`, async (t) => {
+    const { root, db, sandboxes } = twoInstances(remote);
+    db.deletingAgents = ["a_1"];
+    sandboxes.unreadMachines = ["mach_1"];
+    const stops = t.mock.method(sandboxes, "destroy");
+    await makeLoop(db, NOTES, root, sandboxes).reconcile();
+    assert.equal(stops.mock.callCount(), 0);
+    assert.deepEqual([db.deletingAgents, notesOf(root, SECOND)], [["a_1"], SECOND]);
+
+    sandboxes.unreadMachines = [];
+    await makeLoop(db, NOTES, root, sandboxes).reconcile();
+    assert.deepEqual([db.deletingAgents, existsSync(path.join(root, "mach_1", SECOND))], [[], false]);
+  });
+
   test(`a deletion whose instances do not stop keeps every home and the agent deleting until boot stops them on ${where}`, async () => {
     const { root, db, sandboxes } = twoInstances(remote);
     mkdirSync(path.join(root, "mach_1", "a_other"), { recursive: true });

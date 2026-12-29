@@ -185,8 +185,16 @@ and `trusted-header`. Paths below are under
   | `listContainers()` | `containers`, this install's and those that name no install, in any state; and `unreadMachines`, the machines on a host it could not read now. A machine whose host is gone for good is not among them |
   | `removeContainer(container)` | Removes one listed container, on the host its `hostId` names, and returns `removed` once it is gone; throws when it stays. A container that has its `sandboxId` since, and differs in its install, worker generation, instance, machine or creation, is another one: it stays, and the call returns `replaced` |
 
+  Core calls `listContainers` once at startup and once in each pass, every
+  minute, and settles every instance on that listing. A provider with
+  several hosts bounds how long it waits for each, reads them together,
+  and names the machines of one that does not answer in `unreadMachines`;
+  it throws only when it cannot tell which machines it read. Startup fails
+  when the call throws, and goes on past an unread machine.
+
   Core leaves alone the row of an instance on an unread machine, whatever
-  its state. An instance of a machine that was read, with no container
+  its state, and asks nothing of that machine's host until the next pass,
+  but for what an operator or a run needs there. An instance of a machine that was read, with no container
   listed, is settled as stopped: core calls `destroy`, then drops its row.
 
   Each listed container has a `hostId`, the host the provider read it on,
