@@ -38,7 +38,7 @@ flowchart LR
     C -->|Task draft| D[Draft]
     C -->|proposal| E[Proposal card]
     D -->|operator publishes| T[Live Task]
-    E -->|operator applies| W[Memory, note, guild text, collection, routine, access]
+    E -->|operator applies| W[Memory, note, guild text, collection, routine, access, sharing, agent of the focused guild]
     T --> R[New runs]
     W --> R
 ```
@@ -92,6 +92,34 @@ overwrites it. A focus that is empty, that does not name that domain,
 or that another member could also claim is a finding: the coach tells
 the operator, and does not put the domain into Task to make up for it.
 
+### Guild focus
+
+The coach can look past the source guild, at one guild at a time. It
+lists the guilds of the organisation the operator can see, the same
+ones the guild list shows, with the operator's role on each. It then
+focuses one. While a guild is focused, the coach can read:
+
+- its agents: the name, focus, and Task of each
+- the notes and files whose access list reaches the guild, and that
+  the operator can open
+
+A focus grants no right. Every read checks what the operator can see
+at that moment. A guild, agent, or file they cannot see gets the same
+answer as one that does not exist. The focused guild's Memory,
+configuration, runs, tables, and secrets stay out of reach.
+
+A session starts with no focus. The coach switches or clears it with a
+tool call. When the operator can no longer see the focused guild, the
+focus is cleared: the tools read nothing, and seeing the guild again
+does not bring the focus back. While a guild is focused, the chat shows
+**Focused on** and its name above the composer.
+
+The coach can propose two changes past the source guild: who a note or
+a file is shared with, and the name, focus, and Task of an agent of
+the focused guild. The operator must administer each guild the change
+names. Changing the focus ends the proposals of these two kinds that
+still wait ([Studio proposals](studio-proposals.md#sharing-requests)).
+
 ### Drafting a Task
 
 1. The operator picks the guild and the coach model.
@@ -115,8 +143,9 @@ Publishing changes new runs only. Past runs stay exactly as they ran.
 ### Proposals and logins
 
 Outside Tasks, the coach proposes each change as a card in the chat:
-to Memory, a note, the guild's text, a collection, a routine, or one
-agent's access. It may also ask for read access to one login. The
+to Memory, a note, the guild's text, a collection, a routine, one
+agent's access, who a note or a file is shared with, or an agent of the
+[focused guild](#guild-focus). It may also ask for read access to one login. The
 operator answers each card; [Studio proposals](studio-proposals.md)
 describes them.
 
@@ -593,6 +622,12 @@ draft with none has `verified_evidence: false`.
 - `studio_create_task_draft`
 - `studio_get_guild`
 - `studio_list_guilds`
+- `studio_focus_guild`
+- `studio_list_focused_agents`
+- `studio_get_focused_agent`
+- `studio_find_focused_files`
+- `studio_get_focused_file`
+- `studio_get_file_access`
 - `studio_list_collections`
 - `studio_get_collection`
 - `studio_edit_memory`
@@ -601,6 +636,8 @@ draft with none has `verified_evidence: false`.
 - `studio_edit_access`
 - `studio_edit_collection`
 - `studio_edit_routine`
+- `studio_edit_file_access`
+- `studio_edit_agent_profile`
 
 `studio_edit_note`, `studio_edit_collection`, and `studio_edit_routine`
 each take an `action`: `create`, `edit`, or `delete`.
@@ -609,15 +646,19 @@ They do not appear in normal agent Access panes. The proposal tools
 and the connection tools are described in
 [Studio proposals](studio-proposals.md#reference).
 
-Reach is the immutable source guild and its members, the notes and
+Reach, for every tool but the ones for the
+[guild focus](#guild-focus), is the immutable source guild and its members, the notes and
 files whose access list has a row for the source guild, one of its
 agents, or the organisation, and the collections the source guild's
 agents can be given: the guild's own and the organisation's. Another
 guild's agents, Memory, and own collections, and the notes and files
 whose rows name only other guilds and their agents, are out of reach;
-another guild's about and description are not. One rule
-(`apps/orchestrator/src/studio/reach.ts`) decides reach for every tool
-that takes a display path, and for focus pins. A note's or a file's
+another guild's about and description are not. The guild focus tools
+read the focused guild instead, and `studio_get_file_access` and
+`studio_edit_file_access` take a note or file of either guild
+(`apps/orchestrator/src/studio/file-access.ts`). One rule
+(`apps/orchestrator/src/studio/reach.ts`) decides reach for every other
+tool that takes a display path, and for focus pins. A note's or a file's
 home guild never widens reach: a note homed in the source guild that
 no row for it, its agents, or the organisation reaches is out of
 reach. The tools read as the operator, with the private guilds they
@@ -649,7 +690,13 @@ guilds and their agents
 | `studio_get_memory_version` | One version's text and its diff from the previous one, by `revision_id` or `version_index` (the live version when both are omitted) |
 | `studio_list_file_changes` | A file's recorded changes with the run and tool call that made each one, and the coach message a change applied from a card came from |
 | `studio_get_guild` | The live about and description in full; the system message holds a capped copy |
-| `studio_list_guilds` | The organisation's other guilds the operator can see, private guilds they do not operate left out: each one's id, name, about, and description as evidence. Paged with `cursor` and `limit`; a page also ends before its guilds pass half the 64 KiB result cap |
+| `studio_list_guilds` | The organisation's guilds the operator can see, private guilds they do not operate left out: each one's id, whether it is the source guild, the operator's role on it (`admin`, `operator`, or `viewer` for one they only see), and its name, about, and description as evidence. Paged with `cursor` and `limit`; a page also ends before its guilds pass half the 64 KiB result cap |
+| `studio_focus_guild` | Focuses the guild `guild_id` names; null or no `guild_id` clears the focus. The source guild is refused with 422, and a guild the operator cannot see with 404 `guild not found` |
+| `studio_list_focused_agents` | The focused guild's agents: id, name, and focus. Paged with `cursor` and `limit` |
+| `studio_get_focused_agent` | One agent of the focused guild by id: its name, focus, Task, the `revision` an edit of it carries, and whether the operator may edit it |
+| `studio_find_focused_files` | The notes and files of the focused guild that the operator can open, filtered by `query` over names, titles, and text. Paged with `cursor` and `limit` |
+| `studio_get_focused_file` | Reads one of them by display path |
+| `studio_get_file_access` | Who a note or a file of the source guild or the focused guild is shared with: its id, kind, home guild, each row of its access list, and the `access_revision` an edit of it carries. Rows of guilds hidden from the operator are left out |
 | `studio_get_agent_access` | What one member is offered at run start, projected from bindings, the secrets that reach it, and the stored MCP catalog: native tools and the ones withheld, scripts, secret names and descriptions, and each MCP connection with its offered and withheld tools, whether the server is enabled for that agent, and whether this session may read through it. No remote list and no credential decryption |
 
 Every Studio tool that takes arguments checks them against the
@@ -686,6 +733,19 @@ revision inserts a new head that keeps the draft's
 is `draft`, `superseded`, `published`, `unchanged`, `discarded`, or
 `conflicted`. `published_by_user_id` and `discarded_by_user_id` record
 who decided it.
+
+The guild focus is read from the session's log. A `studio_focus_guild`
+result holds `focused_guild_id`, and the last result that changed it
+says which guild is focused. That result's `seq` identifies the focus.
+Focusing the guild already focused keeps the `seq`. The guild's
+visibility is checked when the session is opened, each time the focus
+is read, and when a request made under it is reviewed or applied. When
+the operator no longer sees the guild, the check is made again under
+the session's lock and the session's last message gets
+`metadata.guild_focus_cleared`, with its payload and its other metadata
+kept: the focus is then none, even once the guild is seen again, and
+that message's `seq` identifies it
+(`clearLostFocus` in `apps/orchestrator/src/studio/guild-focus.ts`).
 
 A focus pin is a `studio_messages` user row with
 `metadata.source = studio_focus`. A proposal is a `studio_messages`
@@ -1010,10 +1070,11 @@ app also re-reads the session and its messages every 2.5 s
 | `apps/orchestrator/src/conversation/` | The shared conversation runner, and the blocks shared with the Builder: prompt placement, content trust, writing, the Task shape, and what every agent already reads |
 | `apps/orchestrator/src/studio/constants.ts` | The step cap, the default temperature, and the tools' caps |
 | `apps/orchestrator/src/studio/tools.ts` | The coach's tool list, and the call each tool runs for |
-| `apps/orchestrator/src/studio/*-tools.ts` | The coach's tools, one file per sub-domain: prompt, task, memory, run, routine, guild, file, collection, access, and connection |
+| `apps/orchestrator/src/studio/*-tools.ts` | The coach's tools, one file per sub-domain: prompt, task, memory, run, routine, guild, file, collection, access, connection, the focused guild (`focus-tools.ts`), and edits past the source guild (`cross-guild-tools.ts`) |
 | `apps/orchestrator/src/studio/arguments.ts`, `edit-arguments.ts` | A tool's arguments: the schema the model is offered and the decode of a call against it; the edit tools' parameters, which a recorded call is read by again |
 | `apps/orchestrator/src/studio/paging.ts`, `source-guild.ts` | What the tools share: paging and byte caps, and the source-guild agent a handle names |
 | `apps/orchestrator/src/studio/actor.ts` | The operator every tool, pin, and edit reads and writes as: the session's user with the private guilds hidden from them |
+| `apps/orchestrator/src/studio/guild-focus.ts` | The guild focus: where the session's log records it, and the checks a guild passes before Studio reads or changes anything in it |
 | `apps/orchestrator/src/studio/focus.ts` | Focus pin resolution |
 | `apps/orchestrator/src/studio/focus-file.ts` | File focus pins: the file a display path names, its changes, and the block the coach reads |
 | `apps/orchestrator/src/studio/focus-evidence.ts` | What every focus pin's stored focus and evidence block are built from |

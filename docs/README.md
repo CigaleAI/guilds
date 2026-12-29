@@ -214,6 +214,9 @@ For the people who change the code.
   versions, pull requests
 - [Development](contributing/development.md) — the development
   stack, Make targets, tests, the check, CI
+- [Preview with a scripted Studio coach](contributing/preview-fake-coach.md)
+  — test users, guilds, and a scripted model for walking Studio across
+  guilds
 - [Preview with a rotating connector](contributing/preview-fake-mcp.md)
   — a fake connector and a scripted model for checking redaction
 - [Preview an agent with two busy instances](contributing/preview-instances-hold.md)

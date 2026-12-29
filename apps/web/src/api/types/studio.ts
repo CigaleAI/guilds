@@ -249,6 +249,8 @@ export type ConversationMessageMetadata = {
     tool_error?: boolean;
     interrupted?: boolean;
     detail?: string;
+    /** Set when the guild focus was cleared after this message because the operator no longer sees the guild. */
+    guild_focus_cleared?: boolean;
   } & Partial<ConversationResolutionMetadata>;
 
 /** One row of the coach conversation, shaped like a run's rows. */
@@ -268,15 +270,26 @@ export type StudioMessage = {
  * from the result's text: each field is kept only when it holds what it names.
  */
 
+/** The guild a Studio session is focused on, named as when it was focused. */
+export type FocusedGuild = { id: string; name: string };
+
 /** What a coach edit can change. */
-export type EditKind = "memory" | "note" | "guild" | "collection" | "access" | "routine";
+export type EditKind =
+  | "memory"
+  | "note"
+  | "guild"
+  | "collection"
+  | "access"
+  | "routine"
+  | "file_access"
+  | "agent_profile";
 
 /** What a table, routine, or note edit does to its target. */
 export type EditAction = "create" | "edit" | "delete";
 
 /**
  * What a coach edit changes: an agent's memory, access, or routine, a note, the guild's
- * descriptions, or a table.
+ * descriptions, a table, who a note or file is shared with, or another guild's agent.
  */
 export type EditTarget = {
   agent_id?: string;
@@ -323,13 +336,18 @@ export type EditWidget = {
     action?: EditAction;
     target?: EditTarget;
     base_version?: number;
-    /** The guild fields a guild edit changes. */
+    /** The guild or agent fields an edit changes. */
     fields?: string[];
     lines?: LineCounts;
     /** An access edit's changes, one per tool or connection. */
     changes?: AccessChange[];
-    /** Whether an access edit turns on anything the agent cannot use today. */
+    /** Whether applying gives an agent or a guild access it does not have today. */
     widens?: boolean;
+    /**
+     * The seq of the tool result that set the guild focus the edit was proposed under, null for
+     * one proposed before any; left out for an edit no focus binds.
+     */
+    focus_seq?: number | null;
   };
 };
 
@@ -445,7 +463,7 @@ export type StudioEdit = {
   stale: boolean;
   /**
    * The live text now: a note or memory, the guild's about and description, or a table's
-   * definition or an agent's access written out line by line (empty for a table or note not
+   * definition, a file's or an agent's access, or an agent's profile written out line by line (empty for a table or note not
    * created yet).
    */
   live: string | GuildText | null;

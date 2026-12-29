@@ -1,0 +1,36 @@
+# The scripted Studio coach of a preview (docs/contributing/preview-fake-coach.md), merged after
+# docker-compose.preview.yml when PREVIEW_FAKE_COACH is 1. The sidecar publishes no port and has no
+# route out: the orchestrator alone reaches it, on their own network.
+services:
+  fake-coach:
+    # The orchestrator image's Node (apps/orchestrator/Dockerfile).
+    image: node:24.21.0-bookworm-slim@sha256:2fe369e969550cde8e867afc3fe370b260140cab4a23d467074295b42163d553
+    command: ["node", "/srv/fake-coach/server.mjs"]
+    init: true
+    user: node
+    volumes:
+      - ./scripts/preview/fake-coach:/srv/fake-coach:ro
+    networks:
+      - fake-coach
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8082/v1/models').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    restart: "no"
+
+  orchestrator:
+    networks:
+      - default
+      - fake-coach
+    depends_on:
+      fake-coach:
+        condition: service_healthy
+
+networks:
+  fake-coach:
+    internal: true

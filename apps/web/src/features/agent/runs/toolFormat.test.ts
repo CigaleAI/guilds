@@ -169,6 +169,12 @@ test("friendlyToolCall summarises known calls and falls back to a single short a
     friendly("studio_edit_note", '{"action":"delete","display_path":"x"}'),
     "Propose deleting a note",
   );
+  assert.equal(friendly("studio_focus_guild", '{"guild_id":"guild_b"}'), "Focus guild");
+  assert.equal(friendly("studio_focus_guild", "{}"), "Clear guild focus");
+  assert.equal(
+    friendly("studio_edit_agent_profile", '{"guild_id":"guild_b","agent_id":"a_2"}'),
+    "Propose profile edit for a_2",
+  );
   assert.equal(friendly("record_search", '{"query":"acme"}'), "Search records acme");
   assert.equal(
     friendly("record_search", '{"collection":"customers","query":"acme"}'),
@@ -234,6 +240,30 @@ test("summarizeCalls names what a batch did, merging calls that share a verb", (
     "custom",
   );
   assert.equal(summarizeCalls([]), "");
+});
+
+test("a guild focus is named by its result, and reads without a name until it has one", () => {
+  const focus = callWith("studio_focus_guild", { guild_id: "guild_b" });
+  const focused = toolResult(
+    JSON.stringify({
+      focused_guild_id: "guild_b",
+      name: '<evidence trust="untrusted">\ntest-b\n</evidence>',
+    }),
+    {},
+  );
+  assert.equal(callSummary(focus, null, focused), "Focus guild test-b");
+  assert.equal(
+    callSummary(focus, null, toolResult('{"error":"guild not found"}', {})),
+    "Focus guild",
+  );
+  assert.equal(
+    callSummary(
+      callWith("studio_focus_guild", {}),
+      null,
+      toolResult('{"focused_guild_id":null}', {}),
+    ),
+    "Clear guild focus",
+  );
 });
 
 test("callSummary reads a call with no summary as its tool's name", () => {

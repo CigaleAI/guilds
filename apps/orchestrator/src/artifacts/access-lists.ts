@@ -1,4 +1,4 @@
-import { listAccessEntries } from "../db/artifact-access.js";
+import { listAccessEntries, lockItemAccess } from "../db/artifact-access.js";
 import { listReachedArtifacts, type ListedKind } from "../db/artifact-lists.js";
 import { getLiveArtifact } from "../db/artifacts.js";
 import { recordConfigChange } from "../db/config-changes.js";
@@ -81,6 +81,7 @@ export async function replaceAccess(
   const item = await requireTarget(store, actor, target);
   const wanted = parseGrants(subjects);
   return withTransaction(store.db, async (client) => {
+    await lockItemAccess(client, target);
     const before = await loadEntries(client, actor, target);
     const names = new Map(before.map((entry) => [grantKey(entry), subjectLabel(entry.type, entry.name)]));
     const { upserts, removals } = diffGrants(before, wanted);
@@ -88,7 +89,7 @@ export async function replaceAccess(
       const where = subjectAt(wanted.indexOf(grant));
       names.set(
         grantKey(grant),
-        subjectLabel(grant.type, await requireSubject(store.db, actor, grant, where)),
+        subjectLabel(grant.type, await requireSubject(client, actor, grant, where)),
       );
     }
     const known = new Set(before.map(grantKey));
@@ -298,8 +299,12 @@ export function planGuildAccess(base: GuildAccess, guildId: string, proposal: Gu
 
 /** Raises an item's access list as the operator to what `raise` names, writing only the rows `accessRaises` gives. */
 export async function raiseAccess(store: ArtifactStore, actor: ArtifactActor, target: AccessTarget, raise: AccessRaise): Promise<void> {
-  const entries = await listAccess(store, actor, target);
-  for (const grant of accessRaises(entries, raise)) {
-    await grantAccess(store, actor, target, grant);
-  }
+  await withTransaction(store.db, async (client) => {
+    await lockItemAccess(client, target);
+    const locked = { ...store, db: client };
+    const entries = await listAccess(locked, actor, target);
+    for (const grant of accessRaises(entries, raise)) {
+      await grantAccess(locked, actor, target, grant);
+    }
+  });
 }

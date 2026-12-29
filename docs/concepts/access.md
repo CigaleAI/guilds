@@ -112,7 +112,8 @@ switches say:
 
 The coach in [Prompt Studio](prompt-studio.md) can propose changes to
 one agent's own settings: its native tool switches, its connectors,
-and their tools. The operator applies or declines each proposal
+and their tools. It can also propose which guilds a note or a file is
+shared with. The operator applies or declines each proposal
 ([Studio proposals](studio-proposals.md)).
 
 ### Logins
@@ -552,6 +553,15 @@ A subject has at most one row per item: (`target_kind`, `target_id`,
 `subject_type`, `subject_id`) is unique. Writing a subject's row again
 replaces its mode and its `updated_*` columns. Rows are indexed by
 subject.
+
+Every writer of one item's list locks the item in its transaction
+before it reads the rows it compares with (`lockItemAccess` in
+`apps/orchestrator/src/db/artifact-access.ts`). The lock covers
+subjects that have no row yet, so changes to one list are made one
+after the other, each on the list the one before it left. The starting
+rows of a new item need no lock: no other transaction sees the item
+yet. Removing a guild or an agent deletes its rows from every list
+without this lock.
 
 An agent's mode on an item is one SQL expression
 (`agentModeSql` in `apps/orchestrator/src/db/artifact-access.ts`): the

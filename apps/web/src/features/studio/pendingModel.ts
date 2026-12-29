@@ -4,10 +4,12 @@ import type {
   DraftWidget,
   EditKind,
   EditWidget,
+  FocusedGuild,
   StudioDraft,
   StudioMessage,
   StudioWidget,
 } from "../../api/types/studio";
+import { parseFocusedGuild } from "../../api/wire";
 import {
   batchReply,
   connectionLabel,
@@ -38,8 +40,10 @@ export type Proposal = {
   /** Where Show opens it; null for a login, decided in the Logins popover. */
   location: StudioSearch | null;
   label: string;
-  /** A login grant, or an access change that widens: never applied with the others. */
+  /** A login grant, or a change that widens access: never applied with the others. */
   alone: boolean;
+  /** Whether the guild focus moved since an open edit was proposed under it, so it can only be declined. */
+  lapsed: boolean;
   /** The draft version the operator decides, for a draft. */
   draft: StudioDraft | null;
 };
@@ -126,7 +130,7 @@ const agentPlace = (agent: string | undefined, search: Omit<StudioSearch, "secti
 
 const guildPlace: Placed = { place: "guild", agentId: null, location: { section: "guild" } };
 
-/** Where each kind of edit is decided; an edit without a kind changes the guild. */
+/** Where each kind of edit is decided; one of a kind the app does not know is shown with the guild. */
 const editPlaces: Record<EditKind, (edit: EditWidget["edit"]) => Placed> = {
   memory: (edit) => agentPlace(edit.target?.agent_id, { tab: "memory" }),
   routine: (edit) =>
@@ -159,6 +163,12 @@ const editPlaces: Record<EditKind, (edit: EditWidget["edit"]) => Placed> = {
     agentId: edit.target?.agent_id ?? null,
     location: { section: "tools" },
   }),
+  file_access: () => ({
+    place: "state",
+    agentId: null,
+    location: { section: "state", tab: "list" },
+  }),
+  agent_profile: () => guildPlace,
   guild: () => guildPlace,
 };
 
@@ -195,6 +205,40 @@ function settle(
   return editState(widget, metadata);
 }
 
+/**
+ * A session's guild focus: the guild, null when none is focused, and the seq of the message that
+ * moved the focus there, null before any did.
+ */
+export type GuildFocus = { seq: number | null; guild: FocusedGuild | null };
+
+const unfocused: GuildFocus = { seq: null, guild: null };
+
+/** The guild a message's tool result focuses, null when it clears the focus; undefined for any other message. */
+function messageFocus({ payload, metadata }: StudioMessage): FocusedGuild | null | undefined {
+  if (payload.role !== "tool" || metadata?.tool_name !== "studio_focus_guild") return undefined;
+  return parseFocusedGuild(payload.content);
+}
+
+/**
+ * The guild focus a session's messages leave it with. Focusing the guild already focused does not
+ * move it; a message the focus was cleared after, its guild no longer seen, does.
+ */
+export function latestGuildFocus(messages: readonly StudioMessage[]): GuildFocus {
+  return messages.reduce<GuildFocus>((focus, message) => {
+    if (message.metadata?.guild_focus_cleared) return { seq: message.seq, guild: null };
+    const guild = messageFocus(message);
+    return guild === undefined || guild?.id === focus.guild?.id
+      ? focus
+      : { seq: message.seq, guild };
+  }, unfocused);
+}
+
+/** Whether a request is an edit proposed under a guild focus other than the one at `focusSeq`. */
+function isLapsed(widget: StudioWidget, focusSeq: number | null): boolean {
+  if (widget.kind !== "edit" || widget.edit.focus_seq === undefined) return false;
+  return widget.edit.focus_seq !== focusSeq;
+}
+
 /** A request the coach made: its tool message seq, what it asks, and what is stored on it. */
 export type ProposalRequest = {
   seq: number;
@@ -211,14 +255,15 @@ export function turnProposals(
   drafts: readonly StudioDraft[],
   granted: readonly string[],
 ): Proposal[] {
-  return proposalsOf(turnRequests(messages), drafts, granted);
+  return proposalsOf(turnRequests(messages), drafts, granted, latestGuildFocus(messages).seq);
 }
 
-/** Requests with where each is decided and what the operator answered. */
+/** Requests with where each is decided and what the operator answered, under the guild focus moved at `focusSeq`. */
 export function proposalsOf(
   requests: readonly ProposalRequest[],
   drafts: readonly StudioDraft[],
   granted: readonly string[],
+  focusSeq: number | null,
 ): Proposal[] {
   return requests.map(({ seq, widget, metadata }) => {
     const settled = settle(widget, metadata, drafts, granted);
@@ -228,6 +273,7 @@ export function proposalsOf(
       ...placeOf(widget),
       state: settled.state,
       decision: settled.decision,
+      lapsed: settled.state === "open" && isLapsed(widget, focusSeq),
       draft: settled.draft ?? null,
     };
   });
@@ -237,6 +283,21 @@ export function proposalsOf(
 export function turnReply(proposals: readonly Proposal[]): string | null {
   const answered = proposals.filter((proposal) => proposal.state !== "replaced");
   return batchReply(answered.map((proposal) => proposal.decision));
+}
+
+/** Whether a request is an edit of a kind the app does not know, so nobody can say what applying it does. */
+export function isUnrecognisedEdit(widget: StudioWidget): boolean {
+  return widget.kind === "edit" && widget.edit.kind === undefined;
+}
+
+/** Whether the operator may accept a proposal; one that lapsed, or that the app does not know, can only be declined. */
+export function canAccept(proposal: Proposal): boolean {
+  return !proposal.lapsed && !isUnrecognisedEdit(proposal.widget);
+}
+
+/** Whether **Apply all** takes a proposal: one that need not be decided alone and can be accepted. */
+export function appliesTogether(proposal: Proposal): boolean {
+  return !proposal.alone && canAccept(proposal);
 }
 
 /** How many open proposals each key holds, such as each section or each agent. */

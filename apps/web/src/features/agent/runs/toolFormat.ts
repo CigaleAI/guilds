@@ -22,6 +22,7 @@ import {
   isString,
   isStudioToolArguments,
   isWakeAfterArguments,
+  parseFocusedGuild,
   parseJson,
   type JsonObject,
   type JsonValue,
@@ -161,7 +162,23 @@ const CALL_SUMMARIES: Readonly<Record<string, CallSummary>> = Object.freeze({
   studio_propose_draft: summaryOf(isStudioToolArguments, friendlyTaskDraft),
   studio_publish_draft: () => "Publish task draft",
   studio_get_guild: () => "Read guild description",
-  studio_list_guilds: () => "Read other guilds",
+  studio_list_guilds: () => "List guilds",
+  studio_focus_guild: summaryOf(isStudioToolArguments, (args) =>
+    args.guild_id ? "Focus guild" : "Clear guild focus",
+  ),
+  studio_list_focused_agents: () => "List the focused guild's agents",
+  studio_get_focused_agent: summaryOf(isStudioToolArguments, (args) => {
+    const handle = namedAgent(args);
+    return handle ? `Inspect ${handle}` : "Inspect agent";
+  }),
+  studio_find_focused_files: () => "Find the focused guild's files",
+  studio_get_focused_file: () => "Read a file of the focused guild",
+  studio_get_file_access: () => "Read who a file is shared with",
+  studio_edit_file_access: () => "Propose sharing change",
+  studio_edit_agent_profile: summaryOf(isStudioToolArguments, (args) => {
+    const handle = namedAgent(args);
+    return handle ? `Propose profile edit for ${handle}` : "Propose agent profile edit";
+  }),
   studio_edit_memory: summaryOf(isStudioToolArguments, (args) => {
     const handle = namedAgent(args);
     return handle ? `Propose Memory edit for ${handle}` : "Propose Memory edit";
@@ -449,21 +466,44 @@ function onlyArgumentSummary(args: JsonObject): string {
   return "";
 }
 
+/** What a guild tool's result adds to its call's summary, for a call whose arguments hold only an id. */
+const RESULT_NAMES: Readonly<Record<string, (content: string) => string | undefined>> =
+  Object.freeze({
+    studio_focus_guild: (content) => parseFocusedGuild(content)?.name,
+  });
+
+/** The name `result` gives what the call's arguments identify; undefined when it gives none. */
+function resultName(name: string, result: StepMessage | null): string | undefined {
+  const nameOf = Object.hasOwn(RESULT_NAMES, name) ? RESULT_NAMES[name] : undefined;
+  return result ? nameOf?.(result.payload.content) : undefined;
+}
+
 /**
  * A short human summary of a tool call, such as "Find notes thesis": a call `harness` made by that
- * harness's tools, a call with no harness by the guild's; empty when nothing useful fits.
+ * harness's tools, a call with no harness by the guild's; empty when nothing useful fits. `result`
+ * names what the arguments give only an id of.
  */
-export function friendlyToolCall(call: ToolCall, harness: Harness | null): string {
+export function friendlyToolCall(
+  call: ToolCall,
+  harness: Harness | null,
+  result: StepMessage | null = null,
+): string {
   const name = call.function.name || "tool";
   const args = parseToolArgs(call.function.arguments);
   const table = harness === null ? CALL_SUMMARIES : HARNESS_CALL_SUMMARIES[harness];
   const summary = Object.hasOwn(table, name) ? table[name] : undefined;
-  return summary ? summary(args) : onlyArgumentSummary(args);
+  if (!summary) return onlyArgumentSummary(args);
+  const named = harness === null ? resultName(name, result) : undefined;
+  return [summary(args), named].filter(Boolean).join(" ");
 }
 
 /** What a call did as a step's header names it: its summary, else its tool's name. */
-export function callSummary(call: ToolCall, harness: Harness | null): string {
-  return friendlyToolCall(call, harness) || call.function.name || "tool";
+export function callSummary(
+  call: ToolCall,
+  harness: Harness | null,
+  result: StepMessage | null = null,
+): string {
+  return friendlyToolCall(call, harness, result) || call.function.name || "tool";
 }
 
 function firstCommandLine(command: string): string {

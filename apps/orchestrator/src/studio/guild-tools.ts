@@ -1,10 +1,11 @@
 // The Studio tools for guilds: the source guild's public history, about, and description, the
-// organisation's other guilds, and a proposed change to the source guild's text.
+// organisation's guilds, and a proposed change to the source guild's text.
 
 import { Type, type Static } from "typebox";
 import { listGroupMessages } from "../db/group-chat.js";
 import { listGuildsForUser } from "../db/guilds.js";
-import { ABOUT_MAX, DESCRIPTION_MAX } from "../guilds/validation.js";
+import { guildRole } from "../guilds/operators.js";
+import { ABOUT_MAX, DESCRIPTION_MAX, type GuildOperatorRole } from "../guilds/validation.js";
 import { studioTool } from "./arguments.js";
 import { EditGuildArguments } from "./edit-arguments.js";
 import { STUDIO_DEFAULT_LIMIT, STUDIO_GROUP_LIST_MAX, STUDIO_TOTAL_RETURNED_BYTES } from "./constants.js";
@@ -85,8 +86,19 @@ export const studioGetGuild: StudioTool = studioTool({
   },
 });
 
-/** Another guild of the organisation as studio_list_guilds lists it: its id, and its name, about and description as evidence. */
-type GuildListing = { guild_id: string; name: string; about: string; description: string };
+/**
+ * A guild of the organisation as studio_list_guilds lists it: its id, whether it is the source guild,
+ * the operator's role on it (`viewer` for one they see without operating it), and its name, about and
+ * description as evidence.
+ */
+type GuildListing = {
+  guild_id: string;
+  source: boolean;
+  operator_role: GuildOperatorRole | "viewer";
+  name: string;
+  about: string;
+  description: string;
+};
 
 const ListGuildsArguments = Type.Object({
   cursor: Type.Optional(Type.String()),
@@ -97,20 +109,20 @@ type ListGuildsArguments = Static<typeof ListGuildsArguments>;
 export const studioListGuilds: StudioTool = studioTool({
   name: "studio_list_guilds",
   description:
-    "Read the organisation's other guilds that the operator can see: each one's name, about (short), and description (long). Their agents, files, and tables stay out of reach; their shared output reaches this guild through organisation tables and notes.",
+    "List the organisation's guilds the operator can see, the source guild included: each one's id, name, about (short), description (long), and the operator's role on it. Edits outside the source guild need the role admin. Read another guild's agents, notes, and files after studio_focus_guild; its tables stay out of reach.",
   parameters: ListGuildsArguments,
   async run(deps, call, input: ListGuildsArguments) {
     const limit = clampLimit(input.limit, STUDIO_DEFAULT_LIMIT, STUDIO_GROUP_LIST_MAX);
     const offset = cursorOffset(input.cursor);
-    const others = (await listGuildsForUser(deps.db, call.orgId, call.user.id)).filter(
-      (row) => row.id !== call.sourceGuildId,
-    );
+    const visible = await listGuildsForUser(deps.db, call.orgId, call.user.id);
     // A page ends at the limit or where the next guild would pass the byte cap.
     const guilds: GuildListing[] = [];
     let bytes = 0;
-    for (const row of others.slice(offset, offset + limit)) {
-      const item = {
+    for (const row of visible.slice(offset, offset + limit)) {
+      const item: GuildListing = {
         guild_id: row.id,
+        source: row.id === call.sourceGuildId,
+        operator_role: guildRole(row, call.user.id) ?? "viewer",
         name: wrapEvidence({ source: "guild_name", coordinates: { guild_id: row.id }, body: row.name }),
         about: wrapEvidence({ source: "guild_about", coordinates: { guild_id: row.id }, body: row.about }),
         description: wrapEvidence({
@@ -127,8 +139,7 @@ export const studioListGuilds: StudioTool = studioTool({
     const next = offset + guilds.length;
     return truncatePayload({
       guilds,
-      editable: false,
-      next_cursor: next < others.length ? String(next) : null,
+      next_cursor: next < visible.length ? String(next) : null,
     });
   },
 });

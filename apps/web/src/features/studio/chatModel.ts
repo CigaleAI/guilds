@@ -15,7 +15,9 @@ import { parseStudioWidget } from "../../api/wire";
  * note's title, "degen · about", "leads · table".
  */
 export function editTargetLabel(edit: EditWidget["edit"]): string {
-  return editTargetLabels[edit.kind ?? "guild"](edit.target ?? {}, edit);
+  return edit.kind
+    ? editTargetLabels[edit.kind](edit.target ?? {}, edit)
+    : "a change this app does not recognise";
 }
 
 /** The agent an edit names, by name, else by id. */
@@ -23,14 +25,22 @@ function editAgentName(target: EditTarget): string {
   return target.agent_name || target.agent_id || "agent";
 }
 
-/** What each kind of edit changes, in words; an edit without a kind changes the guild. */
+/** The note or file an edit names, by title, else by file name. */
+function fileName(target: EditTarget): string {
+  return target.title || target.display_path?.split("/").pop() || "note";
+}
+
+/** What each kind of edit changes, in words. */
 const editTargetLabels: Record<EditKind, (target: EditTarget, edit: EditWidget["edit"]) => string> =
   {
     memory: (target) => `${editAgentName(target)} · Memory`,
     access: (target) => `${editAgentName(target)} · access`,
     collection: (target) => `${target.name || "table"} · table`,
     routine: (target) => `${editAgentName(target)} · ${target.description || "routine"}`,
-    note: (target) => target.title || target.display_path?.split("/").pop() || "note",
+    file_access: (target) => `${fileName(target)} · sharing`,
+    agent_profile: (target, edit) =>
+      `${editAgentName(target)} of ${target.guild_name || "another guild"} · ${edit.fields?.join(" + ") || "profile"}`,
+    note: fileName,
     guild: (target, edit) =>
       `${target.guild_name || "guild"} · ${edit.fields?.join(" + ") || "description"}`,
   };

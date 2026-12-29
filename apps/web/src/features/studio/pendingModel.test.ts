@@ -5,7 +5,15 @@ import type {
   StudioDraft,
   StudioMessage,
 } from "../../api/types/studio";
-import { countOpen, draftHead, turnProposals, turnReply } from "./pendingModel";
+import {
+  appliesTogether,
+  canAccept,
+  countOpen,
+  draftHead,
+  latestGuildFocus,
+  turnProposals,
+  turnReply,
+} from "./pendingModel";
 
 function message(
   seq: number,
@@ -261,4 +269,128 @@ test("open requests are counted per key, leaving the decided and keyless out", (
     countOpen(proposals, (proposal) => proposal.agentId),
     { a_1: 2 },
   );
+});
+
+const focusGuild = (seq: number, guildId: string | null) =>
+  tool(
+    seq,
+    {
+      focused_guild_id: guildId,
+      ...(guildId
+        ? {
+            name: `<evidence trust="untrusted">\n${guildId.replace("guild_", "test-")}\n</evidence>`,
+          }
+        : {}),
+    },
+    { tool_name: "studio_focus_guild" },
+  );
+
+const testB = { id: "guild_b", name: "test-b" };
+const testC = { id: "guild_c", name: "test-c" };
+
+test("a session is unfocused until a guild is focused, and focused on the last one", () => {
+  assert.deepEqual(latestGuildFocus([user(1)]), { seq: null, guild: null });
+  assert.deepEqual(latestGuildFocus([focusGuild(2, null)]), { seq: null, guild: null });
+  assert.deepEqual(latestGuildFocus([focusGuild(2, "guild_b")]), { seq: 2, guild: testB });
+  assert.deepEqual(latestGuildFocus([focusGuild(2, "guild_b"), focusGuild(4, "guild_c")]), {
+    seq: 4,
+    guild: testC,
+  });
+});
+
+test("focusing the same guild again, or a refused focus, moves nothing", () => {
+  const refused = tool(6, { error: "guild not found" }, { tool_name: "studio_focus_guild" });
+  assert.deepEqual(
+    latestGuildFocus([focusGuild(2, "guild_b"), focusGuild(4, "guild_b"), refused]),
+    { seq: 2, guild: testB },
+  );
+});
+
+test("a cleared focus leaves no guild, whether the coach cleared it or the guild was lost", () => {
+  assert.deepEqual(latestGuildFocus([focusGuild(2, "guild_b"), focusGuild(4, null)]), {
+    seq: 4,
+    guild: null,
+  });
+  const lost = tool(4, { agents: [] }, { guild_focus_cleared: true });
+  assert.deepEqual(latestGuildFocus([focusGuild(2, "guild_b"), lost]), { seq: 4, guild: null });
+  assert.deepEqual(latestGuildFocus([focusGuild(2, "guild_b"), lost, focusGuild(6, "guild_b")]), {
+    seq: 6,
+    guild: testB,
+  });
+});
+
+test("an open edit lapses once its guild is lost", () => {
+  const profile = edit(5, { kind: "agent_profile", focus_seq: 2 }, { guild_focus_cleared: true });
+  const proposals = turnProposals([focusGuild(2, "guild_b"), user(3), profile], [], []);
+  assert.deepEqual(
+    proposals.map((proposal) => proposal.lapsed),
+    [true],
+  );
+});
+
+test("an open edit lapses once the guild focus it was proposed under moves", () => {
+  const profile = edit(5, { kind: "agent_profile", focus_seq: 2 });
+  const lapsed = (messages: StudioMessage[]) =>
+    turnProposals(messages, [], []).map((proposal) => [proposal.lapsed, appliesTogether(proposal)]);
+  assert.deepEqual(lapsed([focusGuild(2, "guild_b"), user(3), profile]), [[false, true]]);
+  assert.deepEqual(lapsed([focusGuild(2, "guild_b"), user(3), profile, focusGuild(6, "guild_c")]), [
+    [true, false],
+  ]);
+});
+
+test("a decided edit, and one no focus binds, never lapse", () => {
+  const proposals = turnProposals(
+    [
+      edit(4, { kind: "agent_profile", focus_seq: null }, { edit_status: "applied" }),
+      edit(5, { kind: "memory", target: { agent_id: "a_1" } }),
+      focusGuild(6, "guild_b"),
+    ],
+    [],
+    [],
+  );
+  assert.deepEqual(
+    proposals.map((proposal) => proposal.lapsed),
+    [false, false],
+  );
+});
+
+test("a sharing change is decided in State and another guild's agent in Guild", () => {
+  const proposals = turnProposals(
+    [
+      edit(4, { kind: "file_access", focus_seq: null, widens: true }),
+      edit(5, { kind: "agent_profile", focus_seq: null, target: { agent_id: "a_9" } }),
+    ],
+    [],
+    [],
+  );
+  assert.deepEqual(
+    proposals.map(({ place, agentId, alone }) => [place, agentId, alone]),
+    [
+      ["state", null, true],
+      ["guild", null, false],
+    ],
+  );
+});
+
+test("an edit of an unknown or missing kind waits, and can only be declined", () => {
+  const proposals = turnProposals(
+    [
+      edit(4, { kind: "future", target: { guild_name: "degen" } }),
+      edit(5, {}),
+      edit(6, { kind: "guild" }),
+      login(7),
+    ],
+    [],
+    [],
+  );
+  assert.deepEqual(
+    proposals.map((proposal) => [proposal.state, canAccept(proposal), appliesTogether(proposal)]),
+    [
+      ["open", false, false],
+      ["open", false, false],
+      ["open", true, true],
+      ["open", true, false],
+    ],
+  );
+  assert.equal(proposals[0]?.label, "a change this app does not recognise");
 });

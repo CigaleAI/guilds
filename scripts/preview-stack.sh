@@ -19,23 +19,26 @@
 #   PREVIEW_RUNTIME_IMAGE  the agent runtime image, pulled; ghcr.io/cigaleai/guilds-agent-runtime:latest by default.
 #                          The preview runs it with this checkout's agent scripts, in an image built locally
 #   PREVIEW_PORT           the orchestrator's loopback port; 18090 by default. `down` reads it too
+#   PREVIEW_FAKE_COACH     1 gives the preview a scripted model in place of PREVIEW_MODEL, and the users
+#                          and guilds of a Studio walk (docs/contributing/preview-fake-coach.md); any
+#                          other value leaves them out
 #   PREVIEW_FAKE_MCP       1 adds a rotating connector and a scripted model to the preview
 #                          (docs/contributing/preview-fake-mcp.md); any other value leaves them out
-#   PREVIEW_INSTANCES_HOLD  1 adds agents on a scripted model that holds their runs until a tester releases them
+#   PREVIEW_INSTANCES_HOLD 1 adds agents on a scripted model that holds their runs until a tester releases them
 #                          (docs/contributing/preview-instances-hold.md); any other value leaves them out
 #   PREVIEW_RUNS_HISTORY   1 adds agents on a scripted model with a history of runs
 #                          (docs/contributing/preview-runs-history.md); any other value leaves them out
 #   PREVIEW_STALE_MCP      1 adds a connector with stale tool listings to the preview
 #                          (docs/contributing/preview-stale-mcp.md); any other value leaves it out
 #
-# `up` refuses any two of PREVIEW_FAKE_MCP, PREVIEW_INSTANCES_HOLD and PREVIEW_RUNS_HISTORY together:
-# each sets the organisation's Local model provider.
+# `up` refuses any two of PREVIEW_FAKE_COACH, PREVIEW_FAKE_MCP, PREVIEW_INSTANCES_HOLD and
+# PREVIEW_RUNS_HISTORY together: each sets the organisation's Local model provider.
 #
 # The preview's agents may have two instances each (MAX_INSTANCES_PER_AGENT=2, written to the copy's
 # .env only), so a reviewer can add a second instance; an install keeps its default of one.
 #
-# Unset in the preview workflow (.github/workflows/preview.yml), each of the last four is 1 when the
-# pull request whose event started the job carries its label (`preview-fake-mcp`,
+# Unset in the preview workflow (.github/workflows/preview.yml), each of the last five is 1 when the
+# pull request whose event started the job carries its label (`preview-fake-coach`, `preview-fake-mcp`,
 # `preview-instances-hold`, `preview-runs-history`, `preview-stale-mcp`), read from GITHUB_EVENT_PATH.
 set -euo pipefail
 
@@ -69,6 +72,7 @@ remove_preview() {
     (cd "$tree" && "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1) || true
   fi
   # `down` reads no optional Compose file, so it leaves the network each of them adds.
+  docker network rm "${project}_fake-coach" >/dev/null 2>&1 || true
   docker network rm "${project}_fake-mcp" >/dev/null 2>&1 || true
   docker network rm "${project}_instances-hold" >/dev/null 2>&1 || true
   docker network rm "${project}_runs-history" >/dev/null 2>&1 || true
@@ -110,6 +114,52 @@ credentials_config() {
 # The `id` of the JSON object or first array item on stdin.
 id_of() {
   python3 -c 'import json, sys; d = json.load(sys.stdin); print((d[0] if isinstance(d, list) else d)["id"])'
+}
+
+# Makes the scripted coach the preview's model. The caller's model and key are dropped here, before
+# anything reads them, so the box is never given a real one.
+use_fake_coach_model() {
+  PREVIEW_MODEL=local/fake-coach
+  PREVIEW_MODEL_KEY=fake-coach
+}
+
+# Adds the scripted coach's container to the preview.
+add_fake_coach() {
+  compose+=(-f docker-compose.preview-fake-coach.yml)
+  logged+=(fake-coach)
+}
+
+# Gives the organisation $1 the scripted coach's address, which its `local` provider keeps when it is
+# connected with a key and a model.
+connect_fake_coach() {
+  curl -fsS -o /dev/null -X PUT -H "Content-Type: application/json" -d '{"base_url":"http://fake-coach:8082/v1"}' \
+    "$base/api/orgs/$1/model-providers/local" || fail "the scripted coach could not be connected"
+}
+
+# Adds the Studio walk's users, guilds and files to the organisation $1. The seed runs in the
+# orchestrator's container, on a copy that is no part of its image. Loopback requests that name no
+# user are refused once it has run.
+seed_fake_coach() {
+  local folder=scripts/preview/fake-coach
+  if ! {
+    "${compose[@]}" exec -T orchestrator mkdir -p "/app/$folder" </dev/null &&
+      "${compose[@]}" cp "$folder/fixture.mjs" "orchestrator:/app/$folder/fixture.mjs" &&
+      "${compose[@]}" cp "$folder/seed.mjs" "orchestrator:/app/$folder/seed.mjs" &&
+      "${compose[@]}" exec -T orchestrator node "/app/$folder/seed.mjs" "$1" </dev/null
+  } >&2; then
+    fail "the Studio walk could not be seeded"
+  fi
+}
+
+# Whether this preview carries the scripted coach: PREVIEW_FAKE_COACH when set, else the label on the
+# pull request of the workflow event that started the job.
+wants_fake_coach() {
+  if [[ -n "${PREVIEW_FAKE_COACH+set}" ]]; then
+    [[ "$PREVIEW_FAKE_COACH" == 1 ]]
+    return
+  fi
+  [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] || return 1
+  python3 -c 'import json, sys; e = json.load(open(sys.argv[1])); sys.exit(0 if any(l.get("name") == "preview-fake-coach" for l in (e.get("pull_request") or {}).get("labels", [])) else 1)' "$GITHUB_EVENT_PATH"
 }
 
 # Whether this preview carries the rotating connector: PREVIEW_FAKE_MCP when set, else the label on
@@ -294,6 +344,11 @@ seed_stale_mcp() {
 }
 
 up() {
+  local fake_coach=""
+  if wants_fake_coach; then
+    fake_coach=1
+    use_fake_coach_model
+  fi
   for name in PREVIEW_PASSWORD PREVIEW_MODEL_KEY PREVIEW_MODEL; do
     [[ -n "${!name:-}" ]] || fail "$name is required"
   done
@@ -309,11 +364,14 @@ up() {
   local stale_mcp=""
   if wants_stale_mcp; then stale_mcp=1; fi
   local scripted_models=()
+  if [[ -n "$fake_coach" ]]; then scripted_models+=(preview-fake-coach); fi
   if [[ -n "$fake_mcp" ]]; then scripted_models+=(preview-fake-mcp); fi
   if [[ -n "$instances_hold" ]]; then scripted_models+=(preview-instances-hold); fi
   if [[ -n "$runs_history" ]]; then scripted_models+=(preview-runs-history); fi
   if [[ ${#scripted_models[@]} -gt 1 ]]; then
-    fail "${scripted_models[0]} and ${scripted_models[1]} each set the organisation's Local model provider: use one per preview"
+    local refused
+    refused="$(printf '%s and ' "${scripted_models[@]}")"
+    fail "${refused% and } each set the organisation's Local model provider: use one per preview"
   fi
 
   remove_preview
@@ -322,6 +380,7 @@ up() {
   # A copy of the checkout as git sees it: tracked files and new ones, nothing ignored.
   (cd "$repo" && git ls-files -co --exclude-standard -z | tar --null -T - -cf - 2>/dev/null) | tar -xf - -C "$tree"
   cd "$tree"
+  if [[ -n "$fake_coach" ]]; then add_fake_coach; fi
   if [[ -n "$instances_hold" ]]; then add_instances_hold; fi
   if [[ -n "$runs_history" ]]; then add_runs_history; fi
   if [[ -n "$stale_mcp" ]]; then add_stale_mcp; fi
@@ -369,6 +428,7 @@ up() {
   # Seeded over loopback, where compat-cookie mode makes the caller the operator.
   local org guild status
   org="$(curl -fsS "$base/api/orgs" | id_of)" || fail "the operator's organisation could not be read"
+  if [[ -n "$fake_coach" ]]; then connect_fake_coach "$org"; fi
   status="$(python3 -c 'import json, os; print(json.dumps({"api_key": os.environ["PREVIEW_MODEL_KEY"], "models": [os.environ["PREVIEW_MODEL"]]}))' |
     curl -sS -o "$state/connect.json" -w '%{http_code}' -X PUT -H "Content-Type: application/json" --data-binary @- \
       "$base/api/orgs/$org/model-providers/$provider")"
@@ -387,6 +447,7 @@ up() {
     check_instance_room "$org" "$guild"
   fi
 
+  if [[ -n "$fake_coach" ]]; then seed_fake_coach "$org"; fi
   if [[ -n "$fake_mcp" ]]; then seed_fake_mcp "$org" "$guild"; fi
   if [[ -n "$instances_hold" ]]; then seed_instances_hold "$org"; fi
   if [[ -n "$runs_history" ]]; then seed_runs_history "$org"; fi

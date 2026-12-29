@@ -253,6 +253,11 @@ without the model and the agent. `scripts/preview-stack.sh down`
 (`make preview-down`) removes the containers, the built image, and
 the state directory.
 
+With the label `preview-fake-coach`, a preview runs on a scripted
+model alone and carries test users and guilds, to walk Studio across
+guilds
+([Preview with a scripted Studio coach](preview-fake-coach.md)).
+
 With the label `preview-fake-mcp`, a preview also carries a fake
 connector whose credential is renewed during a call, and a scripted
 model that calls it
@@ -269,9 +274,9 @@ runs, one of them a routine's
 ([Preview an agent with a run history](preview-runs-history.md)).
 
 A preview takes one label that adds a scripted model:
-`preview-fake-mcp`, `preview-instances-hold`, or
+`preview-fake-coach`, `preview-fake-mcp`, `preview-instances-hold`, or
 `preview-runs-history`. Each sets the organisation's **Local
-endpoint** provider, so `up` refuses any two together before it starts
+endpoint** provider, so `up` refuses any two of them before it starts
 anything. Each goes with `preview-stale-mcp`.
 
 With the label `preview-stale-mcp`, a preview also carries a test

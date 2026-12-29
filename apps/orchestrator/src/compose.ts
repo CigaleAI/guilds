@@ -3,6 +3,7 @@ import type { Queryable } from "./db/pg.js";
 import { SandboxError } from "./sandbox/sdk.js";
 import type { FastifyInstance } from "fastify";
 import { buildApp, buildHarnessMcpApp } from "./app.js";
+import type { ItemAccessChange } from "./artifacts/access-lists.js";
 import { ArtifactFiles } from "./artifacts/files.js";
 import { artifactStore } from "./artifacts/store.js";
 import { attachmentService } from "./attachments/index.js";
@@ -155,6 +156,12 @@ export async function createServer(
       schedule_id: change.scheduleId,
     });
   };
+  // A note's or a file's access list an operator changes, through the API or a Studio edit, is
+  // published on the group chat of each guild it concerns.
+  const publishItemAccessChanged = async (guildId: string, change: ItemAccessChange): Promise<void> => {
+    const payload = change.kind === "file" ? { scope: "files" as const, path: change.displayPath } : { path: change.displayPath };
+    await generation.groupChat.publish(guildId, "guild.artifacts.changed", payload);
+  };
   // An edit is published on the guild's group chat, and a session waits while its agent is
   // already generating.
   const studio = new StudioService({
@@ -174,7 +181,10 @@ export async function createServer(
       });
     },
     publishRoutinesChanged,
+    publishItemAccessChanged,
     isAgentBusy: (agentId) => generation.isAgentBusy(agentId),
+    isDeletingGuild: (guildId) => generation.isDeletingGuild(guildId),
+    notes,
   });
   // A studio session left generating is continued by this process.
   await studio.reconcile();
@@ -214,12 +224,7 @@ export async function createServer(
           path: change.displayPath,
         });
       },
-      // A note's or a file's access list an operator replaces is published on the group chat of
-      // each guild `guildsToAnnounce` names, as a write of that item is.
-      publishItemAccessChanged: async (guildId, change) => {
-        const payload = change.kind === "file" ? { scope: "files" as const, path: change.displayPath } : { path: change.displayPath };
-        await generation.groupChat.publish(guildId, "guild.artifacts.changed", payload);
-      },
+      publishItemAccessChanged,
       scripts,
       schedules,
       publishRoutinesChanged,

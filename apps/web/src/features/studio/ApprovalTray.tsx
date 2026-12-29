@@ -2,7 +2,7 @@ import { CircleCheck } from "lucide-react";
 import { Button, Icon, Popover, PopoverContent, PopoverTrigger, toast } from "@guildsrun/ui";
 import { applyLabel } from "./chatModel";
 import { studioSectionLabel } from "./location";
-import type { Proposal, ProposalPlace } from "./pendingModel";
+import { canAccept, type Proposal, type ProposalPlace } from "./pendingModel";
 import { SettleAll } from "./ProposalCards";
 import { useStudio } from "./StudioContext";
 
@@ -93,9 +93,15 @@ function TrayRow({ proposal }: TrayRowProps) {
           Show
         </Button>
       ) : null}
-      <Button size="xs" disabled={disabled} onClick={() => answer(true)}>
-        {acceptLabel(proposal)}
-      </Button>
+      {canAccept(proposal) ? (
+        <Button size="xs" disabled={disabled} onClick={() => answer(true)}>
+          {acceptLabel(proposal)}
+        </Button>
+      ) : (
+        <span className="text-xs text-plum-t">
+          {proposal.lapsed ? "Focus changed" : "Not recognised"}
+        </span>
+      )}
       <Button variant="ghost" size="xs" disabled={disabled} onClick={() => answer(false)}>
         {proposal.widget.kind === "draft" ? "Discard" : "Decline"}
       </Button>

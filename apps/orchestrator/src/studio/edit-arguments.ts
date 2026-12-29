@@ -196,3 +196,51 @@ export const EditRoutineArguments = Type.Object({
   reason: REASON,
 });
 export type EditRoutineArguments = Static<typeof EditRoutineArguments>;
+
+/** The kinds of artifact an access list shares with other guilds. */
+export const FILE_KINDS = ["note", "file"] as const;
+
+export const EditFileAccessArguments = Type.Object({
+  kind: studioChoice(FILE_KINDS, { description: "The file's kind from studio_get_file_access. Required." }),
+  file_id: Type.String({ description: "The file's id from studio_get_file_access, never its name or path. Required." }),
+  base_revision: Type.String({ description: "The access_revision studio_get_file_access returned. Required." }),
+  changes: Type.Array(
+    Type.Object(
+      {
+        guild_id: Type.String({ description: "A guild id from studio_list_guilds whose operator_role is admin." }),
+        mode: Type.Optional(
+          studioChoice(GUILD_ROW_MODES, {
+            description: "What every agent of the guild may do: read (the default) or write; none revokes the guild's grant.",
+          }),
+        ),
+      },
+      { additionalProperties: false },
+    ),
+    { minItems: 1, description: "The guilds whose grant changes. Every other grant stays as it is." },
+  ),
+  reason: REASON,
+});
+export type EditFileAccessArguments = Static<typeof EditFileAccessArguments>;
+
+export const EditAgentProfileArguments = Type.Object({
+  guild_id: Type.String({ description: "The focused guild's id. Required." }),
+  agent_id: Type.String({ description: "The agent's id from studio_list_focused_agents, never its name. Required." }),
+  base_revision: Type.String({ description: "The revision studio_get_focused_agent returned. Required." }),
+  name: Type.Optional(Type.String({ description: "The new name: ^[a-z][a-z0-9-]{0,62}$." })),
+  focus: Type.Optional(Type.String({ description: "The complete new focus." })),
+  task: Type.Optional(Type.String({ description: "The complete new Task, not a description of changes." })),
+  reason: REASON,
+});
+export type EditAgentProfileArguments = Static<typeof EditAgentProfileArguments>;
+
+/** The arguments of the tool that proposes each kind of edit, decoded against its parameters. */
+export type EditArgumentsOf = {
+  memory: EditMemoryArguments;
+  note: EditNoteArguments;
+  guild: EditGuildArguments;
+  collection: EditCollectionArguments;
+  routine: EditRoutineArguments;
+  access: EditAccessArguments;
+  file_access: EditFileAccessArguments;
+  agent_profile: EditAgentProfileArguments;
+};

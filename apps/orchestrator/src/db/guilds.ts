@@ -319,6 +319,18 @@ export async function lockGuildText(db: Queryable, guildId: string): Promise<Gui
   return result.rows[0] ?? null;
 }
 
+/**
+ * Locks `guildIds` and the user's operator roles on them for the rest of the transaction `db` runs, so
+ * what the user sees and administers there does not change under it.
+ */
+export async function lockGuildAuthority(db: Queryable, userId: string, guildIds: string[]): Promise<void> {
+  await db.query(`SELECT id FROM guilds WHERE id = ANY($1::text[]) ORDER BY id FOR SHARE`, [guildIds]);
+  await db.query(
+    `SELECT guild_id FROM guild_operators WHERE guild_id = ANY($1::text[]) AND user_id = $2 ORDER BY guild_id FOR SHARE`,
+    [guildIds, userId],
+  );
+}
+
 // Grants `role` to an organisation member, or removes the operator when
 // `role` is null. The guild keeps at least one admin, and an operator's
 // name stays distinct from its agents' names.

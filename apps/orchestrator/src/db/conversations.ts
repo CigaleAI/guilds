@@ -103,6 +103,18 @@ export async function updateConversationMessage(
   return result.rows[0] ?? null;
 }
 
+/** Lays `metadata`'s keys over a stored message's metadata in one statement; its payload and its other keys stay as they are. */
+export async function mergeConversationMessageMetadata(
+  pool: Queryable,
+  kind: ConversationKind,
+  message: Pick<NewConversationMessage, "session_id" | "seq" | "metadata">,
+): Promise<void> {
+  await pool.query(
+    `UPDATE ${kind}_messages SET metadata = metadata || $3::jsonb WHERE session_id = $1 AND seq = $2`,
+    [message.session_id, message.seq, formatJsonb(message.metadata)],
+  );
+}
+
 export async function getConversationMessage(
   pool: Queryable,
   kind: ConversationKind,
