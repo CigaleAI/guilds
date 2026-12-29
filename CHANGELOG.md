@@ -70,7 +70,8 @@ What changes for operators:
   instance is idle, its open terminal with it.
 - A machine is made smaller only with nothing running on it: saving fewer
   CPUs or less memory stops its idle instances first, and is refused while
-  one generates
+  one generates. A change refused for its name, size or placement stops
+  none
   ([Resizing](docs/concepts/machines.md#resizing)).
 - A machine that stores the home of an agent that changed machine cannot
   be deleted before that agent. It takes no agent from a user who cannot

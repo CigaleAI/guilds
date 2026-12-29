@@ -16,7 +16,7 @@ import {
   type MachineKey,
 } from "../db/machines.js";
 import { lockOrg, type OrgMembershipRow } from "../db/orgs.js";
-import { isUniqueViolation, type Queryable, withTransaction } from "../db/pg.js";
+import { isUniqueViolation, type Queryable, tryInTransaction, withTransaction } from "../db/pg.js";
 import { modelSourceOf, type ModelSource } from "../db/schema/index.js";
 import type { AgentMachines } from "../generation/machines.js";
 import { canManageSettings } from "../organisations/index.js";
@@ -209,40 +209,56 @@ async function assertPoolEmptied(
 type MachineChange = { before: MachineRow; after: MachineRow };
 
 /**
- * Writes a machine's name, tier, size, and disk cap. A size below the minimum of an agent on the
- * machine is refused, and so is a smaller one unless the machine's pool was emptied and the starts
- * of `heldAgents`, every agent that can start in it, wait. Null when there is no such machine.
+ * Writes a machine's name, tier, size, and disk cap in the transaction of `client`, with every
+ * refusal there is whatever its pool holds: its execution target's, that of a size below the minimum
+ * of an agent on it, and the database's, of a name another machine has or by an extension's trigger.
+ * Null when there is no such machine.
  */
-async function writeMachine(
-  { db, policy, containers }: MachineServices,
+async function updateLockedMachine(
+  client: Queryable,
+  { policy }: MachineServices,
   key: MachineKey,
   machine: MachineInput,
-  heldAgents: ReadonlySet<string> | null,
 ): Promise<MachineChange | null> {
+  const current = await lockMachine(client, key.org_id, key.id);
+  if (current === null) {
+    return null;
+  }
+  await resolveTarget(client, policy.targets, { orgId: key.org_id, machineId: key.id }, "write");
+  await assertMeetsAgents(client, key.id, machine);
   try {
-    return await withTransaction(db, async (client) => {
-      const current = await lockMachine(client, key.org_id, key.id);
-      if (current === null) {
-        return null;
-      }
-      await resolveTarget(client, policy.targets, { orgId: key.org_id, machineId: key.id }, "write");
-      await assertMeetsAgents(client, key.id, machine);
-      const before = machineFromRow(current);
-      if (containers !== null && isMadeSmaller(before, machine)) {
-        await assertPoolEmptied(client, before, heldAgents);
-      }
-      const after = await updateMachine(client, key, machine, new Date());
-      return { before, after: machineFromRow(after) };
-    });
+    const after = await updateMachine(client, key, machine, new Date());
+    return { before: machineFromRow(current), after: machineFromRow(after) };
   } catch (error) {
     throw isUniqueViolation(error) ? nameConflict(machine) : error;
   }
 }
 
 /**
+ * Writes a machine as `updateLockedMachine` does. A smaller size is refused too unless the machine's
+ * pool was emptied and the starts of `heldAgents`, every agent that can start in it, wait. Null when
+ * there is no such machine.
+ */
+async function writeMachine(
+  services: MachineServices,
+  key: MachineKey,
+  machine: MachineInput,
+  heldAgents: ReadonlySet<string> | null,
+): Promise<MachineChange | null> {
+  return withTransaction(services.db, async (client) => {
+    const change = await updateLockedMachine(client, services, key, machine);
+    if (change !== null && services.containers !== null && isMadeSmaller(change.before, change.after)) {
+      await assertPoolEmptied(client, change.before, heldAgents);
+    }
+    return change;
+  });
+}
+
+/**
  * Resizes a machine. A smaller size is written once its pool is empty, with every start in it
  * waiting, so the pool allows no more than the size from then on; it is refused while an instance
- * works there. Null when there is no such machine.
+ * works there. The write is tried before anything stops, so one that is refused whatever the pool
+ * holds stops nothing. Null when there is no such machine.
  */
 async function resizeMachine(
   services: MachineServices,
@@ -254,8 +270,9 @@ async function resizeMachine(
   if (containers === null || !isMadeSmaller(current, machine)) {
     return writeMachine(services, key, machine, null);
   }
-  // Checked before anything stops, and again as the size is written.
-  await assertMeetsAgents(db, current.id, machine);
+  if ((await tryInTransaction(db, (client) => updateLockedMachine(client, services, key, machine))) === null) {
+    return null;
+  }
   return containers.withEmptyPool(current, (heldAgents) => writeMachine(services, key, machine, heldAgents));
 }
 

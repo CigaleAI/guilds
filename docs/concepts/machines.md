@@ -394,7 +394,9 @@ holds the homes of the instances made while their agent was on it
   many do. It is 409 too when an agent is placed on the machine, or
   another resize of it is saved, meanwhile. It is 503 when a container
   there does not stop, or its host cannot be read. The machine keeps its
-  size ([Resizing](#resizing)).
+  size. These alone can leave its idle instances stopped: a change refused
+  for its name, its size or its placement stops none, unless what refuses
+  it came about meanwhile ([Resizing](#resizing)).
 - The organisation policy's `maxMachines` caps the machines. Past
   it, a create is refused with a limit error (409).
 - The policy's `maxAgentsPerMachine` caps the instances on one machine.
@@ -604,7 +606,10 @@ keeps the largest size one in the pool was created under.
 saved only with the machine's pool empty (`MachinePools`,
 `apps/orchestrator/src/generation/machine-pools.ts`):
 
-1. The size is checked against the agents on the machine.
+1. The whole change is tried and undone. One refused whatever runs on the
+   machine is refused here, and nothing stops: a name another machine has,
+   a size below the minimum of an agent on it, or the refusal of an
+   extension.
 2. Every start of an instance on the machine, or with a container in its
    pool, waits. Those of agents that changed machine count while their
    container is still there.
@@ -614,9 +619,13 @@ saved only with the machine's pool empty (`MachinePools`,
    terminal or browser closes.
 5. The size is written, and the starts that waited go on under it.
 
-The size is written when each container is confirmed gone and no other
-agent came to the machine. Otherwise the machine keeps its size; the
-instances already stopped start again with their next work.
+The size is written when each container is confirmed gone and the change
+is still accepted. Once instances stop, it is refused only when a
+container does not stop, the machine's host cannot be read, or something
+changed meanwhile: an agent came to the machine, another resize was saved,
+or one of the checks of the first step no longer holds. The machine then
+keeps its size, and the instances already stopped start again with their
+next work.
 
 So once a change of size returns, no container in the pool was created
 under more than the machine's size, and no generation is cut short by the

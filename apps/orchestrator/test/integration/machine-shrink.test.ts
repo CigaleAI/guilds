@@ -12,6 +12,7 @@ import { generationLoop, type GenerationLoop } from "../../src/generation/index.
 import { asInstanceId } from "../../src/lib/instance-ids.js";
 import { mcpPool } from "../../src/mcp/pool.js";
 import { NotesStore } from "../../src/notes/store.js";
+import { OPEN_POLICY, type OrgPolicy } from "../../src/policy/index.js";
 import { agentScripts } from "../../src/scripts/catalog.js";
 import { agentSchedules } from "../../src/schedules/service.js";
 import { connect } from "../../src/seed/connect.js";
@@ -38,6 +39,19 @@ const engine = new SandboxEngine();
 let hold: ReturnType<typeof deferred<void>> | null = null;
 /** Called as each model call begins. */
 let modelCalled: () => void = () => undefined;
+/** The machine no execution target takes, when a test names one. */
+let unplaceable = "";
+/** Core's policy with one execution target, which every machine but `unplaceable` is on. */
+const policy: OrgPolicy = {
+  ...OPEN_POLICY,
+  targets: {
+    resolve: async (db, { orgId }) => {
+      const { rows } = await db.query<{ id: string }>("SELECT id FROM machines WHERE org_id = $1 AND id <> $2", [orgId, unplaceable]);
+      return { id: "host", orgId, machineIds: rows.map((row) => row.id) };
+    },
+    bind: async () => undefined,
+  },
+};
 let machines = 0;
 let agents = 0;
 
@@ -70,7 +84,7 @@ before(async () => {
     sandboxes: await engine.provider({ workspaceRoot: root, installId: await installId(db) }),
     artifacts: artifactStore(db, notes.templates),
   });
-  app = await buildApp(database, { db, notes, scripts: agentScripts(db), schedules: agentSchedules(db), generation: loop });
+  app = await buildApp(database, { db, notes, scripts: agentScripts(db), schedules: agentSchedules(db), generation: loop, policy });
 });
 
 beforeEach(async () => {
@@ -88,6 +102,7 @@ afterEach(async () => {
   hold?.resolve();
   hold = null;
   modelCalled = () => undefined;
+  unplaceable = "";
   engine.killGate = null;
   engine.creating = async () => undefined;
   engine.paged = () => undefined;
@@ -323,6 +338,44 @@ test("a size that is smaller only than the one another resize has just written i
     other.release();
   }
   assert.deepEqual(await sizeOf(machineId), { cpu: 6, memory_mib: 8192 });
+});
+
+test("a smaller size refused for its name, its placement or by an extension's own check stops nothing", async () => {
+  const [named] = (await database.pool.query<{ name: string }>("SELECT name FROM machines WHERE id = $1", [await addMachine()])).rows;
+  assert.ok(named);
+  const taken = await resize({ ...SMALL, name: named.name });
+  assert.equal(taken.statusCode, 409, taken.body);
+  assert.match(taken.json().detail, /^machine-\d+ is already a machine of this organisation$/);
+  unplaceable = machineId;
+  const unplaced = await resize(SMALL);
+  assert.equal(unplaced.statusCode, 409, unplaced.body);
+  assert.match(unplaced.json().detail, /no matching execution target/);
+  unplaceable = "";
+  await database.pool.query(`
+    CREATE FUNCTION refuse_resize() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'host capacity exceeded'; END $$;
+    CREATE TRIGGER refuse_resize AFTER UPDATE ON machines FOR EACH ROW EXECUTE FUNCTION refuse_resize()`);
+  try {
+    const vetoed = await resize(SMALL);
+    assert.equal(vetoed.statusCode, 500, vetoed.body);
+  } finally {
+    await database.pool.query("DROP TRIGGER refuse_resize ON machines; DROP FUNCTION refuse_resize()");
+  }
+  assert.deepEqual([await sizeOf(machineId), isRunning(agentId), engine.killing], [{ cpu: 4, memory_mib: 8192 }, true, []]);
+  assert.equal((await resize(SMALL)).statusCode, 200);
+});
+
+test("a name another machine is given while the instances stop leaves the machine at its size", async () => {
+  const other = await addMachine();
+  const gate = deferred<void>();
+  engine.killGate = gate.promise;
+  const resizing = resize({ ...SMALL, name: `taken-${machines}` });
+  await until("a kill of the idle instance", () => engine.killing.includes(agentId));
+  await database.pool.query("UPDATE machines SET name = $2 WHERE id = $1", [other, `taken-${machines}`]);
+  gate.resolve();
+  const refused = await resizing;
+  assert.equal(refused.statusCode, 409, refused.body);
+  assert.match(refused.json().detail, /is already a machine of this organisation/);
+  assert.deepEqual(await sizeOf(machineId), { cpu: 4, memory_mib: 8192 });
 });
 
 test("a size below the minimum of an agent on the machine is refused before anything stops", async () => {

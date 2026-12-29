@@ -205,10 +205,15 @@ and `trusted-header`. Paths below are under
   the transaction ends ([Resizing](../concepts/machines.md#resizing)). A
   reservation lowered in that transaction, by a trigger on `machines` for
   one, is lowered when nothing runs in the pool, and the next container
-  gives the pool the new size. The containers stop before the transaction
-  opens. A resize core refuses earlier opens none; one refused inside it,
-  by core, `targets` or the extension's own trigger, rolls back, and the
-  machine keeps its size with its idle instances stopped. A larger size
+  gives the pool the new size. Core first tries the same write, before it
+  stops anything, in a transaction it rolls back: `targets.resolve` is
+  called in `"write"` mode and the triggers fire in both. A refusal by
+  core, `targets` or the extension's own trigger comes from the first, and
+  no instance stops. In the second it comes only of what changed
+  meanwhile: that one rolls back too, and the machine keeps its size with
+  its idle instances stopped. What `resolve` and the triggers do stays in
+  the database, on the connection they are given, so that a rollback
+  undoes it. A larger size
   is written while containers run. Core confirms the containers gone with
   `destroy`, `listContainers` and `removeContainer`, and refuses the
   smaller size when one of them throws or the machine is in
