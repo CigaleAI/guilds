@@ -402,6 +402,18 @@ test("an instance stops after its idle timeout alone, its Chrome with it", async
   assert.equal(runtimes.idle.has("a_1"), false);
 });
 
+test("a stop waits for the size of the home no longer than a measure has, a container that does not answer included", async () => {
+  const sandboxes = new FakeSandboxes();
+  const { db, generations } = runtimesOn(sandboxes);
+  const runtimes = new InstanceRuntimes({ db, sandboxes, generations, homes: QUIET_HOMES }, 0, 20);
+  await runtimes.start(AGENT);
+  sandboxes.connectRunning = () => new Promise(() => undefined);
+  const failure = await runtimes.measureHome(AGENT.instance_id);
+  assert.deepEqual([failure?.fields.operation, String(failure?.error)], ["workspace.measure", "TimeoutError: the measure of a home took more than 0.02 seconds"]);
+  assert.equal(await runtimes.stop(SEAT), null);
+  assert.deepEqual(sandboxes.running, []);
+});
+
 test("a claim keeps an instance up past the idle stop it was counting down to", async () => {
   const sandboxes = new FakeSandboxes();
   const { runtimes, generations } = runtimesOn(sandboxes, 20);

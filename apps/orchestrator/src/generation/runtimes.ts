@@ -11,6 +11,7 @@ import { deleteRuntime, getRuntime, listRuntimes, saveRuntime, type RecordedRunt
 import { newId } from "../lib/ids.js";
 import { asAgentId, isInstanceId, type InstanceId } from "../lib/instance-ids.js";
 import { KeyedLock } from "../lib/lock.js";
+import { within } from "../lib/within.js";
 import { agentNeedsOf, instanceCeiling } from "../machines/index.js";
 import { writeLog } from "../observability/log.js";
 import { machineSpec, type MachineSpec, type RuntimeContainer, type RuntimeSpec } from "../sandbox/runtime.js";
@@ -23,6 +24,9 @@ import type { GenerationSandboxes } from "./machines.js";
 
 /** How long after one reconciliation the next runs. */
 const RECONCILE_INTERVAL_MS = 60_000;
+
+/** How long a stop, or the end of a session, waits for a home's size, its container's answer included. */
+const MEASURE_MS = 30_000;
 
 /** The db/ functions the instances' containers are recorded through. */
 export type InstanceRuntimesDatabase = {
@@ -51,7 +55,7 @@ export type InstanceRuntimesServices = {
   db: InstanceRuntimesDatabase;
   sandboxes: Pick<GenerationSandboxes, "ensure" | "fits" | "connectRunning" | "destroy" | "listContainers" | "listInstanceContainers" | "removeContainer">;
   generations: Pick<ActiveGenerations, "isInstanceClaimed" | "withLifecycle">;
-  homes: Pick<HomeSizes, "record">;
+  homes: Pick<HomeSizes, "measure">;
 };
 
 /** An instance a stop names: its agent, and the machine whose pool its container is in when no row says. */
@@ -103,7 +107,11 @@ export class InstanceRuntimes {
   /** The machines whose host the last reconciliation could not read. */
   private unreadMachines: ReadonlySet<string> = new Set();
 
-  constructor(services: InstanceRuntimesServices, idleTimeoutMs: number) {
+  constructor(
+    services: InstanceRuntimesServices,
+    idleTimeoutMs: number,
+    private readonly measureMs: number = MEASURE_MS,
+  ) {
     this.db = services.db;
     this.sandboxes = services.sandboxes;
     this.generations = services.generations;
@@ -199,17 +207,24 @@ export class InstanceRuntimes {
   /**
    * Stores the size of a running instance's home: what was freed or taken in it then counts for
    * every agent whose home the machine stores. The caller holds the agent's lifecycle lock, or the
-   * instance's own. Returns the failure of a measure that did not go through, which stands in the
-   * way of nothing.
+   * instance's own. Returns the failure of a measure that did not go through in time, which leaves
+   * the size stored before and stands in the way of nothing.
    */
   async measureHome(instanceId: InstanceId): Promise<OperationFailure | null> {
     try {
-      const row = await this.db.getRuntime(instanceId);
-      const agent = row === null ? null : await this.db.getAgent(row.agent_id, instanceId);
-      const sandbox = agent === null ? null : await this.connect(agent);
-      return agent === null || sandbox === null ? null : await this.homes.record(agent, sandbox);
+      await within(this.measureRunning(instanceId), this.measureMs, "the measure of a home");
+      return null;
     } catch (error) {
       return { message: "home measure failed", fields: { instance_id: instanceId, operation: "workspace.measure" }, error };
+    }
+  }
+
+  private async measureRunning(instanceId: InstanceId): Promise<void> {
+    const row = await this.db.getRuntime(instanceId);
+    const agent = row === null ? null : await this.db.getAgent(row.agent_id, instanceId);
+    const sandbox = agent === null ? null : await this.connect(agent);
+    if (agent !== null && sandbox !== null) {
+      await this.homes.measure("", agent, sandbox);
     }
   }
 

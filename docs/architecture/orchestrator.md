@@ -972,8 +972,9 @@ and its containers as they are then, so the running container a row
 records is never removed, whatever the listing left out. An instance whose
 containers cannot be read again keeps its row for the next pass.
 
-The pass every minute then stops each instance that does not generate
-and whose container no longer
+The pass every minute then looks for processes ended for memory, and
+last stops each instance that does not generate and whose container had
+one ended or no longer
 [fits it](../concepts/machines.md#the-container). Startup does not: a turn
 the restart cut off is first read from its container.
 
@@ -1010,9 +1011,10 @@ only from the container whose `creation` label is the row's, so what
 ended in a container that a start replaces is not counted in the new one.
 Only the
 caller that raises it reports: two looks at once report once, and a
-restarted orchestrator reports what is new. The container is then
-replaced as one a change no longer fits. A look connects to a running
-container and starts none. It gives the container 10 seconds to be
+restarted orchestrator reports what is new. A container with a count
+above 0 is replaced as one a change no longer fits. A look connects to a running
+container and starts none, and waits for no start or stop of the
+instance. It gives the container 10 seconds to be
 reached and to answer, so a generation's end waits that long at most,
 and as long again when its harness was killed. A look that does not go
 through fails no run: it is logged as `memory.check`, and the next one

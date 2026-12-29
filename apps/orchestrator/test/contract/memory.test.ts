@@ -46,11 +46,10 @@ async function daemonPid(container: SandboxHandle): Promise<string> {
 async function watched(runtimes: ContractRuntimes, machine: MachineSpec, seats: readonly AgentSeat[], ceilingMib: number) {
   const db = new FakeRuntimeRows();
   const shown = new Map<string, string[]>();
-  const replaced: string[] = [];
   const memory = new MemoryPressure({
     db,
     sandboxes: runtimes.sandboxes,
-    runtimes: { replaceInstance: async (instanceId) => void replaced.push(instanceId), listReadRuntimes: async () => db.listRuntimes() },
+    runtimes: { listReadRuntimes: async () => db.listRuntimes() },
     events: {
       recordError: async ({ runId }: RunGeneration, _operation, cause) => {
         shown.set(runId, [...(shown.get(runId) ?? []), cause instanceof Error ? cause.message : ""]);
@@ -64,7 +63,7 @@ async function watched(runtimes: ContractRuntimes, machine: MachineSpec, seats: 
     await memory.followTurn(seat.instanceId, { runId: `r_${seat.agentId}`, generation: 1, log: {} });
     containers.push(sandbox);
   }
-  return { memory, shown, replaced, containers };
+  return { db, memory, shown, containers };
 }
 
 test("a process past its container's ceiling is shown on the run as the instance's own, once", { skip: runtimeImageMissing }, async () => {
@@ -72,7 +71,7 @@ test("a process past its container's ceiling is shown on the run as the instance
   const runtimes = await ContractRuntimes.start(machine);
   const seat = contractSeat("a_contract_ceiling", machine);
   try {
-    const { memory, shown, replaced, containers: [container] } = await watched(runtimes, machine, [seat], 256);
+    const { db, memory, shown, containers: [container] } = await watched(runtimes, machine, [seat], 256);
     assert.ok(container);
     await memory.checkRunning();
     assert.equal(shown.size, 0, "nothing was ended yet");
@@ -84,7 +83,7 @@ test("a process past its container's ceiling is shown on the run as the instance
     assert.deepEqual([...shown], [
       ["r_a_contract_ceiling", ["a process of this agent was stopped for memory: the instance reached its 256 MiB ceiling"]],
     ]);
-    assert.deepEqual(replaced, [seat.instanceId]);
+    assert.ok((db.runtimes.get(seat.instanceId)?.memory_kills ?? 0) > 0, "the container is not used again");
   } finally {
     await runtimes.stop([seat]);
   }

@@ -154,4 +154,4 @@ export class FakeRuntimeRows {
 }
 
 /** Homes no measure is stored of. */
-export const QUIET_HOMES: Pick<HomeSizes, "record"> = { record: async () => null };
+export const QUIET_HOMES: Pick<HomeSizes, "measure"> = { measure: async () => 0 };

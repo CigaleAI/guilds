@@ -305,6 +305,14 @@ test("a turn in which a process was ended for memory says so though it succeeded
   assert.equal(engine.created.length, created + 1);
 });
 
+test("one look finds a process ended in an idle instance and stops its container", async () => {
+  assert.deepEqual(await turn(second), []);
+  engine.endProcess(second, "ceiling");
+  await loop.inspectInstances();
+  assert.equal(engine.containers.some((container) => container.id === second), false);
+  assert.equal(await getRuntime(database.pool, second), null);
+});
+
 test("a process ended while a turn waits shows on its run at the next look, naming the machine, and a restart does not forget it", async () => {
   await stop(second);
   hold = deferred<void>();

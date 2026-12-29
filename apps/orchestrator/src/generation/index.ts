@@ -614,11 +614,14 @@ export class GenerationLoop implements GroupRunner {
     }
   }
 
-  /** One look at the instances' containers, every minute: settled against their rows, stopped where they no longer fit, then checked for processes ended for memory. */
+  /**
+   * One look at the instances' containers, every minute: settled against their rows, checked for
+   * processes ended for memory, then stopped where they are not to be used again.
+   */
   async inspectInstances(): Promise<void> {
     await this.runtimes.reconcile();
-    await this.runtimes.stopAllOutdated();
     await this.memory.checkRunning();
+    await this.runtimes.stopAllOutdated();
   }
 
   /** Settles what the process before left: the instances' containers, unfinished lifecycle work, then the runs. */

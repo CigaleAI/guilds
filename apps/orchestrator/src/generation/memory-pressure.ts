@@ -40,7 +40,7 @@ export function memoryPressureDatabase(db: Queryable): MemoryPressureDatabase {
 export type MemoryPressureServices = {
   db: MemoryPressureDatabase;
   sandboxes: Pick<GenerationSandboxes, "connectRunning">;
-  runtimes: Pick<InstanceRuntimes, "replaceInstance" | "listReadRuntimes">;
+  runtimes: Pick<InstanceRuntimes, "listReadRuntimes">;
   events: Pick<RunEventBus, "recordError">;
 };
 
@@ -80,9 +80,9 @@ export class MemoryPressure {
   }
 
   /**
-   * Claims the processes ended in the instance's running container that nobody claimed yet, and has
-   * the container replaced once the instance is free; null when there are none. Of several calls at
-   * once, one gets them.
+   * Claims the processes ended in the instance's running container that nobody claimed yet; null
+   * when there are none. Of several calls at once, one gets them. From then on the row says that the
+   * container is not used again.
    */
   async claimKill(instanceId: InstanceId): Promise<MemoryKill | null> {
     const row = await this.services.db.getRuntime(instanceId);
@@ -100,18 +100,13 @@ export class MemoryPressure {
   }
 
   private async claimKillIn(row: RuntimeRow): Promise<MemoryKill | null> {
-    const { db, runtimes } = this.services;
     const { instance_id: instanceId, creation } = row;
     const memory = await within(this.readMemory(row), this.lookMs, "the read of a container's memory");
     if (memory === null) {
       return null;
     }
-    const machineName = await db.recordMemoryKills({ instance_id: instanceId, creation }, memory.kills);
-    if (machineName === null) {
-      return null;
-    }
-    await runtimes.replaceInstance(instanceId);
-    return { memory, machineName };
+    const machineName = await this.services.db.recordMemoryKills({ instance_id: instanceId, creation }, memory.kills);
+    return machineName === null ? null : { memory, machineName };
   }
 
   /**

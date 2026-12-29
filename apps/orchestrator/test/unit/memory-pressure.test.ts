@@ -7,6 +7,7 @@ import type { RunGeneration } from "../../src/generation/events.js";
 import { memoryKillCause, MemoryPressure } from "../../src/generation/memory-pressure.js";
 import { InstanceRuntimes } from "../../src/generation/runtimes.js";
 import { asInstanceId, type InstanceId } from "../../src/lib/instance-ids.js";
+import { within } from "../../src/lib/within.js";
 import { OPEN_POLICY } from "../../src/policy/index.js";
 import { SandboxError } from "../../src/sandbox/sdk.js";
 import { FakeRuntimeRows, QUIET_HOMES } from "../helpers/containers.js";
@@ -106,19 +107,42 @@ test("a container that did not reach its own ceiling names the machine whose lim
   assert.equal(memoryKillCause({ memory: unread, machineName: "build" }), "its machine build reached its limit");
 });
 
-test("an idle instance stops at once, and one that generates runs on until its generation ends", async () => {
+test("an idle instance is stopped with those that no longer fit, and one that generates runs on until its generation ends", async () => {
   const engine = new SandboxEngine();
   const { db, generations, runtimes, memory } = await pressureOn(engine);
   await runtimes.start(AGENT);
   engine.endProcess("a_1", "ceiling");
   await memory.checkRunning();
+  await runtimes.stopAllOutdated();
   assert.deepEqual([engine.containers.length, db.runtimes.size], [0, 0]);
 
   generations.claim([CLAIM], "r_1");
   await runtimes.start(AGENT);
   engine.endProcess("a_1", "ceiling");
   await memory.checkRunning();
+  await runtimes.stopAllOutdated();
   assert.equal(engine.containers.length, 1);
+});
+
+test("a look waits for nothing the instance's container is locked by", async () => {
+  const engine = new SandboxEngine();
+  const { generations, sandboxes, runtimes, memory, shown } = await pressureOn(engine);
+  generations.claim([CLAIM], "r_1");
+  await runtimes.start(AGENT);
+  await memory.followTurn(INSTANCE, TURN);
+  engine.endProcess("a_1", "ceiling");
+  const [entered, gate] = [deferred<void>(), deferred<void>()];
+  sandboxes.fits = async () => {
+    entered.resolve();
+    await gate.promise;
+    return true;
+  };
+  const starting = runtimes.start(AGENT);
+  await entered.promise;
+  assert.equal(await within(memory.check(INSTANCE), 5_000, "the look"), null);
+  assert.equal(shown.length, 1);
+  gate.resolve();
+  await starting;
 });
 
 test("a restarted orchestrator shows no process again, misses none, and counts a new container from none", async () => {
@@ -174,6 +198,7 @@ test("a process ended in a container no known turn ran in is on no run", async (
   await runtimes.start(AGENT);
   engine.endProcess("a_1", "ceiling");
   await memory.checkRunning();
+  await runtimes.stopAllOutdated();
   assert.deepEqual([shown, engine.containers.length], [[], 0]);
 });
 
