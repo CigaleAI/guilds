@@ -1,7 +1,7 @@
 import { resolveTarget } from "../policy/targets.js";
 import { lockAgentPlacement } from "../db/machines.js";
 import type { ActiveGenerations } from "../generation/active-generations.js";
-import { listInstances, MAX_INSTANCES_PER_AGENT, type InstanceRow } from "../db/instances.js";
+import { listInstances, type InstanceRow } from "../db/instances.js";
 import type { AddedInstance, InstanceLifecycle, LoginCopy } from "../generation/instance-lifecycle.js";
 import type { DatabaseError } from "pg";
 import type { ArtifactActor } from "../artifacts/types.js";
@@ -43,6 +43,7 @@ import { freeSlot, placeAgent, placementMachine, type Placement } from "../machi
 import type { NotesStore } from "../notes/store.js";
 import {
   assertCanCreateAgent,
+  instancesPerAgent,
   assertCanEnableBrowser,
   assertCanAddSubscriptionAgent,
   countsAsSubscriptionAgent,
@@ -382,7 +383,7 @@ function validateAgentProfile(patch: AgentSettingsPatch): AgentConfigPatch {
 
 /**
  * Refuses switching on a browser the agent did not have, or moving it onto a subscription, when
- * the policy's caps are reached.
+ * the policy's caps do not hold every instance of the agent.
  */
 async function assertCanEnable(
   services: AgentServices,
@@ -390,11 +391,17 @@ async function assertCanEnable(
   config: AgentConfig,
   previous: AgentConfig,
 ): Promise<void> {
-  if (config.browser && !previous.browser) {
-    await assertCanEnableBrowser(services.policy, services.db, agent.org_id, false);
+  const enablesBrowser = config.browser && !previous.browser;
+  const movesToSubscription = countsAsSubscriptionAgent(config) && !countsAsSubscriptionAgent(previous);
+  if (!enablesBrowser && !movesToSubscription) {
+    return;
   }
-  if (countsAsSubscriptionAgent(config) && !countsAsSubscriptionAgent(previous)) {
-    await assertCanAddSubscriptionAgent(services.policy, services.db, agent.org_id);
+  const instances = (await listInstances(services.db, agent.id)).length;
+  if (enablesBrowser) {
+    await assertCanEnableBrowser(services.policy, services.db, agent.org_id, instances);
+  }
+  if (movesToSubscription) {
+    await assertCanAddSubscriptionAgent(services.policy, services.db, agent.org_id, instances);
   }
 }
 
@@ -587,10 +594,13 @@ export async function listAgentInstances(
     logins: row.harness_logins,
     workspace_mib: row.workspace_mib,
   }));
-  return { instances, max_instances: Math.min(limits.maxInstancesPerAgent ?? 1, MAX_INSTANCES_PER_AGENT) };
+  return { instances, max_instances: instancesPerAgent(limits) };
 }
 
-/** Adds an instance of the agent at `ordinal`, within the policy's caps on instances. */
+/**
+ * Adds an instance of the agent at `ordinal`, within the policy's caps: the organisation's agents,
+ * which count instances, the instances of one agent, and the instances on its machine.
+ */
 export async function addAgentInstance(
   services: AgentServices,
   agent: AgentRow,
@@ -598,8 +608,9 @@ export async function addAgentInstance(
   copyLogins = false,
 ): Promise<AddedInstance> {
   const limits = await executionLimits(services.policy, agent.org_id);
+  await assertCanCreateAgent(services.policy, services.db, agent.org_id, agent.config);
   const caps = {
-    maxInstancesPerAgent: limits.maxInstancesPerAgent ?? 1,
+    maxInstancesPerAgent: instancesPerAgent(limits),
     maxPerMachine: limits.maxAgentsPerMachine ?? undefined,
   };
   return instancesOf(services).add(agent.id, ordinal, caps, copyLogins);

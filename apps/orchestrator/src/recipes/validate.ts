@@ -27,7 +27,7 @@ import { isDisplayPath } from "../artifacts/paths.js";
 import { operatorAccessCuts } from "./access-edits.js";
 import { collectRecipeNotePaths, recipeNotePath } from "./rewrite.js";
 import { browserRoles, finding, type RecipeRule, type ValidationContext } from "./findings.js";
-import { roleInstances, roleRepositories, roleRunsOnSubscription, subscriptionHarnessOf, subscriptionLoopSettings } from "./prepare.js";
+import { roleInstances, roleRepositories, roleRunsOnSubscription, rolesInstances, subscriptionHarnessOf, subscriptionLoopSettings } from "./prepare.js";
 import { validateDesign } from "./validate-design.js";
 
 /** A check of one role of the recipe. */
@@ -141,10 +141,11 @@ function harnessFindings(role: RecipeRole): RecipeFinding[] {
   return [choice, model, harnessEffortFinding(role), credential, secretAliasesFinding(role)].filter((item): item is RecipeFinding => item !== null);
 }
 
-/** More agents than the organisation has room for. */
+/** More agents, counted by their instances, than the organisation has room for. */
 function agentCapacity(recipe: RecipeDocument, ctx: ValidationContext): RecipeFinding[] {
-  if (ctx.remainingAgents === null || recipe.roles.length <= ctx.remainingAgents) return [];
-  return [finding("capacity.agents", "error", "roles", `recipe needs ${recipe.roles.length} agents; ${ctx.remainingAgents} remaining`)];
+  const needed = rolesInstances(recipe.roles);
+  if (ctx.remainingAgents === null || needed <= ctx.remainingAgents) return [];
+  return [finding("capacity.agents", "error", "roles", `recipe needs ${needed} agents; ${ctx.remainingAgents} remaining`)];
 }
 
 /** A role asking for more instances than the organisation's plan lets one agent have. */
@@ -162,16 +163,16 @@ function instanceCapacity(recipe: RecipeDocument, ctx: ValidationContext): Recip
     );
 }
 
-/** More browser agents than the organisation has room for. */
+/** More browser agents, counted by their instances, than the organisation has room for. */
 function browserCapacity(recipe: RecipeDocument, ctx: ValidationContext): RecipeFinding[] {
-  const needed = browserRoles(recipe).length;
+  const needed = rolesInstances(browserRoles(recipe));
   if (ctx.remainingBrowserAgents === null || needed <= ctx.remainingBrowserAgents) return [];
   return [finding("capacity.browser", "error", "roles", `recipe needs ${needed} browser agents; ${ctx.remainingBrowserAgents} remaining`)];
 }
 
-/** More subscription agents than the organisation has room for. */
+/** More subscription agents, counted by their instances, than the organisation has room for. */
 function subscriptionCapacity(recipe: RecipeDocument, ctx: ValidationContext): RecipeFinding[] {
-  const needed = recipe.roles.filter(roleRunsOnSubscription).length;
+  const needed = rolesInstances(recipe.roles.filter(roleRunsOnSubscription));
   if (ctx.remainingSubscriptionAgents === null || needed <= ctx.remainingSubscriptionAgents) return [];
   return [finding("capacity.subscription", "error", "roles", `recipe needs ${needed} subscription agents; ${ctx.remainingSubscriptionAgents} remaining`)];
 }

@@ -274,36 +274,41 @@ export async function countOrgGuilds(pool: Queryable, orgId: string): Promise<nu
   return result.rows[0]?.count ?? 0;
 }
 
+/**
+ * The instances the organisation's agents work from, every agent's: what `maxAgents` counts. An
+ * agent with one instance counts once.
+ */
 export async function countOrgAgents(pool: Queryable, orgId: string): Promise<number> {
   const result = await pool.query<{ count: number }>(
-    `SELECT COUNT(*)::int AS count
-     FROM agents a
-     JOIN guilds p ON p.id = a.guild_id
-     WHERE p.org_id = $1`,
+    `SELECT COUNT(*)::int AS count FROM agent_instances WHERE org_id = $1`,
     [orgId],
   );
   return result.rows[0]?.count ?? 0;
 }
 
+/** The instances of the organisation's agents with Browser on: each runs a browser of its own. */
 export async function countOrgBrowserAgents(pool: Queryable, orgId: string): Promise<number> {
   const result = await pool.query<{ count: number }>(
     `SELECT COUNT(*)::int AS count
-     FROM agents a
-     JOIN guilds p ON p.id = a.guild_id
-     WHERE p.org_id = $1
+     FROM agent_instances i
+     JOIN agents a ON a.id = i.agent_id
+     WHERE i.org_id = $1
        AND COALESCE((a.config->>'browser')::boolean, FALSE)`,
     [orgId],
   );
   return result.rows[0]?.count ?? 0;
 }
 
-/** How many of the organisation's agents run on a subscription: they hold a harness and no model. */
+/**
+ * The instances of the organisation's agents that run on a subscription: they hold a harness and
+ * no model, and each signs in on its own.
+ */
 export async function countOrgSubscriptionAgents(pool: Queryable, orgId: string): Promise<number> {
   const result = await pool.query<{ count: number }>(
     `SELECT COUNT(*)::int AS count
-     FROM agents a
-     JOIN guilds p ON p.id = a.guild_id
-     WHERE p.org_id = $1
+     FROM agent_instances i
+     JOIN agents a ON a.id = i.agent_id
+     WHERE i.org_id = $1
        AND a.config->'model' = 'null'::jsonb`,
     [orgId],
   );

@@ -1,12 +1,11 @@
 import { Type, type Static } from "typebox";
-import { MAX_INSTANCES_PER_AGENT } from "../db/instances.js";
 import type { ArtifactStore } from "../artifacts/store.js";
 import { listServers } from "../connectors/servers.js";
 import { countOrgAgents, countOrgBrowserAgents, countOrgSubscriptionAgents } from "../db/orgs.js";
 import type { Queryable } from "../db/pg.js";
 import { modelsService, type ModelsService } from "../llm/models.js";
 import type { NotesStore } from "../notes/store.js";
-import { OPEN_POLICY, remaining, type OrgPolicy } from "../policy/index.js";
+import { instancesPerAgent, OPEN_POLICY, remaining, type OrgPolicy } from "../policy/index.js";
 import { registryClient, type RegistryClient } from "../registry/client.js";
 import { pickEntry, type RegistryIndex } from "../registry/index.js";
 import type { Schedules } from "../schedules/service.js";
@@ -155,7 +154,7 @@ export async function validationContext(
     remainingAgents: remaining(limits.maxAgents, agents),
     remainingBrowserAgents: remaining(limits.maxBrowserAgents, browsers),
     remainingSubscriptionAgents: remaining(limits.maxSubscriptionAgents, coders),
-    maxInstancesPerAgent: Math.min(limits.maxInstancesPerAgent ?? 1, MAX_INSTANCES_PER_AGENT),
+    maxInstancesPerAgent: instancesPerAgent(limits),
     groupLimit: 20,
     connectedProviders: await apply.models.connectedProviders(orgId),
   };

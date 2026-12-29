@@ -8,6 +8,20 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Changed.** The organisation policy's `maxAgents`, `maxBrowserAgents`
+and `maxSubscriptionAgents` now count instances: an agent with three
+instances counts three times. Adding an instance is refused with 409
+`<source> limit reached: agents`, `browser-enabled agents` or
+`subscription agents` at the cap a new agent would meet. Switching
+**Browser** on, or moving an agent onto a subscription, takes one of
+its cap for each of the agent's instances. A recipe's roles are counted
+by their instances, against these caps and against
+`maxAgentsPerMachine`. `assertCanEnableBrowser` and
+`assertCanAddSubscriptionAgent` take the agent's number of instances.
+A policy's `maxInstancesPerAgent` may be null, which allows 8, the
+ceiling.
+Nothing changes for a box that has one instance per agent.
+
 **Fixed.** Adding an instance whose home can't be made no longer leaves
 an instance that holds its ordinal and machine slot until the next
 start. The failed add is discarded, and a repeat at the same ordinal

@@ -236,12 +236,13 @@ blocked. Each limit is one cap, or none:
 
 | Key | Caps |
 |---|---|
-| `maxAgents` | Agents |
-| `maxBrowserAgents` | Agents with **Browser** on |
-| `maxSubscriptionAgents` | Subscription agents: every agent that holds a harness |
+| `maxAgents` | Agents, counted by their instances: an agent with one instance counts once, one with three counts three times |
+| `maxBrowserAgents` | Agents with **Browser** on, counted by their instances |
+| `maxSubscriptionAgents` | Subscription agents, counted by their instances: every agent that holds a harness |
+| `maxInstancesPerAgent` | Instances of one agent; 1 when left out, never above 8. Null leaves it to the caps on agents, up to 8 |
 | `maxGuilds` | Guilds |
 | `maxMachines` | Machines |
-| `maxAgentsPerMachine` | Agents on one machine; core's ceiling of 32 holds above it |
+| `maxAgentsPerMachine` | Instances on one machine, every agent's counted; core's ceiling of 32 holds above it |
 | `maxConcurrentRuns` | Generations at once |
 | `monthlyCoachRuns` | Studio and Builder generations a month, counted together |
 | `maxMcpServers` | Remote MCP servers the organisation adds of its own |

@@ -181,3 +181,8 @@ export function prepareRecipeForApply(document: RecipeDocument, choices: RoleCho
 export function roleInstances(role: Pick<RecipeRole, "instances">): number {
   return role.instances ?? 1;
 }
+
+/** How many instances the roles' agents are created with, together: what the caps on agents count. */
+export function rolesInstances(roles: ReadonlyArray<Pick<RecipeRole, "instances">>): number {
+  return roles.reduce((sum, role) => sum + roleInstances(role), 0);
+}

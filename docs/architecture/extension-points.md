@@ -110,7 +110,8 @@ and `trusted-header`. Paths below are under
   organisation's `OrgLimits` and whether it is blocked. The limits
   are the agent (`maxAgents`), browser-agent (`maxBrowserAgents`),
   subscription-agent (`maxSubscriptionAgents`, every agent that holds
-  a harness, as `countsAsSubscriptionAgent` reads it), guild, machine
+  a harness, as `countsAsSubscriptionAgent` reads it), each counted
+  by the agents' instances, guild, machine
   (`maxMachines`), agents-per-machine (`maxAgentsPerMachine`, never
   above core's 32), and concurrent-run caps; the monthly Studio and
   Builder quota and their generation budgets; the organisation's own

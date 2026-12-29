@@ -30,13 +30,13 @@ import { GuildAgentLimitError } from "../guilds/errors.js";
 import { addGuild, assertGuildAgentRoom } from "../guilds/service.js";
 import type { ChangeActor } from "../lib/change-actor.js";
 import { newId } from "../lib/ids.js";
-import { assertCanCreateAgents, assertCanCreateGuild, assertCanPlaceAgents } from "../policy/index.js";
+import { assertCanCreateAgents, assertCanCreateGuild, assertCanPlaceAgents, instancesPerAgent } from "../policy/index.js";
 import { agentsOfRoles } from "./access.js";
 import type { ApplyChoices, RecipeApply } from "./apply.js";
 import { checklistFromPlan, grantReusedSecrets, writeOverlays } from "./checklist.js";
 import { ApplyUndoError, RecipeConflictError, RecipeError } from "./errors.js";
 import { plannedAgents, previewApply, roleHarnessMap, roleModelMap } from "./plan.js";
-import { clippedInstruction, prepareRecipeForApply, roleBrowses, roleInstances, roleRunsOnSubscription, roleTaskText, schedulesForRole, withTrailingNewline } from "./prepare.js";
+import { clippedInstruction, prepareRecipeForApply, roleBrowses, roleInstances, roleRunsOnSubscription, rolesInstances, roleTaskText, schedulesForRole, withTrailingNewline } from "./prepare.js";
 import { recipeNotePath, rewriteRecipePathsToDisplayPaths, rewriteRolesToNames } from "./rewrite.js";
 import { undoApply } from "./undo.js";
 
@@ -92,7 +92,7 @@ function assertApplicable(preview: ApplyPreview, recipeRow: RecipeRow): string {
   return preview.machine_id;
 }
 
-/** Refuses what the organisation's policy does not allow: the agents on the machine, a new guild, or the agents themselves. */
+/** Refuses what the organisation's policy does not allow: the instances on the machine, a new guild, or the agents, counted by their instances. */
 async function assertAllowed(
   apply: RecipeApply,
   target: { orgId: string; machineId: string; guildId: string | undefined },
@@ -100,15 +100,15 @@ async function assertAllowed(
 ): Promise<number | null> {
   const maxAgentsPerMachine = await assertCanPlaceAgents(apply.policy, apply.db, target.orgId, {
     machineId: target.machineId,
-    agents: recipe.roles.length,
+    agents: rolesInstances(recipe.roles),
   });
   if (!target.guildId) {
     await assertCanCreateGuild(apply.policy, apply.db, target.orgId);
   }
   await assertCanCreateAgents(apply.policy, apply.db, target.orgId, {
-    agents: recipe.roles.length,
-    browserAgents: recipe.roles.filter(roleBrowses).length,
-    subscriptionAgents: recipe.roles.filter(roleRunsOnSubscription).length,
+    agents: rolesInstances(recipe.roles),
+    browserAgents: rolesInstances(recipe.roles.filter(roleBrowses)),
+    subscriptionAgents: rolesInstances(recipe.roles.filter(roleRunsOnSubscription)),
   });
   try {
     await assertGuildAgentRoom(apply.db, target.guildId || null, recipe.roles.length);
@@ -234,7 +234,7 @@ async function addRoleInstances(skeleton: Skeleton, agentId: string, count: numb
   }
   const { limits } = await skeleton.apply.policy.standing(skeleton.orgId);
   const caps = {
-    maxInstancesPerAgent: limits.maxInstancesPerAgent ?? 1,
+    maxInstancesPerAgent: instancesPerAgent(limits),
     maxPerMachine: skeleton.maxAgentsPerMachine ?? undefined,
   };
   for (let ordinal = 2; ordinal <= count; ordinal += 1) {
