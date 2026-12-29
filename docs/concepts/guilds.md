@@ -345,9 +345,8 @@ It returns the guild. `name`, `about` and `description` are strings,
 
 - 422 for a field of another type, naming it.
 - 422 for an invalid value: `max_agents must be a positive integer`,
-  `keep_tool_result_generations must be a positive integer`,
-  `keep_tool_result_generations must be at most 2147483647` (the
-  largest PostgreSQL `integer`),
+  `max_agents must be at most 2147483647` (the largest PostgreSQL
+  `integer`), and the same two for `keep_tool_result_generations`,
   `visibility must be org or
   private`, `git_author_email must be a single email address`,
   `git_author_email must not use a .invalid domain`, and the name,

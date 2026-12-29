@@ -19,6 +19,7 @@ import {
 } from "../db/schema/index.js";
 import { isJsonObject, type JsonObject } from "../lib/json.js";
 import { NAME_RE } from "../lib/names.js";
+import { positiveInteger } from "../lib/numbers.js";
 import { PROVIDERS, generatesMedia, mediaProviderOf, parseModelId, type MediaKind } from "../llm/providers.js";
 import {
   AGENT_CONFIG_DEFAULTS,
@@ -149,10 +150,7 @@ function requireFiniteNumber(value: unknown, field: string): number {
 }
 
 function requirePositiveInteger(value: unknown, field: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-    throw new AgentValidationError(`${field} must be a positive integer`);
-  }
-  return value;
+  return positiveInteger(typeof value === "number" ? value : Number.NaN, (reason) => new AgentValidationError(`${field} ${reason}`));
 }
 
 function requireBooleanField(value: unknown, field: string): boolean {

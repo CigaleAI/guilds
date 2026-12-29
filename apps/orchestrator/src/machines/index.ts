@@ -2,7 +2,7 @@ import { type InstanceId } from "../lib/instance-ids.js";
 import path from "node:path";
 import { Type, type Static } from "typebox";
 import { NAME_RE } from "../lib/names.js";
-import { numberOrNull } from "../lib/numbers.js";
+import { numberOrNull, positiveInteger } from "../lib/numbers.js";
 import { HARNESS_INFO, isHarness } from "../coding/harnesses.js";
 import type { MachineAgentQueryRow, MachineQueryRow, MachineWithAgentsQueryRow } from "../db/machines.js";
 import {
@@ -310,10 +310,7 @@ function resolveCustomSize(
 function resolveWorkspaceCap(body: MachineBody, current: MachineRow | undefined): number {
   const cap =
     body.max_workspace_mib ?? current?.max_workspace_mib ?? DEFAULT_MACHINE_MAX_WORKSPACE_MIB;
-  if (!Number.isInteger(cap) || cap < 1) {
-    throw new MachineError(422, "max_workspace_mib must be a positive integer");
-  }
-  return cap;
+  return positiveInteger(cap, (reason) => new MachineError(422, `max_workspace_mib ${reason}`));
 }
 
 /**

@@ -72,7 +72,7 @@ export type AgentPlacementRow = Pick<
 
 /** The disk of the homes the machine `machine` names stores, wherever their agents are, as last measured. */
 export function machineWorkspaceMib(machine: "h" | "m" | "machines"): string {
-  return `(SELECT SUM(used.workspace_mib)::integer FROM agent_instances used WHERE used.home_machine_id = ${machine}.id)`;
+  return `(SELECT SUM(used.workspace_mib)::bigint FROM agent_instances used WHERE used.home_machine_id = ${machine}.id)`;
 }
 
 const MACHINE_COLUMNS = `${pickColumns(machines, MACHINE_KEYS)}, ${machineWorkspaceMib("machines")} AS workspace_mib`;
@@ -91,7 +91,7 @@ function machineTies(machine: "m.id" | "$1"): string {
 
 const MACHINES_WITH_AGENTS = `
   SELECT ${pickColumns(machines, MACHINE_KEYS, "m")}, ${machineWorkspaceMib("m")} AS workspace_mib,
-         (SELECT COALESCE(SUM((a.config->>'max_workspace_mib')::integer), 0)::integer
+         (SELECT COALESCE(SUM((a.config->>'max_workspace_mib')::bigint), 0)::bigint
             FROM agent_instances i JOIN agents a ON a.id = i.agent_id
            WHERE i.home_machine_id = m.id) AS allocated_workspace_mib,
          (SELECT COALESCE(

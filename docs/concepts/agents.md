@@ -464,9 +464,12 @@ The model source is checked on every create and update, each a 422:
 A switch from a subscription to a model on a key, and back, is one
 update of `model` and `harness`.
 
+A positive integer is at most 2147483647, the largest PostgreSQL
+`integer`.
+
 Validation errors are 422 with the message, for example
 `name must match ^[a-z][a-z0-9-]{0,62}$`, `max_steps must be a
-positive integer`, `missing keys: …`, or `unknown keys: …`.
+positive integer`, `max_steps must be at most 2147483647`, `missing keys: …`, or `unknown keys: …`.
 
 Native tools come from bindings (instance → organisation → guild →
 agent) and sandbox environment values from secret grants, not from

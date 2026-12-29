@@ -658,7 +658,7 @@ no row.
 | Route | Does | Success | Refusals |
 | --- | --- | --- | --- |
 | `GET /api/guilds/:id/group-chat` | the chat state (below) and the caller's `seen_through_seq`, `null` without a row | 200 | 404 |
-| `PUT /api/guilds/:id/group-chat` | sets `agent_message_limit`, a number | 200 | 422 not a positive integer; 409 guild being deleted; 404 |
+| `PUT /api/guilds/:id/group-chat` | sets `agent_message_limit`, a number | 200 | 422 not a positive integer, or above 2147483647; 409 guild being deleted; 404 |
 | `PUT /api/guilds/:id/group-chat/read` | advances the caller's cursor to `seen_through_seq`, a number | 200 | 422 not a non-negative integer; 404 |
 | `GET /api/guilds/:id/group-chat/messages` | every public message | 200 | 404 |
 | `DELETE /api/guilds/:id/group-chat/messages` | clears the chat; returns the chat state | 200 | 403 not a guild admin; 409 guild being deleted; 404 |

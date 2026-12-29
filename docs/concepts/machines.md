@@ -371,7 +371,7 @@ holds the homes of the instances made while their agent was on it
   drops them.
 - `cpu` outside 0.5 to 8 or off a 0.25 step, `memory_mib` outside 512
   to 8192 or not an integer, and a `max_workspace_mib` that is not a
-  positive integer are 422.
+  positive integer or is above 2147483647 are 422.
 - A name the organisation already has is 409.
 - Deleting a machine an agent still depends on is 409. The message
   names the agents, and counts those of guilds the caller cannot see,

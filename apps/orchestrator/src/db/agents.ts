@@ -330,7 +330,7 @@ export async function getAgent(
        a.id, a.guild_id, a.name, a.focus, a.wake_triggers, a.avatar_shape, a.avatar_color, a.config,
        a.created_at, a.updated_at,
        a.task, a.task_version, a.task_hash, a.task_updated_at,
-       (SELECT SUM(w.workspace_mib)::integer FROM agent_instances w WHERE w.agent_id = a.id) AS workspace_mib,
+       (SELECT SUM(w.workspace_mib)::bigint FROM agent_instances w WHERE w.agent_id = a.id) AS workspace_mib,
        i.harness_logins, i.id AS instance_id, i.ordinal AS instance_ordinal,
        i.state AS instance_state, i.workspace_mib AS instance_workspace_mib, a.deleting_at,
        a.machine_id, i.home_machine_id, m.name AS machine_name, m.box AS machine_box,
