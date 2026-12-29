@@ -18,7 +18,7 @@ export abstract class FakeContainers {
   missed: string[] = [];
   /** How many times every container was listed. */
   listings = 0;
-  /** What each start asked for, in order, a container kept included. */
+  /** What each start that did not use the recorded container again asked for, in order. */
   created: RuntimeSpec[] = [];
   /** Instances whose container went, in order. */
   destroyed: string[] = [];

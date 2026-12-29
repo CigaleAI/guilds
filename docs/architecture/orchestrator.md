@@ -943,7 +943,14 @@ created until it is confirmed gone
 ([The container](../concepts/machines.md#the-container)). A process that
 ends in between leaves a row the next one settles.
 
-A start lists the instance's containers and uses the one that matches,
+A start whose row says a container runs, and whose container
+[fits](../concepts/machines.md#the-container), connects to it and uses it
+when it has the creation the row records. Any other start first records a
+`creation` no container had, in a `starting` row, so that every container
+created has one of its own and the row names it before it exists. Which
+container a removal read is told from its replacement by that label.
+
+Such a start lists the instance's containers and uses the one that matches,
 waits for one that is still being created, or removes the others. With
 none listed, it creates one whose id is the instance's. The server's 409
 says that id is taken by a container the listing did not hold: the start

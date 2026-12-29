@@ -234,6 +234,8 @@ for (const kind of ["mounted", "remote"] as const) {
         workingDirectories.push(options.workingDirectory);
         return helperAnswer({ truncated: false }, `diff in ${options.envs?.GUILDS_AGENT_HOME}`);
       };
+      const [seat] = (await database.pool.query<{ machine_id: string }>("SELECT machine_id FROM agents WHERE id = $1", [agentId])).rows;
+      assert.equal(await loop.runtimes.stop({ agentId, instanceId: second, machineId: seat?.machine_id ?? "" }), null);
       t.mock.method(loop.machines.sandboxes, "ensure", async (spec: RuntimeSpec) => ({ sandbox: { id: "sbx_diff", commands: { run } }, creation: "rt_diff", machineId: spec.machine.id }));
       const diff = await app.inject({ method: "GET", url: `/api/runs/${runId}/turns/turn_1/changes/app/diff`, headers: OWNER });
       assert.equal(diff.statusCode, 200, diff.body);
@@ -245,10 +247,11 @@ for (const kind of ["mounted", "remote"] as const) {
       const runId = await changedRun();
       await database.pool.query("UPDATE runs SET instance_id = NULL WHERE id = $1", [runId]);
       const ensure = t.mock.method(loop.machines.sandboxes, "ensure");
+      const connect = t.mock.method(loop.machines.sandboxes, "connectRunning");
       const diff = await app.inject({ method: "GET", url: `/api/runs/${runId}/turns/turn_1/changes/app/diff`, headers: OWNER });
       assert.equal(diff.statusCode, 409, diff.body);
       assert.match(diff.body, /this run's instance was removed/);
-      assert.equal(ensure.mock.callCount(), 0);
+      assert.deepEqual([ensure.mock.callCount(), connect.mock.callCount()], [0, 0]);
     });
 
     test("the file tools of a run on #2 read and write #2's home only", { timeout: 60_000 }, async () => {

@@ -503,7 +503,7 @@ It carries these labels:
 - `browser`, Chrome's language, or `off` for an agent without a browser
 - `image` and `daemon_token`, fingerprints of the image reference and of
   its command daemon's token
-- `creation`, the start that created it
+- `creation`, the start that created it, which no other container has
 - `install_id`, the [install](#the-install) that created it
 - `host_id`, the host it runs on: `local`, or the one a provider with
   several names

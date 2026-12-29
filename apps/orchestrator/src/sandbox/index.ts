@@ -378,8 +378,10 @@ export class RunSandboxes {
 
   /**
    * The instance's running container: the one that holds its identity when it fits `spec`, else a
-   * new one of `creation`, made once the other is gone. The home stays. Throws
-   * `RuntimeOwnershipError` when the identity stays with a container that is neither.
+   * new one of `creation`, which no container had, made once the other is gone. The server makes
+   * one container of `creation` at most: a create it answers ends the call, and one it refuses
+   * made none. The home stays. Throws `RuntimeOwnershipError` when the identity stays with a
+   * container that is neither.
    */
   async ensure(spec: RuntimeSpec, creation: string): Promise<StartedRuntime> {
     const { instanceId } = spec;
@@ -571,14 +573,13 @@ export class RunSandboxes {
     return this.carried.get(machineId) ?? null;
   }
 
-  /** The instance's running container, with the creation and the machine its labels name; null when it has none. */
-  async connectRunning(key: RuntimeKey): Promise<StartedRuntime | null> {
-    const running = (await this.listInstanceContainers(key)).find((container) => container.running);
-    if (running === undefined || running.creation === null) {
-      return null;
-    }
-    const sandbox = await this.connect(running.sandboxId, key.instanceId);
-    return { sandbox, creation: running.creation, machineId: running.machineId };
+  /**
+   * The instance's running container, with the creation and the machine its labels name; null when
+   * it has none, or when another took its place before the connection was made.
+   */
+  async connectRunning({ instanceId }: RuntimeKey): Promise<StartedRuntime | null> {
+    const running = (await this.containersOf(instanceId)).find(isRunning);
+    return running === undefined ? null : this.adopt(running, instanceId);
   }
 
   /**

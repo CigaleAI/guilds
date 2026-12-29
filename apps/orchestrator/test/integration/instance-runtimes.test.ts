@@ -248,6 +248,27 @@ test("an exited container does not block its instance", async () => {
   assert.deepEqual(engine.containers.filter((container) => container.id === second).map((container) => container.state), ["Running"]);
 });
 
+test("a container that exits as its instance's next turn starts leaves a replacement that no removal of it reaches", async () => {
+  assert.deepEqual(await turn(second), []);
+  const listed = (await loop.machines.sandboxes.listContainers()).containers.find((container) => container.instanceId === second);
+  assert.ok(listed);
+  // It goes once the start has seen that it fits.
+  engine.paged = (filter) => {
+    if (filter.metadata?.instance_id === second) {
+      engine.paged = () => undefined;
+      engine.containers = engine.containers.filter((container) => container.id !== second);
+    }
+  };
+  assert.deepEqual(await turn(second), []);
+  const row = await getRuntime(database.pool, second);
+  assert.notEqual(row?.creation, listed.creation);
+  assert.equal(await loop.machines.sandboxes.removeContainer(listed), "replaced");
+  assert.deepEqual(
+    engine.containers.filter((container) => container.id === second).map((container) => container.metadata.creation),
+    [row?.creation],
+  );
+});
+
 test("another install's containers on the engine outlive a reconciliation here", async () => {
   const machine = { ...STANDARD, id: "mach_other" };
   const other = await engine.provider({ installId: "install_other", workspaceRoot: root });

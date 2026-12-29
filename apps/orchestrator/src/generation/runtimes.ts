@@ -131,7 +131,32 @@ export class InstanceRuntimes {
 
   private async startLocked(agent: AgentRow): Promise<SandboxHandle> {
     const spec = runtimeSpec(agent);
-    const recorded = await this.recordStart(agent, spec);
+    const row = await this.db.getRuntime(agent.instance_id);
+    const kept = row?.state === "running" && !(await this.isOutdated(row, spec)) ? await this.reconnect(row) : null;
+    return kept ?? this.startNew(agent, spec, row);
+  }
+
+  /**
+   * The running container `row` records, used again as it is, its row unchanged; null when it no
+   * longer runs, or another took its place.
+   */
+  private async reconnect(row: RuntimeRow): Promise<SandboxHandle | null> {
+    try {
+      const running = await this.sandboxes.connectRunning({ instanceId: row.instance_id, machineId: row.machine_id });
+      return running?.creation === row.creation ? running.sandbox : null;
+    } catch (error) {
+      await this.db.saveRuntime({ ...row, state: "unknown" });
+      throw error;
+    }
+  }
+
+  /**
+   * Starts the instance under a creation no container had, recorded before the container is
+   * created. The provider may still answer with a container that fits and that `row` does not
+   * record as running: the row then takes that one's creation.
+   */
+  private async startNew(agent: AgentRow, spec: RuntimeSpec, row: RuntimeRow | null): Promise<SandboxHandle> {
+    const recorded = await this.recordStart(agent, row);
     try {
       const { sandbox, creation, machineId } = await this.sandboxes.ensure(spec, recorded.creation);
       await this.db.saveRuntime({ ...recorded, machine_id: machineId, state: "running", creation });
@@ -151,15 +176,11 @@ export class InstanceRuntimes {
   }
 
   /**
-   * What the start is recorded as: the row of a running container that is used again, as it is, and
-   * otherwise a `starting` one, its `creation` new, written before the container is created. One
-   * that had a process ended for memory is removed first: nothing in the container itself says so.
+   * Records the start of a new container in place of `row`: `starting`, its `creation` new. A
+   * container that had a process ended for memory is removed first: nothing in the container
+   * itself says so.
    */
-  private async recordStart(agent: AgentRow, spec: RuntimeSpec): Promise<RecordedRuntime> {
-    const row = await this.db.getRuntime(agent.instance_id);
-    if (row?.state === "running" && !(await this.isOutdated(row, spec))) {
-      return row;
-    }
+  private async recordStart(agent: AgentRow, row: RuntimeRow | null): Promise<RecordedRuntime> {
     if (row !== null && row.memory_kills > 0) {
       await this.sandboxes.destroy({ instanceId: row.instance_id, machineId: row.machine_id });
     }

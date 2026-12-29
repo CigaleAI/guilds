@@ -391,6 +391,16 @@ test("a container replaced while it is connected to is not the one a start answe
   assert.equal(engine.connected.length, 2);
 });
 
+test("a running container replaced while it is connected to is not the one a connection answers with", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  await sandboxes.ensure(runtimeOf("a_1"), "rt_1");
+  assert.equal((await sandboxes.connectRunning(KEY))?.creation, "rt_1");
+  engine.connecting = () => engine.replace("a_1", { creation: "rt_2" });
+  assert.equal(await sandboxes.connectRunning(KEY), null);
+  assert.equal((await sandboxes.connectRunning(KEY))?.creation, "rt_2");
+});
+
 test("two installs with the same machines each size a pool of their own, whatever the other runs", async () => {
   const engine = new SandboxEngine();
   const large: MachineSpec = { ...STANDARD, box: "code", cpu: 2, memoryMib: 4096 };

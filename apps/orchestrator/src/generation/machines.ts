@@ -36,8 +36,9 @@ export type GenerationSandboxes = {
   /**
    * The instance's running container, with the creation and the machine it is labelled with: the
    * one that holds the instance's identity when it fits `spec`, else a new one labelled
-   * `creation`, made once the other is gone. Never a second one: it throws when what holds the
-   * identity is unknown.
+   * `creation`, made once the other is gone. No container had `creation` before the call, and a
+   * call makes one container of it at most. Never a second container of the instance: it throws
+   * when what holds the identity is unknown.
    */
   ensure(spec: RuntimeSpec, creation: string): Promise<StartedRuntime>;
   /**
@@ -48,7 +49,9 @@ export type GenerationSandboxes = {
   fits(spec: RuntimeSpec): Promise<boolean>;
   /**
    * The instance's running container, with the creation and the machine it is labelled with; null
-   * when it has none, its host gone for good included.
+   * when it has none, its host gone for good included. The container connected to is the one of
+   * that creation: one that took its place meanwhile is not answered with. A start uses the
+   * container again through this call alone.
    */
   connectRunning(key: RuntimeKey): Promise<StartedRuntime | null>;
   /**

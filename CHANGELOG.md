@@ -104,9 +104,12 @@ generates, and 503 when its container stays, for a repeat to finish.
 ([Extension points](docs/architecture/extension-points.md)):
 
 - `ensure(spec, creation)` takes a `RuntimeSpec` and returns
-  `{ sandbox, creation, machineId }`. `connectRunning` and `destroy` take a
-  `RuntimeKey`. `connectRunning` returns the same three, or null, and
-  `destroy` returns once the container is gone.
+  `{ sandbox, creation, machineId }`. Its `creation` is one no container
+  had, and it makes one container of it at most. A start that uses the
+  instance's running container again calls `fits` and `connectRunning`,
+  and not `ensure`. `connectRunning` and `destroy` take a `RuntimeKey`.
+  `connectRunning` returns the same three, those of the container it is
+  connected to, or null, and `destroy` returns once the container is gone.
   `fits`, `listContainers`, `listInstanceContainers` and
   `removeContainer` are new. A provider says which
   machines it could not read (`unreadMachines`), and answers for an

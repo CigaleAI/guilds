@@ -178,13 +178,19 @@ and `trusted-header`. Paths below are under
 
   | Call | Contract |
   | --- | --- |
-  | `ensure(spec, creation)` | The instance's running container, with the creation and the machine it is labelled with: the one that holds the instance's identity when it fits `spec`, else a new one, made once the other is gone. It throws rather than start a second one |
+  | `ensure(spec, creation)` | The instance's running container, with the creation and the machine it is labelled with: the one that holds the instance's identity when it fits `spec`, else a new one labelled `creation`, made once the other is gone. No container had `creation` before the call, and a call makes one container of it at most: a create that may have made one is not repeated under it, the call throws. It throws rather than start a second container of the instance |
   | `fits(spec)` | Whether the instance's running container is the one `spec` would create ([The container](../concepts/machines.md#the-container)); false when it has none |
-  | `connectRunning(key)` | The running container, with the creation and the machine it is labelled with, or null when there is none; null too when its host is gone for good. It throws when the host cannot be reached now. Its commands run in the container itself, where core reads the container's memory from `/sys/fs/cgroup` ([Instances' containers](orchestrator.md#instances-containers)) |
+  | `connectRunning(key)` | The running container, with the creation and the machine it is labelled with, or null when there is none; null too when its host is gone for good, and when another container took its place before it was connected to. It throws when the host cannot be reached now. Its commands run in the container itself, where core reads the container's memory from `/sys/fs/cgroup` ([Instances' containers](orchestrator.md#instances-containers)) |
   | `destroy(key)` | Returns once the instance has no container, which is at once when its host is gone for good. It throws when a container stays, or when the host cannot be reached now |
   | `listContainers()` | `containers`, this install's and those that name no install, in any state; and `unreadMachines`, the machines on a host it could not read now. A machine whose host is gone for good is not among them. One of the containers may be missing |
   | `listInstanceContainers(key)` | The instance's containers, in any state, as its host has them at the call; none when the host is gone for good. It throws when the host cannot be reached now, and when one of them is another install's or worker's |
   | `removeContainer(container)` | Removes one listed container, on the host its `hostId` names, and returns `removed` once it is gone; throws when it stays. A container that has its `sandboxId` since, and differs in its install, worker generation, instance, machine or creation, is another one: it stays, and the call returns `replaced` |
+
+  A start records a new `creation` in the instance's row, then calls
+  `ensure` with it. When the row says a container runs and `fits` holds,
+  the start calls `connectRunning` first, and uses the container without
+  `ensure` when it has the creation of the row. What a provider checks or
+  sets up in `ensure` is then not done for that start.
 
   Core calls `listContainers` once at startup and once in each pass, every
   minute, to find the instances to settle. A listing of many containers is

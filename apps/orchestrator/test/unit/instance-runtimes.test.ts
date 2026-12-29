@@ -334,6 +334,86 @@ test("a start that makes a container records a creation of its own first, and on
   assert.deepEqual(seen, [`starting ${creation}`, `running ${creation}`]);
 });
 
+test("a container that goes while a start looks at it is replaced by one of a creation of its own, recorded first", async () => {
+  const engine = new SandboxEngine();
+  const provider = await engine.provider();
+  const { db, runtimes } = runtimesOn(provider);
+  await runtimes.start(AGENT);
+  const [listed] = (await provider.listContainers()).containers;
+  assert.ok(listed);
+  const fits = provider.fits.bind(provider);
+  provider.fits = async (spec) => {
+    const answer = await fits(spec);
+    engine.containers = [];
+    return answer;
+  };
+  const recorded: string[] = [];
+  const ensure = provider.ensure.bind(provider);
+  provider.ensure = async (spec, creation) => {
+    recorded.push(`${db.runtimes.get("a_1")?.state} ${db.runtimes.get("a_1")?.creation === creation}`);
+    return ensure(spec, creation);
+  };
+  await runtimes.start(AGENT);
+  assert.deepEqual([recorded, engine.created.length], [["starting true"], 2]);
+  assert.notEqual(engine.created[1]?.metadata.creation, listed.creation);
+  assert.equal(db.runtimes.get("a_1")?.creation, engine.created[1]?.metadata.creation);
+  assert.equal(await provider.removeContainer(listed), "replaced");
+  assert.equal(engine.containers.length, 1, "removing the one listed before leaves its replacement");
+});
+
+test("a container that takes the place of the one a start looks at is used under its own creation", async () => {
+  const engine = new SandboxEngine();
+  const provider = await engine.provider();
+  const { db, runtimes } = runtimesOn(provider);
+  await runtimes.start(AGENT);
+  const fits = provider.fits.bind(provider);
+  provider.fits = async (spec) => {
+    const answer = await fits(spec);
+    engine.replace("a_1", { creation: "rt_elsewhere" });
+    return answer;
+  };
+  await runtimes.start(AGENT);
+  assert.deepEqual([db.runtimes.get("a_1")?.state, db.runtimes.get("a_1")?.creation, engine.created.length], ["running", "rt_elsewhere", 1]);
+});
+
+test("no two containers of an instance have one creation, whatever its starts come to", async () => {
+  const engine = new SandboxEngine();
+  const { db, runtimes } = runtimesOn(await engine.provider());
+  await runtimes.start(AGENT);
+  // It exited, and a create failed after that.
+  engine.containers = [];
+  engine.refusePools("no cgroup");
+  await assert.rejects(runtimes.start(AGENT));
+  engine.createRefusal = null;
+  await runtimes.start(AGENT);
+  // An agent's change replaces it while idle.
+  db.agents.set("a_1", agentRow({ machine_box: "code" }));
+  await runtimes.replaceInstance(AGENT.instance_id);
+  await runtimes.start(agentRow({ machine_box: "code" }));
+  // A start was cut off before its create.
+  engine.containers = [];
+  await db.saveRuntime({ instance_id: AGENT.instance_id, machine_id: "mach_1", state: "starting", creation: "rt_cut_off" });
+  await runtimes.start(agentRow({ machine_box: "code" }));
+  const creations = engine.created.map((created) => created.metadata.creation);
+  assert.deepEqual([creations.length, new Set(creations).size, creations.includes("rt_cut_off")], [4, 4, false]);
+});
+
+test("a running container that cannot be reached leaves the instance unknown, its container kept", async () => {
+  const sandboxes = new FakeSandboxes();
+  const { db, runtimes } = runtimesOn(sandboxes);
+  await runtimes.start(AGENT);
+  const creation = db.runtimes.get("a_1")?.creation;
+  const connect = sandboxes.connectRunning.bind(sandboxes);
+  sandboxes.connectRunning = async () => {
+    throw new SandboxError("host unreachable");
+  };
+  await assert.rejects(runtimes.start(AGENT), /host unreachable/);
+  assert.deepEqual([stateOf(db), db.runtimes.get("a_1")?.creation], ["unknown", creation]);
+  sandboxes.connectRunning = connect;
+  await runtimes.reconcile();
+  assert.deepEqual([stateOf(db), sandboxes.destroyed], ["running", []]);
+});
+
 test("a change that lands while a busy instance starts replaces its container once its generation ends", async () => {
   const engine = new SandboxEngine();
   const provider = await engine.provider();
