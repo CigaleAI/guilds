@@ -315,7 +315,7 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
     metadata: { run_id: "r_1" },
     resource: { cpu: "1", memory: "512Mi" },
     volumes: [{ name: "workspace", host: { path: "/tmp/ws" }, mount_path: "/home/agent", read_only: false }],
-    extensions: { sandboxId: "mach_1", cgroupParent: "guilds_org.slice" },
+    extensions: { sandboxId: "mach_1", pool: { name: "mach_1", cpu: 1.1, memoryMib: 2048, maxProcesses: 4096 } },
     connection_config: config,
   });
   let initId = "";
@@ -338,7 +338,10 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
   assert.equal(createCall[1].timeoutSeconds, null);
   assert.deepEqual(createCall[1].extensions, {
     "opensandbox.extensions.sandbox-id": "mach_1",
-    "opensandbox.extensions.cgroup-parent": "guilds_org.slice",
+    "opensandbox.extensions.resource-pool": "mach_1",
+    "opensandbox.extensions.resource-pool-cpu-millis": "1100",
+    "opensandbox.extensions.resource-pool-memory-mib": "2048",
+    "opensandbox.extensions.resource-pool-pids": "4096",
   });
   assert.deepEqual((createCall[1].volumes as Array<Record<string, unknown>>)[0]?.mountPath, "/home/agent");
   const managerCall = calls.find((item) => Array.isArray(item) && item[0] === "manager") as [string, Record<string, unknown>];

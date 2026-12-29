@@ -192,10 +192,17 @@ export type SandboxConnectOptions = {
 
 /**
  * What this project's OpenSandbox server (`scripts/opensandbox-server.patch`) takes beside the
- * SDK's own options: the sandbox's id, which a second sandbox is refused, and the cgroup its
- * container is created under, `<name>.slice` on systemd or `/<name>` on cgroupfs.
+ * SDK's own options: the sandbox's id, which a second sandbox is refused, and the pool its
+ * container is created in.
  */
-export type SandboxExtensions = { sandboxId?: string; cgroupParent?: string };
+export type SandboxExtensions = { sandboxId?: string; pool?: SandboxPool };
+
+/**
+ * A resource pool: what its containers may use together, each still under its own size. Its name
+ * is of letters, digits, and `_`, as a machine's id is. The server gives the pool these limits
+ * before it creates a container in it.
+ */
+export type SandboxPool = { name: string; cpu: number; memoryMib: number; maxProcesses: number };
 
 /** What a sandbox is created with: its lifetime, environment, labels, size, mounts, entrypoint, extensions, and connection. */
 export type SandboxCreateOptions = SandboxConnectOptions & {
@@ -228,7 +235,10 @@ export type RawVolume = { name: string; host: { path: string }; mountPath: strin
 /** The server's extensions under the keys it reads them by. */
 export type RawExtensions = {
   "opensandbox.extensions.sandbox-id"?: string;
-  "opensandbox.extensions.cgroup-parent"?: string;
+  "opensandbox.extensions.resource-pool"?: string;
+  "opensandbox.extensions.resource-pool-cpu-millis"?: string;
+  "opensandbox.extensions.resource-pool-memory-mib"?: string;
+  "opensandbox.extensions.resource-pool-pids"?: string;
 };
 
 /** What the SDK creates a sandbox from: its image, lifetime, labels, size, mounts, extensions, and connection. */
@@ -462,8 +472,11 @@ function rawExtensions(extensions: SandboxExtensions): RawExtensions {
   if (extensions.sandboxId !== undefined) {
     raw["opensandbox.extensions.sandbox-id"] = extensions.sandboxId;
   }
-  if (extensions.cgroupParent !== undefined) {
-    raw["opensandbox.extensions.cgroup-parent"] = extensions.cgroupParent;
+  if (extensions.pool !== undefined) {
+    raw["opensandbox.extensions.resource-pool"] = extensions.pool.name;
+    raw["opensandbox.extensions.resource-pool-cpu-millis"] = String(Math.round(extensions.pool.cpu * 1000));
+    raw["opensandbox.extensions.resource-pool-memory-mib"] = String(extensions.pool.memoryMib);
+    raw["opensandbox.extensions.resource-pool-pids"] = String(extensions.pool.maxProcesses);
   }
   return raw;
 }

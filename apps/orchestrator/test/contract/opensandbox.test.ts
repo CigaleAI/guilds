@@ -4,7 +4,8 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import { requestHeaders } from "../../src/sandbox/index.js";
-import { gated, startOpenSandboxServer, stdoutOf } from "../helpers/opensandbox-server.js";
+import type { SandboxPool } from "../../src/sandbox/sdk.js";
+import { gated, run, startOpenSandboxServer, stdoutOf } from "../helpers/opensandbox-server.js";
 
 test("run sandbox lifecycle against the pinned OpenSandbox server", { skip: gated }, async () => {
   const server = await startOpenSandboxServer();
@@ -138,6 +139,48 @@ test("run sandbox lifecycle against the pinned OpenSandbox server", { skip: gate
       }
     }
     await server.stop();
+  }
+});
+
+const EXECD_IMAGE = "opensandbox/execd:v1.1.0";
+
+/** What a script prints when it runs as root on the engine's host, with its cgroups and processes. */
+function runOnDockerHost(script: string): string {
+  const options = ["--rm", "--privileged", "--pid", "host", "--cgroupns", "host", "--entrypoint", "sh"];
+  return run("docker", ["run", ...options, EXECD_IMAGE, "-c", script]).stdout.trim();
+}
+
+test("the server gives a pool its limits before it creates a sandbox in it", { skip: gated }, async () => {
+  const systemd = run("docker", ["info", "--format", "{{.CgroupDriver}}"]).stdout.trim() === "systemd";
+  const name = `contract_${process.pid}`;
+  const cgroup = `opensandbox_${name}${systemd ? ".slice" : ""}`;
+  const limits = () => runOnDockerHost(`cd /sys/fs/cgroup/${cgroup} && cat memory.max cpu.max pids.max`).split("\n");
+  const server = await startOpenSandboxServer();
+  const create = (sandboxId: string, pool: SandboxPool) =>
+    server.sdk.Sandbox.create(EXECD_IMAGE, {
+      timeout: null,
+      entrypoint: ["sleep", "infinity"],
+      resource: { cpu: "1", memory: "256Mi" },
+      extensions: { sandboxId, pool },
+      connection_config: server.config,
+    });
+  const [first, second, refused] = [`${name}_1`, `${name}_2`, `${name}_3`];
+  try {
+    await create(first, { name, cpu: 1.5, memoryMib: 512, maxProcesses: 200 });
+    assert.deepEqual(limits(), [String(512 * 1024 * 1024), "150000 100000", "200"]);
+    const parent = run("docker", ["inspect", "--format", "{{.HostConfig.CgroupParent}}", `sandbox-${first}`]).stdout.trim();
+    assert.equal(parent, systemd ? cgroup : `/${cgroup}`);
+
+    await create(second, { name, cpu: 2, memoryMib: 1024, maxProcesses: 300 });
+    assert.deepEqual(limits(), [String(1024 * 1024 * 1024), "200000 100000", "300"]);
+
+    // More processes than the kernel lets a cgroup hold.
+    await assert.rejects(create(refused, { name, cpu: 2, memoryMib: 1024, maxProcesses: 9_999_999 }));
+    assert.notEqual(run("docker", ["inspect", `sandbox-${refused}`], false).status, 0);
+  } finally {
+    run("docker", ["rm", "--force", `sandbox-${first}`, `sandbox-${second}`, `sandbox-${refused}`], false);
+    await server.stop();
+    runOnDockerHost(`${systemd ? "nsenter -t 1 -m systemctl stop " : "rmdir /sys/fs/cgroup/"}${cgroup} || true`);
   }
 });
 

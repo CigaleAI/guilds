@@ -929,7 +929,11 @@ machine's container: each command runs in the agent's home with
 secrets in its own environment. Files and interrupts are the
 machine's.
 
-OpenSandbox SDK objects do not escape the sandbox module.
+OpenSandbox SDK objects do not escape the sandbox module. A create
+takes the extensions of this project's server as `SandboxExtensions`
+(`sandbox/sdk.ts`): the sandbox's id, and the
+[resource pool](deployment.md#resource-pools) its container is created
+in.
 
 Each container runs `execd`, the command daemon, which runs its
 commands, serves its files, and proxies its ports
