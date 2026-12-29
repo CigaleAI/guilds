@@ -41,7 +41,7 @@ set -euo pipefail
 
 # The stack takes its values from the copy's .env, never from the caller's shell or a Makefile's exports.
 unset STATE_ROOT POSTGRES_PASSWORD OPENSANDBOX_API_KEY SECRETS_MASTER_KEY SANDBOX_IMAGE AUTH_MODE \
-  SENTRY_ENVIRONMENT PUBLIC_BASE_URL HARNESS_MCP_PUBLISH HARNESS_MCP_SANDBOX_HOST HARNESS_MCP_URL
+  SENTRY_ENVIRONMENT PUBLIC_BASE_URL HARNESS_MCP_PUBLISH HARNESS_MCP_SANDBOX_HOST HARNESS_MCP_URL SANDBOX_NETWORK
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 port="${PREVIEW_PORT:-18090}"
@@ -68,6 +68,9 @@ remove_preview() {
   if [[ -f "$tree/.env" ]]; then
     (cd "$tree" && "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1) || true
   fi
+  # A machine's container is the sandbox server's, not Compose's, so `down` leaves it and its network.
+  docker ps --all --quiet --filter "network=${project}_sandboxes" | xargs docker rm --force >/dev/null 2>&1 || true
+  docker network rm "${project}_sandboxes" >/dev/null 2>&1 || true
   # `down` reads no optional Compose file, so it leaves the network each of them adds.
   docker network rm "${project}_fake-mcp" >/dev/null 2>&1 || true
   docker network rm "${project}_instances-hold" >/dev/null 2>&1 || true
