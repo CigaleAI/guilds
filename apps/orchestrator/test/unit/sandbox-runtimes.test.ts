@@ -382,6 +382,7 @@ test("a container replaced while it is connected to is not the one a start answe
   const engine = new SandboxEngine();
   const sandboxes = await engine.provider();
   await sandboxes.ensure(runtimeOf("a_1"), "rt_1");
+  engine.connected = [];
   engine.connecting = () => {
     engine.connecting = () => undefined;
     engine.replace("a_1", { creation: "rt_2" });

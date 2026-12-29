@@ -1211,6 +1211,12 @@ the browser and terminal proxies and the CDP bridge. The sandbox server
 passes it on to the daemon. A process in a container can read that
 container's token.
 
+The token is the one header a request adds for a server in the container:
+the daemon, noVNC, the DevTools relay and the terminal. The labels a delete
+names travel on the connection that creates or deletes a container, which
+reaches no server in one, and a container just created is then connected to
+anew.
+
 ### Connector calls
 
 Every connector tool call, whether an agent, an operator, or a coach

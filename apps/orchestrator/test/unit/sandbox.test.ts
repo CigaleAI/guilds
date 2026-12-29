@@ -199,6 +199,10 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
     Sandbox: {
       async create(opts: unknown) {
         calls.push(["create", opts]);
+        return { id: "sbx_1", commands: { async run() { throw new Error("only a delete goes through this one"); } } };
+      },
+      async connect(opts: unknown) {
+        calls.push(["connect", opts]);
         return {
           id: "sbx_1",
           commands: {
@@ -219,10 +223,6 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
             calls.push(["destroy"]);
           },
         };
-      },
-      async connect(opts: unknown) {
-        calls.push(["connect", opts]);
-        return { id: "sbx_1", commands: { async run() { return { exitCode: 0, logs: { stdout: [] } }; } } };
       },
     },
   });
@@ -255,7 +255,6 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
   assert.equal(endpoint.endpoint, "opensandbox:8080/proxy/1/6080");
   assert.deepEqual(endpoint.build_request_headers?.(config), { "x-test": "1" });
   await sandbox.destroy?.();
-  await wrapped.Sandbox.connect("sbx_1", { connection_config: config });
   const createCall = calls.find((item) => Array.isArray(item) && item[0] === "create") as [string, Record<string, unknown>];
   assert.equal(createCall[1].image, "python:3.12-slim");
   assert.equal(createCall[1].timeoutSeconds, null);
@@ -270,7 +269,8 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
   const managerCall = calls.find((item) => Array.isArray(item) && item[0] === "manager") as [string, Record<string, unknown>];
   assert.equal((managerCall[1].connectionConfig as { useServerProxy?: boolean }).useServerProxy, true);
   const connectCall = calls.find((item) => Array.isArray(item) && item[0] === "connect") as [string, Record<string, unknown>];
-  assert.equal(connectCall[1].sandboxId, "sbx_1");
+  assert.deepEqual(connectCall[1], { sandboxId: "sbx_1", connectionConfig: config });
+  assert.deepEqual(createCall[1].connectionConfig, { ...config, headers: { "X-Sandbox-If-Labels": '{"run_id":"r_1"}' } });
 });
 
 test("an empty line a command printed is one line of its output", async () => {
@@ -278,11 +278,17 @@ test("an empty line a command printed is one line of its output", async () => {
     SandboxManager: { create: () => ({}) },
     Sandbox: {
       async create() {
-        const lines = [{ text: "title" }, { text: "\n" }, { text: "body" }];
-        return { id: "sbx_1", commands: { run: async () => ({ exitCode: 1, logs: { stdout: lines, stderr: lines } }) } };
+        return { id: "sbx_1", commands: { run: async () => ({ exitCode: 0 }) } };
       },
       async connect() {
-        return { id: "sbx_1", commands: { run: async () => ({ exitCode: 0 }) } };
+        const lines = [{ text: "title" }, { text: "\n" }, { text: "body" }];
+        return {
+          id: "sbx_1",
+          commands: {
+            run: async (command: string) =>
+              command.endsWith("true") ? { exitCode: 0 } : { exitCode: 1, logs: { stdout: lines, stderr: lines } },
+          },
+        };
       },
     },
   });
@@ -290,8 +296,36 @@ test("an empty line a command printed is one line of its output", async () => {
   const result = await created.commands.run("cat page");
   assert.equal(stdoutOf(result), "title\n\nbody");
   assert.equal(formatExecution(result), "title\n\nbody\ntitle\n\nbody\nexit_code: 1");
-  const connected = await wrapped.Sandbox.connect("sbx_1", {});
-  assert.equal(formatExecution(await connected.commands.run("true")), "");
+  assert.equal(formatExecution(await created.commands.run("true")), "");
+});
+
+test("a sandbox that does not answer once created is deleted, and the create fails for that, whatever the delete does", async () => {
+  for (const refused of [false, true]) {
+    let [deletes, closes] = [0, 0];
+    const wrapped = wrapOpenSandbox({
+      SandboxManager: { create: () => ({}) },
+      Sandbox: {
+        create: async () => ({
+          id: "sbx_1",
+          commands: { run: async () => ({ exitCode: 0 }) },
+          kill: async () => {
+            deletes += 1;
+            if (refused) {
+              throw new Error("the labels differ");
+            }
+          },
+          close: async () => {
+            closes += 1;
+          },
+        }),
+        connect: async () => {
+          throw new Error("not ready");
+        },
+      },
+    });
+    await assert.rejects(wrapped.Sandbox.create("image", {}), /not ready/);
+    assert.deepEqual([deletes, closes], [1, 1]);
+  }
 });
 
 test("wrapOpenSandbox refuses a manager or a sandbox the SDK returns in another shape", async () => {

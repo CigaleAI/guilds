@@ -1,6 +1,6 @@
 // An OpenSandbox server on loopback whose containers are records: it creates and lists them, and
 // proxies to a command daemon that answers 401 without the token its container was created with.
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer } from "ws";
 
@@ -12,6 +12,8 @@ export type TokenDaemonServer = {
   containers: FakeContainer[];
   /** Every request the daemon let through, as `METHOD /path`. */
   served: string[];
+  /** The headers of every request that reached a port of a container, let through or not. */
+  received: IncomingHttpHeaders[];
   stop(): Promise<void>;
 };
 
@@ -34,11 +36,13 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
 export async function startTokenDaemonServer(): Promise<TokenDaemonServer> {
   const containers: FakeContainer[] = [];
   const served: string[] = [];
+  const received: IncomingHttpHeaders[] = [];
   const running = { state: "Running" };
 
   /** The daemon path a proxied request reaches, or null when its container's daemon refuses it. */
   function admitted(request: IncomingMessage): string | null {
     const [, id, port, path] = PROXY_PATH.exec(request.url ?? "") ?? [];
+    received.push(request.headers);
     const container = containers.find((item) => item.id === id);
     if (!container || request.headers["x-execd-access-token"] !== container.env.EXECD_ACCESS_TOKEN) {
       return null;
@@ -112,6 +116,7 @@ export async function startTokenDaemonServer(): Promise<TokenDaemonServer> {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     containers,
     served,
+    received,
     stop: async () => {
       sockets.close();
       server.closeAllConnections();

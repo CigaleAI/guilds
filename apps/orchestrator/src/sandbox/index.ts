@@ -463,8 +463,7 @@ export class RunSandboxes {
         entrypoint: MAIN_COMMAND,
         volumes: [{ name: "home", host: { path: home }, mountPath: agentHome(instanceId), readOnly: false }],
         extensions: { sandboxId: instanceId, pool: poolHolding(pool, inPool) },
-        // The SDK deletes the sandbox when it does not answer once created.
-        connectionConfig: connectionExpecting(this.instanceConnection(instanceId), identityLabels(labels)),
+        connectionConfig: this.instanceConnection(instanceId),
       });
     } catch (error) {
       if (error instanceof SandboxTakenError) {

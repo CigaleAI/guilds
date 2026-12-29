@@ -13,7 +13,7 @@ import { pathToFileURL } from "node:url";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { orchestratorRoot } from "../lib/paths.js";
-import { errorMessage } from "../observability/log.js";
+import { errorMessage, writeLog } from "../observability/log.js";
 import { endedBeforeDaemon } from "./kill-order.js";
 
 export class SandboxError extends Error {
@@ -46,7 +46,7 @@ export type ConnectionConfig = {
   requestTimeoutSeconds: number;
   useServerProxy: boolean;
   disableMetrics: boolean;
-  /** What every request adds, those the sandbox server passes on to a sandbox included. */
+  /** What every request adds, those the sandbox server passes on to the servers in a sandbox included. */
   headers?: Record<string, string>;
 };
 
@@ -276,6 +276,8 @@ export type RawCreateOptions = {
   volumes: RawVolume[] | undefined;
   entrypoint: string[] | undefined;
   extensions: RawExtensions | undefined;
+  /** The SDK does not wait for the sandbox to answer: `connectCreated` does. */
+  skipHealthCheck: true;
   connectionConfig: ConnectionConfig | undefined;
 };
 
@@ -557,6 +559,34 @@ async function createRaw(raw: SandboxSdk, options: RawCreateOptions): Promise<un
   }
 }
 
+/** Deletes the sandbox; why the server did not, empty when it did. */
+async function deleteRefusal(sandbox: RawSandboxHandle): Promise<string> {
+  try {
+    await (sandbox.destroy ?? sandbox.kill)?.call(sandbox);
+    return "";
+  } catch (error) {
+    return errorMessage(error);
+  }
+}
+
+/**
+ * The sandbox just created, reached through `connection`. One that does not answer is deleted
+ * through the connection it was created with, and the failure thrown.
+ */
+async function connectCreated(raw: SandboxSdk, created: RawSandboxHandle, connection: ConnectionConfig | undefined): Promise<unknown> {
+  try {
+    return await raw.Sandbox.connect({ sandboxId: created.id, connectionConfig: connection });
+  } catch (error) {
+    const kept = await deleteRefusal(created);
+    if (kept) {
+      writeLog("warn", `sandbox ${created.id} did not answer and was not deleted: ${kept}`, { operation: "sandbox.delete" });
+    }
+    throw error;
+  } finally {
+    await created.close?.();
+  }
+}
+
 /** The hooks the SDK calls as a command runs: the start hook the handlers or the options name. */
 function commandHandlers(
   opts: CommandRunOptions | undefined,
@@ -706,6 +736,10 @@ export function wrapOpenSandbox(raw: SandboxSdk): OpenSandboxModule {
     },
     Sandbox: {
       async create(image: string, options: SandboxCreateOptions) {
+        const connection = connectionOf(options);
+        // What deletes the sandbox names its labels. No request to a server in it does: they go
+        // through the connection it is reached with once created.
+        const deleting = connection && connectionExpecting(connection, options.metadata ?? {});
         const created = await createRaw(raw, {
           image,
           timeoutSeconds: options.timeoutSeconds === undefined ? options.timeout : options.timeoutSeconds,
@@ -715,10 +749,13 @@ export function wrapOpenSandbox(raw: SandboxSdk): OpenSandboxModule {
           volumes: options.volumes?.map(rawVolume),
           entrypoint: options.entrypoint,
           extensions: options.extensions && rawExtensions(options.extensions),
-          connectionConfig: connectionOf(options),
+          skipHealthCheck: true,
+          connectionConfig: deleting,
         });
         assertSandbox(created);
-        return wrapHandle(created, connectionOf(options));
+        const connected = await connectCreated(raw, created, connection);
+        assertSandbox(connected);
+        return wrapHandle(connected, connection);
       },
       async connect(id: string, options: SandboxConnectOptions) {
         const connected = await raw.Sandbox.connect({

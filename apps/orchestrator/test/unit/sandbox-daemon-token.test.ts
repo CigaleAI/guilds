@@ -30,6 +30,7 @@ before(async () => {
 beforeEach(() => {
   server.containers.length = 0;
   server.served.length = 0;
+  server.received.length = 0;
 });
 
 after(() => server.stop());
@@ -120,6 +121,7 @@ test("the browser and terminal views reach their ports with the token, over HTTP
       socket.close();
     }
     assert.equal((await fetch(`${targets.novnc[0]}/page`)).status, 401, "without the token");
+    assert.deepEqual([...new Set(server.received.flatMap((headers) => Object.keys(headers).filter((name) => name.startsWith("x-"))))], ["x-execd-access-token"]);
   } finally {
     await app.close();
   }
