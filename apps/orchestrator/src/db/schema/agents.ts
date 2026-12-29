@@ -401,7 +401,9 @@ export type RuntimeState = (typeof RUNTIME_STATES)[number];
 /**
  * The container of an instance that has one, from its start to its confirmed stop: a stopped
  * instance has no row. Its container's identity is the instance's id, and `creation` the label
- * that tells which start made it.
+ * that tells which start made it. `memory_kills` is how many of the processes the kernel ended in it
+ * for memory were noticed, of the count its cgroup keeps from its creation; a container that had one
+ * ended is not used by a next start.
  */
 export const instanceRuntimes = pgTable(
   "instance_runtimes",
@@ -410,6 +412,7 @@ export const instanceRuntimes = pgTable(
     machine_id: text("machine_id").notNull(),
     state: text("state", { enum: RUNTIME_STATES }).notNull(),
     creation: text("creation").notNull(),
+    memory_kills: integer("memory_kills").notNull().default(0),
   },
   (table) => [
     check("instance_runtimes_state_check", sql`${table.state} IN ('starting', 'running', 'stopping', 'unknown')`),

@@ -359,6 +359,9 @@ monitor outside the box can poll it.
 | `Docker network '…' does not exist` | An instance's container could not start: `SANDBOX_NETWORK` names a network this Docker engine does not have, or one whose name has capital letters |
 | `instance … is unavailable: its container does not stop` | A container with the instance's identity stays after the sandbox server was asked to remove it. Remove it with `docker rm --force sandbox-<instance id>`, then start the work again |
 | `the resource pool of machine … is not in place` | The sandbox server could not give the machine's pool its limits. The message ends with its reason ([Resource pools](../architecture/deployment.md#resource-pools)) |
+| A run shows `memory.full` or `harness.out_of_memory`: the instance reached its ceiling | The agent's work took more memory than one instance may have. Give it smaller steps ([Machines](../concepts/machines.md#when-memory-runs-out)) |
+| The same errors: the machine reached its limit | The instances at work on the machine together took its memory. Give the machine more under **Settings**, **Machines**, or place agents on another one |
+| `container … does not tell its memory use`, logged as `memory.check` | The orchestrator could not read `/sys/fs/cgroup` in an instance's container. A process stopped for memory there goes unnoticed until it can |
 | `SECRETS_MASTER_KEY is the all-zero development key: set 32 random bytes` | The server refuses the development key outside the development stack ([Security register](../architecture/security-register.md), SEC-14) |
 | `SECRETS_MASTER_KEY must be 32 bytes (base64 or hex)` | The key is not 32 bytes |
 | `AUTH_MODE must be compat-cookie, trusted-header` | `.env` names a mode core does not have |

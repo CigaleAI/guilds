@@ -57,15 +57,16 @@ export class GenerationBlocked extends Error {
 }
 
 /**
- * How a subscription agent's turn on its harness failed: the CLI did not start, it failed, its
- * state was lost, it stopped answering, it ran past its time, or it never connected to the
- * guild's tools it was offered.
+ * How a subscription agent's turn on its harness failed: the CLI did not start, it failed, the
+ * kernel ended it for memory, its state was lost, it stopped answering, it ran past its time, or it
+ * never connected to the guild's tools it was offered.
  */
 export class HarnessTurnError extends Error {
   constructor(
     readonly code:
       | "harness.start"
       | "harness.failed"
+      | "harness.out_of_memory"
       | "harness.lost"
       | "harness.unresponsive"
       | "harness.timed_out"
@@ -75,6 +76,14 @@ export class HarnessTurnError extends Error {
   ) {
     super(message, options);
     this.name = "HarnessTurnError";
+  }
+}
+
+/** The kernel ended a process in an instance's container for memory; `cause` says whose limit was reached. */
+export class MemoryKillError extends Error {
+  constructor(cause: string) {
+    super(`a process of this agent was stopped for memory: ${cause}`);
+    this.name = "MemoryKillError";
   }
 }
 

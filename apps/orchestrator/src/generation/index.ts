@@ -35,6 +35,7 @@ import { HarnessMcpServer } from "./harness-mcp.js";
 import { runTakesMessages } from "./lifecycle.js";
 import { INSTANCE_REMOVED, InstanceLifecycle } from "./instance-lifecycle.js";
 import { AgentMachines, type GenerationSandboxes } from "./machines.js";
+import { MemoryPressure } from "./memory-pressure.js";
 import { InstanceRuntimes } from "./runtimes.js";
 import {
   generationArtifacts,
@@ -131,6 +132,8 @@ export class GenerationLoop implements GroupRunner {
   machines: AgentMachines;
   /** The containers the agents' instances run in. */
   runtimes: InstanceRuntimes;
+  /** The processes ended in those containers for memory. */
+  memory: MemoryPressure;
   /** Adds and removes the agents' instances. */
   instances: InstanceLifecycle;
   preparation: RunPreparation;
@@ -161,6 +164,7 @@ export class GenerationLoop implements GroupRunner {
     this.events = services.events;
     this.credentials = services.credentials;
     this.runtimes = new InstanceRuntimes({ db, sandboxes, generations: this.generations }, timings.idleTimeoutMs);
+    this.memory = new MemoryPressure({ db, sandboxes, runtimes: this.runtimes, events: this.events });
     this.machines = new AgentMachines({ db, sandboxes, workspaceRoot, generations: this.generations, runtimes: this.runtimes });
     this.instances = new InstanceLifecycle({ db, machines: this.machines, generations: this.generations, runtimes: this.runtimes });
     const { groupRouter } = services;
@@ -212,6 +216,7 @@ export class GenerationLoop implements GroupRunner {
       events: this.events,
       machines: this.machines,
       mcp: this.harnessMcp,
+      memory: this.memory,
       attachments: this.attachments,
     });
     this.wakes = services.wakes;
@@ -250,6 +255,7 @@ export class GenerationLoop implements GroupRunner {
       events: this.events,
       generations: this.generations,
       machines: this.machines,
+      memory: this.memory,
       completion: this.completion,
       harness: this.harness,
       coding: this.coding,
@@ -599,6 +605,13 @@ export class GenerationLoop implements GroupRunner {
     if ((await this.wakes.cancel(runId, "operator")) === null) {
       throw new RunRequestError(404, "no pending wake-up");
     }
+  }
+
+  /** One look at the instances' containers, every minute: settled against their rows, stopped where they no longer fit, then checked for processes ended for memory. */
+  async inspectInstances(): Promise<void> {
+    await this.runtimes.reconcile();
+    await this.runtimes.stopAllOutdated();
+    await this.memory.checkRunning();
   }
 
   /** Settles what the process before left: the instances' containers, unfinished lifecycle work, then the runs. */

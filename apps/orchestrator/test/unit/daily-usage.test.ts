@@ -136,6 +136,12 @@ test("a run whose only error is its wake-up's cancel did not fail", () => {
   assert.equal(isTerminalFailure([runError("wake.cancelled", 1)], null), false);
 });
 
+test("a process ended for memory does not say how the run ended: the error before it decides", () => {
+  assert.equal(isTerminalFailure([runError("memory.full", 1)], 1), false);
+  assert.equal(isTerminalFailure([runError("harness.failed", 1), runError("memory.full", 1)], 1), true);
+  assert.equal(isTerminalFailure([runError("generation.cancelled", 1), runError("memory.full", 1)], 1), false);
+});
+
 test("a run whose later generation succeeded recovered from its error", () => {
   assert.equal(isTerminalFailure([runError("llm.complete", 1)], 2), false);
   assert.equal(isTerminalFailure([runError("llm.complete", 1), runError("wake.cancelled", 2)], 2), false);

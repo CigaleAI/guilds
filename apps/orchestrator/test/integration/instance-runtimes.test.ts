@@ -36,6 +36,8 @@ const engine = new SandboxEngine();
 const root = tempDir("guilds-containers-ws-");
 /** While set, every model call waits for it. */
 let hold: ReturnType<typeof deferred<void>> | null = null;
+/** Called as each model call begins. */
+let modelCalled: () => void = () => undefined;
 
 let database: Database;
 let app: FastifyInstance;
@@ -47,6 +49,7 @@ let second: InstanceId;
 before(async () => {
   process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
   generationLive.streamCompletion = async function* stream() {
+    modelCalled();
     await hold?.promise;
     yield ["done", completionReply("done")];
   };
@@ -79,6 +82,7 @@ before(async () => {
 afterEach(async () => {
   hold?.resolve();
   hold = null;
+  modelCalled = () => undefined;
   engine.createRefusal = null;
   await idle();
 });
@@ -105,7 +109,7 @@ async function startRun(instanceId: string): Promise<string> {
 }
 
 /** Runs one turn on the instance to its end; the run's errors. */
-async function turn(instanceId: string): Promise<Array<{ message: string }>> {
+async function turn(instanceId: string): Promise<Array<{ operation: string; message: string }>> {
   const runId = await startRun(instanceId);
   await idle();
   return (await app.inject({ method: "GET", url: `/api/runs/${runId}`, headers: OWNER })).json().errors;
@@ -226,4 +230,39 @@ test("a machine whose pool cannot be put in place leaves the instance unavailabl
   assert.match(errors.map((error) => error.message).join("\n"), new RegExp(`resource pool of machine ${machineId} is not in place: .*read-only`));
   assert.equal(engine.containers.some((container) => container.id === second), false);
   assert.ok(existsSync(path.join(root, machineId, second)));
+});
+
+test("a turn in which a process was ended for memory says so though it succeeded, and the next one has a new container", async () => {
+  await stop(second);
+  modelCalled = () => engine.endProcess(second, "ceiling");
+  assert.deepEqual((await turn(second)).map(({ operation, message }) => [operation, message]), [
+    ["memory.full", "a process of this agent was stopped for memory: the instance reached its 2 GiB ceiling"],
+  ]);
+  modelCalled = () => undefined;
+  const created = engine.created.length;
+  assert.deepEqual(await turn(second), [], "the process is not shown again");
+  assert.equal(engine.created.length, created + 1);
+});
+
+test("a process ended while a turn waits shows on its run at the next look, naming the machine, and a restart does not forget it", async () => {
+  await stop(second);
+  hold = deferred<void>();
+  const waiting = deferred<void>();
+  modelCalled = waiting.resolve;
+  const runId = await startRun(second);
+  await waiting.promise;
+  engine.endProcess(second, "pool");
+  await loop.inspectInstances();
+  const errors = (await app.inject({ method: "GET", url: `/api/runs/${runId}`, headers: OWNER })).json().errors;
+  assert.deepEqual(errors.map((error: { message: string }) => error.message), [
+    "a process of this agent was stopped for memory: its machine default reached its limit (the instance held at most 1 GiB of its 2 GiB)",
+  ]);
+  const row = await getRuntime(database.pool, second);
+  assert.ok(row);
+  assert.equal(row.memory_kills, 1);
+  await saveRuntime(database.pool, { ...row, state: "unknown" });
+  assert.equal((await getRuntime(database.pool, second))?.memory_kills, 1, "the same container keeps its count");
+  await saveRuntime(database.pool, { ...row, creation: "rt_next" });
+  assert.equal((await getRuntime(database.pool, second))?.memory_kills, 0, "another starts from none");
+  await saveRuntime(database.pool, row);
 });

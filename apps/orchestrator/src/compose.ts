@@ -150,7 +150,7 @@ export async function createServer(
   await generation.reconcile();
   generation.runs.startScheduler();
   const stopCleanup = startCleanup(db, generation.machines);
-  const stopReconciling = startReconciling(generation.runtimes);
+  const stopReconciling = startReconciling(() => generation.inspectInstances());
   // A routine an operator writes, through the API or a Studio edit, is published on its guild's
   // group chat.
   const publishRoutinesChanged = async (guildId: string, change: RoutineChange): Promise<void> => {

@@ -7,7 +7,7 @@
 import { getAgent, type AgentRow } from "../db/agents.js";
 import { listMachineIds } from "../db/machines.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
-import { deleteRuntime, getRuntime, listRuntimes, saveRuntime, type RuntimeRow } from "../db/runtimes.js";
+import { deleteRuntime, getRuntime, listRuntimes, saveRuntime, type RecordedRuntime, type RuntimeRow } from "../db/runtimes.js";
 import { newId } from "../lib/ids.js";
 import { asAgentId, isInstanceId, type InstanceId } from "../lib/instance-ids.js";
 import { KeyedLock } from "../lib/lock.js";
@@ -131,13 +131,25 @@ export class InstanceRuntimes {
   }
 
   /**
-   * What the start is recorded as: the row of a running container that still fits, as it is, and
-   * otherwise a `starting` one, its `creation` new, written before the container is created.
+   * Whether the running container `row` records is not used again: a process in it was ended for
+   * memory, or it is not the one `spec` would create.
    */
-  private async recordStart(agent: AgentRow, spec: RuntimeSpec): Promise<Omit<RuntimeRow, "agent_id">> {
+  private async isOutdated(row: RuntimeRow, spec: RuntimeSpec): Promise<boolean> {
+    return row.memory_kills > 0 || !(await this.sandboxes.fits(spec));
+  }
+
+  /**
+   * What the start is recorded as: the row of a running container that is used again, as it is, and
+   * otherwise a `starting` one, its `creation` new, written before the container is created. One
+   * that had a process ended for memory is removed first: nothing in the container itself says so.
+   */
+  private async recordStart(agent: AgentRow, spec: RuntimeSpec): Promise<RecordedRuntime> {
     const row = await this.db.getRuntime(agent.instance_id);
-    if (row?.state === "running" && (await this.sandboxes.fits(spec))) {
+    if (row?.state === "running" && !(await this.isOutdated(row, spec))) {
       return row;
+    }
+    if (row !== null && row.memory_kills > 0) {
+      await this.sandboxes.destroy({ instanceId: row.instance_id, machineId: row.machine_id });
     }
     const starting = {
       instance_id: agent.instance_id, machine_id: agent.machine_id, state: "starting" as const, creation: newId("rt"),
@@ -207,8 +219,16 @@ export class InstanceRuntimes {
     const rows = (await this.db.listRuntimes()).filter((row) =>
       "machineId" in changed ? row.machine_id === changed.machineId : row.agent_id === changed.agentId);
     for (const { instance_id: instanceId } of rows) {
-      logOperationFailure(await this.stopOutdated(instanceId));
+      await this.replaceInstance(instanceId);
     }
+  }
+
+  /**
+   * Stops the instance now when its container is not to be used again. One that is claimed stops
+   * once its generation ends, on the same reading of its container and its row.
+   */
+  async replaceInstance(instanceId: InstanceId): Promise<void> {
+    logOperationFailure(await this.stopOutdated(instanceId));
   }
 
   /** Stops every idle instance whose container no longer fits it, on the hosts that can be read. */
@@ -216,22 +236,21 @@ export class InstanceRuntimes {
     const { unreadMachines } = await this.sandboxes.listContainers();
     for (const row of await this.db.listRuntimes()) {
       if (!unreadMachines.includes(row.machine_id)) {
-        logOperationFailure(await this.stopOutdated(row.instance_id));
+        await this.replaceInstance(row.instance_id);
       }
     }
   }
 
   /**
-   * Stops the instance when its running container is not the one its agent, its machine and the
-   * provider's settings would give it now, unless it is claimed. Returns the failure of a check or
-   * a stop that did not go through.
+   * Stops the instance when its running container is not to be used again, unless it is claimed.
+   * Returns the failure of a check or a stop that did not go through.
    */
   private async stopOutdated(instanceId: InstanceId): Promise<OperationFailure | null> {
     try {
       return await this.locks.run(instanceId, async () => {
         const row = await this.db.getRuntime(instanceId);
         const agent = row?.state === "running" ? await this.db.getAgent(row.agent_id, instanceId) : null;
-        if (row === null || agent === null || (await this.sandboxes.fits(runtimeSpec(agent)))) {
+        if (row === null || agent === null || !(await this.isOutdated(row, runtimeSpec(agent)))) {
           return null;
         }
         return this.stopIdle(row);
@@ -245,7 +264,7 @@ export class InstanceRuntimes {
   release(agentId: string, instanceId: string): void {
     this.armIdle(agentId, instanceId);
     if (isInstanceId(instanceId)) {
-      void this.stopOutdated(instanceId).then(logOperationFailure);
+      void this.replaceInstance(instanceId);
     }
   }
 
@@ -357,29 +376,25 @@ export class InstanceRuntimes {
   }
 }
 
-/** What is run again and again: the settling of the containers, then the stop of those that no longer fit. */
-type ReconciledRuntimes = Pick<InstanceRuntimes, "reconcile" | "stopAllOutdated">;
-
-/** Settles the containers and stops those that no longer fit; returns the failure that stopped it. */
-async function reconcileOnce(runtimes: ReconciledRuntimes): Promise<OperationFailure | null> {
+/** One pass over the instances' containers; returns the failure that stopped it. */
+async function passOnce(inspect: () => Promise<void>): Promise<OperationFailure | null> {
   try {
-    await runtimes.reconcile();
-    await runtimes.stopAllOutdated();
+    await inspect();
     return null;
   } catch (error) {
     return { message: "instance reconciliation failed", fields: { operation: "instance.reconcile" }, error };
   }
 }
 
-/** Reconciles the containers again and again, until the returned function stops it and the pass under way ends. */
+/** Runs `inspect` over the containers again and again, until the returned function stops it and the pass under way ends. */
 export function startReconciling(
-  runtimes: ReconciledRuntimes,
+  inspect: () => Promise<void>,
   intervalMs: number = RECONCILE_INTERVAL_MS,
 ): () => Promise<void> {
   let stopped = false;
   let running = Promise.resolve();
   const pass = async (): Promise<void> => {
-    logOperationFailure(await reconcileOnce(runtimes));
+    logOperationFailure(await passOnce(inspect));
     schedule();
   };
   let timer: NodeJS.Timeout;

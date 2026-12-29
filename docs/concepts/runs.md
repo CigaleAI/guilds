@@ -592,6 +592,7 @@ under the call id `turn_<generation>_<run id>`
 | --- | --- |
 | `harness.start` | `start` failed: "`<Harness>` did not start: `<reason>`" |
 | `harness.failed` | the CLI exited otherwise, or its turn ended in error: "`<Harness>`'s turn failed (`<detail>`)", the detail the most telling of the CLI's error, its stderr's last lines, or its exit code |
+| `harness.out_of_memory` | the kernel ended the CLI for memory: "`<Harness>` was stopped for memory: `<whose limit was reached>`" ([Memory](#a-process-stopped-for-memory)) |
 | `harness.lost` | a poll found the turn's state gone, or the CLI exited and its result could not be read |
 | `harness.unresponsive` | three polls in a row failed; the harness got `stop` |
 | `harness.timed_out` | the turn ran its snapshot's `max_turn_minutes`: "`<Harness>` was stopped after `<minutes>` minutes."; the harness got `stop` |
@@ -841,6 +842,32 @@ history, then consumes new events. When a generation ends, the UI
 reloads the history, even if the stream delivered nothing
 ([Web app](../architecture/web-app.md#state-and-events)).
 
+### A process stopped for memory
+
+At the end of each generation, however it ended, and every minute, the
+orchestrator reads how many processes the kernel ended for memory in the
+instance's container. New ones record `memory.full` on the run whose
+generation the container last ran, during that generation or after it:
+
+| Message | Cause |
+| --- | --- |
+| "a process of this agent was stopped for memory: the instance reached its `<size>` ceiling" | the instance's own ceiling |
+| "a process of this agent was stopped for memory: its machine `<name>` reached its limit (the instance held at most `<size>` of its `<size>`)" | the memory of the machine, which its instances share |
+
+`memory.full` ends no generation and does not say how the run ended: a
+completed run with no other error is **Completed**, and one with another
+is judged by that one. A harness turn whose CLI exited on SIGKILL, or
+without its exit recorded, records `harness.out_of_memory` in place of
+`harness.failed` when the container has a new one, and no `memory.full`
+beside it. When the minute's look noticed it first, the run holds
+`memory.full`, then `harness.failed`.
+
+A process ended in a container this orchestrator process ran no
+generation in, such as one started for the Browser tab, or one that was
+running when the orchestrator restarted, is logged under `memory.full`
+and is on no run. The container is replaced in every case
+([Machines](machines.md#when-memory-runs-out)).
+
 ### Cancellation and restart
 
 Cancellation stops the current model call, tool command, or harness
@@ -894,7 +921,7 @@ Every failure the loop records appends one entry to `runs.errors`:
 | --- | --- |
 | `at` | when it failed, ISO 8601 |
 | `generation` | the generation number |
-| `operation` | what failed, such as `llm.complete`, `workspace.full`, or a `generation.*` operation above |
+| `operation` | what failed, such as `llm.complete`, `workspace.full`, `memory.full`, or a `generation.*` operation above |
 | `error_type` | the error's class name |
 | `message` | the error message, with known secret values redacted |
 

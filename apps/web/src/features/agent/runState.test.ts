@@ -60,6 +60,17 @@ test("an ended run is judged by its last error", () => {
   });
 });
 
+test("a process stopped for memory leaves an ended run as its other errors have it", () => {
+  const notice = error("memory.full", "the instance reached its 2 GiB ceiling");
+  assert.deepEqual(runState(run({ errors: [notice] })), {
+    status: "warning",
+    label: "Completed",
+    detail: "the instance reached its 2 GiB ceiling",
+  });
+  assert.equal(runState(run({ errors: [error("llm.complete"), notice] })).label, "Failed");
+  assert.equal(runState(run({ errors: [error("generation.cancelled"), notice] })).label, "Cancelled");
+});
+
 test("only the tool-call and input-token caps end a run for good", () => {
   assert.equal(runIsCapped(run({ errors: [error("generation.max_tool_calls")] })), true);
   assert.equal(runIsCapped(run({ errors: [error("generation.max_input_tokens")] })), true);

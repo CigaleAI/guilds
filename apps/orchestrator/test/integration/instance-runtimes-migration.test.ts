@@ -17,7 +17,7 @@ import { agentConfig } from "../helpers/generation.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
 
 // Migrations 0042 and 0043 give each instance a container of its own: every home is recorded where
-// it is stored, and an instance takes no slot of its machine. 0044 names the install.
+// it is stored, and an instance takes no slot of its machine. 0045 names the install.
 
 const now = new Date().toISOString();
 const opened: Array<{ name: string; pool: Pool }> = [];

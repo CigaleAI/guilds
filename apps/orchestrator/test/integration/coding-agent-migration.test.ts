@@ -49,9 +49,9 @@ function subscriptionOnlyStamp(): number {
  * Puts the database back as it stood before the subscription-only migration: the wake-up's chain
  * column and index, with later schema additions and migration records removed.
  */
-/** Undoes 0043 and 0042: instances take a slot of their machine again, and have no container of their own. */
+/** Undoes 0045 to 0042: instances take a slot of their machine again, and have no container of their own. */
 async function rewindInstanceRuntimesMigrations(pool: Parameters<typeof applyMigrations>[0]): Promise<void> {
-  await pool.query("DROP TABLE public.instance_runtimes");
+  await pool.query("DROP TABLE public.install, public.instance_runtimes");
   await pool.query("ALTER TABLE public.machines ADD COLUMN workspace_mib integer");
   await pool.query("ALTER TABLE public.agent_instances ADD COLUMN machine_slot smallint");
   await pool.query(`UPDATE public.agent_instances i SET machine_slot = seated.slot

@@ -5,6 +5,7 @@ import { listBindingsCovering } from "../db/bindings.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { completeRun, getRun, listMessages, mergeRunMetadata, type MessageRow, type RunRow } from "../db/runs.js";
 import { agentHome } from "../lib/agent-file.js";
+import { isInstanceId } from "../lib/instance-ids.js";
 import { isJsonObject } from "../lib/json.js";
 import { INPUT_TOKEN_LIMIT_MESSAGE } from "../llm/tokens.js";
 import { writeLog } from "../observability/log.js";
@@ -40,6 +41,7 @@ import type { RunEventBus, RunGeneration } from "./events.js";
 import type { HarnessLoop, SubscriptionGeneration } from "./harness-loop.js";
 import { completeIfActive, completesAfter, runStanding } from "./lifecycle.js";
 import { agentSeat, type AgentMachines } from "./machines.js";
+import type { MemoryPressure } from "./memory-pressure.js";
 import {
   liveOfferedNames,
   mcpIndex,
@@ -137,6 +139,7 @@ export type RunGeneratorServices = {
   events: RunEventBus;
   generations: ActiveGenerations;
   machines: AgentMachines;
+  memory: Pick<MemoryPressure, "followTurn" | "check">;
   completion: ModelCompletion;
   harness: HarnessLoop;
   coding: CodingRuns;
@@ -236,14 +239,18 @@ export class RunGenerator {
   }
 
   /**
-   * Settles a cancel, cancels the pending wake-up of a run that ended on a terminal cap, and
-   * completes a run that completes after this generation. Returns the run as the generation left
-   * it; null when the run is gone.
+   * Settles a cancel, shows the processes of the instance ended for memory, cancels the pending
+   * wake-up of a run that ended on a terminal cap, and completes a run that completes after this
+   * generation. Returns the run as the generation left it; null when the run is gone.
    */
   private async finish(turn: RunGeneration, cancelled: boolean): Promise<RunRow | null> {
-    const { db, wakes } = this.services;
+    const { db, generations, memory, wakes } = this.services;
     if (cancelled) {
       logOperationFailure(await this.settleCancel(turn));
+    }
+    const instanceId = generations.instanceOf(turn.runId);
+    if (instanceId !== null && isInstanceId(instanceId)) {
+      logOperationFailure(await memory.check(instanceId), "warn");
     }
     const finished = await db.getRun(turn.runId);
     if (finished === null) {
@@ -395,9 +402,10 @@ export class RunGenerator {
    * scripting gets its pinned scripts in place; `scripts/` in the home of one without is left as it is.
    */
   private async runSandboxes(gen: Generation, env: Record<string, string>): Promise<RunSandboxes | null> {
-    const { scripts, machines, events } = this.services;
+    const { scripts, machines, memory, events } = this.services;
     try {
       const machine = await machines.sandboxForGeneration(gen.agent);
+      await memory.followTurn(gen.agent.instance_id, gen);
       const seat = agentSeat(gen.agent);
       const home = agentHome(seat.instanceId);
       const agent = agentSandbox(machine, home, { ...env, ...seatEnvironment(seat) });

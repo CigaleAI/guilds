@@ -168,7 +168,7 @@ test("an instance on a host that was not read keeps its row, whatever its state"
     const row = { instance_id: AGENT.instance_id, machine_id: "mach_1", state, creation: "rt_1" };
     await db.saveRuntime(row);
     await runtimes.reconcile();
-    assert.deepEqual(db.runtimes.get("a_1"), { ...row, agent_id: "a_1" });
+    assert.deepEqual(db.runtimes.get("a_1"), { ...row, agent_id: "a_1", memory_kills: 0 });
   }
   assert.equal(asked, 0);
 });
@@ -263,14 +263,11 @@ test("a container that no longer fits its instance stops once idle, after a rest
 
 test("containers are reconciled again and again until it is stopped, past a pass that fails", async () => {
   let passes = 0;
-  const stop = startReconciling({
-    reconcile: async () => {
-      passes += 1;
-      if (passes === 1) {
-        throw new SandboxError("provider unavailable");
-      }
-    },
-    stopAllOutdated: async () => undefined,
+  const stop = startReconciling(async () => {
+    passes += 1;
+    if (passes === 1) {
+      throw new SandboxError("provider unavailable");
+    }
   }, 5);
   while (passes < 3) await sleep(5);
   await stop();

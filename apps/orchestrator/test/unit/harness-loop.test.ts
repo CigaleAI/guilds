@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, test } from "node:test";
 import { generationLive } from "../../src/generation/completion.js";
-import { harnessTurnFailure } from "../../src/generation/harness-ending.js";
+import { harnessTurnFailure, isCliKilled } from "../../src/generation/harness-ending.js";
 import { harnessTurnTiming, type SubscriptionGeneration } from "../../src/generation/harness-loop.js";
 import { attachmentHomePath, harnessTurnPrompt, runAttachments } from "../../src/generation/harness-prompt.js";
 import { configSnapshot } from "../../src/generation/snapshot.js";
 import { INTERRUPTED_CONTENT } from "../../src/generation/tool-calls.js";
 import type { MessageRow } from "../../src/db/runs.js";
 import type { AttachmentRef, ResolvedAgentConfig } from "../../src/db/schema/index.js";
+import { memoryReport } from "../helpers/container-memory.js";
 import { answerOps, sandboxHelperRequest, type HostCodeSandbox } from "../helpers/code-sandbox.js";
 import { tempDir } from "../helpers/env.js";
 import { AGENT_CONFIG, agentRow, FakeDB, FakeSandboxes, makeLoop } from "../helpers/generation.js";
 import { toolFixture } from "../helpers/toolbox.js";
+import { SandboxError } from "../../src/sandbox/sdk.js";
 import { createToolHooks } from "../../src/toolbox/index.js";
 import { HARNESS_HELPER, runCodeHelper } from "../../src/toolbox/code.js";
 import type { FastifyInstance } from "fastify";
@@ -317,6 +319,27 @@ describe("a subscription agent's generation runs a turn of its harness", () => {
     assert.deepEqual(cancelled.errors().map((error) => error.operation), ["generation.cancelled"]);
   });
 
+  test("a CLI the kernel ended for memory ends the generation saying so, and one ended for anything else as failed", async () => {
+    const reports = { kills: 1, ceilingHits: 1, ceilingMib: 4096, peakMib: 4096 };
+    const killed = async (answer: () => ReturnType<typeof memoryReport>) => {
+      const stub = await subscriptionLoop(recordedEvents("claude-code"));
+      stub.sandbox.env.HARNESS_STUB_EXIT = "137";
+      const run = stub.sandbox.commands.run;
+      stub.sandbox.commands.run = async (command, opts) => (command.includes("memory.events") ? answer() : run(command, opts));
+      await stub.loop.beginGeneration("r_1", "a_1");
+      await stub.loop.generator.generate("r_1", 1);
+      return stub.errors().map((error) => [error.operation, error.message]);
+    };
+    assert.deepEqual(await killed(() => memoryReport(reports)), [
+      ["harness.out_of_memory", "Claude Code was stopped for memory: the instance reached its 4 GiB ceiling"],
+    ]);
+    assert.deepEqual((await killed(() => memoryReport({ ...reports, kills: 0 }))).map(([operation]) => operation), ["harness.failed"]);
+    const untold = await killed(() => {
+      throw new SandboxError("the container does not answer");
+    });
+    assert.deepEqual(untold.map(([operation]) => operation), ["harness.failed"]);
+  });
+
   test("a CLI that fails ends the generation with harness.failed, keeping what it wrote", async () => {
     const stub = await subscriptionLoop(recordedEvents("claude-code"));
     stub.sandbox.env.HARNESS_STUB_EXIT = "1";
@@ -489,6 +512,13 @@ describe("a harness turn's prompt and outcome", () => {
     const unstopped = failure({ settled: "timed_out", stopped: false, result: null });
     assert.equal(unstopped?.code, "harness.timed_out");
     assert.match(String(unstopped?.message), /It did not stop and may still be running; its log is \.runs\/r\/t\.harness\.jsonl\.$/);
+  });
+
+  test("a CLI was ended from outside when it exited on SIGKILL or nothing recorded how it exited", () => {
+    const killed = (settled: "exited" | "missing", exit_code: number | null) => isCliKilled({ settled, stopped: null, result: { exit_code } });
+    assert.deepEqual([-9, 137, null, 0, 1].map((code) => killed("exited", code)), [true, true, true, false, false]);
+    assert.equal(isCliKilled({ settled: "exited", stopped: null, result: null }), true);
+    assert.equal(killed("missing", -9), false);
   });
 
   test("a turn cut short says the run's next turn resumes its session only in a run that stays open for one", () => {
