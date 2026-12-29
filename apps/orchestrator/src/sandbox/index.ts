@@ -429,7 +429,6 @@ export class RunSandboxes {
     const matches = await listSandboxes(manager, {
       states: ["Running"],
       metadata: this.labels(machine.id),
-      pageSize: 100,
     });
     this.assertAllocation(matches, machine.id);
     const [first, extras] = splitRunning(matches);
@@ -490,7 +489,6 @@ export class RunSandboxes {
     const matches = await listSandboxes(manager, {
       states: ["Running"],
       metadata: this.labels(machineId),
-      pageSize: 100,
     });
     this.assertAllocation(matches, machineId);
     const [keeper] = splitRunning(matches);
@@ -668,7 +666,7 @@ export class RunSandboxes {
 
   async listRunningMachineIds(): Promise<Set<string>> {
     const manager = this.requireManager();
-    const matches = await listSandboxes(manager, { states: ["Running"], pageSize: 100 });
+    const matches = await listSandboxes(manager, { states: ["Running"] });
     const machineIds = new Set<string>();
     for (const { metadata } of matches) {
       if (this.generation && (metadata?.host_id !== this.hostId || metadata?.worker_generation !== this.generation)) continue;
@@ -682,7 +680,7 @@ export class RunSandboxes {
 
   async destroy(machineId: string): Promise<void> {
     const manager = this.requireManager();
-    const matches = await listSandboxes(manager, { metadata: this.labels(machineId), pageSize: 100 });
+    const matches = await listSandboxes(manager, { metadata: this.labels(machineId) });
     this.assertAllocation(matches, machineId);
     for (const info of matches) {
       await killSandbox(manager, info.id);
@@ -694,7 +692,7 @@ export class RunSandboxes {
     if (this.generation) return 0;
     const manager = this.requireManager();
     let count = 0;
-    for (const info of await listSandboxes(manager, { pageSize: 100 })) {
+    for (const info of await listSandboxes(manager, {})) {
       if (info.metadata !== undefined && "agent_id" in info.metadata) {
         await killSandbox(manager, info.id);
         count += 1;

@@ -8,6 +8,12 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Fixed.** The orchestrator reads every page of the sandbox server's
+list of containers. On a box with more than 100, the containers past the
+first page were missed when machines were counted down to their idle stop
+at startup and when the boot step removed old agent sandboxes. A machine
+that matched more than 100 containers kept the rest when it was stopped.
+
 **Changed.** The organisation policy's `maxAgents`, `maxBrowserAgents`
 and `maxSubscriptionAgents` now count instances: an agent with three
 instances counts three times. Adding an instance is refused with 409
