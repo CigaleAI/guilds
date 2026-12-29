@@ -1,3 +1,4 @@
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import type { JsonObject } from "../../src/lib/json.js";
 import type { ToolboxDatabase, ToolEvents, ToolServices } from "../../src/toolbox/services.js";
 import { createToolRun, type ToolHooks, type ToolInvocation, type ToolRun } from "../../src/toolbox/types.js";
@@ -37,7 +38,7 @@ export type ToolFixtureFields = Pick<ToolRun, "run_id" | "agent_id" | "guild_id"
 /** The services, the run record, and the hooks a test calls its tools with. */
 export type ToolFixture = { services: ToolServices; run: ToolRun; hooks: ToolHooks };
 
-/** The services, run record, and hooks of `fields`; what it leaves out is null or the run's default. */
+/** The services, run record, and hooks of `fields`; what it leaves out is null, the agent's primary instance, or the run's default. */
 export function toolFixture(fields: ToolFixtureFields): ToolFixture {
   const {
     notes = null,
@@ -63,7 +64,7 @@ export function toolFixture(fields: ToolFixtureFields): ToolFixture {
   } = fields;
   return {
     services: { notes, artifacts, files, group_chat, issues, schedules, scripts, db, events, browse, images, videos, wakes },
-    run: createToolRun(run),
+    run: createToolRun({ instance_id: primaryInstanceId(run.agent_id), ...run }),
     hooks: { track_command, ensure_browser, touch_browser, cdp_target, before_command, secret_store },
   };
 }

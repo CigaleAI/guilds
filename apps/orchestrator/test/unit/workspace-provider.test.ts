@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { primaryInstanceId } from "../../src/lib/instance-ids.js";
+import { primaryInstanceId, type InstanceId } from "../../src/lib/instance-ids.js";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -17,8 +17,8 @@ for (const remote of [false, true]) {
       constructor(private readonly id: string) {
         super(root, id, { hostId: "west", volume: "disk", generation: "1" });
       }
-      override files(id: string) {
-        return workerFiles(path.join(root, this.id, id), primaryInstanceId(id));
+      override files(id: InstanceId) {
+        return workerFiles(path.join(root, this.id, id), id);
       }
     }
     const sandboxes = Object.assign(new FakeSandboxes(), remote ? {
@@ -27,7 +27,7 @@ for (const remote of [false, true]) {
     const db = new FakeDB({});
     const loop = makeLoop(db, {}, local, sandboxes, { idleTimeoutMs: 20 });
     const workspace = await loop.machines.workspace("mach_1");
-    await workspace.prepare("a_1", true);
+    await workspace.prepare(primaryInstanceId("a_1"), true);
     const files = await loop.machines.agentWorkspace(agentRow());
     const file = await writeAgentFile(files, "scripts/test.py", Buffer.from("sample"));
     assert.equal(agentDisplayPath(files, file), "/home/a_1/scripts/test.py");
@@ -45,10 +45,10 @@ for (const remote of [false, true]) {
     await workspace.snapshot("first");
     await removeSecretFile(files, file);
     await assert.rejects(readAgentFile(files, "scripts/test.py", 10));
-    await workspace.move("a_1", "mach_2");
+    await workspace.move(primaryInstanceId("a_1"), "mach_2");
     assert.ok(existsSync(path.join(root, "mach_2/a_1/.browser")));
     const other = await loop.machines.workspace("mach_2");
-    await other.remove("a_1");
+    await other.remove(primaryInstanceId("a_1"));
     await other.removeMachine();
     await workspace.removeMachine();
     assert.equal(readFileSync(path.join(root, ".snapshots/mach_1/first/a_1/scripts/test.py"), "utf8"), "sample");

@@ -187,7 +187,8 @@ and `trusted-header`. Paths below are under
   step calls. Core's `RunSandboxes` runs on `OPENSANDBOX_URL` and
   `WORKSPACE_ROOT`, every machine on this host. A provider can supply
   `workspace(machineId)` for asynchronous preparation, file access,
-  profile storage, moves, snapshots and removal. Return an opaque
+  profile storage, moves, snapshots and removal. Its calls name a home
+  by its instance's id, an `InstanceId`. Return an opaque
   `AgentFiles` for remote homes. Scripts and disk measurements run
   through the sandbox. A move requires the same host, generation and
   volume. Only mounted roots participate in legacy layout migration.

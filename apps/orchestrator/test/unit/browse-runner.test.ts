@@ -3,6 +3,7 @@ import { createConnection } from "node:net";
 import { Writable } from "node:stream";
 import { afterEach, test } from "node:test";
 import { AbortError, RpcError, type RunOptions } from "fastbrowse";
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { FASTBROWSE_PINNED_ENV } from "../../src/browse/env.js";
 import { BrowseError, runBrowse, type BrowseContext, type BrowseRequest } from "../../src/browse/runner.js";
 import { BrowseService } from "../../src/browse/service.js";
@@ -296,7 +297,7 @@ test("the browse service runs fastbrowse with the System One key and the agent's
   const published: Array<Record<string, unknown>> = [];
   const touched: string[] = [];
   const service = browseService(fastbrowse, CONNECTED, published);
-  const run = createToolRun({ run_id: "r_1", agent_id: "a_1", guild_id: "guild_1", sandbox: null, secrets: { TOKEN: "s3cret" } });
+  const run = createToolRun({ run_id: "r_1", agent_id: "a_1", instance_id: primaryInstanceId("a_1"), guild_id: "guild_1", sandbox: null, secrets: { TOKEN: "s3cret" } });
   const outcome = await service.run(run, browserHooks(touched), toolInvocation("browse", {}, "call_9"), REQUEST);
   assert.equal(outcome.metadata.status, "complete");
   assert.equal(outcome.metadata.browser_usage?.model, "openrouter/openai/gpt-5-mini");
@@ -317,7 +318,7 @@ test("the browse service stops the run when the run is cancelled", async () => {
   setInstanceKeys(storeKeys({ "system-one": { api_key: "ts-key" } }));
   const fastbrowse = new FakeFastbrowse(runUntilStopped(0));
   const cancel = new CancelEvent();
-  const run = createToolRun({ run_id: "r_1", agent_id: "a_1", guild_id: "guild_1", sandbox: null, secrets: {}, cancel_event: cancel });
+  const run = createToolRun({ run_id: "r_1", agent_id: "a_1", instance_id: primaryInstanceId("a_1"), guild_id: "guild_1", sandbox: null, secrets: {}, cancel_event: cancel });
   const running = browseService(fastbrowse, CONNECTED).run(run, browserHooks(), toolInvocation("browse"), REQUEST);
   setTimeout(() => cancel.set(), 10);
   const outcome = await running;
@@ -327,7 +328,7 @@ test("the browse service stops the run when the run is cancelled", async () => {
 
 test("the browse service refuses without the System One key, a browser, or a browser model", async () => {
   const fastbrowse = new FakeFastbrowse(async () => runResult());
-  const run = createToolRun({ run_id: "r_1", agent_id: "a_1", guild_id: "guild_1", sandbox: null, secrets: {} });
+  const run = createToolRun({ run_id: "r_1", agent_id: "a_1", instance_id: primaryInstanceId("a_1"), guild_id: "guild_1", sandbox: null, secrets: {} });
   await assert.rejects(
     browseService(fastbrowse, CONNECTED).run(run, browserHooks(), toolInvocation("browse"), REQUEST),
     /needs the System One key under Platform keys/,
@@ -351,7 +352,7 @@ test("the browse service refuses without the System One key, a browser, or a bro
 test("the browse service refuses with the credentials' own error when the model is not connected or the policy refuses", async () => {
   setInstanceKeys(storeKeys({ "system-one": { api_key: "ts-key" } }));
   const fastbrowse = new FakeFastbrowse(async () => runResult());
-  const run = createToolRun({ run_id: "r_1", agent_id: "a_1", guild_id: "guild_1", sandbox: null, secrets: {} });
+  const run = createToolRun({ run_id: "r_1", agent_id: "a_1", instance_id: primaryInstanceId("a_1"), guild_id: "guild_1", sandbox: null, secrets: {} });
   const unconnected: ModelCredentialsProvider = { modelCredentials: async () => null };
   await assert.rejects(
     browseService(fastbrowse, unconnected).run(run, browserHooks(), toolInvocation("browse"), REQUEST),

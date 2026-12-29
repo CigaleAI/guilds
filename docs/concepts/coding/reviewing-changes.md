@@ -50,7 +50,8 @@ toward the agent's disk cap ([Agent home](../agent-home.md)).
 ### Diffs
 
 A diff is computed on demand, on the agent's machine, waking it as the
-**CLI** tab does. It is redacted with the agent's secret values and cut
+**CLI** tab does. It is read from the clone in the home of the instance
+the run worked from. It is redacted with the agent's secret values and cut
 at 256 KiB.
 
 ### Commit trailers
@@ -103,6 +104,7 @@ shows "Couldn't load the diff" with the reason.
 | Turn checkpoints | `start` and `end` around each turn of a subscription agent that picks repositories; recorded only for a turn that changed one's files, head commit, or branch |
 | What is captured | Committed, uncommitted, and untracked files; not ignored ones |
 | Where | Local refs in the agent's clone, never pushed, never deleted |
+| Whose clone a diff reads | That of the run's instance; once the instance is removed, its runs have no diff to show |
 | Diff size | At most 256 KiB, then cut |
 | Redaction | Every diff, with the agent's secret values |
 | Trailers | On commits made by a harness |
@@ -154,6 +156,9 @@ GET /api/runs/:id/turns/:call_id/changes/:repository/diff
   redacted with the agent's secret values.
 - A turn the run did not record as changing the repository is 404
   ("that turn changed nothing in that repository").
+- A run whose instance was removed is 409 ("this run's instance was
+  removed"). An instance that is not `ready`, such as one being moved,
+  is 404.
 - Missing checkpoints in the repository, or a failing `git diff`, is
   404. Secrets that cannot be read to redact the diff, or a box
   without generation, is 503.

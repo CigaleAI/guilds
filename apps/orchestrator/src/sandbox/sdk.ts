@@ -139,16 +139,23 @@ export type SandboxFiles = {
   delete_files?(paths: string[]): Promise<void>;
 };
 
+/** Where a listed page stands among those that match, under either spelling: whether another follows it. */
+type ListPagination = { hasNextPage?: boolean; has_next_page?: boolean };
+
+/** One page of the sandboxes a manager lists; without `pagination` it is the only one. */
 type ListMatches = {
   sandbox_infos?: SandboxInfo[];
   sandboxInfos?: SandboxInfo[];
   items?: SandboxInfo[];
+  pagination?: ListPagination;
 };
 
 /** What a manager is asked to list: the sandboxes in these states that carry these labels, a page at a time. */
 export type SandboxFilter = {
   states?: string[];
   metadata?: SandboxLabels;
+  /** Which page, counted from 1; the first when absent. */
+  page?: number;
   pageSize?: number;
   page_size?: number;
 };
@@ -385,10 +392,29 @@ function listerOf(manager: SandboxManagerHandle): (filter: SandboxFilter) => Pro
   return (filter) => list.call(manager, filter);
 }
 
-/** The sandboxes the manager lists for the filter, under whichever spelling its answer uses. */
-export async function listSandboxes(manager: SandboxManagerHandle, filter: SandboxFilter): Promise<SandboxInfo[]> {
-  const matches = await listerOf(manager)(filter);
-  return matches.sandbox_infos ?? matches.sandboxInfos ?? matches.items ?? [];
+/** What a caller of `listSandboxes` asks for: the sandboxes in these states that carry these labels. */
+export type SandboxMatch = Pick<SandboxFilter, "states" | "metadata">;
+
+/** How many sandboxes `listSandboxes` asks for at a time. */
+const LIST_PAGE_SIZE = 100;
+
+/**
+ * Every sandbox the manager lists for `match`, each once, under whichever spelling its answers
+ * use. The server lists the newest first, so one created between two pages moves another onto the
+ * page after, where it is listed again.
+ */
+export async function listSandboxes(manager: SandboxManagerHandle, match: SandboxMatch): Promise<SandboxInfo[]> {
+  const list = listerOf(manager);
+  const listed = new Map<string, SandboxInfo>();
+  let hasNextPage = true;
+  for (let page = 1; hasNextPage; page += 1) {
+    const matches = await list({ ...match, page, pageSize: LIST_PAGE_SIZE });
+    for (const info of matches.sandbox_infos ?? matches.sandboxInfos ?? matches.items ?? []) {
+      listed.set(info.id, info);
+    }
+    hasNextPage = matches.pagination?.hasNextPage ?? matches.pagination?.has_next_page ?? false;
+  }
+  return [...listed.values()];
 }
 
 /** Kills one sandbox through the manager, under whichever spelling its method uses. */

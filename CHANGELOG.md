@@ -27,6 +27,28 @@ running stays on the default bridge until it stops, 5 minutes after its
 last work. To move them all after the upgrade, remove them
 ([Maintain](docs/operations/maintain.md#move-running-machines-to-another-network)).
 
+**Fixed.** The diff of a turn that ran on an agent's second instance is
+read from that instance's home, where the turn worked. It was looked up
+in the primary's home and not found. A run whose instance was removed
+answers 409 `this run's instance was removed`.
+
+**Fixed.** A generation on a second instance makes that instance's home
+when it is missing, not the primary's, and the platform's own commands
+for the run start in that home.
+
+**Breaking for extensions.** The calls of a `MachineWorkspace`, and of
+the `MountedWorkspace` that implements it, take an `InstanceId` where
+they took a string: `prepare`, `files`, `hasHome`, `move`, `remove` and
+`copyBetween`. An extension that calls them with an id it received as
+text converts it with `asInstanceId`. A provider whose own methods take
+a string needs no change.
+
+**Fixed.** The orchestrator reads every page of the sandbox server's
+list of containers. On a box with more than 100, the containers past the
+first page were missed when machines were counted down to their idle stop
+at startup and when the boot step removed old agent sandboxes. A machine
+that matched more than 100 containers kept the rest when it was stopped.
+
 **Changed.** The organisation policy's `maxAgents`, `maxBrowserAgents`
 and `maxSubscriptionAgents` now count instances: an agent with three
 instances counts three times. Adding an instance is refused with 409

@@ -23,14 +23,14 @@ export function sameWorker(a: WorkerIdentity, b: WorkerIdentity): boolean {
   return a.hostId === b.hostId && a.generation === b.generation && a.volume === b.volume;
 }
 
-/** All operations address a single machine on one generation of its worker. */
+/** All operations address a single machine on one generation of its worker, a home by its instance. */
 export type MachineWorkspace = {
   identity: WorkerIdentity;
-  prepare(agentId: string, browser: boolean): Promise<void>;
-  files(agentId: string): WorkspaceDir;
-  hasHome(agentId: string): Promise<boolean>;
-  move(agentId: string, destination: string): Promise<boolean>;
-  remove(agentId: string): Promise<void>;
+  prepare(instanceId: InstanceId, browser: boolean): Promise<void>;
+  files(instanceId: InstanceId): WorkspaceDir;
+  hasHome(instanceId: InstanceId): Promise<boolean>;
+  move(instanceId: InstanceId, destination: string): Promise<boolean>;
+  remove(instanceId: InstanceId): Promise<void>;
   removeMachine(): Promise<void>;
   snapshot(snapshotId: string): Promise<void>;
   /**
@@ -39,7 +39,7 @@ export type MachineWorkspace = {
    * destination and swapped in, so a failure leaves the destination as it was. A provider without
    * it cannot copy logins between instances.
    */
-  copyBetween?(source: string, destination: string, entries: readonly string[]): Promise<void>;
+  copyBetween?(source: InstanceId, destination: InstanceId, entries: readonly string[]): Promise<void>;
 };
 
 /** Files a running Chrome keeps for itself, never copied into another profile. */
@@ -327,13 +327,13 @@ export class MountedWorkspace implements MachineWorkspace {
     this.machine = child(root, machineId);
   }
 
-  files(agentId: string): WorkspaceDir {
-    return child(this.machine, agentId);
+  files(instanceId: InstanceId): WorkspaceDir {
+    return child(this.machine, instanceId);
   }
 
-  async prepare(agentId: string, browser: boolean): Promise<void> {
+  async prepare(instanceId: InstanceId, browser: boolean): Promise<void> {
     await ensure(this.machine);
-    const home = child(this.machine, agentId);
+    const home = child(this.machine, instanceId);
     await ensure(home);
     await ensure(child(home, SCRIPTS_DIR));
     if (!browser) return;
@@ -343,29 +343,29 @@ export class MountedWorkspace implements MachineWorkspace {
     await ensure(profile);
   }
 
-  async hasHome(agentId: string): Promise<boolean> {
-    return await directory(this.machine) && await directory(child(this.machine, agentId));
+  async hasHome(instanceId: InstanceId): Promise<boolean> {
+    return await directory(this.machine) && await directory(child(this.machine, instanceId));
   }
 
-  async move(agentId: string, destination: string): Promise<boolean> {
-    if (!(await this.hasHome(agentId))) return false;
+  async move(instanceId: InstanceId, destination: string): Promise<boolean> {
+    if (!(await this.hasHome(instanceId))) return false;
     const target = child(this.root, destination);
     await ensure(target);
-    const home = child(target, agentId);
+    const home = child(target, instanceId);
     if (await directory(home)) throw new SandboxError("destination home already exists");
-    await rename(child(this.machine, agentId), home);
+    await rename(child(this.machine, instanceId), home);
     return true;
   }
 
-  async remove(agentId: string): Promise<void> {
-    if (await directory(this.machine)) await rm(child(this.machine, agentId), { recursive: true, force: true });
+  async remove(instanceId: InstanceId): Promise<void> {
+    if (await directory(this.machine)) await rm(child(this.machine, instanceId), { recursive: true, force: true });
   }
 
   async removeMachine(): Promise<void> {
     await rm(this.machine, { recursive: true, force: true });
   }
 
-  async copyBetween(source: string, destination: string, entries: readonly string[]): Promise<void> {
+  async copyBetween(source: InstanceId, destination: InstanceId, entries: readonly string[]): Promise<void> {
     const from = child(this.machine, source);
     const to = child(this.machine, destination);
     if (source === destination) throw new SandboxError("an instance does not copy from itself");
