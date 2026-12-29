@@ -108,6 +108,15 @@ async function startRun(instanceId: string): Promise<string> {
   return String(started.json().id);
 }
 
+/** Starts a run whose generation has its container and is at its model call, which waits for `hold`. */
+async function generatingRun(instanceId: string): Promise<string> {
+  const waiting = deferred<void>();
+  modelCalled = waiting.resolve;
+  const runId = await startRun(instanceId);
+  await waiting.promise;
+  return runId;
+}
+
 /** Runs one turn on the instance to its end; the run's errors. */
 async function turn(instanceId: string): Promise<Array<{ operation: string; message: string }>> {
   const runId = await startRun(instanceId);
@@ -155,7 +164,7 @@ test("a stop removes the instance's container alone and keeps its home, which it
 
 test("a stop is refused while the instance generates, for another agent's instance, and when its container stays", async () => {
   hold = deferred<void>();
-  await startRun(second);
+  await generatingRun(second);
   assert.equal((await stop(second)).statusCode, 409);
   hold.resolve();
   await idle();
@@ -209,7 +218,7 @@ test("a container left from when machines had one each is removed, and only this
 test("a machine's new size stops an idle instance at once and a generating one when it ends", async () => {
   assert.deepEqual([await turn(agentId), await turn(second)], [[], []]);
   hold = deferred<void>();
-  await startRun(second);
+  await generatingRun(second);
   const resized = await app.inject({
     method: "PATCH", url: `/api/orgs/org_home/machines/${machineId}`, headers: JSON_OWNER, payload: { box: "code" },
   });
@@ -247,10 +256,7 @@ test("a turn in which a process was ended for memory says so though it succeeded
 test("a process ended while a turn waits shows on its run at the next look, naming the machine, and a restart does not forget it", async () => {
   await stop(second);
   hold = deferred<void>();
-  const waiting = deferred<void>();
-  modelCalled = waiting.resolve;
-  const runId = await startRun(second);
-  await waiting.promise;
+  const runId = await generatingRun(second);
   engine.endProcess(second, "pool");
   await loop.inspectInstances();
   const errors = (await app.inject({ method: "GET", url: `/api/runs/${runId}`, headers: OWNER })).json().errors;
