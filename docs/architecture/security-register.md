@@ -2855,10 +2855,11 @@ run's transcript.
 
 **Status:** fixed 2026-10-13, before machines shipped. Extended
 2026-12-29 to the agents that changed machine, before a release in which
-they leave anything behind.
+they leave anything behind, and to placements made at the same time.
 
 **Found:** 2026-10-13, reviewing machines. The agents that changed
-machine: 2026-12-29, reviewing instance containers.
+machine, and the placements made at the same time: 2026-12-29, reviewing
+instance containers.
 
 **Where:** `PUT /api/agents/:id/machine`, agent create,
 `PUT /api/agents/:id/config` with `machine_id`, and a recipe apply
@@ -2891,6 +2892,10 @@ stop. The rule read the agents placed on the target alone, so a member
 could place an agent on a machine that a private guild's agent had left
 and still used: the two shared its CPU and memory, or its disk cap.
 
+The rule was read before the placement was written, and not again. A
+private guild's agent placed on the machine between the two was not seen,
+and the member's agent landed beside it.
+
 **Fix:** a placement is refused with 403 when the target machine
 hosts an agent of a guild the caller cannot see. The refusal covers
 agent create, a `machine_id` in the agent configuration, a move,
@@ -2899,7 +2904,12 @@ and a recipe apply (the blocking finding `machine.private`). Since
 [tied to the machine](../concepts/machines.md#ties): placed on it, with a
 home stored on it, or with a container in its pool. The machine list and
 the refusal of a machine's deletion read the same ties
-(`machineTies`, `apps/orchestrator/src/db/machines.ts`).
+(`machineTies`, `apps/orchestrator/src/db/machines.ts`). The rule is
+read again in the transaction that writes the placement, after it locks
+the organisation's machines (`placementMachine`,
+`apps/orchestrator/src/machines/placement.ts`). Every placement takes
+that lock and holds it to its commit, so none lands between that read and
+the write.
 
 **Residual risk:** owners and admins see every guild, so they can still
 place agents of different guilds on one machine, where they share its

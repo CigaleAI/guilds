@@ -210,6 +210,7 @@ async function createAgent(skeleton: Skeleton, role: RecipeRole, recipe: RecipeD
       agent,
       task: withTrailingNewline(rewriteRolesToNames(roleTaskText(role, recipe), skeleton.names)),
       placement: {
+        placedBy: skeleton.source.user.id,
         machineId: skeleton.machineId,
         executionTarget: skeleton.executionTarget,
         maxAgentsPerMachine: skeleton.maxAgentsPerMachine,

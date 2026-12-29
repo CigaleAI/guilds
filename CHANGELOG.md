@@ -169,6 +169,11 @@ one a restart cut off on a host that does not answer, shares its home
 with no later turn: its container is replaced before the instance's next
 one ([The container](docs/concepts/machines.md#the-container)).
 
+**Fixed.** An agent is not placed on a machine beside an agent of a guild
+the caller cannot see when the two are placed at the same time
+([SEC-26](docs/architecture/security-register.md#sec-26--a-member-could-place-an-agent-beside-a-private-guilds-agents)).
+The request is a 403, as when the other was there before.
+
 **Fixed.** An empty line in a command's output reaches the agent as one
 line. It arrived as two.
 

@@ -16,7 +16,9 @@ export function hostsOnlyVisible(machine: MachineWithAgents, visible: ReadonlySe
 /**
  * Refuses placing an agent on a machine an agent of a guild the user cannot see is tied to: the
  * containers in one machine's pool share its CPU and memory, and the homes it stores share its
- * disk, so one agent can slow or stop another's work (SEC-26).
+ * disk, so one agent can slow or stop another's work (SEC-26). It decides a placement in the
+ * transaction that writes it, once the organisation's machines are locked (`placementMachine`):
+ * every placement takes that lock, so none lands between the check and the write.
  */
 export async function assertCanPlaceOn(db: Queryable, orgId: string, machineId: string, userId: string): Promise<void> {
   const row = await getMachineWithAgents(db, orgId, machineId);

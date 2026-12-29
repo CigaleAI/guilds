@@ -40,6 +40,7 @@ import { integrationState, SYSTEM_ONE } from "../instance/integrations.js";
 import { newId } from "../lib/ids.js";
 import { assertModelConnected, type ModelCredentialsProvider } from "../llm/credentials.js";
 import { agentNeedsOf } from "../machines/index.js";
+import { assertCanPlaceOn } from "../machines/access.js";
 import { assertMachineHasRoom, placeAgent, placementMachine, type Placement } from "../machines/placement.js";
 import type { NotesStore } from "../notes/store.js";
 import {
@@ -275,6 +276,9 @@ export async function addAgent(
       orgId: row.org_id, guildId: row.id, machineId: placement.machineId, requested: placement.executionTarget,
     }, "write");
     const machine = await placementMachine(client, { orgId: row.org_id, target }, placement.machineId, agentNeedsOf(agent.config));
+    if (placement.placedBy !== undefined) {
+      await assertCanPlaceOn(client, row.org_id, machine.id, placement.placedBy);
+    }
     await assertMachineHasRoom(client, machine, 1, placement.maxAgentsPerMachine ?? null);
     const inserted = await insertAgent(
       client,
@@ -346,7 +350,7 @@ export async function createAgent(
   await assertCanCreateAgent(policy, db, guild.org_id, config);
   const needs = agentNeedsOf(config);
   await assertGuildAgentRoom(db, guild.id, 1);
-  const { machine, maxAgentsPerMachine, executionTarget } = await placeAgent(
+  const { placedBy, machine, maxAgentsPerMachine, executionTarget } = await placeAgent(
     services,
     guild.org_id,
     operator.actorId,
@@ -360,7 +364,7 @@ export async function createAgent(
   const draft: AgentDraft = {
     agent: { agentId, guildId: guild.id, name, config, focus, wakeTriggers, avatarShape, avatarColor },
     task: focus,
-    placement: { machineId: machine.id, maxAgentsPerMachine, executionTarget },
+    placement: { placedBy, machineId: machine.id, maxAgentsPerMachine, executionTarget },
   };
   try {
     return await addAgent(services, draft, { ...operator, guildId: guild.id, agentId }, new Date());
@@ -426,11 +430,11 @@ async function writeAgentSettings(
   placement: Placement,
   change: AgentSettings,
 ): Promise<void> {
-  const { machine, maxAgentsPerMachine, moves, executionTarget } = placement;
+  const { placedBy, machine, maxAgentsPerMachine, moves, executionTarget } = placement;
   const needs = agentNeedsOf(change.config);
   if (moves) {
     await generationOf(services).machines.assignMachine(agent.id, machine.id, {
-      maxAgentsPerMachine, needs, executionTarget, targets: services.policy.targets,
+      placedBy, maxAgentsPerMachine, needs, executionTarget, targets: services.policy.targets,
     });
   }
   let row;
@@ -541,7 +545,7 @@ export async function moveAgentToMachine(
   if (machineId === undefined || machineId === null) {
     throw new AgentError(422, "machine_id is required");
   }
-  const { machine, maxAgentsPerMachine, moves, executionTarget } = await placeAgent(services, agent.org_id, userId, {
+  const { placedBy, machine, maxAgentsPerMachine, moves, executionTarget } = await placeAgent(services, agent.org_id, userId, {
     requested: machineId,
     needs: agentNeedsOf(agent.config),
     guildId: agent.guild_id,
@@ -550,7 +554,7 @@ export async function moveAgentToMachine(
   });
   if (moves) {
     await generationOf(services).machines.assignMachine(agent.id, machine.id, {
-      maxAgentsPerMachine, executionTarget, targets: services.policy.targets,
+      placedBy, maxAgentsPerMachine, executionTarget, targets: services.policy.targets,
     });
   }
   return reloadAgent(services.db, agent.id);

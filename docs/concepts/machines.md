@@ -447,6 +447,9 @@ machine when it names another one. Agent payloads carry `machine_id` and
   change of machine are 403 on a machine an agent of a guild the caller
   cannot see is [tied](#ties) to
   ([SEC-26](../architecture/security-register.md#sec-26--a-member-could-place-an-agent-beside-a-private-guilds-agents)).
+  The transaction that writes the placement decides it, with the
+  organisation's machines locked, so of two placements on one machine the
+  later sees the earlier.
 - A placement that takes a machine past the policy's
   `maxAgentsPerMachine` is 409 `machine <name> is full`.
 

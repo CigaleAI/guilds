@@ -18,8 +18,13 @@ import {
   type MachineRow,
 } from "./index.js";
 
-/** The target policy, instance cap and effective agent requirements checked when an agent changes machine. */
+/**
+ * The target policy, instance cap and effective agent requirements checked when an agent changes
+ * machine, and the user who places it: the machine then holds no agent of a guild they cannot see.
+ * No `placedBy` is the platform's own assignment, which that rule does not hold.
+ */
 export type MachineAssignmentLimits = {
+  placedBy?: string;
   targets?: ExecutionTargets | undefined;
   executionTarget?: string | undefined;
   maxAgentsPerMachine?: number | null;
@@ -114,6 +119,9 @@ export async function assignMachine(
     }
     const needs = options.needs ?? agentNeedsOf(agent.config);
     const machine = await placementMachine(client, { orgId: agent.org_id, target }, machineId, needs);
+    if (options.placedBy !== undefined) {
+      await assertCanPlaceOn(client, agent.org_id, machine.id, options.placedBy);
+    }
     const instances = await lockAgentInstances(client, agentId);
     await assertMachineHasRoom(client, machine, instances.length, options.maxAgentsPerMachine ?? null);
     await setAgentMachine(client, agentId, machine.id);
@@ -134,8 +142,9 @@ export type PlacementRequest = {
   instances?: number;
 };
 
-/** The machine an agent goes on, the policy's cap on agents there, and whether it changes machine. */
+/** The machine an agent goes on, who places it there, the policy's cap on agents there, and whether it changes machine. */
 export type Placement = {
+  placedBy: string;
   executionTarget: string | undefined;
   machine: MachineRow;
   maxAgentsPerMachine: number | null;
@@ -156,7 +165,8 @@ export function validateMachineId(value: string | null | undefined): string | nu
 /**
  * The machine an agent goes on, with the policy's per-machine cap: the one named, else the agent's
  * current one, else the only eligible one. A machine other than the current one must take
- * one more agent, and no agent of a guild the user cannot see is tied to it.
+ * one more agent, and no agent of a guild the user cannot see is tied to it. The answer holds no
+ * lock: the transaction that writes the placement checks the machine again under its own.
  */
 export async function placeAgent(
   services: PlacementServices,
@@ -174,9 +184,9 @@ export async function placeAgent(
   }
   const machine = await placementMachine(db, { orgId, target }, named, request.needs);
   if (machine.id === request.machineId) {
-    return { executionTarget: target?.id, machine, maxAgentsPerMachine: null, moves: false };
+    return { placedBy: userId, executionTarget: target?.id, machine, maxAgentsPerMachine: null, moves: false };
   }
   await assertCanPlaceOn(db, orgId, machine.id, userId);
   const maxAgentsPerMachine = await assertCanPlaceAgents(policy, db, orgId, { machineId: machine.id, agents: request.instances ?? 1 });
-  return { executionTarget: target?.id, machine, maxAgentsPerMachine, moves: true };
+  return { placedBy: userId, executionTarget: target?.id, machine, maxAgentsPerMachine, moves: true };
 }

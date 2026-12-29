@@ -160,8 +160,13 @@ export type NewAgent = {
   avatarColor?: string | undefined;
 };
 
-/** Where a new agent goes: a named machine, and the most agents a machine may hold. */
+/**
+ * Where a new agent goes: a named machine, the most agents a machine may hold, and the user who
+ * places it, so that the machine holds no agent of a guild they cannot see. No `placedBy` is the
+ * platform's own placement, which that rule does not hold.
+ */
 export type AgentPlacement = {
+  placedBy?: string | undefined;
   executionTarget?: string | undefined;
   machineId?: string | null | undefined;
   maxAgentsPerMachine?: number | null | undefined;
