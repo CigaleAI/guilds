@@ -60,6 +60,42 @@ test("listSandboxes lists a sandbox once when one created between two pages move
   assert.deepEqual(ids, newestFirst("sbx", 150).map((info) => info.id));
 });
 
+/** A manager over the newest first of `count` sandboxes, that takes the sandboxes `removals` names out once each page is made. */
+function removingBetweenPages(count: number, removals: string[][]): { manager: SandboxManagerHandle; asked: number[]; left: () => string[] } {
+  let running = newestFirst("sbx", count);
+  const asked: number[] = [];
+  const manager: SandboxManagerHandle = {
+    listSandboxInfos: async (filter) => {
+      const listed = pageOf(running, filter);
+      const gone = removals[asked.length] ?? [];
+      asked.push(filter.page ?? 1);
+      running = running.filter((info) => !gone.includes(info.id));
+      return listed;
+    },
+  };
+  return { manager, asked, left: () => running.map((info) => info.id) };
+}
+
+/** The ids `sbx_<from>` down to `sbx_<to>`. */
+function idsDown(from: number, to: number): string[] {
+  return Array.from({ length: from - to + 1 }, (_, index) => `sbx_${from - index}`);
+}
+
+test("listSandboxes misses no sandbox when one removed between two pages moves it to a page already read", async () => {
+  const cases = [
+    { removals: [["sbx_350"]], asked: [1, 2, 1, 2, 3, 4] },
+    { removals: [[], ["sbx_300"], ["sbx_299"]], asked: [1, 2, 3, 2, 1, 2, 3, 4] },
+    { removals: [[], [], idsDown(350, 201)], asked: [1, 2, 3, 4, 2] },
+    { removals: [["sbx_1"]], asked: [1, 2, 1, 2, 3, 4] },
+  ];
+  for (const { removals, asked } of cases) {
+    const server = removingBetweenPages(350, removals);
+    const ids = new Set((await listSandboxes(server.manager, {})).map((info) => info.id));
+    assert.deepEqual(server.left().filter((id) => !ids.has(id)), []);
+    assert.deepEqual(server.asked, asked);
+  }
+});
+
 test("listSandboxes reads a pagination spelled in snake case, and takes an answer without one as the only page", async () => {
   const pages = [{ items: [{ id: "sbx_2" }], pagination: { has_next_page: true } }, { items: [{ id: "sbx_1" }] }];
   const asked: Array<number | undefined> = [];

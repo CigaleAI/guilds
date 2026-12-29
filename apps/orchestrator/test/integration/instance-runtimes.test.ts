@@ -85,6 +85,7 @@ afterEach(async () => {
   hold = null;
   modelCalled = () => undefined;
   engine.createRefusal = null;
+  engine.paged = () => undefined;
   await idle();
 });
 
@@ -200,6 +201,28 @@ test("an instance is listed as its container is known: running only once confirm
     assert.equal((await stop(second)).statusCode, 204);
     assert.deepEqual(await listedRuntimes(), [[agentId, "running"], [second, "stopped"]]);
   }
+});
+
+test("a generating instance outlives a pass whose listing its container is missing from", async () => {
+  hold = deferred<void>();
+  await generatingRun(second);
+  const row = await getRuntime(database.pool, second);
+  // The container is the first of the second page until one of the first page goes, which moves it there.
+  const newer = Array.from({ length: 100 }, (_, index) => ({ id: `sbx_newer_${index}`, state: "Running", metadata: { machine_id: "mach_other" } }));
+  engine.containers.push(...newer);
+  engine.killed = [];
+  engine.paged = () => {
+    engine.containers = engine.containers.filter((container) => container.id !== "sbx_newer_50");
+  };
+  await loop.runtimes.reconcile();
+  assert.equal(engine.containers.some((container) => container.id === "sbx_newer_50"), false);
+  engine.unlisted.add(second);
+  await loop.runtimes.reconcile();
+  assert.deepEqual([engine.unlisted.size, engine.killed], [0, []]);
+  assert.deepEqual(await getRuntime(database.pool, second), row);
+  hold.resolve();
+  await idle();
+  engine.containers = engine.containers.filter((container) => !container.id.startsWith("sbx_newer_"));
 });
 
 test("a run cut off on a second instance is read back as that instance's", async () => {

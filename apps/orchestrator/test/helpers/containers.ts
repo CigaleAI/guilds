@@ -14,7 +14,9 @@ export abstract class FakeContainers {
   containers: RuntimeContainer[] = [];
   /** The machines whose host the provider cannot read. */
   unreadMachines: string[] = [];
-  /** How many times the containers were listed. */
+  /** Instances whose container the listing of every container leaves out, as one a removal moved between two pages. */
+  missed: string[] = [];
+  /** How many times every container was listed. */
   listings = 0;
   /** What each start asked for, in order, a container kept included. */
   created: RuntimeSpec[] = [];
@@ -83,16 +85,23 @@ export abstract class FakeContainers {
 
   async listContainers(): Promise<ContainerListing> {
     this.listings += 1;
-    const containers = this.containers.filter((item) => !this.unreadMachines.includes(item.machineId));
+    const containers = this.containers.filter((item) =>
+      !this.unreadMachines.includes(item.machineId) && !this.missed.includes(item.instanceId ?? ""));
     return { containers, unreadMachines: this.unreadMachines };
+  }
+
+  async listInstanceContainers({ instanceId }: RuntimeKey): Promise<RuntimeContainer[]> {
+    return this.containers.filter((item) => item.instanceId === instanceId);
   }
 
   async removeContainer({ sandboxId, creation }: RuntimeContainer): Promise<ContainerRemoval> {
     if (this.containers.some((item) => item.sandboxId === sandboxId && item.creation !== creation)) {
       return "replaced";
     }
+    if (this.containers.some((item) => item.sandboxId === sandboxId)) {
+      this.destroyed.push(sandboxId);
+    }
     this.containers = this.containers.filter((item) => item.sandboxId !== sandboxId);
-    this.destroyed.push(sandboxId);
     return "removed";
   }
 }

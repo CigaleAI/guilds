@@ -706,13 +706,22 @@ export class RunSandboxes {
     return stdoutOf(await runOrNull(sandbox, command, 5));
   }
 
-  /** Every container on this manager's host of a machine or an instance, another install's or worker's left out. */
+  /**
+   * Every container on this manager's host of a machine or an instance, another install's or
+   * worker's left out. The server is asked for every sandbox: its filter names the labels one
+   * carries, and a container that names no install carries none to ask for.
+   */
   async listContainers(): Promise<ContainerListing> {
     const listed = await listSandboxes(this.requireManager(), {});
     const containers = listed
       .filter((info) => containerOwner(info, this.owner) !== "foreign")
       .flatMap((info) => runtimeContainer(info, this.hostId) ?? []);
     return { containers, unreadMachines: [] };
+  }
+
+  /** The instance's containers, in any state, read now; refused when one is another install's or worker's. */
+  async listInstanceContainers({ instanceId }: RuntimeKey): Promise<RuntimeContainer[]> {
+    return (await this.containersOf(instanceId)).flatMap((info) => runtimeContainer(info, this.hostId) ?? []);
   }
 
   /** Stops the instance: its container removed, its home kept. Returns once the server lists none. */

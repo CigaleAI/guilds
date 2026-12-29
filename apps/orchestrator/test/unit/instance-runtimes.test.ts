@@ -128,19 +128,55 @@ test("reconciliation removes shared, exited, unrecorded and half-stopped contain
   assert.equal(sandboxes.containers.length, 1);
 });
 
+test("a container the listing of a pass leaves out keeps running, its row as it was, whether its instance generates or not", async () => {
+  const sandboxes = new FakeSandboxes();
+  const { db, generations, runtimes } = runtimesOn(sandboxes);
+  await runtimes.start(AGENT);
+  const row = db.runtimes.get("a_1");
+  sandboxes.missed = ["a_1"];
+  await runtimes.reconcile();
+  assert.deepEqual([sandboxes.running, sandboxes.destroyed, db.runtimes.get("a_1")], [["a_1"], [], row]);
+  assert.ok(generations.claim([CLAIM], "r_1"));
+  await runtimes.reconcile();
+  assert.deepEqual([sandboxes.running, sandboxes.destroyed, db.runtimes.get("a_1")], [["a_1"], [], row]);
+});
+
+test("settling an instance removes every container but the running one its row records", async () => {
+  const sandboxes = new FakeSandboxes();
+  const { db, runtimes } = runtimesOn(sandboxes);
+  await runtimes.start(AGENT);
+  sandboxes.leave("a_1", { sandboxId: "sbx_other", creation: "rt_other" });
+  await runtimes.reconcile();
+  assert.deepEqual([sandboxes.containers.length, sandboxes.destroyed, stateOf(db)], [1, ["sbx_other"], "running"]);
+});
+
+test("an instance whose container cannot be read again is left as it was", async () => {
+  const sandboxes = new FakeSandboxes();
+  const { db, runtimes } = runtimesOn(sandboxes);
+  await runtimes.start(AGENT);
+  sandboxes.missed = ["a_1"];
+  sandboxes.listInstanceContainers = async () => {
+    throw new SandboxError("host unreachable");
+  };
+  await runtimes.reconcile();
+  assert.deepEqual([sandboxes.running, stateOf(db)], [["a_1"], "running"]);
+});
+
 test("a container that takes a settled one's place meanwhile is left for the next reconciliation", async () => {
   const sandboxes = new FakeSandboxes();
   const { db, runtimes } = runtimesOn(sandboxes);
   sandboxes.leave("a_1", { creation: "rt_old" });
   await db.saveRuntime({ instance_id: AGENT.instance_id, machine_id: "mach_1", state: "unknown", creation: "rt_next" });
-  const list = sandboxes.listContainers.bind(sandboxes);
-  const listed = await list();
-  sandboxes.listContainers = async () => listed;
-  sandboxes.containers = [];
-  sandboxes.leave("a_1", { creation: "rt_next" });
+  const list = sandboxes.listInstanceContainers.bind(sandboxes);
+  sandboxes.listInstanceContainers = async (key) => {
+    const held = await list(key);
+    sandboxes.containers = [];
+    sandboxes.leave("a_1", { creation: "rt_next" });
+    return held;
+  };
   await runtimes.reconcile();
   assert.deepEqual([sandboxes.destroyed, stateOf(db)], [[], "unknown"]);
-  sandboxes.listContainers = list;
+  sandboxes.listInstanceContainers = list;
   await runtimes.reconcile();
   assert.deepEqual([sandboxes.destroyed, stateOf(db)], [[], "running"]);
 });
@@ -217,7 +253,7 @@ test("a pass lists the containers once, however many instances it settles or lea
   assert.equal(stateOf(db), "running");
 });
 
-test("an instance that starts or stops after the containers were listed is left for the next pass", async () => {
+test("an instance that starts or stops after the containers were listed is settled on what it has since", async () => {
   const sandboxes = new FakeSandboxes();
   const { db, runtimes } = runtimesOn(sandboxes);
   await cutOffStarts(db, 1);

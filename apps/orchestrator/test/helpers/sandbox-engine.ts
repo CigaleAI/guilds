@@ -47,8 +47,8 @@ function refusal(code: string, message: string): Error {
 
 /**
  * An OpenSandbox server whose containers are records: at most one per sandbox id, as the server
- * refuses a second with a 409, listed in every state, twenty to a page unless asked otherwise. A
- * `Pending` one runs once it was listed.
+ * refuses a second with a 409, listed in every state, the newest first and twenty to a page unless
+ * asked otherwise. A `Pending` one runs once it was listed.
  */
 export class SandboxEngine {
   containers: EngineContainer[] = [];
@@ -61,6 +61,8 @@ export class SandboxEngine {
   stuck = new Set<string>();
   /** Containers not listed the first time they would be, as one another caller is creating. */
   unlisted = new Set<string>();
+  /** Called once a page was made of the containers the filter names, before the next one is asked for. */
+  paged: (filter: SandboxFilter) => void = () => undefined;
   /** What every kill waits for before it is done. */
   killGate: Promise<void> | null = null;
   /** Called as a connection to a container is made. */
@@ -160,8 +162,9 @@ export class SandboxEngine {
     }
   }
 
-  private page({ metadata = {}, states, page = 1, pageSize = 20 }: SandboxFilter) {
-    const matching = this.containers.filter((container) =>
+  private page(filter: SandboxFilter) {
+    const { metadata = {}, states, page = 1, pageSize = 20 } = filter;
+    const matching = this.containers.toReversed().filter((container) =>
       !this.unlisted.delete(container.id) && (states === undefined || states.includes(container.state))
       && Object.entries(metadata).every(([name, value]) => container.metadata[name] === value));
     const listed = matching.slice((page - 1) * pageSize, page * pageSize);
@@ -169,9 +172,10 @@ export class SandboxEngine {
     for (const container of listed.filter(({ state }) => state === "Pending")) {
       container.state = "Running";
     }
+    this.paged(filter);
     return {
       items,
-      pagination: { page, pageSize, hasNextPage: page * pageSize < matching.length },
+      pagination: { page, pageSize, totalItems: matching.length, hasNextPage: page * pageSize < matching.length },
     };
   }
 }

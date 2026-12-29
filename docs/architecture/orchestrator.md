@@ -961,13 +961,16 @@ and compares them with the rows:
 | A container that names a machine and no instance | removed |
 | The one container the row records, running | the row is `running` |
 | Any other container of an instance | removed, and the row with it. One replaced since it was listed is left for the next pass |
-| A row without its container | the row is removed: the instance is stopped |
+| A row whose instance has no container when it is read again | the row is removed: the instance is stopped |
 | A row whose machine is on a host that could not be read | left as it is, whatever its state, for the pass that reads it |
 
-A pass lists the containers once. It settles an instance under that
-instance's lock, and only while its row still says what the pass read
-before the listing: one that started or stopped since is left to the
-next pass.
+A pass lists every container once, to find the instances whose
+containers and row differ. That listing proves no container gone: the
+server makes it anew for each page, and a container can go or come
+meanwhile. Each instance found is settled under its own lock, on its row
+and its containers as they are then, so the running container a row
+records is never removed, whatever the listing left out. An instance whose
+containers cannot be read again keeps its row for the next pass.
 
 The pass every minute then stops each instance that does not generate
 and whose container no longer

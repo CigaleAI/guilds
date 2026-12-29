@@ -182,11 +182,15 @@ and `trusted-header`. Paths below are under
   | `fits(spec)` | Whether the instance's running container is the one `spec` would create ([The container](../concepts/machines.md#the-container)); false when it has none |
   | `connectRunning(key)` | The running container, or null when there is none; null too when its host is gone for good. It throws when the host cannot be reached now. Its commands run in the container itself, where core reads the container's memory from `/sys/fs/cgroup` ([Instances' containers](orchestrator.md#instances-containers)) |
   | `destroy(key)` | Returns once the instance has no container, which is at once when its host is gone for good. It throws when a container stays, or when the host cannot be reached now |
-  | `listContainers()` | `containers`, this install's and those that name no install, in any state; and `unreadMachines`, the machines on a host it could not read now. A machine whose host is gone for good is not among them |
+  | `listContainers()` | `containers`, this install's and those that name no install, in any state; and `unreadMachines`, the machines on a host it could not read now. A machine whose host is gone for good is not among them. One of the containers may be missing |
+  | `listInstanceContainers(key)` | The instance's containers, in any state, as its host has them at the call; none when the host is gone for good. It throws when the host cannot be reached now, and when one of them is another install's or worker's |
   | `removeContainer(container)` | Removes one listed container, on the host its `hostId` names, and returns `removed` once it is gone; throws when it stays. A container that has its `sandboxId` since, and differs in its install, worker generation, instance, machine or creation, is another one: it stays, and the call returns `replaced` |
 
   Core calls `listContainers` once at startup and once in each pass, every
-  minute, and settles every instance on that listing. A provider with
+  minute, to find the instances to settle. A listing of many containers is
+  read in parts while containers come and go, so it may miss one: core
+  takes a container for gone only on `listInstanceContainers`, which it
+  calls for each instance it settles. A provider with
   several hosts bounds how long it waits for each, reads them together,
   and names the machines of one that does not answer in `unreadMachines`;
   it throws only when it cannot tell which machines it read. Startup fails
@@ -194,8 +198,11 @@ and `trusted-header`. Paths below are under
 
   Core leaves alone the row of an instance on an unread machine, whatever
   its state, and asks nothing of that machine's host until the next pass,
-  but for what an operator or a run needs there. An instance of a machine that was read, with no container
-  listed, is settled as stopped: core calls `destroy`, then drops its row.
+  but for what an operator or a run needs there. For an instance of a machine that was read, whose listed containers
+  and row differ, core calls `listInstanceContainers`. It keeps the running
+  container the row records, removes any other with `removeContainer`, and
+  drops the row when none is left. When either call throws, the row stays
+  for the next pass.
 
   Each listed container has a `hostId`, the host the provider read it on,
   an `installId`, null for one that names no install, and a

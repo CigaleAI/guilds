@@ -49,7 +49,7 @@ export function instanceRuntimesDatabase(db: Queryable): InstanceRuntimesDatabas
 /** What the instances' containers are run with. */
 export type InstanceRuntimesServices = {
   db: InstanceRuntimesDatabase;
-  sandboxes: Pick<GenerationSandboxes, "ensure" | "fits" | "connectRunning" | "destroy" | "listContainers" | "removeContainer">;
+  sandboxes: Pick<GenerationSandboxes, "ensure" | "fits" | "connectRunning" | "destroy" | "listContainers" | "listInstanceContainers" | "removeContainer">;
   generations: Pick<ActiveGenerations, "isInstanceClaimed" | "withLifecycle">;
   homes: Pick<HomeSizes, "record">;
 };
@@ -87,20 +87,10 @@ export function runtimeSpec(agent: AgentRow): RuntimeSpec {
   };
 }
 
-/** Whether `held`, the containers listed for an instance, are the one its row records, running. */
-function isRecorded(row: RuntimeRow, held: readonly RuntimeContainer[]): boolean {
-  const [container, ...others] = held;
-  return row.state !== "stopping" && others.length === 0
-    && container !== undefined && container.running && container.creation === row.creation;
+/** Whether the container is the one the row records, running, and no stop of it was cut off. */
+function isRecorded(row: RuntimeRow, container: RuntimeContainer): boolean {
+  return row.state !== "stopping" && container.running && container.creation === row.creation;
 }
-
-/** Whether an instance's row still says what a pass read of it: no start and no stop came in between. */
-function isUnchanged(row: RuntimeRow | null, seen: RuntimeRow | null): boolean {
-  return row?.creation === seen?.creation && row?.state === seen?.state;
-}
-
-/** What one pass read of an instance: its row, null for one without, then the containers listed for it. */
-type SeenInstance = { row: RuntimeRow | null; held: readonly RuntimeContainer[] };
 
 export class InstanceRuntimes {
   /** Each running instance's idle stop, by instance id. */
@@ -337,16 +327,14 @@ export class InstanceRuntimes {
   }
 
   /**
-   * Settles every container of this install and every row against each other, on one listing: a
-   * container that serves a whole machine is removed, and an instance whose container and row
-   * differ is settled. A row whose machine's host was not read stays as it is, for the pass that
-   * reads it. Every running instance no generation has then counts down to its idle stop. Throws
+   * Settles every container of this install and every row against each other. One listing says what
+   * to look at: a container that serves a whole machine is removed, and an instance whose container
+   * and row differ is settled. A row whose machine's host was not read stays as it is, for the pass
+   * that reads it. Every running instance no generation has then counts down to its idle stop. Throws
    * when the containers cannot be listed, or one that serves a whole machine cannot be removed: it
    * mounts the homes.
    */
   async reconcile(): Promise<void> {
-    // The rows are read first: a row that still says the same once the instance is settled was not
-    // written since the listing either.
     const rows = await this.db.listRuntimes();
     const containers = await this.listOwn();
     for (const container of containers.filter((item) => item.instanceId === null)) {
@@ -356,23 +344,24 @@ export class InstanceRuntimes {
     const named = containers.flatMap((container) => container.instanceId ?? []);
     for (const instanceId of new Set([...recorded.keys(), ...named])) {
       const row = recorded.get(instanceId) ?? null;
-      const held = containers.filter((container) => container.instanceId === instanceId);
-      if (row === null || this.isUnsettled(row, held)) {
-        logOperationFailure(await this.settle(instanceId, { row, held }));
+      const listed = containers.filter((container) => container.instanceId === instanceId);
+      if (row === null || this.isUnsettled(row, listed)) {
+        logOperationFailure(await this.settle(instanceId, listed));
       }
     }
     await this.armRunning();
   }
 
   /** Whether a row and the containers listed for its instance differ, its machine's host having been read. */
-  private isUnsettled(row: RuntimeRow, held: readonly RuntimeContainer[]): boolean {
-    return !this.isUnread(row.machine_id) && (row.state !== "running" || !isRecorded(row, held));
+  private isUnsettled(row: RuntimeRow, listed: readonly RuntimeContainer[]): boolean {
+    const isSettled = row.state === "running" && listed.length === 1 && listed.every((container) => isRecorded(row, container));
+    return !this.isUnread(row.machine_id) && !isSettled;
   }
 
-  /** Settles one instance on what the pass read of it; returns the failure that stopped it. */
-  private async settle(instanceId: string, seen: SeenInstance): Promise<OperationFailure | null> {
+  /** Settles one instance the pass listed `listed` for; returns the failure that stopped it. */
+  private async settle(instanceId: string, listed: readonly RuntimeContainer[]): Promise<OperationFailure | null> {
     try {
-      await this.locks.run(instanceId, () => this.settleLocked(instanceId, seen));
+      await this.locks.run(instanceId, () => this.settleLocked(instanceId, listed));
       return null;
     } catch (error) {
       return { message: "instance settle failed", fields: { instance_id: instanceId, operation: "instance.settle" }, error };
@@ -381,25 +370,28 @@ export class InstanceRuntimes {
 
   /**
    * Leaves the instance with the one running container its row records, or stopped, with neither
-   * a container nor a row. One that started or stopped since the pass read it, or whose container
-   * was replaced since, is left to the next pass.
+   * a container nor a row. The containers of an instance with a row are read again under its lock:
+   * the listing of the pass may be older than a start or a stop, and may have missed one. When a
+   * container is replaced as it is removed, the instance is left to the next pass.
    */
-  private async settleLocked(instanceId: string, { row: seen, held }: SeenInstance): Promise<void> {
+  private async settleLocked(instanceId: string, listed: readonly RuntimeContainer[]): Promise<void> {
     const row = isInstanceId(instanceId) ? await this.db.getRuntime(instanceId) : null;
-    if (!isUnchanged(row, seen)) {
-      return;
-    }
-    if (row !== null && isRecorded(row, held)) {
-      await this.db.saveRuntime({ ...row, state: "running" });
-      return;
-    }
-    for (const container of held) {
+    const held = row === null
+      ? listed
+      : await this.sandboxes.listInstanceContainers({ instanceId: row.instance_id, machineId: row.machine_id });
+    for (const container of held.filter((item) => row === null || !isRecorded(row, item))) {
       if ((await this.sandboxes.removeContainer(container)) === "replaced") {
         return;
       }
     }
+    if (row !== null && held.some((container) => isRecorded(row, container))) {
+      await this.db.saveRuntime({ ...row, state: "running" });
+      return;
+    }
+    if (row === null && held.length === 0) {
+      return;
+    }
     if (row !== null) {
-      await this.sandboxes.destroy({ instanceId: row.instance_id, machineId: row.machine_id });
       await this.db.deleteRuntime(row.instance_id);
     }
     writeLog("info", "instance settled as stopped", { instance_id: instanceId, operation: "instance.settle" });

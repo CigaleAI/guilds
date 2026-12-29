@@ -55,9 +55,15 @@ export type GenerationSandboxes = {
   destroy(key: RuntimeKey): Promise<void>;
   /**
    * This install's containers and those that name no install, in any state, and the machines whose
-   * host could not be read. Another install's containers are never listed.
+   * host could not be read. Another install's containers are never listed. One may be missing: that
+   * a container is gone is read from `listInstanceContainers` alone.
    */
   listContainers(): Promise<ContainerListing>;
+  /**
+   * The instance's containers, in any state, as its host has them now; none when the host is gone
+   * for good. Throws when the host cannot be reached now, or when one is another install's.
+   */
+  listInstanceContainers(key: RuntimeKey): Promise<RuntimeContainer[]>;
   /**
    * Removes one listed container and returns once it is no longer listed; throws when it stays. A
    * container that took its sandbox id since is another one: it stays, and `replaced` says so.

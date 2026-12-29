@@ -166,8 +166,8 @@ export type SandboxFiles = {
   delete_files?(paths: string[]): Promise<void>;
 };
 
-/** Where a listed page stands among those that match, under either spelling: whether another follows it. */
-type ListPagination = { hasNextPage?: boolean; has_next_page?: boolean };
+/** Where a listed page stands among those that match, under either spelling: whether another follows it, and how many match. */
+type ListPagination = { hasNextPage?: boolean; has_next_page?: boolean; totalItems?: number; total_items?: number };
 
 /** One page of the sandboxes a manager lists; without `pagination` it is the only one. */
 type ListMatches = {
@@ -440,21 +440,48 @@ export type SandboxMatch = Pick<SandboxFilter, "states" | "metadata">;
 /** How many sandboxes `listSandboxes` asks for at a time. */
 const LIST_PAGE_SIZE = 100;
 
+/** How many sandboxes match in all, as a page says it; undefined when it does not. */
+function totalOf({ pagination }: ListMatches): number | undefined {
+  return pagination?.totalItems ?? pagination?.total_items;
+}
+
+/** Whether a page says another follows it. */
+function hasPageAfter({ pagination }: ListMatches): boolean {
+  return pagination?.hasNextPage ?? pagination?.has_next_page ?? false;
+}
+
+/**
+ * The page to read after `page`, null once the list is read. `fell` is by how much the total fell
+ * since the page read before: a sandbox moved at most that many places towards the start.
+ */
+function pageAfter(page: number, fell: number, hasNext: boolean): number | null {
+  if (fell > 0 && page > 1) {
+    return Math.max(1, page - Math.ceil(fell / LIST_PAGE_SIZE));
+  }
+  return hasNext ? page + 1 : null;
+}
+
 /**
  * Every sandbox the manager lists for `match`, each once, under whichever spelling its answers
- * use. The server lists the newest first, so one created between two pages moves another onto the
- * page after, where it is listed again.
+ * use; one removed meanwhile may still be among them. The server makes the list anew for each
+ * page, the newest first. A creation between two pages moves sandboxes onto a later page, where
+ * they are listed again. A removal moves them onto an earlier one, already read, and the total
+ * falls by at least as many places as any of them moved: the list is read again from that far
+ * back. A server that gives no total can leave out a sandbox a removal moved.
  */
 export async function listSandboxes(manager: SandboxManagerHandle, match: SandboxMatch): Promise<SandboxInfo[]> {
   const list = listerOf(manager);
   const listed = new Map<string, SandboxInfo>();
-  let hasNextPage = true;
-  for (let page = 1; hasNextPage; page += 1) {
+  let total = 0;
+  let page: number | null = 1;
+  while (page !== null) {
     const matches = await list({ ...match, page, pageSize: LIST_PAGE_SIZE });
     for (const info of matches.sandbox_infos ?? matches.sandboxInfos ?? matches.items ?? []) {
       listed.set(info.id, info);
     }
-    hasNextPage = matches.pagination?.hasNextPage ?? matches.pagination?.has_next_page ?? false;
+    const matching = totalOf(matches) ?? total;
+    page = pageAfter(page, total - matching, hasPageAfter(matches));
+    total = matching;
   }
   return [...listed.values()];
 }

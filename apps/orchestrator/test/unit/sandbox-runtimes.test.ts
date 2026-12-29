@@ -4,6 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { newId } from "../../src/lib/ids.js";
+import { asInstanceId } from "../../src/lib/instance-ids.js";
 import { endedBeforeDaemon } from "../../src/sandbox/kill-order.js";
 import {
   imageFingerprint,
@@ -291,9 +292,12 @@ test("the containers listed are this install's on its host and those that name n
   const { containers: listed, unreadMachines } = await sandboxes.listContainers();
   assert.deepEqual(unreadMachines, []);
   assert.deepEqual(listed, [
-    { sandboxId: "a_1", hostId: "west", installId: ENGINE_INSTALL, workerGeneration: null, instanceId: "a_1", machineId: "mach_1", creation: "rt_1", running: false },
     { sandboxId: "sbx_shared", hostId: "west", installId: null, workerGeneration: null, instanceId: null, machineId: "mach_1", creation: null, running: true },
+    { sandboxId: "a_1", hostId: "west", installId: ENGINE_INSTALL, workerGeneration: null, instanceId: "a_1", machineId: "mach_1", creation: "rt_1", running: false },
   ]);
+  assert.deepEqual(await sandboxes.listInstanceContainers(KEY), listed.filter((container) => container.instanceId === "a_1"));
+  const other = { instanceId: asInstanceId("a_2"), machineId: "mach_2" };
+  await assert.rejects(sandboxes.listInstanceContainers(other), RuntimeOwnershipError);
   for (const container of listed) {
     await sandboxes.removeContainer(container);
   }

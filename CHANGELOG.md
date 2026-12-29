@@ -89,11 +89,13 @@ generates, and 503 when its container stays, for a repeat to finish.
 - `ensure(spec, creation)` takes a `RuntimeSpec` and returns
   `{ sandbox, creation, machineId }`. `connectRunning` and `destroy` take a
   `RuntimeKey`, and `destroy` returns once the container is gone.
-  `fits`, `listContainers` and `removeContainer` are new. A provider says which
+  `fits`, `listContainers`, `listInstanceContainers` and
+  `removeContainer` are new. A provider says which
   machines it could not read (`unreadMachines`), and answers for an
   instance whose host is gone for good as for a stopped one. Core lists
-  once a pass, and neither a pass nor startup waits on a machine that was
-  not read.
+  every container once a pass, and neither a pass nor startup waits on a
+  machine that was not read. That listing may miss a container: core
+  takes one for gone only on `listInstanceContainers`.
   `removeContainer` returns `removed`, or `replaced` when another
   container has the listed one's sandbox id by then, which it leaves
   alone.
@@ -168,7 +170,8 @@ with the same message until it is lowered.
 
 **Fixed.** The orchestrator reads every page of the sandbox server's
 list of containers. On a box with more than 100, the containers past the
-first page were missed when it looked for the ones it runs.
+first page were missed when it looked for the ones it runs. One that a
+removal moves to a page already read is listed too.
 
 **Fixed.** A sandbox can no longer run commands in another one through
 its command daemon
