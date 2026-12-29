@@ -130,6 +130,12 @@ function stop(instanceId: string) {
   return app.inject({ method: "POST", url: `/api/agents/${agentId}/instances/${instanceId}/stop`, headers: OWNER });
 }
 
+/** Leaves the instance stopped before a test, past the limit on how often the route may be asked. */
+async function startStopped(instanceId: InstanceId): Promise<void> {
+  await loop.instances.stop(agentId, instanceId);
+  assert.equal(await getRuntime(database.pool, instanceId), null);
+}
+
 /** Each of the agent's instances the API lists, with what it says of its container. */
 async function listedRuntimes(): Promise<Array<[string, string]>> {
   const listed = await app.inject({ method: "GET", url: `/api/agents/${agentId}/instances`, headers: OWNER });
@@ -306,7 +312,7 @@ test("a machine's new size stops an idle instance at once and a generating one w
 });
 
 test("a machine whose pool cannot be put in place leaves the instance unavailable, its run saying why", async () => {
-  await stop(second);
+  await startStopped(second);
   engine.refusePools("the cgroup filesystem is read-only");
   const errors = await turn(second);
   assert.match(errors.map((error) => error.message).join("\n"), new RegExp(`resource pool of machine ${machineId} is not in place: .*read-only`));
@@ -315,7 +321,7 @@ test("a machine whose pool cannot be put in place leaves the instance unavailabl
 });
 
 test("a turn in which a process was ended for memory says so though it succeeded, and the next one has a new container", async () => {
-  await stop(second);
+  await startStopped(second);
   modelCalled = () => engine.endProcess(second, "ceiling");
   assert.deepEqual((await turn(second)).map(({ operation, message }) => [operation, message]), [
     ["memory.full", "a process of this agent was stopped for memory: the instance reached its 2 GiB ceiling"],
@@ -335,7 +341,7 @@ test("one look finds a process ended in an idle instance and stops its container
 });
 
 test("a process ended while a turn waits shows on its run at the next look, naming the machine, and a restart does not forget it", async () => {
-  await stop(second);
+  await startStopped(second);
   hold = deferred<void>();
   const runId = await generatingRun(second);
   engine.endProcess(second, "pool");
@@ -358,7 +364,7 @@ test("a process ended while a turn waits shows on its run at the next look, nami
 });
 
 test("a container a lost turn's harness may still run in is not used by the instance's next turn, nor after a restart", async () => {
-  await stop(second);
+  await startStopped(second);
   await retireRuntime(database.pool, second);
   assert.equal(await getRuntime(database.pool, second), null, "a stopped instance has none to retire");
   const runId = await startRun(second);
