@@ -199,20 +199,26 @@ export async function countOrgMachines(db: Queryable, orgId: string): Promise<nu
   return result.rows[0]?.count ?? 0;
 }
 
-/** Whether anything is left on the machine: an instance's home, or a container in its pool. */
-export async function machineHoldsInstances(db: Queryable, machineId: string): Promise<boolean> {
-  const result = await db.query(
-    `SELECT 1 FROM agent_instances WHERE home_machine_id = $1
-     UNION ALL SELECT 1 FROM instance_runtimes WHERE machine_id = $1 LIMIT 1`,
+/** What ties an agent to a machine: it is placed there, or, placed elsewhere, has a home or a container left there. */
+export type MachineTie = "placed" | "home" | "container";
+
+export type MachineTieRow = { name: string; guild_id: string; tie: MachineTie };
+
+/** The agents that depend on a machine, by name, each once under the first of its ties. */
+export async function listMachineTies(db: Queryable, machineId: string): Promise<MachineTieRow[]> {
+  const result = await db.query<MachineTieRow>(
+    `SELECT a.name, a.guild_id,
+            CASE WHEN a.machine_id = $1 THEN 'placed'
+                 WHEN EXISTS (SELECT 1 FROM agent_instances i WHERE i.agent_id = a.id AND i.home_machine_id = $1) THEN 'home'
+                 ELSE 'container' END AS tie
+     FROM agents a
+     WHERE a.machine_id = $1
+        OR EXISTS (SELECT 1 FROM agent_instances i LEFT JOIN instance_runtimes r ON r.instance_id = i.id
+                   WHERE i.agent_id = a.id AND $1 IN (i.home_machine_id, r.machine_id))
+     ORDER BY a.name, a.id`,
     [machineId],
   );
-  return Boolean(result.rowCount);
-}
-
-/** Whether any agent sits on the machine. */
-export async function machineHostsAgents(db: Queryable, machineId: string): Promise<boolean> {
-  const result = await db.query(`SELECT 1 FROM agents WHERE machine_id = $1 LIMIT 1`, [machineId]);
-  return Boolean(result.rowCount);
+  return result.rows;
 }
 
 /** Whether the organisation has a machine other than `machineId`. */
@@ -302,7 +308,7 @@ export async function lockAgentPlacement(
   return result.rows[0] ?? null;
 }
 
-/** The coding harness CLIs the machine's image carries, as its container reported them. */
+/** The coding harness CLIs the runtime image carries, as its container reported them. */
 export async function setMachineHarnesses(
   pool: Queryable,
   machineId: string,

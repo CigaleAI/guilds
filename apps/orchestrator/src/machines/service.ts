@@ -10,8 +10,6 @@ import {
   listHostedAgentConfigs,
   listMachines,
   lockMachine,
-  machineHoldsInstances,
-  machineHostsAgents,
   orgHasOtherMachines,
   updateMachine,
 } from "../db/machines.js";
@@ -22,6 +20,7 @@ import type { AgentMachines } from "../generation/machines.js";
 import { canManageSettings } from "../organisations/index.js";
 import { executionLimits, machineCap, type OrgPolicy } from "../policy/index.js";
 import { visibleGuildIds } from "./access.js";
+import { assertNothingLeftOn } from "./deletion.js";
 import {
   agentNeedsOf,
   agentsMinimum,
@@ -212,23 +211,18 @@ async function resizeMachine(
 }
 
 /**
- * Deletes a machine no agent sits on. One that still hosts agents is refused, and so are one that
- * still stores a home or runs an instance of an agent now on another machine, and the
- * organisation's last machine. Null when there is no such machine.
+ * Deletes a machine no agent depends on. One that hosts an agent, stores its home or runs its
+ * container is refused, and so is the organisation's last machine. Null when there is no such machine.
  */
-async function dropMachine({ db, containers }: MachineServices, orgId: string, machineId: string): Promise<MachineRow | null> {
+async function dropMachine({ db, containers }: MachineServices, member: MachineMember, machineId: string): Promise<MachineRow | null> {
+  const orgId = member.membership.id;
   return withTransaction(db, async (client) => {
     await lockOrg(client, orgId);
     const current = await lockMachine(client, orgId, machineId);
     if (current === null) {
       return null;
     }
-    if (await machineHostsAgents(client, machineId)) {
-      throw new MachineError(409, "agents are on this machine; move or delete them first");
-    }
-    if (await machineHoldsInstances(client, machineId)) {
-      throw new MachineError(409, "this machine still stores the homes of agents that moved to another; it can be deleted once they are");
-    }
+    await assertNothingLeftOn(client, machineFromRow(current), member.userId);
     if (!(await orgHasOtherMachines(client, orgId, machineId))) {
       throw new MachineError(409, "an organisation keeps at least one machine");
     }
@@ -292,7 +286,7 @@ export async function removeMachine(
   machineId: string,
 ): Promise<void> {
   assertManagesMachines(member);
-  if ((await dropMachine(services, member.membership.id, machineId)) === null) {
+  if ((await dropMachine(services, member, machineId)) === null) {
     throw new MachineError(404, "machine not found");
   }
   if (services.containers) await processCleanup(services.db, services.containers, machineId);

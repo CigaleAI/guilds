@@ -395,8 +395,7 @@ export const agentInstances = pgTable(
  * answers, `running`, `stopping` from before it is removed until it is gone, and `unknown` when a
  * start or a stop did not go through and what holds the instance's identity is still to be read.
  */
-export const RUNTIME_STATES = ["starting", "running", "stopping", "unknown"] as const;
-export type RuntimeState = (typeof RUNTIME_STATES)[number];
+const RUNTIME_STATES = ["starting", "running", "stopping", "unknown"] as const;
 
 /**
  * The container of an instance that has one, from its start to its confirmed stop: a stopped

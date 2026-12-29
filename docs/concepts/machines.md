@@ -355,9 +355,14 @@ holds the homes of the instances made while their agent was on it
   to 8192 or not an integer, and a `max_workspace_mib` that is not a
   positive integer are 422.
 - A name the organisation already has is 409.
-- Deleting a machine that still has agents is 409.
-- Deleting a machine that still stores the home of an agent that changed
-  machine is 409; it can be deleted once those agents are gone.
+- Deleting a machine an agent still depends on is 409. The message
+  names the agents, and counts those of guilds the caller cannot see,
+  for each of three causes:
+  - agents are on the machine; move or delete them first
+  - it stores the homes of agents that changed machine; it can be
+    deleted once those agents are deleted
+  - it still runs containers of agents that changed machine; it can be
+    deleted once those containers have stopped
 - Deleting the organisation's last machine is 409.
 - Deleting a machine removes its directory.
 - Changing a machine's tier or size to below the minimum of an agent

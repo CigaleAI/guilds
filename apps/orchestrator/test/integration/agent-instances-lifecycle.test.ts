@@ -13,7 +13,7 @@ import {
   setInstanceState,
   setInstanceWorkspaceMib,
 } from "../../src/db/instances.js";
-import { countMachineInstances, deleteMachine, getMachine, getMachineWithAgents, insertMachine, machineHoldsInstances } from "../../src/db/machines.js";
+import { countMachineInstances, deleteMachine, getMachine, getMachineWithAgents, insertMachine } from "../../src/db/machines.js";
 import { AdmissionCoordinator } from "../../src/admission/coordinator.js";
 import { ActiveGenerations } from "../../src/generation/active-generations.js";
 import { HomeSizes, homeSizesDatabase } from "../../src/generation/home-sizes.js";
@@ -79,7 +79,6 @@ test("a change of machine takes every instance, in any state, and leaves each ho
   }
 
   // The machine that stores the homes stays while it does.
-  assert.equal(await machineHoldsInstances(database.pool, source), true);
   await assert.rejects(deleteMachine(database.pool, source), /foreign key|violates/);
 
   // A new instance's home goes beside the primary's.

@@ -374,6 +374,7 @@ test("an organisation's machines host its agents: placement, tiers, resizes, mov
     // A machine that hosts agents is not deleted; an empty one is, with its directory.
     const busy = await app.inject({ method: "DELETE", url: `/api/orgs/org_home/machines/${defaultId}`, headers: AUTH });
     assert.equal(busy.statusCode, 409, busy.body);
+    assert.match(busy.json().detail, /has agents on it \(.*scripter.*\): move or delete them first/);
     const spare = await app.inject({
       method: "POST",
       url: "/api/orgs/org_home/machines",
