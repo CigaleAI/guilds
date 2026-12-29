@@ -53,6 +53,7 @@ import {
   seededLoop,
 } from "../helpers/generation.js";
 import { runtimeSpec } from "../../src/generation/runtimes.js";
+import { blockedOnLifecycle } from "../helpers/lifecycle.js";
 import { limitedPolicy } from "../helpers/policy.js";
 import { noteRowAt } from "../helpers/artifacts.js";
 import { MemoryMcpDatabase } from "../helpers/mcp-database.js";
@@ -2084,17 +2085,16 @@ describe("generation", { concurrency: 1 }, () => {
     loop.runtimes.cancelTimers();
   });
 
-  test("ensure_cli_waits_for_an_exclusive_lifecycle_operation_on_the_agent", async () => {
+  test("ensure_cli_waits_for_an_exclusive_lifecycle_operation_on_the_agent", async (t) => {
     const db = new FakeDB({});
     db.agent.config = { ...AGENT_CONFIG, browser: false };
     const sandboxes = new FakeSandboxes();
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 5 * 60 * 1000 });
     const unlock = await loop.generations.lockLifecycle("a_1", "exclusive");
-    const starting = loop.machines.ensureCli("a_1");
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    const starting = await blockedOnLifecycle(t, { generations: loop.generations, agentId: "a_1" }, () => loop.machines.ensureCli("a_1"));
     assert.equal(sandboxes.cli_starts, 0, "the terminal never starts in a home a lifecycle operation replaces");
     unlock();
-    await starting;
+    await starting.result;
     assert.equal(sandboxes.cli_starts, 1);
     loop.runtimes.cancelTimers();
   });

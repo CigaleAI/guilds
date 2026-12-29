@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { after, before, test } from "node:test";
+import { after, before, test, type TestContext } from "node:test";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../../src/app.js";
 import { artifactStore } from "../../src/artifacts/store.js";
 import type { Database } from "../../src/db/client.js";
 import { insertInstance, newInstanceId } from "../../src/db/instances.js";
 import { generationLoop, type GenerationLoop } from "../../src/generation/index.js";
-import { sleep } from "../../src/lib/event.js";
 import { mcpPool } from "../../src/mcp/pool.js";
 import { NotesStore } from "../../src/notes/store.js";
 import { agentScripts } from "../../src/scripts/catalog.js";
@@ -17,9 +16,11 @@ import { connect } from "../../src/seed/connect.js";
 import { HEX_MASTER_KEY, tempDir } from "../helpers/env.js";
 import { templatesRoot } from "../helpers/fixtures.js";
 import { deferred } from "../helpers/generation.js";
+import { blockedOnLifecycle } from "../helpers/lifecycle.js";
 import { TEST_MODEL, connectModelProvider } from "../helpers/models.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
 import { SandboxEngine } from "../helpers/sandbox-engine.js";
+import { until } from "../helpers/until.js";
 
 // Work that starts an instance while an operation replaces or removes its home: it waits for the
 // operation, and finds the instance as the operation left it.
@@ -83,59 +84,64 @@ async function checkHarness(agentId: string): Promise<number> {
   return checked.statusCode;
 }
 
-/** Waits until the server was asked to kill the container `id`. */
-async function killOf(id: string): Promise<void> {
-  for (let attempt = 0; attempt < 400 && !engine.killing.includes(id); attempt += 1) await sleep(5);
-  assert.ok(engine.killing.includes(id));
+/** Holds every kill the server is asked for until the gate opens, at the end of the test at the latest. */
+function heldKills(t: TestContext): { resolve: () => void } {
+  const gate = deferred();
+  engine.killGate = gate.promise;
+  t.after(() => {
+    engine.killGate = null;
+    gate.resolve();
+  });
+  return gate;
 }
 
-test("work that wakes an agent being deleted waits for the deletion and starts nothing", async () => {
+/** Waits until the server was asked to kill the container `id`. */
+async function killOf(id: string): Promise<void> {
+  await until(`a kill of ${id}`, () => engine.killing.includes(id));
+}
+
+test("work that wakes an agent being deleted waits for the deletion and starts nothing", async (t) => {
   const { agentId, machineId } = await runningAgent("deleted");
-  const gate = deferred<void>();
-  engine.killGate = gate.promise;
+  const gate = heldKills(t);
   engine.killing = [];
   const created = engine.created.length;
   const deleting = app.inject({ method: "DELETE", url: `/api/agents/${agentId}`, headers: OWNER });
   await killOf(agentId);
-  const checking = checkHarness(agentId);
-  await sleep(50);
+  const checking = await blockedOnLifecycle(t, { generations: loop.generations, agentId }, () => checkHarness(agentId));
   gate.resolve();
   engine.killGate = null;
   assert.equal((await deleting).statusCode, 204);
-  assert.equal(await checking, 404);
+  assert.equal(await checking.result, 404);
   assert.equal(engine.created.length, created);
   assert.deepEqual(engine.containers, []);
   assert.equal(existsSync(path.join(root, machineId, agentId)), false);
 });
 
-test("work that wakes an instance during a login copy waits for the copy", async () => {
+test("work that wakes an instance during a login copy waits for the copy", async (t) => {
   const { agentId, machineId } = await runningAgent("copied");
   const second = newInstanceId();
   await insertInstance(database.pool, { id: second, agentId, ordinal: 2, machineId, state: "ready" }, new Date());
   await loop.machines.withInstance(agentId, second, async () => undefined);
-  const gate = deferred<void>();
+  const gate = heldKills(t);
   engine.killing = [];
   const created = engine.created.length;
-  engine.killGate = gate.promise;
   const copying = app.inject({
     method: "POST", url: `/api/agents/${agentId}/instances/${second}/logins`, headers: JSON_OWNER,
     payload: { source_instance_id: agentId, browser: true },
   });
   await killOf(agentId);
-  const checking = checkHarness(agentId);
-  await sleep(50);
+  const checking = await blockedOnLifecycle(t, { generations: loop.generations, agentId }, () => checkHarness(agentId));
   // The source is stopped and its destination is not: the copy is still to come.
-  const last = deferred<void>();
-  engine.killGate = last.promise;
+  const last = heldKills(t);
   gate.resolve();
   await killOf(second);
-  await sleep(50);
+  assert.equal(checking.hasLock(), false, "the copy keeps the lock from its first stop to its last");
   assert.equal(engine.created.length, created, "the source does not start before its profile is copied");
   engine.killGate = null;
   last.resolve();
   const copied = await copying;
   assert.equal(copied.statusCode, 204, copied.body);
-  await checking;
+  await checking.result;
   assert.equal(engine.created.length, created + 1);
   assert.equal(engine.created.at(-1)?.metadata.instance_id, agentId);
 });

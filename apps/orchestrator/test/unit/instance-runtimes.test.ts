@@ -3,7 +3,6 @@ import { test } from "node:test";
 import { AdmissionCoordinator } from "../../src/admission/coordinator.js";
 import { ActiveGenerations, type InstanceRef } from "../../src/generation/active-generations.js";
 import { InstanceRuntimes, startReconciling } from "../../src/generation/runtimes.js";
-import { sleep } from "../../src/lib/event.js";
 import { asInstanceId } from "../../src/lib/instance-ids.js";
 import { OPEN_POLICY } from "../../src/policy/index.js";
 import { SandboxError } from "../../src/sandbox/sdk.js";
@@ -11,6 +10,7 @@ import type { AgentRow } from "../../src/db/agents.js";
 import { FakeRuntimeRows, QUIET_HOMES } from "../helpers/containers.js";
 import { agentRow, deferred, FakeSandboxes, QUIET_LIFECYCLE } from "../helpers/generation.js";
 import { runtimeOf, SandboxEngine } from "../helpers/sandbox-engine.js";
+import { until } from "../helpers/until.js";
 
 const AGENT = agentRow();
 const SEAT = { agentId: "a_1", instanceId: AGENT.instance_id, machineId: "mach_1" };
@@ -33,12 +33,6 @@ function runtimesOn(sandboxes: ConstructorParameters<typeof InstanceRuntimes>[0]
     OPEN_POLICY,
   );
   return { db, generations, runtimes: new InstanceRuntimes({ db, sandboxes, generations, homes: QUIET_HOMES }, idleTimeoutMs) };
-}
-
-/** Waits until `holds`, for a second at most. */
-async function until(holds: () => boolean): Promise<void> {
-  for (let attempt = 0; attempt < 200 && !holds(); attempt += 1) await sleep(5);
-  assert.ok(holds());
 }
 
 const stateOf = (db: FakeRuntimeRows) => db.runtimes.get("a_1")?.state ?? "stopped";
@@ -352,7 +346,7 @@ test("a change that lands while a busy instance starts replaces its container on
   assert.equal(engine.containers.length, 1, "it still generates");
   generations.release(claim);
   runtimes.release("a_1", "a_1");
-  await until(() => engine.containers.length === 0);
+  await until("no container is left", () => engine.containers.length === 0);
 });
 
 test("a container that no longer fits its instance stops once idle, after a restart too", async () => {
@@ -375,7 +369,13 @@ test("a container that no longer fits its instance stops once idle, after a rest
   assert.deepEqual(engine.containers, [], "the image changed");
 });
 
-test("containers are reconciled again and again until it is stopped, past a pass that fails", async () => {
+test("containers are reconciled again and again until it is stopped, past a pass that fails", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  /** Lets the interval pass, and the pass it starts end. */
+  const interval = async (): Promise<void> => {
+    t.mock.timers.tick(5);
+    await new Promise((resolve) => setImmediate(resolve));
+  };
   let passes = 0;
   const stop = startReconciling(async () => {
     passes += 1;
@@ -383,11 +383,13 @@ test("containers are reconciled again and again until it is stopped, past a pass
       throw new SandboxError("provider unavailable");
     }
   }, 5);
-  while (passes < 3) await sleep(5);
+  await interval();
+  await interval();
+  await interval();
+  assert.equal(passes, 3);
   await stop();
-  const stopped = passes;
-  await sleep(30);
-  assert.equal(passes, stopped);
+  await interval();
+  assert.equal(passes, 3);
 });
 
 test("an instance stops after its idle timeout alone, its Chrome with it", async () => {

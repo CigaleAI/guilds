@@ -35,6 +35,7 @@ import { addTestAgent } from "../helpers/agents.js";
 import { tempDir } from "../helpers/env.js";
 import { agentConfig, runSnapshot } from "../helpers/generation.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
+import { until } from "../helpers/until.js";
 
 // Phase 1 of agent instances: a second instance, made through the database layer, is a seat of its
 // own (home, runtime folder, slot, logins, disk, runs) while the agent stays one logical agent.
@@ -216,7 +217,12 @@ test("the sweep waits for an owner write in flight in another session, then keep
     const sweep = applyWorkspaceSweepLocked(plan, { pool: database.pool, owners: sweepOwners, ageDays: 7 }).finally(() => {
       settled = true;
     });
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await until("the sweep waits for the ownership lock", async () => {
+      const { rows } = await database.pool.query(
+        "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+      );
+      return rows.length > 0;
+    });
     assert.equal(settled, false);
     assert.ok(existsSync(home));
     await writer.query("COMMIT");
