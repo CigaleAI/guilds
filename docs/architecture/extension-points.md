@@ -192,16 +192,25 @@ and `trusted-header`. Paths below are under
   `ensure` when it has the creation of the row. What a provider checks or
   sets up in `ensure` is then not done for that start.
 
-  A provider that places machines by the room left on a host counts what
-  their pools allow, which can be more than their sizes. A machine made
-  smaller keeps the larger limits until the containers created before the
-  change are replaced and the next one is created
-  ([Resizing](../concepts/machines.md#resizing)). Core tells a provider
-  nothing when a pool shrinks: each container's `pool_cpu` and
-  `pool_memory_mib` labels name the size it was created under.
+  A provider that places machines by the room left on a host may count
+  each at its size. Core writes a smaller size once every container in the
+  machine's pool is confirmed gone, with every start in it waiting until
+  the transaction ends ([Resizing](../concepts/machines.md#resizing)). A
+  reservation lowered in that transaction, by a trigger on `machines` for
+  one, is lowered when nothing runs in the pool, and the next container
+  gives the pool the new size. The containers stop before the transaction
+  opens. A resize core refuses earlier opens none; one refused inside it,
+  by core, `targets` or the extension's own trigger, rolls back, and the
+  machine keeps its size with its idle instances stopped. A larger size
+  is written while containers run. Core confirms the containers gone with
+  `destroy`, `listContainers` and `removeContainer`, and refuses the
+  smaller size when one of them throws or the machine is in
+  `unreadMachines`. An extension changes a machine's size through core's
+  route alone: a write of its own to `machines` stops nothing.
 
   Core calls `listContainers` once at startup and once in each pass, every
-  minute, to find the instances to settle. A listing of many containers is
+  minute, to find the instances to settle, and before and after it empties
+  a machine's pool. A listing of many containers is
   read in parts while containers come and go, so it may miss one: core
   takes a container for gone only on `listInstanceContainers`, which it
   calls for each instance with a row that it settles. The machine in its

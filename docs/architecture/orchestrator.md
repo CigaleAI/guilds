@@ -991,6 +991,19 @@ retired or no longer
 [fits it](../concepts/machines.md#the-container). Startup does not: a turn
 the restart cut off is first read from its container.
 
+A machine is made smaller with its pool empty (`MachinePools`,
+`generation/machine-pools.ts`). The change takes the lifecycle lock of
+every agent with an instance on the machine or a container in its pool,
+exclusively, in the order of their ids. Every start takes its agent's
+shared, and reads the machine's size under it, so a start waits and then
+reads the new size. Under the locks, the change is refused while a run
+holds one of the instances; otherwise each recorded container is stopped,
+and any other the provider still lists in the pool is removed. Then one
+transaction locks the machine's row, which holds back new placements,
+refuses the change when an agent whose lock is not held is on the machine,
+and writes the size. The locks are released once it ends
+([Resizing](../concepts/machines.md#resizing)).
+
 A running instance no generation has gets an idle timer. Startup fails
 when the containers cannot be listed, or when one that names no instance
 cannot be removed: it mounts every home of its machine. `RunSandboxes`

@@ -1,5 +1,6 @@
 import type { InferSelectModel } from "drizzle-orm";
 import { newId } from "../lib/ids.js";
+import type { InstanceId } from "../lib/instance-ids.js";
 import { SETTING_LIMITS } from "../lib/setting-limits.js";
 import { pickColumns } from "./columns.js";
 import { RowMissing } from "./errors.js";
@@ -9,6 +10,7 @@ import {
   DEFAULT_MACHINE_MAX_WORKSPACE_MIB,
   DEFAULT_MACHINE_NAME,
   type AgentConfig,
+  type agentInstances,
   agents,
   machines,
 } from "./schema/index.js";
@@ -210,6 +212,32 @@ export async function countMachineInstances(pool: Queryable, machineId: string):
     [machineId],
   );
   return result.rows[0]?.count ?? 0;
+}
+
+/** An instance placed on a machine or running in its pool; `in_pool` when its recorded container is in the pool. */
+export type MachineInstanceRow = Pick<InferSelectModel<typeof agentInstances>, "agent_id"> & {
+  id: InstanceId;
+  in_pool: boolean;
+};
+
+/**
+ * The instances placed on a machine, those whose recorded container is in its pool, and those
+ * `listedIds` names: the ones a provider lists a container of there.
+ */
+export async function listMachineInstances(
+  db: Queryable,
+  machineId: string,
+  listedIds: readonly string[],
+): Promise<MachineInstanceRow[]> {
+  const result = await db.query<MachineInstanceRow>(
+    `SELECT i.id, i.agent_id, r.instance_id IS NOT NULL AS in_pool
+       FROM agent_instances i
+       LEFT JOIN instance_runtimes r ON r.instance_id = i.id AND r.machine_id = $1
+      WHERE i.machine_id = $1 OR r.instance_id IS NOT NULL OR i.id = ANY($2::text[])
+      ORDER BY i.agent_id, i.ordinal`,
+    [machineId, listedIds],
+  );
+  return result.rows;
 }
 
 export async function countOrgMachines(db: Queryable, orgId: string): Promise<number> {

@@ -85,6 +85,23 @@ export class MachineError extends Error {
   }
 }
 
+/** A machine is not made smaller while instances on it, or in its pool, work: their containers are never stopped for it. */
+export class MachineBusyError extends MachineError {
+  constructor(machineName: string, working: number) {
+    const [count, end] = working === 1 ? ["1 instance is", "it ends"] : [`${working} instances are`, "they end"];
+    super(409, `${machineName} cannot be made smaller while ${count} working on it; try again once ${end}, or cancel the work first`);
+    this.name = "MachineBusyError";
+  }
+}
+
+/** What a machine runs, or its size, changed while it was being resized, so its size was not written. */
+export class MachineChangedError extends MachineError {
+  constructor(machineName: string) {
+    super(409, `${machineName} changed while it was being resized, and keeps its size; try again`);
+    this.name = "MachineChangedError";
+  }
+}
+
 /** A machine as the domain reads it: its custom CPUs as a number, and the harnesses it carries. */
 export type MachineRow = Omit<MachineQueryRow, "cpu" | "harnesses"> & {
   cpu: number | null;
@@ -103,8 +120,11 @@ export function isMachineBox(value: string): value is MachineBox {
   return MACHINE_BOXES.some((box) => box === value);
 }
 
+/** The fields of a machine its size is read from. */
+export type SizedMachine = Pick<MachineRow, "box" | "cpu" | "memory_mib">;
+
 /** The CPUs and memory a machine runs with: its tier's, or a custom machine's own. */
-export function machineSize(machine: Pick<MachineRow, "box" | "cpu" | "memory_mib">): MachineSize {
+export function machineSize(machine: SizedMachine): MachineSize {
   if (machine.box === "custom") {
     return { cpu: Number(machine.cpu), memory_mib: Number(machine.memory_mib) };
   }
@@ -116,6 +136,11 @@ export function machineSizeChanged(before: MachineRow, after: MachineRow): boole
   const from = machineSize(before);
   const to = machineSize(after);
   return before.box !== after.box || from.cpu !== to.cpu || from.memory_mib !== to.memory_mib;
+}
+
+/** Whether a change gives a machine fewer CPUs or less memory, and so its pool a lower limit. */
+export function isMadeSmaller(before: SizedMachine, after: SizedMachine): boolean {
+  return !sizeMeets(machineSize(after), machineSize(before));
 }
 
 /** The largest of these sizes, CPUs and memory each. */

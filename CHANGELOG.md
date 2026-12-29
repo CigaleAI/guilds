@@ -67,8 +67,10 @@ What changes for operators:
   next start, and no home is copied or renamed.
 - A change of an agent's browser, its language or its subscription, of
   the machine's size, or of `SANDBOX_IMAGE` replaces a container once its
-  instance is idle, its open terminal with it. A machine made smaller
-  lowers its limits once every instance started before has stopped
+  instance is idle, its open terminal with it.
+- A machine is made smaller only with nothing running on it: saving fewer
+  CPUs or less memory stops its idle instances first, and is refused while
+  one generates
   ([Resizing](docs/concepts/machines.md#resizing)).
 - A machine that stores the home of an agent that changed machine cannot
   be deleted before that agent. It takes no agent from a user who cannot
@@ -95,6 +97,7 @@ What changes for operators:
 | An instance's state `moving` | gone; an instance has `runtime`, what is known of its container: `stopped`, `starting`, `running`, `stopping` or `unknown` |
 | `agents` and `hidden_agents` of a machine count the agents on it | those with a home or a container left on it too; `tie` says which, and `instances` is 0 for them |
 | 409 when an agent that changes machine generates | the change is accepted |
+| `PATCH /api/orgs/:id/machines/:machine_id` with a smaller size is accepted while an instance generates | 409 while one does, and 503 when a container on the machine does not stop or its host cannot be read |
 
 `POST /api/agents/:agent_id/instances/:instance_id/stop` stops an
 instance: 204, 404 for one the agent does not have, 409 while it

@@ -21,6 +21,8 @@ import {
   machineCapacity,
   machineFromRow,
   machineSize,
+  isMadeSmaller,
+  MachineBusyError,
   machineSizeChanged,
   plannedLoad,
   sizeMeets,
@@ -215,6 +217,24 @@ test("a machine's container is replaced only when its tier, CPUs, or memory chan
   assert.equal(machineSizeChanged(CUSTOM, { ...CUSTOM, memory_mib: 4096 }), true);
   // A custom machine the size of the code tier is still another tier.
   assert.equal(machineSizeChanged({ ...CUSTOM, memory_mib: 4096 }, { ...standard, box: "code" }), true);
+});
+
+test("a machine is made smaller when it gets fewer CPUs or less memory, whatever the other does", () => {
+  const code: MachineRow = { ...CUSTOM, box: "code", cpu: null, memory_mib: null };
+  const custom = (cpu: number, memory_mib: number): MachineRow => ({ ...CUSTOM, cpu, memory_mib });
+  assert.equal(isMadeSmaller(code, { ...code, box: "standard" }), true);
+  assert.equal(isMadeSmaller(code, custom(4, 2048)), true);
+  assert.equal(isMadeSmaller(code, custom(1, 8192)), true);
+  assert.equal(isMadeSmaller(code, custom(2, 4096)), false);
+  assert.equal(isMadeSmaller(code, custom(2, 6144)), false);
+  assert.equal(isMadeSmaller({ ...code, box: "standard" }, code), false);
+});
+
+test("a machine at work says how many of its instances work", () => {
+  const one = new MachineBusyError("build", 1);
+  assert.deepEqual([one.status, one.name], [409, "MachineBusyError"]);
+  assert.match(one.message, /^build cannot be made smaller while 1 instance is working on it; try again once it ends/);
+  assert.match(new MachineBusyError("build", 3).message, /while 3 instances are working on it; try again once they end/);
 });
 
 test("a machine row reads its numeric CPUs as a number and keeps only the harnesses core knows", () => {

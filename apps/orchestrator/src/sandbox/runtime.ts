@@ -155,8 +155,10 @@ export function machinePool(machine: MachineSpec, installId: string): SandboxPoo
 
 /**
  * What a create asks of `pool`: its size, and never less than the size `containers`, those in it,
- * were created under while they run or start, so a machine made smaller takes its limit from none
- * of them.
+ * were created under while they run or start. A start that read its machine before the machine was
+ * made larger can create its container after one of the new size, whose limits it leaves as they
+ * are. A machine is made smaller with its pool empty, so no container in it was created under more
+ * than the machine's size.
  */
 export function poolHolding(pool: SandboxPool, containers: readonly SandboxInfo[]): SandboxPool {
   const sizes = containers.filter((info) => isRunning(info) || isStarting(info)).map(({ metadata: labels }) => ({

@@ -182,7 +182,7 @@ test("a container goes once its browser was asked, once, to close, and goes when
   }
 });
 
-test("a machine made smaller lowers its pool once no container from before runs in it", async () => {
+test("a create that asks less than a running container was created under leaves its pool as it is until that one goes", async () => {
   const engine = new SandboxEngine();
   const sandboxes = await engine.provider();
   const poolMemory = () => engine.created.at(-1)?.extensions["opensandbox.extensions.resource-pool-memory-mib"];
@@ -191,6 +191,9 @@ test("a machine made smaller lowers its pool once no container from before runs 
   assert.equal(poolMemory(), "4096");
   await sandboxes.ensure(runtimeOf("a_2"), "rt_2");
   assert.equal(poolMemory(), "4096", "a_1 may be using it");
+  for (const container of engine.containers) container.state = "Terminated";
+  await sandboxes.ensure(runtimeOf("a_4"), "rt_4");
+  assert.equal(poolMemory(), "2048", "one that ended uses nothing");
   await sandboxes.destroy(KEY);
   await sandboxes.ensure(runtimeOf("a_3"), "rt_3");
   assert.equal(poolMemory(), "2048");

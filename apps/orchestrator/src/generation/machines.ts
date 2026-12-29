@@ -5,7 +5,7 @@ import { MountedWorkspace, sameWorker, type WorkerCleanup, type MachineWorkspace
 import path from "node:path";
 import { AgentValidationError, validateAgentConfig } from "../agents/validation.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
-import { setMachineHarnesses } from "../db/machines.js";
+import { listMachineInstances, setMachineHarnesses } from "../db/machines.js";
 import { listInstances, type InstanceRow } from "../db/instances.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import type { AgentConfig } from "../db/schema/index.js";
@@ -23,6 +23,7 @@ import {
   type OperationFailure,
 } from "./errors.js";
 import { InstanceCleanup } from "./instance-cleanup.js";
+import { MachinePools, type PoolMachine } from "./machine-pools.js";
 import type { InstanceRuntimes } from "./runtimes.js";
 
 /**
@@ -120,6 +121,7 @@ export type AgentMachinesDatabase = {
   setMachineHarnesses: BoundQuery<typeof setMachineHarnesses>;
   assignMachine: BoundQuery<typeof assignMachine>;
   listInstances: BoundQuery<typeof listInstances>;
+  listMachineInstances: BoundQuery<typeof listMachineInstances>;
 };
 
 /** The db/ functions the machines read agents and keep their state through, on `db`. */
@@ -129,6 +131,7 @@ export function agentMachinesDatabase(db: Queryable): AgentMachinesDatabase {
     setMachineHarnesses: bindQuery(db, setMachineHarnesses),
     assignMachine: bindQuery(db, assignMachine),
     listInstances: bindQuery(db, listInstances),
+    listMachineInstances: bindQuery(db, listMachineInstances),
   };
 }
 
@@ -160,6 +163,7 @@ export class AgentMachines {
   /** The harness list each machine's row was last given. */
   private readonly harnessReports = new Map<string, string>();
   private readonly cleanup: InstanceCleanup;
+  private readonly pools: MachinePools;
 
   constructor(services: AgentMachinesServices) {
     this.db = services.db;
@@ -168,6 +172,7 @@ export class AgentMachines {
     this.generations = services.generations;
     this.runtimes = services.runtimes;
     this.cleanup = new InstanceCleanup({ runtimes: this.runtimes, machines: this });
+    this.pools = new MachinePools(services);
   }
 
   /**
@@ -208,11 +213,16 @@ export class AgentMachines {
   }
 
   /**
-   * A machine's size changed: its idle instances stop now, a busy one once its generation ends.
-   * Each starts again in the pool of the new size.
+   * A machine's size changed: its idle instances whose container no longer fits stop now, a busy
+   * one once its generation ends. Each starts again in the pool of the new size.
    */
   async machineChanged(machineId: string): Promise<void> {
     await this.runtimes.replace({ machineId });
+  }
+
+  /** Runs `work` with the machine's pool empty and starts in it waiting, as `MachinePools.withEmptyPool` does. */
+  async withEmptyPool<T>(machine: PoolMachine, work: (heldAgents: ReadonlySet<string>) => Promise<T>): Promise<T> {
+    return this.pools.withEmptyPool(machine, work);
   }
 
   /** Capture the worker before a machine or its placement disappears. */

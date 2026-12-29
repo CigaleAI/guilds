@@ -8,10 +8,12 @@ import {
   getMachineWithAgents,
   insertMachine,
   listHostedAgentConfigs,
+  listMachineInstances,
   listMachines,
   lockMachine,
   orgHasOtherMachines,
   updateMachine,
+  type MachineKey,
 } from "../db/machines.js";
 import { lockOrg, type OrgMembershipRow } from "../db/orgs.js";
 import { isUniqueViolation, type Queryable, withTransaction } from "../db/pg.js";
@@ -24,6 +26,8 @@ import { assertNothingLeftOn } from "./deletion.js";
 import {
   agentNeedsOf,
   agentsMinimum,
+  isMadeSmaller,
+  MachineChangedError,
   MachineError,
   machineFromRow,
   machineSize,
@@ -47,7 +51,7 @@ export type MachineServices = {
   db: Queryable;
   policy: OrgPolicy;
   /** The containers the machines run in; absent on a box without a generation loop. */
-  containers: Pick<AgentMachines, "machineChanged" | "deleteMachine" | "cleanupTarget"> | null;
+  containers: Pick<AgentMachines, "machineChanged" | "withEmptyPool" | "deleteMachine" | "cleanupTarget"> | null;
 };
 
 /** A member of the organisation acting on its machines: their membership, and who they are. */
@@ -173,42 +177,86 @@ async function addMachine(
   }
 }
 
+/** Refuses a size below the minimum of an agent on the machine. */
+async function assertMeetsAgents(db: Queryable, machineId: string, machine: MachineInput): Promise<void> {
+  const hosted = await listHostedAgentConfigs(db, machineId);
+  const minimum = agentsMinimum(hosted.map(agentNeedsOf));
+  if (hosted.length && !sizeMeets(machineSize(machine), minimum)) {
+    throw new MachineError(
+      409,
+      `this machine's agents need at least ${sizeLabel(minimum)}; move them or turn their browser off or their subscription to a model first`,
+    );
+  }
+}
+
 /**
- * Changes a machine's name, tier, size, or disk cap. A size below the minimum of an agent on the
- * machine is refused. Returns the machine before and after the change, or null when there is none.
+ * Refuses a machine whose pool may not be empty: it was not emptied, `heldAgents` being null, or an
+ * agent that is not among those whose starts are held since came to run in it. The caller has the
+ * machine locked, which keeps any other agent from being placed on it.
  */
-async function resizeMachine(
-  { db, policy }: MachineServices,
-  orgId: string,
-  machineId: string,
+async function assertPoolEmptied(
+  client: Queryable,
+  machine: MachineRow,
+  heldAgents: ReadonlySet<string> | null,
+): Promise<void> {
+  const instances = await listMachineInstances(client, machine.id, []);
+  if (heldAgents === null || instances.some((instance) => !heldAgents.has(instance.agent_id))) {
+    throw new MachineChangedError(machine.name);
+  }
+}
+
+/** A machine before and after a change. */
+type MachineChange = { before: MachineRow; after: MachineRow };
+
+/**
+ * Writes a machine's name, tier, size, and disk cap. A size below the minimum of an agent on the
+ * machine is refused, and so is a smaller one unless the machine's pool was emptied and the starts
+ * of `heldAgents`, every agent that can start in it, wait. Null when there is no such machine.
+ */
+async function writeMachine(
+  { db, policy, containers }: MachineServices,
+  key: MachineKey,
   machine: MachineInput,
-): Promise<{ before: MachineRow; after: MachineRow } | null> {
+  heldAgents: ReadonlySet<string> | null,
+): Promise<MachineChange | null> {
   try {
     return await withTransaction(db, async (client) => {
-      const current = await lockMachine(client, orgId, machineId);
+      const current = await lockMachine(client, key.org_id, key.id);
       if (current === null) {
         return null;
       }
-      await resolveTarget(client, policy.targets, { orgId, machineId }, "write");
-      const hosted = await listHostedAgentConfigs(client, machineId);
-      const minimum = agentsMinimum(hosted.map(agentNeedsOf));
-      if (hosted.length && !sizeMeets(machineSize(machine), minimum)) {
-        throw new MachineError(
-          409,
-          `this machine's agents need at least ${sizeLabel(minimum)}; move them or turn their browser off or their subscription to a model first`,
-        );
+      await resolveTarget(client, policy.targets, { orgId: key.org_id, machineId: key.id }, "write");
+      await assertMeetsAgents(client, key.id, machine);
+      const before = machineFromRow(current);
+      if (containers !== null && isMadeSmaller(before, machine)) {
+        await assertPoolEmptied(client, before, heldAgents);
       }
-      const after = await updateMachine(
-        client,
-        { org_id: orgId, id: machineId },
-        machine,
-        new Date(),
-      );
-      return { before: machineFromRow(current), after: machineFromRow(after) };
+      const after = await updateMachine(client, key, machine, new Date());
+      return { before, after: machineFromRow(after) };
     });
   } catch (error) {
     throw isUniqueViolation(error) ? nameConflict(machine) : error;
   }
+}
+
+/**
+ * Resizes a machine. A smaller size is written once its pool is empty, with every start in it
+ * waiting, so the pool allows no more than the size from then on; it is refused while an instance
+ * works there. Null when there is no such machine.
+ */
+async function resizeMachine(
+  services: MachineServices,
+  current: MachineRow,
+  machine: MachineInput,
+): Promise<MachineChange | null> {
+  const { db, containers } = services;
+  const key = { org_id: current.org_id, id: current.id };
+  if (containers === null || !isMadeSmaller(current, machine)) {
+    return writeMachine(services, key, machine, null);
+  }
+  // Checked before anything stops, and again as the size is written.
+  await assertMeetsAgents(db, current.id, machine);
+  return containers.withEmptyPool(current, (heldAgents) => writeMachine(services, key, machine, heldAgents));
 }
 
 /**
@@ -250,7 +298,10 @@ export async function createMachine(
   return viewMachine(services.db, member, machine.id);
 }
 
-/** Changes a machine; a new size restarts the instances on it. */
+/**
+ * Changes a machine. A smaller size stops the instances in its pool first, and is refused while one
+ * works; a larger one replaces each container once its instance is idle.
+ */
 export async function changeMachine(
   services: MachineServices,
   member: MachineMember,
@@ -265,12 +316,8 @@ export async function changeMachine(
   }
   await executionLimits(services.policy, orgId);
   if (input.execution_target !== undefined) throw new MachineError(422, "a machine cannot change execution target");
-  const changed = await resizeMachine(
-    services,
-    orgId,
-    machineId,
-    validateMachineInput(input, machineFromRow(current)),
-  );
+  const machine = machineFromRow(current);
+  const changed = await resizeMachine(services, machine, validateMachineInput(input, machine));
   if (changed === null) {
     throw new MachineError(404, "machine not found");
   }

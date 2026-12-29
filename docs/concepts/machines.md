@@ -160,10 +160,12 @@ So:
 - packages installed outside the home and live processes end when the
   container stops
 
-Changing a machine's tier or size, or an agent's browser settings,
+Making a machine larger, or changing an agent's browser settings,
 replaces the containers it affects: an idle one stops at once, and one
 that generates stops when its generation ends. The next work starts a
-new one. A secret change replaces none.
+new one. A secret change replaces none. Making a machine smaller stops
+its instances first, and is refused while one generates
+([Resizing](#resizing)).
 
 ### When memory runs out
 
@@ -249,7 +251,7 @@ A **Sizing** line above the machines states the agent minimums and
 the overcommit factors. Owners and admins create a machine (name,
 tier, on Custom the CPUs and memory, and the disk cap), resize one,
 and delete one no agent is [tied](#ties) to. A machine cannot shrink below
-the minimum of an agent on it. Other members see the tab read-only.
+the minimum of an agent on it, nor while an instance on it generates. Other members see the tab read-only.
 
 ### The machine picker
 
@@ -306,7 +308,7 @@ The recipe apply preview has the same picker, and warns the same way
 | Disk reservation | agents' caps past the machine's cap: the app warns but saves |
 | Who manages machines | owners and admins; other members read |
 | Delete | refused while the machine has agents or stores a home, or when it is the last machine |
-| Resize | refused below the minimum of an agent on it; replaces its instances' containers once idle ([Resizing](#resizing)) |
+| Resize | refused below the minimum of an agent on it, and to a smaller size while an instance on it generates; a smaller size stops its instances first, a larger one replaces their containers once idle ([Resizing](#resizing)) |
 | Idle stop | per instance, 5 minutes after its last generation or tab input |
 | Stop | refused while the instance generates |
 | A process stopped for memory | shown on the run; the instance's container is replaced once it is free |
@@ -385,6 +387,12 @@ holds the homes of the instances made while their agent was on it
 - Deleting a machine removes its directory.
 - Changing a machine's tier or size to below the minimum of an agent
   on it is 409.
+- Giving a machine fewer CPUs or less memory is 409 while an instance on
+  it, or with a container in its pool, generates; the message says how
+  many do. It is 409 too when an agent is placed on the machine, or
+  another resize of it is saved, meanwhile. It is 503 when a container
+  there does not stop, or its host cannot be read. The machine keeps its
+  size ([Resizing](#resizing)).
 - The organisation policy's `maxMachines` caps the machines. Past
   it, a create is refused with a limit error (409).
 - The policy's `maxAgentsPerMachine` caps the instances on one machine.
@@ -579,24 +587,40 @@ rows with this install's containers at startup and every minute
 
 ### Resizing
 
-A machine's pool gets its limits each time a container is created in it.
-The orchestrator asks for the machine's size, or for the largest size a
-container that still runs in the pool was created under, when that is
-more. So:
+A machine's pool gets its limits, CPU, memory and processes, each time a
+container is created in it, before that container exists.
 
-- A larger machine gives its room to the next container.
-- A smaller machine keeps its former limits while an instance started
-  before the change runs. An idle one stops at once, a busy one when its
-  generation ends. The first container created after the last of them
-  stopped lowers the limits. No generation is cut short by the change.
-- The instances started since the change have ceilings within the new
-  size, and share the lower limit from that moment. If together they
-  hold more memory than it allows, the kernel ends processes in the
-  pool, as it does whenever a machine's instances need more than it has.
-- While a smaller machine's pool keeps its former limits, its instances
-  can use more of the host than the machine's size says. The CPU and
-  memory of a host's machines, added up by size, are then less than their
-  pools allow.
+**A larger size** is saved at once, whatever the instances do. The next
+container created gives its room to the pool. An idle instance stops at
+once, a busy one when its generation ends, and each starts again within
+the new size. A start that read the machine before the change does not
+take the new limits from a container already created under them.
+
+**A smaller size**, fewer CPUs or less memory whatever the other does, is
+saved only with the machine's pool empty (`MachinePools`,
+`apps/orchestrator/src/generation/machine-pools.ts`):
+
+1. The size is checked against the agents on the machine.
+2. Every start of an instance on the machine, or with a container in its
+   pool, waits. Those of agents that changed machine count while their
+   container is still there.
+3. While one of those instances generates, the change is refused, and
+   nothing stops.
+4. The others stop, as with **Stop**: their homes stay, and an open
+   terminal or browser closes.
+5. The size is written, and the starts that waited go on under it.
+
+The size is written when each container is confirmed gone and no other
+agent came to the machine. Otherwise the machine keeps its size; the
+instances already stopped start again with their next work.
+
+So once a change of size returns, no container in the pool was created
+under more than the machine's size, and no generation is cut short by the
+change. An emptied pool can keep its larger limits until the next
+container, which nothing uses: a limit reserves no CPU or memory, and the
+next create lowers it first.
+
+A change of the name or the disk cap stops nothing.
 
 ### The install
 
