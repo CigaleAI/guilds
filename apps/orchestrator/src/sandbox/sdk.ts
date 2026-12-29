@@ -181,7 +181,14 @@ export type SandboxConnectOptions = {
   connection_config?: ConnectionConfig;
 };
 
-/** What a sandbox is created with: its lifetime, environment, labels, size, mounts, entrypoint, and connection. */
+/**
+ * What this project's OpenSandbox server (`scripts/opensandbox-server.patch`) takes beside the
+ * SDK's own options: the sandbox's id, which a second sandbox is refused, and the cgroup its
+ * container is created under, `<name>.slice` on systemd or `/<name>` on cgroupfs.
+ */
+export type SandboxExtensions = { sandboxId?: string; cgroupParent?: string };
+
+/** What a sandbox is created with: its lifetime, environment, labels, size, mounts, entrypoint, extensions, and connection. */
 export type SandboxCreateOptions = SandboxConnectOptions & {
   timeoutSeconds?: number | null;
   timeout?: number | null;
@@ -190,6 +197,7 @@ export type SandboxCreateOptions = SandboxConnectOptions & {
   resource?: SandboxResource;
   volumes?: SandboxVolume[];
   entrypoint?: string[];
+  extensions?: SandboxExtensions;
 };
 
 export type OpenSandboxModule = {
@@ -208,7 +216,13 @@ export type RawManagerOptions = { connectionConfig: ConnectionConfig };
 /** A mount as the SDK takes it: the host directory, where it is mounted, and whether read-only. */
 export type RawVolume = { name: string; host: { path: string }; mountPath: string; readOnly: boolean };
 
-/** What the SDK creates a sandbox from: its image, lifetime, labels, size, mounts, and connection. */
+/** The server's extensions under the keys it reads them by. */
+export type RawExtensions = {
+  "opensandbox.extensions.sandbox-id"?: string;
+  "opensandbox.extensions.cgroup-parent"?: string;
+};
+
+/** What the SDK creates a sandbox from: its image, lifetime, labels, size, mounts, extensions, and connection. */
 export type RawCreateOptions = {
   image: string;
   timeoutSeconds: number | null | undefined;
@@ -217,6 +231,7 @@ export type RawCreateOptions = {
   resource: SandboxResource | undefined;
   volumes: RawVolume[] | undefined;
   entrypoint: string[] | undefined;
+  extensions: RawExtensions | undefined;
   connectionConfig: ConnectionConfig | undefined;
 };
 
@@ -413,6 +428,18 @@ function rawVolume(volume: SandboxVolume): RawVolume {
   return { name: volume.name, host: volume.host, mountPath, readOnly: volume.readOnly ?? volume.read_only ?? false };
 }
 
+/** The extensions as the server takes them, each one the caller gave under its key. */
+function rawExtensions(extensions: SandboxExtensions): RawExtensions {
+  const raw: RawExtensions = {};
+  if (extensions.sandboxId !== undefined) {
+    raw["opensandbox.extensions.sandbox-id"] = extensions.sandboxId;
+  }
+  if (extensions.cgroupParent !== undefined) {
+    raw["opensandbox.extensions.cgroup-parent"] = extensions.cgroupParent;
+  }
+  return raw;
+}
+
 /** The hooks the SDK calls as a command runs: the start hook the handlers or the options name. */
 function commandHandlers(
   opts: CommandRunOptions | undefined,
@@ -562,6 +589,7 @@ export function wrapOpenSandbox(raw: SandboxSdk): OpenSandboxModule {
           resource: options.resource,
           volumes: options.volumes?.map(rawVolume),
           entrypoint: options.entrypoint,
+          extensions: options.extensions && rawExtensions(options.extensions),
           connectionConfig: connectionOf(options),
         });
         assertSandbox(created);

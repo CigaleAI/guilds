@@ -311,6 +311,7 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
     metadata: { run_id: "r_1" },
     resource: { cpu: "1", memory: "512Mi" },
     volumes: [{ name: "workspace", host: { path: "/tmp/ws" }, mount_path: "/home/agent", read_only: false }],
+    extensions: { sandboxId: "mach_1", cgroupParent: "guilds_org.slice" },
     connection_config: config,
   });
   let initId = "";
@@ -331,6 +332,10 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
   const createCall = calls.find((item) => Array.isArray(item) && item[0] === "create") as [string, Record<string, unknown>];
   assert.equal(createCall[1].image, "python:3.12-slim");
   assert.equal(createCall[1].timeoutSeconds, null);
+  assert.deepEqual(createCall[1].extensions, {
+    "opensandbox.extensions.sandbox-id": "mach_1",
+    "opensandbox.extensions.cgroup-parent": "guilds_org.slice",
+  });
   assert.deepEqual((createCall[1].volumes as Array<Record<string, unknown>>)[0]?.mountPath, "/home/agent");
   const managerCall = calls.find((item) => Array.isArray(item) && item[0] === "manager") as [string, Record<string, unknown>];
   assert.equal((managerCall[1].connectionConfig as { useServerProxy?: boolean }).useServerProxy, true);
