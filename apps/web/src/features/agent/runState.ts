@@ -35,15 +35,24 @@ export type RunState = {
   detail?: string;
 };
 
+/** The error that tells a process of the agent was stopped for memory, which its turn may outlive. */
+const MEMORY_OPERATION = "memory.full";
+
 /**
  * Where a run stands. An open run takes more messages whatever failed before; an ended run is
- * judged by the last error it recorded.
+ * judged by the last error it recorded, one about a process stopped for memory left out: a run
+ * with no other completed, with that error as its detail.
  */
 export function runState(run: RunSummary): RunState {
   if (run.generating) return { status: "running", label: "Generating" };
   if (run.status === "active") return { status: "queued", label: "Open" };
-  const last = run.errors.at(-1);
-  if (!last) return { status: "ok", label: "Completed" };
+  const last = run.errors.findLast((error) => error.operation !== MEMORY_OPERATION);
+  if (!last) {
+    const notice = run.errors.at(-1);
+    return notice
+      ? { status: "warning", label: "Completed", detail: notice.message }
+      : { status: "ok", label: "Completed" };
+  }
   const detail = last.message || last.operation;
   if (last.operation === "generation.cancelled")
     return { status: "idle", label: "Cancelled", detail };
