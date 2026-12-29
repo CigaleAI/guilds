@@ -295,15 +295,17 @@ describe("generation failures carried on past", { concurrency: 1 }, () => {
   test("a_machine_change_that_cannot_stop_an_instance_is_logged_and_its_next_start_replaces_the_container", async () => {
     const sandboxes = new FakeSandboxes();
     const destroy = sandboxes.destroy.bind(sandboxes);
-    const loop = makeLoop(new FakeDB({}), {}, tempDir("guilds-gen-"), sandboxes);
+    const db = new FakeDB({});
+    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes);
     await loop.runtimes.start(agentRow());
     sandboxes.destroy = async () => {
       throw new SandboxError("provider unavailable");
     };
+    db.agent = agentRow({ machine_box: "code" });
     const lines = await loggedLines(() => loop.machines.machineChanged("mach_1"));
     assert.equal(lineFor(lines, "instance.stop").machine_id, "mach_1");
     sandboxes.destroy = destroy;
-    await loop.runtimes.start(agentRow());
+    await loop.runtimes.start(agentRow({ machine_box: "code" }));
     assert.deepEqual(sandboxes.destroyed, ["a_1"]);
   });
 

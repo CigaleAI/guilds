@@ -7,8 +7,8 @@ import {
   machinePool,
   machineSpec,
   RuntimeOwnershipError,
+  runtimeFits,
   runtimeLabels,
-  runtimeMatches,
   type MachineSpec,
 } from "../../src/sandbox/runtime.js";
 import { SandboxPoolError } from "../../src/sandbox/sdk.js";
@@ -33,19 +33,23 @@ test("a container's labels are label-safe, and one that differs in any but its c
   for (const value of Object.values(labels)) {
     assert.match(value, /^[A-Za-z0-9_.-]{1,63}$/);
   }
-  assert.equal(runtimeMatches({ ...labels, creation: "rt_0" }, labels), true);
+  assert.equal(runtimeFits({ ...labels, creation: "rt_0" }, labels), true);
   const others = [
     runtimeLabels({ ...runtimeOf("a_1"), memoryMib: 4096 }, origin),
-    runtimeLabels(runtimeOf("a_1", { ...STANDARD, id: "mach_2" }), origin),
+    runtimeLabels(runtimeOf("a_1", { ...STANDARD, memoryMib: 4096 }), origin),
+    runtimeLabels({ ...runtimeOf("a_1"), browserLanguage: "fr-FR" }, origin),
     runtimeLabels(runtimeOf("a_1"), { ...origin, image: "agent-runtime:next" }),
     runtimeLabels(runtimeOf("a_1"), { ...origin, token: "t2" }),
     runtimeLabels(runtimeOf("a_1"), { ...origin, owner: { install_id: "install_1", host_id: "east" } }),
     runtimeLabels(runtimeOf("a_1"), { ...origin, owner: { install_id: "install_2", host_id: "west" } }),
   ];
   for (const other of others) {
-    assert.equal(runtimeMatches(other, labels), false);
+    assert.equal(runtimeFits(other, labels), false);
   }
-  assert.equal(runtimeMatches(undefined, labels), false);
+  assert.equal(runtimeFits(undefined, labels), false);
+  const left = runtimeLabels({ ...runtimeOf("a_1"), machine: { ...STANDARD, id: "mach_2", memoryMib: 8192 } }, origin);
+  assert.equal(runtimeFits(left, labels), true, "one left in another machine's pool still fits, whatever that pool's size");
+  assert.equal(runtimeFits({ ...left, memory: "4096Mi" }, labels), false, "and not once its own ceiling differs");
 });
 
 test("two instances on one machine get a container each, in the machine's pool, with their own home alone", async () => {
@@ -107,6 +111,20 @@ test("a container left running is kept, and one of another size or that exited i
   assert.equal(await sandboxes.connectRunning(KEY), null);
   assert.equal((await sandboxes.ensure(runtimeOf("a_1", larger), "rt_4")).creation, "rt_4");
   assert.equal(engine.containers.length, 1);
+});
+
+test("a machine made smaller lowers its pool once no container from before runs in it", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  const poolMemory = () => engine.created.at(-1)?.extensions["opensandbox.extensions.resource-pool-memory-mib"];
+  const large: MachineSpec = { ...STANDARD, box: "code", cpu: 2, memoryMib: 4096 };
+  await sandboxes.ensure(runtimeOf("a_1", large), "rt_1");
+  assert.equal(poolMemory(), "4096");
+  await sandboxes.ensure(runtimeOf("a_2"), "rt_2");
+  assert.equal(poolMemory(), "4096", "a_1 may be using it");
+  await sandboxes.destroy(KEY);
+  await sandboxes.ensure(runtimeOf("a_3"), "rt_3");
+  assert.equal(poolMemory(), "2048");
 });
 
 test("a container that is starting is waited for", async () => {

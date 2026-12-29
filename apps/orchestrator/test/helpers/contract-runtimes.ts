@@ -22,7 +22,7 @@ export function contractSeat(agentId: string, machine: MachineSpec): AgentSeat {
 /** The container of `seat` on `machine`, its home stored there and the machine's whole size as its ceiling. */
 export function contractSpec(seat: AgentSeat, machine: MachineSpec): RuntimeSpec {
   const { agentId, instanceId } = seat;
-  return { agentId, instanceId, machine, homeMachineId: machine.id, cpu: machine.cpu, memoryMib: machine.memoryMib };
+  return { agentId, instanceId, machine, homeMachineId: machine.id, cpu: machine.cpu, memoryMib: machine.memoryMib, browserLanguage: seat.browserLanguage };
 }
 
 /** Instances run from the runtime image by an OpenSandbox server of the test's own. */

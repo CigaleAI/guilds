@@ -1,6 +1,7 @@
+import { isDeepStrictEqual } from "node:util";
 import type { RuntimeRow } from "../../src/db/runtimes.js";
 import type { InstanceId } from "../../src/lib/instance-ids.js";
-import { LOCAL_HOST, type ContainerListing, type RuntimeContainer, type RuntimeKey, type RuntimeSpec } from "../../src/sandbox/runtime.js";
+import { LOCAL_HOST, type ContainerListing, type RuntimeContainer, type RuntimeKey, type RuntimeSpec, type StartedRuntime } from "../../src/sandbox/runtime.js";
 import type { SandboxHandle } from "../../src/sandbox/sdk.js";
 
 /**
@@ -16,6 +17,9 @@ export abstract class FakeContainers {
   created: RuntimeSpec[] = [];
   /** Instances whose container went, in order. */
   destroyed: string[] = [];
+
+  /** What each container was created from; a container a test leaves has none. */
+  private readonly specs = new Map<string, RuntimeSpec>();
 
   protected abstract handle(instanceId: string): SandboxHandle;
 
@@ -33,15 +37,34 @@ export abstract class FakeContainers {
     return left;
   }
 
-  async ensure(spec: RuntimeSpec, creation: string): Promise<{ sandbox: SandboxHandle; creation: string }> {
+  /** The instance's running container when it is the one `spec` would create, the pool of a machine it left aside. */
+  private fitting(spec: RuntimeSpec): RuntimeContainer | undefined {
+    const made = this.specs.get(spec.instanceId);
+    const { machine, ...own } = spec;
+    return this.containers.find((item) => {
+      const sameMachine = item.machineId === machine.id;
+      const { machine: pool, ...rest } = made ?? { machine, ...own };
+      return item.instanceId === spec.instanceId && item.running && isDeepStrictEqual(rest, own)
+        && (made === undefined ? sameMachine : !sameMachine || isDeepStrictEqual(pool, machine));
+    });
+  }
+
+  async fits(spec: RuntimeSpec): Promise<boolean> {
+    return this.fitting(spec) !== undefined;
+  }
+
+  async ensure(spec: RuntimeSpec, creation: string): Promise<StartedRuntime> {
     this.created.push(spec);
-    const held = this.containers.find((item) => item.instanceId === spec.instanceId && item.running && item.machineId === spec.machine.id);
+    const held = this.fitting(spec);
     if (held) {
-      return { sandbox: this.handle(spec.instanceId), creation: held.creation ?? creation };
+      return { sandbox: this.handle(spec.instanceId), creation: held.creation ?? creation, machineId: held.machineId };
     }
-    this.containers = this.containers.filter((item) => item.instanceId !== spec.instanceId);
+    if (this.containers.some((item) => item.instanceId === spec.instanceId)) {
+      await this.destroy({ instanceId: spec.instanceId, machineId: spec.machine.id });
+    }
     this.leave(spec.instanceId, { creation, machineId: spec.machine.id });
-    return { sandbox: this.handle(spec.instanceId), creation };
+    this.specs.set(spec.instanceId, spec);
+    return { sandbox: this.handle(spec.instanceId), creation, machineId: spec.machine.id };
   }
 
   async connectRunning({ instanceId }: RuntimeKey): Promise<SandboxHandle | null> {

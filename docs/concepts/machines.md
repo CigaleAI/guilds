@@ -120,7 +120,9 @@ taken to carry it.
 
 An agent can change to another machine of its organisation, whatever its
 instances are doing. An instance that runs keeps its container until it
-stops, and its next start is in the new machine's pool. Its home stays
+stops, and its next start is in the new machine's pool. When the new
+machine's size gives the instance another ceiling, its next work replaces
+the container instead. Its home stays
 where it is stored: nothing is copied or renamed
 ([Change rules](#change-rules)).
 
@@ -256,7 +258,7 @@ The recipe apply preview has the same picker, and warns the same way
 | Disk reservation | agents' caps past the machine's cap: the app warns but saves |
 | Who manages machines | owners and admins; other members read |
 | Delete | refused while the machine has agents or stores a home, or when it is the last machine |
-| Resize | refused below the minimum of an agent on it; replaces its instances' containers |
+| Resize | refused below the minimum of an agent on it; replaces its instances' containers once idle ([Resizing](#resizing)) |
 | Idle stop | per instance, 5 minutes after its last generation or tab input |
 | Stop | refused while the instance generates |
 | Change of machine | takes effect at each instance's next start; no home moves |
@@ -418,6 +420,8 @@ It carries these labels:
 
 - `instance_id`, `agent_id`, `org_id` and `machine_id`
 - `cpu` and `memory`, its own ceiling
+- `pool_cpu` and `pool_memory_mib`, the size of its machine
+- `browser`, Chrome's language, or `off` for an agent without a browser
 - `image` and `daemon_token`, fingerprints of the image reference and of
   its command daemon's token
 - `creation`, the start that created it
@@ -432,9 +436,21 @@ the machine's id, with the machine's CPU and memory, and a limit on
 processes of two for each MiB of that memory and 4096 at least
 (`machinePool`, `apps/orchestrator/src/sandbox/runtime.ts`).
 
-When a start finds a container with the instance's identity, it uses it
-if it runs with the labels the start would give it, `creation` aside,
-and removes it otherwise. A container that serves a whole machine, as
+A container **fits** its instance when it carries the labels a start
+would give it now, `creation` aside. One left in the pool of a machine
+its agent changed from is compared on every label but `machine_id`,
+`pool_cpu` and `pool_memory_mib`. The labels are the only record of what
+a container was made from, so a change is seen whenever it lands: during
+a start, or while the orchestrator was down.
+
+- A start uses the instance's running container when it fits, and
+  removes it otherwise.
+- When a generation ends, when an agent's config or a machine's size is
+  saved, and every minute, the orchestrator stops the instances that do
+  not generate and whose container no longer fits. A changed image or
+  `OPENSANDBOX_API_KEY` counts too.
+
+A container that serves a whole machine, as
 those of versions before instances had their own did, mounts every home
 of the machine: a start removes it before it creates one on a home of
 that machine. A start whose container cannot be established starts
@@ -457,6 +473,23 @@ nothing and fails with the reason:
 An instance without a row is stopped. The orchestrator compares the
 rows with this install's containers at startup and every minute
 ([Orchestrator](../architecture/orchestrator.md#instances-containers)).
+
+### Resizing
+
+A machine's pool gets its limits each time a container is created in it.
+The orchestrator asks for the machine's size, or for the largest size a
+container that still runs in the pool was created under, when that is
+more. So:
+
+- A larger machine gives its room to the next container.
+- A smaller machine keeps its former limits while an instance started
+  before the change runs. An idle one stops at once, a busy one when its
+  generation ends. The first container created after the last of them
+  stopped lowers the limits. No generation is cut short by the change.
+- The instances started since the change have ceilings within the new
+  size, and share the lower limit from that moment. If together they
+  hold more memory than it allows, the kernel ends processes in the
+  pool, as it does whenever a machine's instances need more than it has.
 
 ### The install
 

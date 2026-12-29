@@ -42,13 +42,15 @@ export type RuntimeSpec = {
   /** The container's own ceiling. */
   cpu: number;
   memoryMib: number;
+  /** The language Chrome starts in; null for an agent without a browser. */
+  browserLanguage: string | null;
 };
 
 /** Which container: the instance it runs, and the machine whose pool it is in. */
 export type RuntimeKey = { instanceId: InstanceId; machineId: string };
 
-/** An instance's running container, and the creation its label names. */
-export type StartedRuntime = { sandbox: SandboxHandle; creation: string };
+/** An instance's running container, with the creation and the machine its labels name. */
+export type StartedRuntime = { sandbox: SandboxHandle; creation: string; machineId: string };
 
 /** A container a provider lists, in any state. One that names no instance serves a whole machine. */
 export type RuntimeContainer = {
@@ -122,6 +124,22 @@ export function machinePool(machine: MachineSpec): SandboxPool {
   };
 }
 
+/**
+ * The pool a create in the machine's asks for: the machine's size, and never less than the pool its
+ * unfinished containers were created in, so a machine made smaller takes its limit from none of them.
+ */
+export function poolHolding(machine: MachineSpec, containers: readonly SandboxInfo[]): SandboxPool {
+  const sizes = containers.filter((info) => isRunning(info) || isStarting(info)).map(({ metadata: labels }) => ({
+    cpu: Number(labels?.pool_cpu ?? 0),
+    memoryMib: Number(labels?.pool_memory_mib ?? 0),
+  }));
+  return machinePool({
+    ...machine,
+    cpu: Math.max(machine.cpu, ...sizes.map((size) => size.cpu)),
+    memoryMib: Math.max(machine.memoryMib, ...sizes.map((size) => size.memoryMib)),
+  });
+}
+
 /** An image reference as a label value: references are too long, and hold characters labels refuse. */
 export function imageFingerprint(image: string): string {
   return createHash("sha256").update(image).digest("hex").slice(0, 16);
@@ -138,6 +156,11 @@ export type RuntimeLabels = OwnerLabels & {
   org_id: string;
   cpu: string;
   memory: string;
+  /** The size of the machine its pool was given. */
+  pool_cpu: string;
+  pool_memory_mib: string;
+  /** Chrome's language, or `off`. */
+  browser: string;
   creation: string;
   image: string;
   daemon_token: string;
@@ -152,6 +175,9 @@ export function runtimeLabels(spec: RuntimeSpec, origin: RuntimeOrigin): Runtime
     org_id: spec.machine.orgId,
     cpu: resource.cpu,
     memory: resource.memory,
+    pool_cpu: String(spec.machine.cpu),
+    pool_memory_mib: String(spec.machine.memoryMib),
+    browser: spec.browserLanguage ?? "off",
     creation: origin.creation,
     image: imageFingerprint(origin.image),
     daemon_token: daemonTokenFingerprint(origin.token),
@@ -163,10 +189,19 @@ export function runtimeResource(spec: Pick<RuntimeSpec, "cpu" | "memoryMib">): S
   return { cpu: String(spec.cpu), memory: `${spec.memoryMib}Mi` };
 }
 
-/** Whether a container is the one these labels would create: every label the same, its creation aside. */
-export function runtimeMatches(found: SandboxLabels | undefined, wanted: SandboxLabels): boolean {
-  return found !== undefined
-    && Object.entries(wanted).every(([name, value]) => name === "creation" || found[name] === value);
+/** The labels that say which pool a container is in. */
+const POOL_LABELS: readonly string[] = ["machine_id", "pool_cpu", "pool_memory_mib"];
+
+/**
+ * Whether a container is the one `wanted` would create: every label the same, its creation aside.
+ * One left in the pool of another machine is compared on everything else.
+ */
+export function runtimeFits(found: SandboxLabels | undefined, wanted: RuntimeLabels): boolean {
+  if (found === undefined) {
+    return false;
+  }
+  const ignored = found.machine_id === wanted.machine_id ? ["creation"] : ["creation", ...POOL_LABELS];
+  return Object.entries(wanted).every(([name, value]) => ignored.includes(name) || found[name] === value);
 }
 
 /** A sandbox listed on `hostId` as the container of an instance or a machine; null for one that is neither. */
@@ -184,6 +219,11 @@ export function runtimeContainer(info: SandboxInfo, hostId: string): RuntimeCont
     creation: labels.creation ?? null,
     running: isRunning(info),
   };
+}
+
+/** Whether the server is still creating the container. */
+export function isStarting(info: SandboxInfo): boolean {
+  return info.status?.state === "Pending";
 }
 
 export function isRunning(info: SandboxInfo): boolean {

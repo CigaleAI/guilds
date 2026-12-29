@@ -26,6 +26,11 @@ What changes for operators:
   subscription, never above its machine's size.
 - An agent can change machine while it works. Each instance moves at its
   next start, and no home is copied or renamed.
+- A change of an agent's browser, its language or its subscription, of
+  the machine's size, or of `SANDBOX_IMAGE` replaces a container once its
+  instance is idle, its open terminal with it. A machine made smaller
+  lowers its limits once every instance started before has stopped
+  ([Resizing](docs/concepts/machines.md#resizing)).
 - A machine that stores the home of an agent that changed machine cannot
   be deleted before that agent.
 - Every instance has the same ports for its own servers, `20000` to
@@ -72,9 +77,9 @@ generates, and 503 when its container stays, for a repeat to finish.
 ([Extension points](docs/architecture/extension-points.md)):
 
 - `ensure(spec, creation)` takes a `RuntimeSpec` and returns
-  `{ sandbox, creation }`. `connectRunning` and `destroy` take a
+  `{ sandbox, creation, machineId }`. `connectRunning` and `destroy` take a
   `RuntimeKey`, and `destroy` returns once the container is gone.
-  `listContainers` and `removeContainer` are new. A provider says which
+  `fits`, `listContainers` and `removeContainer` are new. A provider says which
   machines it could not read (`unreadMachines`), and answers for an
   instance whose host is gone for good as for a stopped one.
 - `sandboxes()` is given `installId`, which every `RunSandboxes` takes.

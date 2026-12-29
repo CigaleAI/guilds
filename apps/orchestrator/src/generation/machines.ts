@@ -34,11 +34,18 @@ export type GenerationSandboxes = {
   workspace?(machineId: string): Promise<MachineWorkspace>;
   cleanup?: WorkerCleanup;
   /**
-   * The instance's running container and the creation it is labelled with: the one that holds the
-   * instance's identity when it is as `spec` describes, else a new one labelled `creation`, made
-   * once the other is gone. Never a second one: it throws when what holds the identity is unknown.
+   * The instance's running container, with the creation and the machine it is labelled with: the
+   * one that holds the instance's identity when it fits `spec`, else a new one labelled
+   * `creation`, made once the other is gone. Never a second one: it throws when what holds the
+   * identity is unknown.
    */
   ensure(spec: RuntimeSpec, creation: string): Promise<StartedRuntime>;
+  /**
+   * Whether the instance's running container is the one `spec` would create: its size, its
+   * browser, the image and the provider's own settings, and its pool's size unless it was left in
+   * the pool of another machine. False when it has none.
+   */
+  fits(spec: RuntimeSpec): Promise<boolean>;
   /** The instance's running container; null when it has none, its host gone for good included. */
   connectRunning(key: RuntimeKey): Promise<SandboxHandle | null>;
   /**
@@ -202,10 +209,10 @@ export class AgentMachines {
   }
 
   /**
-   * The agent's browser settings changed: its idle instances stop now, a busy one once its
-   * generation ends, and Chrome starts with the new settings after that.
+   * The agent's config changed: its idle instances whose container no longer fits it stop now, a
+   * busy one once its generation ends. Each starts again as the config describes.
    */
-  async agentBrowserChanged(agentId: string): Promise<void> {
+  async agentChanged(agentId: string): Promise<void> {
     await this.runtimes.replace({ agentId });
   }
 

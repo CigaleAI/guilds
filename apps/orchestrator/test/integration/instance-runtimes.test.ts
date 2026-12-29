@@ -202,6 +202,23 @@ test("a container left from when machines had one each is removed, and only this
   assert.equal(engine.containers.some((container) => container.id === "sbx_shared"), false);
 });
 
+test("a machine's new size stops an idle instance at once and a generating one when it ends", async () => {
+  assert.deepEqual([await turn(agentId), await turn(second)], [[], []]);
+  hold = deferred<void>();
+  await startRun(second);
+  const resized = await app.inject({
+    method: "PATCH", url: `/api/orgs/org_home/machines/${machineId}`, headers: JSON_OWNER, payload: { box: "code" },
+  });
+  assert.equal(resized.statusCode, 200, resized.body);
+  assert.deepEqual(await running(), [second]);
+  hold.resolve();
+  await idle();
+  for (let attempt = 0; attempt < 200 && (await running()).length > 0; attempt += 1) await sleep(10);
+  assert.deepEqual(await running(), []);
+  assert.deepEqual(await turn(second), []);
+  assert.equal(engine.created.at(-1)?.extensions["opensandbox.extensions.resource-pool-memory-mib"], "4096");
+});
+
 test("a machine whose pool cannot be put in place leaves the instance unavailable, its run saying why", async () => {
   await stop(second);
   engine.refusePools("the cgroup filesystem is read-only");

@@ -17,17 +17,19 @@ import { INSTANCE_PORTS } from "./ports.js";
 import {
   containerOwner,
   isRunning,
+  isStarting,
   LOCAL_HOST,
-  machinePool,
+  poolHolding,
   runtimeContainer,
   runtimeLabels,
-  runtimeMatches,
+  runtimeFits,
   RuntimeOwnershipError,
   runtimeResource,
   type ContainerListing,
   type OwnerLabels,
   type RuntimeContainer,
   type RuntimeKey,
+  type RuntimeLabels,
   type RuntimeSpec,
   type StartedRuntime,
 } from "./runtime.js";
@@ -48,7 +50,6 @@ import {
   type SandboxEndpoint,
   type SandboxHandle,
   type SandboxInfo,
-  type SandboxLabels,
   type SandboxManagerHandle,
 } from "./sdk.js";
 
@@ -249,11 +250,11 @@ function notStopping(refusal: string): string {
   return `its container does not stop${refusal && `: ${refusal}`}`;
 }
 
-/** The instance's one container when its labels are these and it runs or is still starting; null otherwise. */
-function heldContainer(found: readonly SandboxInfo[], labels: SandboxLabels): SandboxInfo | null {
+/** The instance's one container when it is the one these labels would create, running or still starting; null otherwise. */
+function heldContainer(found: readonly SandboxInfo[], labels: RuntimeLabels): SandboxInfo | null {
   const [only, ...others] = found;
-  const settles = only !== undefined && others.length === 0 && runtimeMatches(only.metadata, labels)
-    && (isRunning(only) || only.status?.state === "Pending");
+  const settles = only !== undefined && others.length === 0 && runtimeFits(only.metadata, labels)
+    && (isRunning(only) || isStarting(only));
   return settles ? only : null;
 }
 
@@ -345,21 +346,33 @@ export class RunSandboxes {
     return sdk.Sandbox.connect(id, { connectionConfig: this.instanceConnection(instanceId) });
   }
 
+  /** The labels a container of `spec` made by the start `creation` carries here. */
+  private labelsOf(spec: RuntimeSpec, creation: string): RuntimeLabels {
+    const token = daemonToken(this.config.apiKey, spec.instanceId);
+    return runtimeLabels(spec, { creation, image: this.image, token, owner: this.owner });
+  }
+
+  /** Whether the instance has one container, running, and it is the one `spec` would create, the pool it was left in aside. */
+  async fits(spec: RuntimeSpec): Promise<boolean> {
+    const held = heldContainer(await this.containersOf(spec.instanceId), this.labelsOf(spec, ""));
+    return held !== null && isRunning(held);
+  }
+
   /**
-   * The instance's running container: the one that holds its identity when its labels are the ones
-   * `spec` would give it, else a new one of `creation`, made once the other is gone. The home stays.
-   * Throws `RuntimeOwnershipError` when the identity stays with a container that is neither.
+   * The instance's running container: the one that holds its identity when it fits `spec`, else a
+   * new one of `creation`, made once the other is gone. The home stays. Throws
+   * `RuntimeOwnershipError` when the identity stays with a container that is neither.
    */
   async ensure(spec: RuntimeSpec, creation: string): Promise<StartedRuntime> {
     const { instanceId } = spec;
-    const origin = { creation, image: this.image, token: daemonToken(this.config.apiKey, instanceId), owner: this.owner };
-    const labels = runtimeLabels(spec, origin);
+    const labels = this.labelsOf(spec, creation);
     let reason = "";
     for (let poll = 0; poll < SETTLE_POLLS; poll += 1) {
       const found = await this.containersOf(instanceId);
       const held = heldContainer(found, labels);
       if (held !== null && isRunning(held)) {
-        return { sandbox: await this.connect(held.id, instanceId), creation: held.metadata?.creation ?? creation };
+        const { creation: made = creation, machine_id: machineId = spec.machine.id } = held.metadata ?? {};
+        return { sandbox: await this.connect(held.id, instanceId), creation: made, machineId };
       }
       if (held !== null) {
         reason = "its container is still starting";
@@ -369,7 +382,7 @@ export class RunSandboxes {
         const created = await this.create(spec, labels);
         if (created !== null) {
           await this.readHarnesses(spec.machine.id, created);
-          return { sandbox: created, creation };
+          return { sandbox: created, creation, machineId: spec.machine.id };
         }
         reason = "a container it does not recognise holds its identity";
       }
@@ -395,10 +408,11 @@ export class RunSandboxes {
   }
 
   /** Creates the instance's container; null when another took its identity first. */
-  private async create(spec: RuntimeSpec, labels: SandboxLabels): Promise<SandboxHandle | null> {
+  private async create(spec: RuntimeSpec, labels: RuntimeLabels): Promise<SandboxHandle | null> {
     const sdk = await this.module();
     const { instanceId, homeMachineId } = spec;
     await this.removeShared(spec);
+    const inPool = await listSandboxes(this.requireManager(), { metadata: { machine_id: spec.machine.id } });
     // A worker with a generation makes its own directories.
     const home = this.generation
       ? agentDirectory(this.workspaceRoot, homeMachineId, instanceId)
@@ -410,7 +424,7 @@ export class RunSandboxes {
         metadata: labels,
         resource: runtimeResource(spec),
         volumes: [{ name: "home", host: { path: home }, mountPath: agentHome(instanceId), readOnly: false }],
-        extensions: { sandboxId: instanceId, pool: machinePool(spec.machine) },
+        extensions: { sandboxId: instanceId, pool: poolHolding(spec.machine, inPool) },
         connectionConfig: this.instanceConnection(instanceId),
       });
     } catch (error) {

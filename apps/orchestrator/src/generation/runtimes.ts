@@ -4,7 +4,7 @@
  * created until it is confirmed gone, so a process that stops in between leaves a row the next one
  * settles. Whatever starts, stops, or settles one instance runs alone, in the order it came.
  */
-import type { AgentRow } from "../db/agents.js";
+import { getAgent, type AgentRow } from "../db/agents.js";
 import { listMachineIds } from "../db/machines.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { deleteRuntime, getRuntime, listRuntimes, saveRuntime, type RuntimeRow } from "../db/runtimes.js";
@@ -25,6 +25,7 @@ const RECONCILE_INTERVAL_MS = 60_000;
 
 /** The db/ functions the instances' containers are recorded through. */
 export type InstanceRuntimesDatabase = {
+  getAgent: BoundQuery<typeof getAgent>;
   getRuntime: BoundQuery<typeof getRuntime>;
   listRuntimes: BoundQuery<typeof listRuntimes>;
   saveRuntime: BoundQuery<typeof saveRuntime>;
@@ -35,6 +36,7 @@ export type InstanceRuntimesDatabase = {
 /** The db/ functions the instances' containers are recorded through, on `db`. */
 export function instanceRuntimesDatabase(db: Queryable): InstanceRuntimesDatabase {
   return {
+    getAgent: bindQuery(db, getAgent),
     getRuntime: bindQuery(db, getRuntime),
     listRuntimes: bindQuery(db, listRuntimes),
     saveRuntime: bindQuery(db, saveRuntime),
@@ -46,7 +48,7 @@ export function instanceRuntimesDatabase(db: Queryable): InstanceRuntimesDatabas
 /** What the instances' containers are run with. */
 export type InstanceRuntimesServices = {
   db: InstanceRuntimesDatabase;
-  sandboxes: Pick<GenerationSandboxes, "ensure" | "connectRunning" | "destroy" | "listContainers" | "removeContainer">;
+  sandboxes: Pick<GenerationSandboxes, "ensure" | "fits" | "connectRunning" | "destroy" | "listContainers" | "removeContainer">;
   generations: Pick<ActiveGenerations, "isInstanceClaimed" | "withLifecycle">;
 };
 
@@ -79,6 +81,7 @@ export function runtimeSpec(agent: AgentRow): RuntimeSpec {
     homeMachineId: agent.home_machine_id,
     cpu: ceiling.cpu,
     memoryMib: ceiling.memory_mib,
+    browserLanguage: agent.config.browser ? agent.config.browser_language : null,
   };
 }
 
@@ -96,8 +99,6 @@ export class InstanceRuntimes {
   private readonly sandboxes: InstanceRuntimesServices["sandboxes"];
   private readonly generations: InstanceRuntimesServices["generations"];
   private readonly locks = new KeyedLock();
-  /** Instances whose container no longer fits a change made while they generated. */
-  private readonly stale = new Set<string>();
 
   constructor(services: InstanceRuntimesServices, idleTimeoutMs: number) {
     this.db = services.db;
@@ -107,55 +108,41 @@ export class InstanceRuntimes {
   }
 
   /**
-   * The instance's container, running: the one it has, else a new one. One that no longer fits
-   * the instance's size or image is replaced; one in the pool of the machine the agent left is
-   * kept until it stops. A start that does not go through leaves the container `unknown`, for the
-   * next start or reconciliation to settle.
+   * The instance's container, running: the one it has when it still fits the instance, in the pool
+   * of the machine its agent left too, else a new one in its machine's pool. A start that does not
+   * go through leaves the container `unknown`, for the next start or reconciliation to settle.
    */
   async start(agent: AgentRow): Promise<SandboxHandle> {
     return this.locks.run(agent.instance_id, () => this.startLocked(agent));
   }
 
   private async startLocked(agent: AgentRow): Promise<SandboxHandle> {
-    const row = await this.db.getRuntime(agent.instance_id);
-    const kept = row !== null && row.machine_id !== agent.machine_id ? await this.leftRunning(row) : null;
-    if (kept !== null) {
-      return kept;
-    }
-    const runtime = await this.recordStart(agent, row);
+    const spec = runtimeSpec(agent);
+    const recorded = await this.recordStart(agent, spec);
     try {
-      const { sandbox, creation } = await this.sandboxes.ensure(runtimeSpec(agent), runtime.creation);
-      await this.db.saveRuntime({ ...runtime, state: "running", creation });
-      this.stale.delete(agent.instance_id);
+      const { sandbox, creation, machineId } = await this.sandboxes.ensure(spec, recorded.creation);
+      await this.db.saveRuntime({ ...recorded, machine_id: machineId, state: "running", creation });
       return sandbox;
     } catch (error) {
-      await this.db.saveRuntime({ ...runtime, state: "unknown" });
+      await this.db.saveRuntime({ ...recorded, state: "unknown" });
       throw error;
     }
   }
 
   /**
-   * Removes the container `row` records when it is in another machine's pool or a change made it
-   * stale, and records the start, a running container left as it is. Returns what is recorded.
+   * What the start is recorded as: the row of a running container that still fits, as it is, and
+   * otherwise a `starting` one, its `creation` new, written before the container is created.
    */
-  private async recordStart(agent: AgentRow, row: RuntimeRow | null): Promise<Omit<RuntimeRow, "state" | "agent_id">> {
-    const { instance_id: instanceId, machine_id: machineId } = agent;
-    const moved = row !== null && row.machine_id !== machineId;
-    if (row !== null && (moved || this.stale.has(instanceId))) {
-      await this.sandboxes.destroy({ instanceId, machineId: row.machine_id });
+  private async recordStart(agent: AgentRow, spec: RuntimeSpec): Promise<Omit<RuntimeRow, "agent_id">> {
+    const row = await this.db.getRuntime(agent.instance_id);
+    if (row?.state === "running" && (await this.sandboxes.fits(spec))) {
+      return row;
     }
-    const runtime = { instance_id: instanceId, machine_id: machineId, creation: row?.creation ?? newId("rt") };
-    if (row?.state !== "running" || moved) {
-      await this.db.saveRuntime({ ...runtime, state: "starting" });
-    }
-    return runtime;
-  }
-
-  /** The container in the pool of the machine the agent left, when it still runs and no change made it stale. */
-  private async leftRunning(row: RuntimeRow): Promise<SandboxHandle | null> {
-    return row.state !== "running" || this.stale.has(row.instance_id)
-      ? null
-      : this.sandboxes.connectRunning({ instanceId: row.instance_id, machineId: row.machine_id });
+    const starting = {
+      instance_id: agent.instance_id, machine_id: agent.machine_id, state: "starting" as const, creation: newId("rt"),
+    };
+    await this.db.saveRuntime(starting);
+    return starting;
   }
 
   /** The instance's container as it runs; null for a stopped instance. */
@@ -179,12 +166,16 @@ export class InstanceRuntimes {
   async stopUnlessClaimed(instanceId: string): Promise<OperationFailure | null> {
     return this.locks.run(instanceId, async () => {
       const row = isInstanceId(instanceId) ? await this.db.getRuntime(instanceId) : null;
-      // Read last: a generation that claims the instance from here on starts its container after this stop.
-      if (row === null || this.generations.isInstanceClaimed(instanceId)) {
-        return null;
-      }
-      return this.stopLocked({ agentId: row.agent_id, instanceId: row.instance_id, machineId: row.machine_id }, row);
+      return row === null ? null : this.stopIdle(row);
     });
+  }
+
+  /** Stops the instance `row` records unless it is claimed, its lock held by the caller. */
+  private async stopIdle(row: RuntimeRow): Promise<OperationFailure | null> {
+    // Read last: a generation that claims the instance from here on starts its container after this stop.
+    return this.generations.isInstanceClaimed(row.instance_id)
+      ? null
+      : this.stopLocked({ agentId: row.agent_id, instanceId: row.instance_id, machineId: row.machine_id }, row);
   }
 
   private async stopLocked(seat: RuntimeSeat, row: RuntimeRow | null): Promise<OperationFailure | null> {
@@ -207,26 +198,53 @@ export class InstanceRuntimes {
       };
     }
     await this.db.deleteRuntime(instanceId);
-    this.stale.delete(instanceId);
     return null;
   }
 
-  /** Stops the running instances of a machine, or of an agent, that a change no longer fits. */
+  /** Stops the idle instances of a machine, or of an agent, whose container a change no longer fits. */
   async replace(changed: RuntimeChange): Promise<void> {
     const rows = (await this.db.listRuntimes()).filter((row) =>
       "machineId" in changed ? row.machine_id === changed.machineId : row.agent_id === changed.agentId);
     for (const { instance_id: instanceId } of rows) {
-      this.stale.add(instanceId);
-      logOperationFailure(await this.stopUnlessClaimed(instanceId));
+      logOperationFailure(await this.stopOutdated(instanceId));
     }
   }
 
-  /** An instance whose generation ended: it stops when a change meanwhile no longer fits it, and counts down to its idle stop otherwise. */
+  /** Stops every idle instance whose container no longer fits it, on the hosts that can be read. */
+  async stopAllOutdated(): Promise<void> {
+    const { unreadMachines } = await this.sandboxes.listContainers();
+    for (const row of await this.db.listRuntimes()) {
+      if (!unreadMachines.includes(row.machine_id)) {
+        logOperationFailure(await this.stopOutdated(row.instance_id));
+      }
+    }
+  }
+
+  /**
+   * Stops the instance when its running container is not the one its agent, its machine and the
+   * provider's settings would give it now, unless it is claimed. Returns the failure of a check or
+   * a stop that did not go through.
+   */
+  private async stopOutdated(instanceId: InstanceId): Promise<OperationFailure | null> {
+    try {
+      return await this.locks.run(instanceId, async () => {
+        const row = await this.db.getRuntime(instanceId);
+        const agent = row?.state === "running" ? await this.db.getAgent(row.agent_id, instanceId) : null;
+        if (row === null || agent === null || (await this.sandboxes.fits(runtimeSpec(agent)))) {
+          return null;
+        }
+        return this.stopIdle(row);
+      });
+    } catch (error) {
+      return { message: "instance check failed", fields: { instance_id: instanceId, operation: "instance.check" }, error };
+    }
+  }
+
+  /** An instance whose generation ended counts down to its idle stop, and stops at once when a change meanwhile no longer fits it. */
   release(agentId: string, instanceId: string): void {
-    if (this.stale.has(instanceId)) {
-      void this.stopUnlessClaimed(instanceId).then(logOperationFailure);
-    } else {
-      this.armIdle(agentId, instanceId);
+    this.armIdle(agentId, instanceId);
+    if (isInstanceId(instanceId)) {
+      void this.stopOutdated(instanceId).then(logOperationFailure);
     }
   }
 
@@ -338,10 +356,14 @@ export class InstanceRuntimes {
   }
 }
 
-/** Reconciles the containers; returns the failure that stopped it. */
-async function reconcileOnce(runtimes: Pick<InstanceRuntimes, "reconcile">): Promise<OperationFailure | null> {
+/** What is run again and again: the settling of the containers, then the stop of those that no longer fit. */
+type ReconciledRuntimes = Pick<InstanceRuntimes, "reconcile" | "stopAllOutdated">;
+
+/** Settles the containers and stops those that no longer fit; returns the failure that stopped it. */
+async function reconcileOnce(runtimes: ReconciledRuntimes): Promise<OperationFailure | null> {
   try {
     await runtimes.reconcile();
+    await runtimes.stopAllOutdated();
     return null;
   } catch (error) {
     return { message: "instance reconciliation failed", fields: { operation: "instance.reconcile" }, error };
@@ -350,7 +372,7 @@ async function reconcileOnce(runtimes: Pick<InstanceRuntimes, "reconcile">): Pro
 
 /** Reconciles the containers again and again, until the returned function stops it and the pass under way ends. */
 export function startReconciling(
-  runtimes: Pick<InstanceRuntimes, "reconcile">,
+  runtimes: ReconciledRuntimes,
   intervalMs: number = RECONCILE_INTERVAL_MS,
 ): () => Promise<void> {
   let stopped = false;

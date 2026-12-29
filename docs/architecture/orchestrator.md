@@ -951,6 +951,11 @@ and compares them with the rows:
 | A row without its container | the row is removed: the instance is stopped |
 | A row whose machine is on a host that could not be read | left as it is, whatever its state |
 
+The pass every minute then stops each instance that does not generate
+and whose container no longer
+[fits it](../concepts/machines.md#the-container). Startup does not: a turn
+the restart cut off is first read from its container.
+
 A running instance no generation has gets an idle timer. Startup fails
 when the containers cannot be listed, or when one that names no instance
 cannot be removed: it mounts every home of its machine.

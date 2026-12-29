@@ -672,15 +672,18 @@ describe("generation", { concurrency: 1 }, () => {
 
   test("machine_change_stops_an_idle_instance_and_waits_for_a_busy_one", async () => {
     const sandboxes = new FakeSandboxes();
-    const loop = makeLoop(new FakeDB({}), {}, tempDir("guilds-gen-"), sandboxes);
+    const db = new FakeDB({});
+    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes);
     await loop.runtimes.start(agentRow());
+    db.agent = agentRow({ machine_box: "code" });
     await loop.machines.machineChanged("mach_2");
     assert.deepEqual(sandboxes.destroyed, [], "another machine's change stops nothing");
     await loop.machines.machineChanged("mach_1");
     assert.deepEqual(sandboxes.destroyed, ["a_1"]);
 
-    await loop.runtimes.start(agentRow());
+    await loop.runtimes.start(agentRow({ machine_box: "code" }));
     await loop.beginGeneration("r_1", "a_1");
+    db.agent = agentRow();
     await loop.machines.machineChanged("mach_1");
     assert.deepEqual(sandboxes.destroyed, ["a_1"], "a busy instance keeps its container");
     loop.endGeneration("r_1");
@@ -1867,10 +1870,12 @@ describe("generation", { concurrency: 1 }, () => {
 
   test("a_browser_settings_change_stops_the_agents_instances_alone", async () => {
     const sandboxes = new FakeSandboxes();
-    const loop = makeLoop(new FakeDB({}), {}, tempDir("guilds-gen-"), sandboxes);
+    const db = new FakeDB({});
+    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes);
     await loop.runtimes.start(agentRow());
     await loop.runtimes.start(agentRow({ id: "a_2", instance_id: asInstanceId("a_2") }));
-    await loop.machines.agentBrowserChanged("a_1");
+    db.agent = agentRow({ config: { ...AGENT_CONFIG, browser: true, browser_language: "fr-FR" } });
+    await loop.machines.agentChanged("a_1");
     assert.deepEqual(sandboxes.destroyed, ["a_1"]);
   });
 
@@ -2074,6 +2079,7 @@ describe("generation", { concurrency: 1 }, () => {
       homeMachineId: "mach_1",
       cpu: 1,
       memoryMib: 2048,
+      browserLanguage: "en-US",
     }]);
     loop.runtimes.cancelTimers();
   });
@@ -2138,7 +2144,7 @@ describe("generation", { concurrency: 1 }, () => {
     Object.assign(db.agent, { config: { ...AGENT_CONFIG, browser: true }, instance_id: asInstanceId("ins_2"), instance_ordinal: 2 });
     const sandboxes = new FakeSandboxes();
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 5 * 60 * 1000 });
-    await loop.runtimes.start(agentRow({ instance_id: asInstanceId("ins_2") }));
+    await loop.runtimes.start(agentRow({ instance_id: asInstanceId("ins_2"), config: { ...AGENT_CONFIG, browser: true } }));
     sandboxes.created = [];
     const unlock = await loop.generations.lockLifecycle("a_1", "exclusive");
     return { db, sandboxes, loop, unlock };

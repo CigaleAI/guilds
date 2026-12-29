@@ -7,22 +7,38 @@ import { sleep } from "../../src/lib/event.js";
 import { asInstanceId } from "../../src/lib/instance-ids.js";
 import { OPEN_POLICY } from "../../src/policy/index.js";
 import { SandboxError } from "../../src/sandbox/sdk.js";
+import type { AgentRow } from "../../src/db/agents.js";
 import { FakeRuntimeRows } from "../helpers/containers.js";
-import { agentRow, FakeSandboxes, QUIET_LIFECYCLE } from "../helpers/generation.js";
+import { agentRow, deferred, FakeSandboxes, QUIET_LIFECYCLE } from "../helpers/generation.js";
 import { runtimeOf, SandboxEngine } from "../helpers/sandbox-engine.js";
 
 const AGENT = agentRow();
 const SEAT = { agentId: "a_1", instanceId: AGENT.instance_id, machineId: "mach_1" };
 const CLAIM: InstanceRef = { agentId: "a_1", instanceId: "a_1", guildId: "guild_1" };
 
+/** The rows of instances whose agents are read as `agents` has them now, by instance id. */
+class InstanceRows extends FakeRuntimeRows {
+  agents = new Map<string, AgentRow>([["a_1", AGENT]]);
+
+  async getAgent(_agentId: string, instanceId?: string | null): Promise<AgentRow | null> {
+    return this.agents.get(instanceId ?? "") ?? null;
+  }
+}
+
 /** The instances' containers on `sandboxes`, over rows that a second set shares as after a restart. */
-function runtimesOn(sandboxes: ConstructorParameters<typeof InstanceRuntimes>[0]["sandboxes"], idleTimeoutMs = 0, db = new FakeRuntimeRows()) {
+function runtimesOn(sandboxes: ConstructorParameters<typeof InstanceRuntimes>[0]["sandboxes"], idleTimeoutMs = 0, db = new InstanceRows()) {
   const generations = new ActiveGenerations(
     { ...QUIET_LIFECYCLE, getAgent: async () => AGENT, getOpenBlockingIssue: async () => null } as never,
     new AdmissionCoordinator(),
     OPEN_POLICY,
   );
   return { db, generations, runtimes: new InstanceRuntimes({ db, sandboxes, generations }, idleTimeoutMs) };
+}
+
+/** Waits until `holds`, for a second at most. */
+async function until(holds: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 200 && !holds(); attempt += 1) await sleep(5);
+  assert.ok(holds());
 }
 
 const stateOf = (db: FakeRuntimeRows) => db.runtimes.get("a_1")?.state ?? "stopped";
@@ -166,6 +182,85 @@ test("an instance whose host is gone for good is stopped, its container gone wit
   assert.equal(stateOf(db), "stopped");
 });
 
+test("an agent that changed machine keeps its container while it fits, and gets one of its new size when it does not", async () => {
+  const engine = new SandboxEngine();
+  const { db, runtimes } = runtimesOn(await engine.provider());
+  await runtimes.start(AGENT);
+  await runtimes.start(agentRow({ machine_id: "mach_2", machine_box: "code" }));
+  assert.deepEqual([engine.created.length, db.runtimes.get("a_1")?.machine_id], [1, "mach_1"]);
+  // A subscription agent's ceiling is that of a code machine.
+  const config = { ...AGENT.config, model: null, harness: "codex" as const };
+  await runtimes.start(agentRow({ machine_id: "mach_2", machine_box: "code", config }));
+  assert.deepEqual(engine.created.map((created) => [created.metadata.machine_id, created.resource.memory]), [
+    ["mach_1", "2048Mi"], ["mach_2", "4096Mi"],
+  ]);
+  assert.equal(db.runtimes.get("a_1")?.machine_id, "mach_2");
+});
+
+test("a start that makes a container records a creation of its own first, and one that keeps it changes nothing", async () => {
+  const engine = new SandboxEngine();
+  const { db, runtimes } = runtimesOn(await engine.provider());
+  await runtimes.start(AGENT);
+  const first = db.runtimes.get("a_1");
+  await runtimes.start(AGENT);
+  assert.deepEqual(db.runtimes.get("a_1"), first);
+  const seen: Array<string | undefined> = [];
+  const save = db.saveRuntime.bind(db);
+  db.saveRuntime = async (row) => {
+    seen.push(`${row.state} ${row.creation}`);
+    return save(row);
+  };
+  await runtimes.start(agentRow({ machine_box: "code" }));
+  const creation = engine.created.at(-1)?.metadata.creation;
+  assert.notEqual(creation, first?.creation);
+  assert.deepEqual(seen, [`starting ${creation}`, `running ${creation}`]);
+});
+
+test("a change that lands while a busy instance starts replaces its container once its generation ends", async () => {
+  const engine = new SandboxEngine();
+  const provider = await engine.provider();
+  const { db, generations, runtimes } = runtimesOn(provider);
+  const claim = generations.claim([CLAIM], "r_1");
+  assert.ok(claim);
+  const [entered, gate] = [deferred<void>(), deferred<void>()];
+  const ensure = provider.ensure.bind(provider);
+  provider.ensure = async (...args) => {
+    entered.resolve();
+    await gate.promise;
+    return ensure(...args);
+  };
+  const starting = runtimes.start(AGENT);
+  await entered.promise;
+  db.agents.set("a_1", agentRow({ config: { ...AGENT.config, browser: true, browser_language: "fr-FR" } }));
+  const changing = runtimes.replace({ agentId: "a_1" });
+  gate.resolve();
+  await Promise.all([starting, changing]);
+  assert.equal(engine.containers.length, 1, "it still generates");
+  generations.release(claim);
+  runtimes.release("a_1", "a_1");
+  await until(() => engine.containers.length === 0);
+});
+
+test("a container that no longer fits its instance stops once idle, after a restart too", async () => {
+  const engine = new SandboxEngine();
+  const { db, runtimes } = runtimesOn(await engine.provider());
+  await runtimes.start(AGENT);
+  const restarted = runtimesOn(await engine.provider(), 0, db).runtimes;
+  await restarted.reconcile();
+  await restarted.stopAllOutdated();
+  assert.equal(engine.containers.length, 1);
+  db.agents.set("a_1", agentRow({ config: { ...AGENT.config, browser_optimized: true } }));
+  await restarted.stopAllOutdated();
+  assert.equal(engine.containers.length, 1, "a setting no container is made from stops nothing");
+  db.agents.set("a_1", agentRow({ config: { ...AGENT.config, browser: true } }));
+  await restarted.stopAllOutdated();
+  assert.deepEqual([engine.containers, stateOf(db)], [[], "stopped"]);
+
+  await restarted.start(AGENT);
+  await runtimesOn(await engine.provider({ image: "agent-runtime:next" }), 0, db).runtimes.stopAllOutdated();
+  assert.deepEqual(engine.containers, [], "the image changed");
+});
+
 test("containers are reconciled again and again until it is stopped, past a pass that fails", async () => {
   let passes = 0;
   const stop = startReconciling({
@@ -175,6 +270,7 @@ test("containers are reconciled again and again until it is stopped, past a pass
         throw new SandboxError("provider unavailable");
       }
     },
+    stopAllOutdated: async () => undefined,
   }, 5);
   while (passes < 3) await sleep(5);
   await stop();

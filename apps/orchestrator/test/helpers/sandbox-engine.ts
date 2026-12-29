@@ -18,6 +18,7 @@ export function runtimeOf(instanceId: string, machine: MachineSpec = STANDARD): 
     homeMachineId: machine.id,
     cpu: machine.cpu,
     memoryMib: machine.memoryMib,
+    browserLanguage: null,
   };
 }
 

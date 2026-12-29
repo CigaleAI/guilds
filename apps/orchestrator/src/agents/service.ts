@@ -75,7 +75,7 @@ export type AgentServices = {
   /** The generation loop that runs the agents; absent on a box without one. */
   generation:
     | (Pick<GenerationLoop, "isDeletingGuild" | "isAgentBusy" | "deleteAgent"> & {
-        machines: Pick<AgentMachines, "assignMachine" | "agentBrowserChanged">;
+        machines: Pick<AgentMachines, "assignMachine" | "agentChanged">;
         instances?: Pick<InstanceLifecycle, "add" | "remove" | "copyLogins" | "stop">;
         generations?: Pick<ActiveGenerations, "isInstanceBusy">;
       })
@@ -480,8 +480,8 @@ async function moveAgentNotes(
  * agent-optimized browser turned on, or given another browser model, must be ready, while an edit
  * that leaves both alone saves without the check; a repository newly picked is one the agent can
  * use; a browser switched on, or a move onto a subscription, is within the policy's caps; a rename waits while the agent generates and moves its notes folder; a
- * machine the config needs or the patch names moves the agent there. A browser switched off, or on
- * a new language, restarts; switching the agent-optimized browser does not. Only a guild admin
+ * machine the config needs or the patch names moves the agent there. An idle instance whose container
+ * the config no longer fits stops, and a busy one once its generation ends. Only a guild admin
  * changes its tool-result turns.
  */
 export async function reconfigureAgent(
@@ -519,11 +519,7 @@ export async function reconfigureAgent(
   if (renamed !== null) {
     await moveAgentNotes(services, agent, config, renamed);
   }
-  const browserOff = Boolean(previous.browser) && !config.browser;
-  const newLanguage = config.browser && previous.browser_language !== config.browser_language;
-  if ((browserOff || newLanguage) && services.generation) {
-    await services.generation.machines.agentBrowserChanged(agent.id);
-  }
+  await services.generation?.machines.agentChanged(agent.id);
   return reloadAgent(services.db, agent.id);
 }
 

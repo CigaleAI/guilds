@@ -68,6 +68,7 @@ test(
     });
     const state = { deleting: false, busy: false };
     const calls: string[] = [];
+    const changed: string[] = [];
     const services: AgentServices = {
       db,
       notes,
@@ -84,8 +85,8 @@ test(
           assignMachine: async (agentId, machineId) => {
             calls.push(`move ${agentId} ${machineId}`);
           },
-          agentBrowserChanged: async (agentId) => {
-            calls.push(`browser ${agentId}`);
+          agentChanged: async (agentId) => {
+            changed.push(agentId);
           },
         },
       },
@@ -171,7 +172,7 @@ test(
       assert.deepEqual(
         calls,
         [],
-        "an agent that keeps its machine and browser is neither moved nor restarted",
+        "an agent that keeps its machine is not moved",
       );
 
       setInstanceKeys(storeKeys({ "system-one": { api_key: "ts-key" } }));
@@ -181,13 +182,13 @@ test(
       assert.equal(switched.config.browser_model, TEST_MODEL);
       await reconfigureAgent(services, switched, "user_operator", unchanged);
       clearInstanceKeys();
-      assert.deepEqual(calls, [], "switching the agent-optimized browser on or off keeps Chrome running");
 
+      changed.length = 0;
       await reconfigureAgent(services, renamed, "user_operator", {
         ...unchanged,
         config: { model: TEST_MODEL, browser: false },
       });
-      assert.deepEqual(calls, [`browser ${agent.id}`], "a browser switched off restarts");
+      assert.deepEqual([calls, changed], [[], [agent.id]], "a saved config has the agent's containers checked against it");
 
       const machine = await app.inject({
         method: "POST",
