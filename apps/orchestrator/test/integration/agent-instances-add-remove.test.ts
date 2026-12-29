@@ -399,3 +399,41 @@ test("a machine's slot cap counts instances", async () => {
   )).rows[0]?.count ?? 0;
   await assert.rejects(lifecycle.add(agentId, 2, { maxInstancesPerAgent: 3, maxPerMachine: seated }), refusal(409, /machine is full/));
 });
+
+test("an add whose home cannot be made is discarded, and a repeat at its ordinal adds it", async () => {
+  const { agentId, lifecycle, machines } = await setup(false);
+  const prepare = machines.prepareInstanceHome.bind(machines);
+  machines.prepareInstanceHome = async () => {
+    throw new Error("worker unreachable");
+  };
+  await assert.rejects(lifecycle.add(agentId, 2, CAPS), /worker unreachable/);
+  assert.deepEqual((await listInstances(database.pool, agentId)).map((instance) => instance.ordinal), [1]);
+  machines.prepareInstanceHome = prepare;
+  const added = await lifecycle.add(agentId, 2, CAPS);
+  assert.equal(added.state, "ready");
+  assert.deepEqual(
+    (await listInstances(database.pool, agentId)).map((instance) => [instance.ordinal, instance.state]),
+    [[1, "ready"], [2, "ready"]],
+  );
+});
+
+test("an add whose discard fails too stays provisioning, and a removal takes it", async () => {
+  const { agentId, lifecycle, machines } = await setup(false);
+  const removeHome = machines.removeInstanceHome.bind(machines);
+  machines.prepareInstanceHome = async () => {
+    throw new Error("worker unreachable");
+  };
+  machines.removeInstanceHome = async () => ({
+    message: "home removal failed",
+    fields: { agent_id: agentId, operation: "home.remove" },
+    error: new Error("worker unreachable"),
+  });
+  const lines = await captureLogLines(() => assert.rejects(lifecycle.add(agentId, 2, CAPS), /worker unreachable/));
+  assert.deepEqual(lines.filter((line) => line.operation === "home.remove").map((line) => line.agent_id), [agentId]);
+  const left = await listInstances(database.pool, agentId);
+  assert.deepEqual(left.map((instance) => [instance.ordinal, instance.state]), [[1, "ready"], [2, "provisioning"]]);
+  await assert.rejects(lifecycle.add(agentId, 2, CAPS), refusal(409, /ordinal is taken/));
+  machines.removeInstanceHome = removeHome;
+  await lifecycle.remove(agentId, left[1]?.id ?? "");
+  assert.deepEqual((await listInstances(database.pool, agentId)).map((instance) => instance.ordinal), [1]);
+});

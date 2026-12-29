@@ -301,6 +301,19 @@ test("capacity and unknown server are mechanical errors", () => {
   assert.ok(unknown.some((item) => item.code === "server.unknown"));
 });
 
+test("a recipe's agents are counted by their instances against the room left", () => {
+  const recipe = parseRecipe(linkedInNotionRecipe());
+  const roles = recipe.roles.length;
+  const [first, ...rest] = recipe.roles;
+  assert.ok(first);
+  const doubled = { ...recipe, roles: [{ ...first, instances: 2 }, ...rest] };
+  const room = { ...ctx, maxInstancesPerAgent: 2 };
+  const needed = (remainingAgents: number) =>
+    validateRecipe(doubled, { ...room, remainingAgents }).filter((item) => item.code === "capacity.agents");
+  assert.deepEqual(needed(roles + 1), []);
+  assert.deepEqual(needed(roles).map((item) => item.message), [`recipe needs ${roles + 1} agents; ${roles} remaining`]);
+});
+
 test("empty task is derived when focus exists, and unreviewed fields do not block apply", () => {
   const husk = parseRecipe(huskLeadMatcherRecipe(builderAuthor()));
   const findings = validateRecipe(husk, { ...ctx, publishedServers: new Set(["notion", "cigale"]) });

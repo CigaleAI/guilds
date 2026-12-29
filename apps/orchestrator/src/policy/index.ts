@@ -7,6 +7,7 @@ import {
 } from "../db/orgs.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
 import { modelSourceOf, type AgentConfig, type CoachRunLimits } from "../db/schema/index.js";
+import { MAX_INSTANCES_PER_AGENT } from "../db/instances.js";
 import { countMachineAgents } from "../db/machines.js";
 import { claimMonthlyStudioBuilderRun } from "../db/usage.js";
 
@@ -24,15 +25,18 @@ export const COACH_RUN_LIMITS: Record<CoachKind, CoachRunLimits> = {
 export type OrgLimits = {
   /** What sets them, as a refusal names it: "plan limit reached: agents". */
   source: string;
+  /** Instances, every agent's counted: an agent with one instance counts once. */
   maxAgents: number | null;
+  /** Instances of the agents with Browser on. */
   maxBrowserAgents: number | null;
+  /** Instances of the subscription agents. */
   maxSubscriptionAgents: number | null;
   /** Machines the organisation runs its agents on. */
   maxMachines: number | null;
   /** Instances on one machine, every agent's counted; core's own ceiling of 32 still holds above it. */
   maxAgentsPerMachine: number | null;
-  /** Instances of one agent; 1 when left out, and never above the schema's ceiling of 8. */
-  maxInstancesPerAgent?: number;
+  /** Instances of one agent; 1 when left out, null for as many as the schema's ceiling of 8, and never above it. */
+  maxInstancesPerAgent?: number | null;
   maxGuilds: number | null;
   maxConcurrentRuns: number | null;
   /** Studio and Builder generations a month, counted together. */
@@ -91,6 +95,15 @@ export const UNLIMITED: OrgLimits = {
   monthlyConnectorCalls: {},
   coach: COACH_RUN_LIMITS,
 };
+
+/** How many instances the limits let one agent have: one when unsaid, core's ceiling when uncapped, and never above it. */
+export function instancesPerAgent(limits: Pick<OrgLimits, "maxInstancesPerAgent">): number {
+  const max = limits.maxInstancesPerAgent;
+  if (max === undefined) {
+    return 1;
+  }
+  return max === null ? MAX_INSTANCES_PER_AGENT : Math.min(max, MAX_INSTANCES_PER_AGENT);
+}
 
 /** Core's policy: nothing is capped and every organisation may work. */
 export const OPEN_POLICY: OrgPolicy = {
@@ -170,10 +183,13 @@ export function remaining(limit: number | null, count: number): number | null {
   return limit === null ? null : Math.max(0, limit - count);
 }
 
-/** The agents a create adds, and how many of them have Browser on and count as subscription agents. */
+/**
+ * The instances a write adds, every agent's counted, and how many of them belong to an agent with
+ * Browser on and to a subscription agent. A new agent adds one; so does each instance added to it.
+ */
 export type AddedAgents = { agents: number; browserAgents: number; subscriptionAgents: number };
 
-/** The settings of a new agent its caps are checked by. */
+/** The settings of an agent the caps of a new instance of it, its first included, are checked by. */
 export type CappedAgentConfig = Pick<AgentConfig, "browser" | "model">;
 
 export async function assertCanCreateAgents(
@@ -212,6 +228,7 @@ export async function assertCanCreateAgentsThrough(
   }
 }
 
+/** `maxAgents`, `maxBrowserAgents` and `maxSubscriptionAgents` hold one more instance of an agent with `config`: a new agent, or an instance added to one. */
 export async function assertCanCreateAgent(
   policy: OrgPolicy,
   db: Queryable,
@@ -296,13 +313,14 @@ export async function assertCanCreateGuildThrough(policy: OrgPolicy, counts: Org
   }
 }
 
+/** Switching Browser on for an agent takes one more of the organisation's browser agents for each of its `instances`. */
 export async function assertCanEnableBrowser(
   policy: OrgPolicy,
   db: Queryable,
   orgId: string,
-  alreadyBrowser: boolean,
+  instances: number,
 ): Promise<void> {
-  await assertCanEnableBrowserThrough(policy, orgCounts(db), orgId, alreadyBrowser);
+  await assertCanEnableBrowserThrough(policy, orgCounts(db), orgId, instances);
 }
 
 /** `assertCanEnableBrowser` through `counts`, the dependencies object a unit test fakes. */
@@ -310,26 +328,39 @@ export async function assertCanEnableBrowserThrough(
   policy: OrgPolicy,
   counts: OrgCounts,
   orgId: string,
-  alreadyBrowser: boolean,
+  instances: number,
 ): Promise<void> {
-  if (alreadyBrowser) {
-    return;
-  }
   const limits = await executionLimits(policy, orgId);
-  if (limits.maxBrowserAgents !== null && (await counts.countOrgBrowserAgents(orgId)) >= limits.maxBrowserAgents) {
+  if (
+    limits.maxBrowserAgents !== null &&
+    (await counts.countOrgBrowserAgents(orgId)) + instances > limits.maxBrowserAgents
+  ) {
     throw new LimitError(limits.source, "browser-enabled agents");
   }
 }
 
-/** Moving an existing agent onto a subscription takes one more of the organisation's subscription agents. */
-export async function assertCanAddSubscriptionAgent(policy: OrgPolicy, db: Queryable, orgId: string): Promise<void> {
-  await assertCanAddSubscriptionAgentThrough(policy, orgCounts(db), orgId);
+/** Moving an agent onto a subscription takes one more of the organisation's subscription agents for each of its `instances`. */
+export async function assertCanAddSubscriptionAgent(
+  policy: OrgPolicy,
+  db: Queryable,
+  orgId: string,
+  instances: number,
+): Promise<void> {
+  await assertCanAddSubscriptionAgentThrough(policy, orgCounts(db), orgId, instances);
 }
 
 /** `assertCanAddSubscriptionAgent` through `counts`, the dependencies object a unit test fakes. */
-export async function assertCanAddSubscriptionAgentThrough(policy: OrgPolicy, counts: OrgCounts, orgId: string): Promise<void> {
+export async function assertCanAddSubscriptionAgentThrough(
+  policy: OrgPolicy,
+  counts: OrgCounts,
+  orgId: string,
+  instances: number,
+): Promise<void> {
   const limits = await executionLimits(policy, orgId);
-  if (limits.maxSubscriptionAgents !== null && (await counts.countOrgSubscriptionAgents(orgId)) >= limits.maxSubscriptionAgents) {
+  if (
+    limits.maxSubscriptionAgents !== null &&
+    (await counts.countOrgSubscriptionAgents(orgId)) + instances > limits.maxSubscriptionAgents
+  ) {
     throw new LimitError(limits.source, "subscription agents");
   }
 }

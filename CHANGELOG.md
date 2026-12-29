@@ -31,6 +31,25 @@ Changes to one item's access list are made one after the other, so
 applying a proposal never overwrites a grant made in the meantime
 ([SEC-102](docs/architecture/security-register.md#sec-102--a-grant-made-between-a-studio-review-and-its-apply-could-be-overwritten)).
 
+**Changed.** The organisation policy's `maxAgents`, `maxBrowserAgents`
+and `maxSubscriptionAgents` now count instances: an agent with three
+instances counts three times. Adding an instance is refused with 409
+`<source> limit reached: agents`, `browser-enabled agents` or
+`subscription agents` at the cap a new agent would meet. Switching
+**Browser** on, or moving an agent onto a subscription, takes one of
+its cap for each of the agent's instances. A recipe's roles are counted
+by their instances, against these caps and against
+`maxAgentsPerMachine`. `assertCanEnableBrowser` and
+`assertCanAddSubscriptionAgent` take the agent's number of instances.
+A policy's `maxInstancesPerAgent` may be null, which allows 8, the
+ceiling.
+Nothing changes for a box that has one instance per agent.
+
+**Fixed.** Adding an instance whose home can't be made no longer leaves
+an instance that holds its ordinal and machine slot until the next
+start. The failed add is discarded, and a repeat at the same ordinal
+adds it. An instance left `provisioning` can be removed.
+
 **Fixed.** An agent's **Chat** shows the final reply, or the failed tool
 call, of a run that finishes quickly or whose live stream falls silent,
 and stops showing it as running, without reloading the page.

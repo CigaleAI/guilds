@@ -460,7 +460,7 @@ findings `collection.conflict` and `machine.*`
 | Code | Severity | When |
 |---|---|---|
 | `capacity.instances` | error | A role's `instances` is above the plan's instances per agent (one unless `MAX_INSTANCES_PER_AGENT` or an extension's policy allows more) |
-| `capacity.agents`, `capacity.browser`, `capacity.subscription` | error | The roles, the browser roles, or the subscription roles exceed what the organisation may still create under its limits. A limit that is not set never fires. Core sets none |
+| `capacity.agents`, `capacity.browser`, `capacity.subscription` | error | The roles, the browser roles, or the subscription roles, each counted by its `instances`, exceed what the organisation may still create under its limits. A limit that is not set never fires. Core sets none |
 | `config.unknown` | error | A role's `config` has a key that is not an agent configuration key |
 | `repositories.unused` | warning | At `repositories.<name>`: no role lists the repository in `config.repositories` |
 | `repositories.invalid` | error | A role's `config.repositories` is not a list of repository names, each once |

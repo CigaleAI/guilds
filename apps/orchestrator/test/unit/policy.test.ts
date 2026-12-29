@@ -13,6 +13,7 @@ import {
   assertCanPlaceAgentsThrough,
   claimCoachRunThrough,
   countsAsSubscriptionAgent,
+  instancesPerAgent,
   machineCap,
   remaining,
   watchExecution,
@@ -54,8 +55,8 @@ test("the open policy caps nothing and bars no one", async () => {
   const full = countsOf({ agents: 10_000, browsers: 10_000, subscribers: 10_000, guilds: 10_000 });
   await assertCanCreateAgentsThrough(OPEN_POLICY, full, "org_1", { agents: 50, browserAgents: 50, subscriptionAgents: 50 });
   await assertCanCreateGuildThrough(OPEN_POLICY, full, "org_1");
-  await assertCanEnableBrowserThrough(OPEN_POLICY, full, "org_1", false);
-  await assertCanAddSubscriptionAgentThrough(OPEN_POLICY, full, "org_1");
+  await assertCanEnableBrowserThrough(OPEN_POLICY, full, "org_1", 1);
+  await assertCanAddSubscriptionAgentThrough(OPEN_POLICY, full, "org_1", 1);
 });
 
 test("agent caps count what is being added", async () => {
@@ -81,6 +82,13 @@ test("agent caps count what is being added", async () => {
   await assertCanCreateAgentThrough(policy, countsOf({ browsers: 1 }), "org_1", { browser: false, model: MODEL });
 });
 
+test("an agent has one instance unless the policy says more, and never more than core's ceiling", () => {
+  assert.equal(instancesPerAgent({}), 1);
+  assert.equal(instancesPerAgent({ maxInstancesPerAgent: 3 }), 3);
+  assert.equal(instancesPerAgent({ maxInstancesPerAgent: 20 }), 8);
+  assert.equal(instancesPerAgent({ maxInstancesPerAgent: null }), 8);
+});
+
 test("a subscription agent counts against the subscription agents cap; an agent on a key does not", () => {
   assert.equal(countsAsSubscriptionAgent({ model: null }), true);
   assert.equal(countsAsSubscriptionAgent({ model: MODEL }), false);
@@ -95,15 +103,27 @@ test("a new subscription agent takes one of the subscription agents cap", async 
   );
 });
 
-test("enabling a browser on an agent, or moving it onto a subscription, takes one more of the cap", async () => {
-  const policy = policyOf({ maxBrowserAgents: 1, maxSubscriptionAgents: 1 });
-  await assertCanEnableBrowserThrough(policy, countsOf({ browsers: 0 }), "org_1", false);
-  await assertCanEnableBrowserThrough(policy, countsOf({ browsers: 1 }), "org_1", true);
+test("enabling a browser on an agent, or moving it onto a subscription, takes one of the cap for each of its instances", async () => {
+  const policy = policyOf({ maxBrowserAgents: 3, maxSubscriptionAgents: 3 });
+  await assertCanEnableBrowserThrough(policy, countsOf({ browsers: 2 }), "org_1", 1);
+  await assertCanEnableBrowserThrough(policy, countsOf({ browsers: 0 }), "org_1", 3);
   await assert.rejects(
-    () => assertCanEnableBrowserThrough(policy, countsOf({ browsers: 1 }), "org_1", false),
+    () => assertCanEnableBrowserThrough(policy, countsOf({ browsers: 3 }), "org_1", 1),
     limitOn("browser-enabled agents"),
   );
-  await assert.rejects(() => assertCanAddSubscriptionAgentThrough(policy, countsOf({ subscribers: 1 }), "org_1"), limitOn("subscription agents"));
+  await assert.rejects(
+    () => assertCanEnableBrowserThrough(policy, countsOf({ browsers: 2 }), "org_1", 2),
+    limitOn("browser-enabled agents"),
+  );
+  await assertCanAddSubscriptionAgentThrough(policy, countsOf({ subscribers: 1 }), "org_1", 2);
+  await assert.rejects(
+    () => assertCanAddSubscriptionAgentThrough(policy, countsOf({ subscribers: 3 }), "org_1", 1),
+    limitOn("subscription agents"),
+  );
+  await assert.rejects(
+    () => assertCanAddSubscriptionAgentThrough(policy, countsOf({ subscribers: 2 }), "org_1", 2),
+    limitOn("subscription agents"),
+  );
 });
 
 test("a barred organisation is refused before any cap", async () => {
@@ -115,8 +135,8 @@ test("a barred organisation is refused before any cap", async () => {
     () => assertCanCreateAgentThrough(policy, counts, "org_1", { browser: false, model: MODEL }),
     isBarred,
   );
-  await assert.rejects(() => assertCanEnableBrowserThrough(policy, counts, "org_1", false), isBarred);
-  await assert.rejects(() => assertCanAddSubscriptionAgentThrough(policy, counts, "org_1"), isBarred);
+  await assert.rejects(() => assertCanEnableBrowserThrough(policy, counts, "org_1", 1), isBarred);
+  await assert.rejects(() => assertCanAddSubscriptionAgentThrough(policy, counts, "org_1", 1), isBarred);
   await assert.rejects(() => assertCanCreateGuildThrough(policy, counts, "org_1"), isBarred);
   await assert.rejects(() => machineCap(policy, "org_1"), isBarred);
   await assert.rejects(() => assertCanPlaceAgentsThrough(policy, { countMachineAgents: async () => 0 },

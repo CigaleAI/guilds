@@ -215,6 +215,20 @@ stay on their own instance. A box allows one instance per agent unless
 `MAX_INSTANCES_PER_AGENT` allows more, up to 8
 ([Configure](../operations/configure.md)).
 
+An instance takes what an agent takes of the organisation's caps
+([Policy](organisations.md#policy)). Adding one is refused with 409
+`<source> limit reached: agents` when the organisation's agents,
+counted by their instances, are at `maxAgents`, and the same way at
+`maxBrowserAgents` for an agent with **Browser** on and at
+`maxSubscriptionAgents` for a subscription agent. Switching **Browser**
+on, or moving an agent onto a subscription, takes one of that cap for
+each of the agent's instances.
+
+An add that fails after its instance is recorded, such as a home that
+can't be made, is discarded: its ordinal and machine slot are free for
+a repeat. If the discard fails too, the instance stays `provisioning`
+until it is removed or the orchestrator next starts.
+
 ## In the app
 
 ### Sidebar
@@ -393,7 +407,7 @@ header reads `2 of 3 running`.
 | Rename | refused while the agent generates, or while its guild is being deleted |
 | Delete | refused while the agent generates |
 | Configuration change | affects new runs only |
-| Instances | 1 by default, at most the plan's `maxInstancesPerAgent` and never more than 8; the first can't be removed; adding or removing one is limited to 10 requests a minute per user |
+| Instances | 1 by default, at most the plan's `maxInstancesPerAgent` and never more than 8; each counts as an agent against the organisation's caps; the first can't be removed; adding or removing one is limited to 10 requests a minute per user |
 
 ## Reference
 
