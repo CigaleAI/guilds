@@ -16,8 +16,8 @@ prints the events of HARNESS_STUB_EVENTS one line at a time, HARNESS_STUB_DELAY 
 `{"stub": "run", "argv": [...]}` runs that command in the working directory and prints its exit code
 and output as a message; `{"stub": "detach", "argv": [...], "pid_file": ...}` starts that command
 in a session of its own whose parent exits at once, so nothing the CLI runs is its parent, and
-writes its pid to that file; `{"stub": "hang"}` sleeps until the process is stopped, and `{"stub": "hang", "ignore_term": true}`
-until it is killed. `{"stub": "mcp", "method": ..., "params": ...}` posts that JSON-RPC request to
+writes its pid to that file; `{"stub": "hang"}` sleeps until the process is stopped, and `{"stub": "hang", "ignore_term": ...}`
+until it is killed, and writes the file of that path once SIGTERM no longer ends it. `{"stub": "mcp", "method": ..., "params": ...}` posts that JSON-RPC request to
 the `guilds` server it was given, with its headers, appends the status and the answer to
 HARNESS_STUB_MCP_RECORD, and for a `tools/call` prints the events its CLI prints for an MCP call;
 `{"stub": "show_mcp_config"}` prints that server as a message. It exits with HARNESS_STUB_EXIT.
@@ -253,6 +253,7 @@ with open(os.environ["HARNESS_STUB_EVENTS"], encoding="utf-8") as events:
         if event.get("stub") == "hang":
             if event.get("ignore_term"):
                 signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                open(event["ignore_term"], "w", encoding="utf-8").close()
             while True:
                 time.sleep(1)
         sys.stdout.write(line if line.endswith("\n") else line + "\n")

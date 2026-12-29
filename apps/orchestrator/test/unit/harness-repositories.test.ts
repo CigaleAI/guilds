@@ -15,6 +15,7 @@ import { AGENT_CONFIG, FakeDB, FakeSandboxes, makeLoop } from "../helpers/genera
 import type { FastifyInstance } from "fastify";
 import { freePort, recordedEvents, runLine, serveHarnessMcp, stubCliSandbox } from "../helpers/harness-cli.js";
 import { connectionRow } from "../helpers/servers.js";
+import { until } from "../helpers/until.js";
 
 // A subscription agent's turn in the repositories it picks, driven through the generation loop
 // against the stand-in CLI and `guilds-code` on this host.
@@ -195,16 +196,15 @@ test("a GitHub repository's token is minted to push alone, and replaced before a
   answerOps(run.sandbox, { check: HARNESS_READY, git_setup: { failed: [] }, checkpoint: { repositories: [] } });
   // The clone is answered, so its working tree is made here for the CLI to start in.
   mkdirSync(path.join(run.sandbox.home, "repos", "shop"), { recursive: true });
-  // The turn hangs until its 30 minutes, each 20 ms here, are up.
-  harnessTurnTiming.minuteMs = 20;
   try {
-    await run.loop.generator.generate("r_1", 1);
+    await run.loop.beginGeneration("r_1", "a_1");
+    run.loop.generateInBackground("r_1", 1);
+    await until("a token minted at start, and again before each of two polls", () => asked.length >= 3);
+    await run.loop.cancel("r_1");
   } finally {
     globalThis.fetch = realFetch;
     setInstanceKeys({});
-    harnessTurnTiming.minuteMs = timing.minuteMs;
   }
-  assert.ok(asked.length >= 3, `minted at start and again before each poll: ${asked.length}`);
   for (const request of asked) {
     assert.deepEqual(request, { repository_ids: [101], permissions: { contents: "write" } });
   }
