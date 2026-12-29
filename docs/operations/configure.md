@@ -29,8 +29,8 @@ Compose file names itself:
   `OPENSANDBOX_API_KEY`, `ORCHESTRATOR_PORT`, `ORCHESTRATOR_IMAGE`,
   `SANDBOX_IMAGE`, `AUTH_MODE`, `SENTRY_ENVIRONMENT`,
   `HARNESS_MCP_PORT`, `HARNESS_MCP_PUBLISH`,
-  `HARNESS_MCP_SANDBOX_HOST`, and `HARNESS_MCP_URL`. A value exported
-  in the shell wins over `.env`.
+  `HARNESS_MCP_SANDBOX_HOST`, `HARNESS_MCP_URL`, and
+  `SANDBOX_NETWORK`. A value exported in the shell wins over `.env`.
 
 A variable exported in the shell and not named in the Compose file
 does not reach the container.
@@ -109,6 +109,17 @@ its own keys under **Settings**, **Model keys**
 | `OPERATOR_EMAIL` | | Your own email. Boot gives it to the box's first user. Required by `trusted-header` |
 | `ADAPTER_PROXY_URL` | empty | A forward proxy for the HTTP calls of connector adapters, remote MCP servers, and the GitHub App. Empty, they go direct |
 
+## The sandboxes' network
+
+| Variable | Default | Role |
+|---|---|---|
+| `SANDBOX_NETWORK` | `<Compose project>_sandboxes`, `guilds_sandboxes` on a box | The Docker network OpenSandbox starts machines' containers on. On the default one, which the Compose file defines, they cannot connect to each other's addresses ([Deployment](../architecture/deployment.md#the-sandboxes-network)). Another value names a network that exists, in lowercase: `bridge` is Docker's default bridge, where they can |
+
+A change takes effect at the next `docker compose up`, which starts the
+sandbox server again. A machine's running container stays on the
+network it was created on until it stops
+([Maintain](maintain.md#move-running-machines-to-another-network)).
+
 ## Reaching the MCP server from a sandbox
 
 A subscription agent's harness calls its Guilds tools on the
@@ -120,7 +131,7 @@ operator app ([Deployment](../architecture/deployment.md#the-mcp-listener)).
 | `HARNESS_MCP_PORT` | `8090` | The port the listener listens on, and the Compose file publishes it on |
 | `HARNESS_MCP_HOST` | `127.0.0.1` | The address the listener binds. The Compose file sets `0.0.0.0` inside the container, and `HARNESS_MCP_PUBLISH` bounds who reaches it |
 | `HARNESS_MCP_PUBLISH` | `127.0.0.1` | The host address the Compose file publishes the port on. `./setup.sh` writes it for the Docker engine it finds: `127.0.0.1` on Docker Desktop, the default bridge's gateway (`172.17.0.1` unless the daemon sets another) on a Linux engine |
-| `HARNESS_MCP_SANDBOX_HOST` | `host.docker.internal` | The host a sandbox reaches the published port by. `./setup.sh` writes `host.docker.internal` on Docker Desktop and the bridge's gateway on a Linux engine |
+| `HARNESS_MCP_SANDBOX_HOST` | `host.docker.internal` | The host a sandbox reaches the published port by. `./setup.sh` writes `host.docker.internal` on Docker Desktop and the default bridge's gateway on a Linux engine |
 | `HARNESS_MCP_URL` | `http://<HARNESS_MCP_SANDBOX_HOST>:<HARNESS_MCP_PORT>` | The URL a sandbox is given, without a trailing slash; each agent's path, `/mcp/<agent id>`, follows it. An `http` or `https` URL with no credentials, query, or fragment, or the box does not start. Set it where a sandbox reaches the listener another way, such as through a network of the deployment's own. Outside Compose its default is `http://host.docker.internal:<HARNESS_MCP_PORT>` |
 
 `./setup.sh` writes `HARNESS_MCP_PUBLISH` and `HARNESS_MCP_SANDBOX_HOST`

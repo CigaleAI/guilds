@@ -151,9 +151,10 @@ for name in ${missing[@]+"${missing[@]}"}; do
   echo "$name generated"
 done
 
-# A sandbox is a container on the default bridge. Docker Desktop forwards host.docker.internal to the
-# host's loopback, so the port is published there; a Linux engine reaches the host from the bridge
-# through the bridge's gateway, so the port is published on that address and nowhere wider.
+# A sandbox is a container on a Docker bridge network. Docker Desktop forwards host.docker.internal
+# to the host's loopback, so the port is published there. On a Linux engine a container on any bridge
+# network reaches the host's own addresses, so the port is published on the default bridge's gateway,
+# an address of the host that exists before the stack does and that no other host routes to.
 if [[ -z "$(value_of HARNESS_MCP_PUBLISH)" || -z "$(value_of HARNESS_MCP_SANDBOX_HOST)" ]]; then
   if [[ "$(docker info --format '{{.OperatingSystem}}')" == "Docker Desktop" ]]; then
     mcp_publish=127.0.0.1

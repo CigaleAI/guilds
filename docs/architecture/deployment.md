@@ -113,7 +113,8 @@ use organisation, guild, and agent ids for the same reason.
 | `make up` (dev) | `docker-compose.dev.yml` = `docker-compose.yml` + `docker-compose.watch.yml` | The same three, with the development overlay |
 
 The OpenSandbox service mounts the Docker socket. Sandboxes are
-containers it starts beside the stack.
+containers it starts beside the stack, on
+[a network of their own](#the-sandboxes-network).
 
 Ports:
 
@@ -131,19 +132,47 @@ Ports:
   its slot in its machine's container
   ([Slots and ports](../concepts/machines.md#slots-and-ports))
 
+### The sandboxes' network
+
+OpenSandbox starts every sandbox on the Docker network
+`SANDBOX_NETWORK` names. Empty, it is `<Compose project>_sandboxes`,
+`guilds_sandboxes` on a box, a bridge network `docker-compose.yml`
+defines with `com.docker.network.bridge.enable_icc` set to `false`:
+Docker drops what one container on it sends to another's address.
+
+| From a sandbox to | Reached |
+| --- | --- |
+| Another sandbox's address on the network | No |
+| The OpenSandbox server's address on the network | No |
+| A port published on an address of the host that containers reach, the MCP listener's among them | Yes |
+| Another sandbox's ports, through the port of the host OpenSandbox publishes them on | Yes ([SEC-102](security-register.md#sec-102--a-sandbox-reached-the-command-daemon-of-every-other-sandbox-on-its-docker-host)) |
+| The internet | Yes |
+
+Compose creates the network before it starts the OpenSandbox server,
+which is attached to it and to the stack's default network. The server
+reaches a sandbox through the ports published on the host
+(`host_ip = "host.docker.internal"`), not at its address on the
+network. `docker compose down` removes the network once no sandbox runs
+on it. With one running, it says `Resource is still in use` and leaves
+the network, and the next start uses it again.
+
+A deployment sets `SANDBOX_NETWORK` to run its sandboxes on a network
+it manages, such as `bridge`, Docker's default bridge, when its
+firewall rules name `docker0`. Sandboxes on the default bridge connect
+to each other's addresses unless those rules drop it.
+
 ### The MCP listener
 
 A subscription agent's harness calls its Guilds tools on the
 orchestrator's MCP server, a listener apart from the operator app
-([Orchestrator](orchestrator.md#the-mcp-listener)). OpenSandbox starts
-every sandbox on Docker's default bridge (`network_mode = "bridge"`),
-so the listener's port is published where a container on that bridge
-reaches the host, and no wider:
+([Orchestrator](orchestrator.md#the-mcp-listener)). The listener's port
+is published where a container on a bridge network, the sandboxes' or
+Docker's default one, reaches the host, and no wider:
 
 | Engine | `HARNESS_MCP_PUBLISH` | `HARNESS_MCP_SANDBOX_HOST` | Why |
 | --- | --- | --- | --- |
-| Docker Desktop | `127.0.0.1` | `host.docker.internal` | Every container resolves `host.docker.internal` to the host, and Docker Desktop forwards it to the host's loopback. Docker Desktop cannot publish on the bridge's gateway, an address of its VM |
-| Linux | the default bridge's gateway, `172.17.0.1` unless the daemon sets another | the same address | A container on the bridge reaches the host through its gateway. A port published on `127.0.0.1` is out of its reach, and a container OpenSandbox starts has no `host.docker.internal`. The gateway is an address of the host's `docker0`, not of an interface other hosts route to |
+| Docker Desktop | `127.0.0.1` | `host.docker.internal` | Every container resolves `host.docker.internal` to the host, and Docker Desktop forwards it to the host's loopback. Docker Desktop cannot publish on a bridge's gateway, an address of its VM |
+| Linux | the default bridge's gateway, `172.17.0.1` unless the daemon sets another | the same address | A container on any bridge network reaches the host's own addresses, and this is one: the address of the host's `docker0`, not of an interface other hosts route to. It exists before the stack starts, whichever network sandboxes run on. A port published on `127.0.0.1` is out of a container's reach, and a container OpenSandbox starts has no `host.docker.internal` |
 
 `./setup.sh` writes both for the engine it finds. On a Linux engine
 every container on the host reaches the gateway's port, those on
@@ -160,7 +189,7 @@ that address: it is published on loopback alone. On Docker Desktop
 loopback, the operator app's included
 ([SEC-63](security-register.md#sec-63--on-docker-desktop-every-sandbox-reaches-the-operator-app)).
 `scripts/smoke-core-stack.sh` checks both from a container on the
-bridge.
+sandboxes' network.
 
 `./setup.sh` builds two images on the host (`scripts/images.sh`):
 
@@ -207,8 +236,8 @@ its own.
 The sandbox profile is the `opensandbox-config` in
 `docker-compose.yml`:
 
-- the Docker runtime on bridge networking, with
-  `opensandbox/execd:v1.1.0` as the command daemon
+- the Docker runtime on [the sandboxes' network](#the-sandboxes-network),
+  with `opensandbox/execd:v1.1.0` as the command daemon
 - host mounts limited to `STATE_ROOT/workspaces`
   (`allowed_host_paths`)
 - one sandbox and one persistent directory per machine, one home per
@@ -280,8 +309,10 @@ in-process ticker.
 
 ### Machines and homes
 
-Docker containers share the host kernel. Sandboxes have Docker
-bridge egress to the public internet. Sandbox egress and the
+Docker containers share the host kernel. Sandboxes cannot connect to
+each other's addresses
+([The sandboxes' network](#the-sandboxes-network)). They have egress
+to the public internet. Sandbox egress and the
 orchestrator share the host's NAT.
 
 An agent has artifact rows in PostgreSQL and one persistent home on

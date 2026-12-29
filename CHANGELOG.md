@@ -8,6 +8,25 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Breaking for a box whose firewall rules name `docker0`, and for
+extensions with such rules.** Machines' containers run on a Docker
+network of their own, `guilds_sandboxes`, where they cannot connect to
+each other's addresses. They ran on Docker's default bridge, `docker0`,
+where they could. They still reach each other through the ports
+published on the host
+([SEC-102](docs/architecture/security-register.md#sec-102--a-sandbox-reached-the-command-daemon-of-every-other-sandbox-on-its-docker-host)).
+The MCP listener's address does not change, and neither does stored
+data. `docker compose up` creates the network and starts the sandbox
+server on it. A rule that matches `docker0` no longer matches a
+sandbox: before upgrading, set `SANDBOX_NETWORK=bridge` in `.env`, which
+keeps sandboxes on the default bridge, and remove it once the rules
+match the new network too. On a Linux box whose firewall accepts the
+MCP port from `docker0` alone, accept it from the subnet
+`docker network inspect guilds_sandboxes` shows. A container already
+running stays on the default bridge until it stops, 5 minutes after its
+last work. To move them all after the upgrade, remove them
+([Maintain](docs/operations/maintain.md#move-running-machines-to-another-network)).
+
 **Changed.** The organisation policy's `maxAgents`, `maxBrowserAgents`
 and `maxSubscriptionAgents` now count instances: an agent with three
 instances counts three times. Adding an instance is refused with 409

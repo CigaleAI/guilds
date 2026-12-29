@@ -18,7 +18,9 @@ Only the orchestrator is reachable from outside Docker, and only on
 this host. Agents run on their organisation's machines: one
 sandbox container per machine, shared by every agent placed on it
 ([Machines](../concepts/machines.md)). Sandboxes
-can reach the public internet.
+can reach the public internet. They run on a Docker network of their
+own, `guilds_sandboxes`, where they cannot connect to each other's
+addresses ([Deployment](../architecture/deployment.md#the-sandboxes-network)).
 
 ## The agent image
 
@@ -95,6 +97,21 @@ checkout.
 
 The server applies new database migrations at boot, before it
 listens ([Orchestrator](../architecture/orchestrator.md)).
+
+## Move running machines to another network
+
+A machine's container stays on the Docker network it was created on. It
+moves when it is next created: after 5 minutes with no agent on the
+machine at work, or after a resize. To move every machine at once
+after the sandboxes' network changed, remove the containers. This ends
+what agents are doing on them. Their homes stay, and the next work on a
+machine starts a new container:
+
+```text
+docker ps --quiet --filter label=opensandbox.io/id | xargs -r docker rm --force
+```
+
+This removes the sandboxes of every OpenSandbox server on the host.
 
 ## Back up
 
@@ -340,6 +357,8 @@ monitor outside the box can poll it.
 | `STATE_ROOT is on a filesystem the stack cannot run on` | `./setup.sh` tried, from a container, what PostgreSQL and the machines do under `STATE_ROOT`, and the message names the one that failed. Point `STATE_ROOT` at a directory on a Unix filesystem, such as APFS or ext4 |
 | `could not check the filesystem under STATE_ROOT` | `./setup.sh` could not start the container that tries the filesystem. Docker's own message follows: Docker is not running, cannot pull `postgres:17`, or cannot mount the path |
 | `… already holds a database, and .env has no …` | `./setup.sh` would generate a secret over a database created with another one. Put that database's values into `.env`, or point `STATE_ROOT` at an empty directory |
+| `Network guilds_sandboxes Resource is still in use` | `docker compose down` ran while a machine's container was up. The network stays, and the next start uses it. Nothing to do |
+| `Docker network '…' does not exist` | A machine's container could not start: `SANDBOX_NETWORK` names a network this Docker engine does not have, or one whose name has capital letters |
 | `SECRETS_MASTER_KEY is the all-zero development key: set 32 random bytes` | The server refuses the development key outside the development stack ([Security register](../architecture/security-register.md), SEC-14) |
 | `SECRETS_MASTER_KEY must be 32 bytes (base64 or hex)` | The key is not 32 bytes |
 | `AUTH_MODE must be compat-cookie, trusted-header` | `.env` names a mode core does not have |

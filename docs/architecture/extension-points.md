@@ -272,7 +272,10 @@ operator app.
   app's build to the result, started from its entry point.
 - **Compose.** Its Compose files are overlays on core's
   `docker-compose.yml`. Relative paths in the merged files resolve
-  from core's directory.
+  from core's directory. `SANDBOX_NETWORK` names the Docker network
+  sandboxes run on: a deployment whose firewall rules name `docker0`
+  sets it to `bridge`
+  ([Deployment](deployment.md#the-sandboxes-network)).
 - **Makefile.** Core's `Makefile` runs in whichever root includes
   it. `CORE` is core's path under that root (`.` in core's
   repository). `COMPOSE` is the Compose command that reads that

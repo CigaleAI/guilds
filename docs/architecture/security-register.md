@@ -10,6 +10,7 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-102](#sec-102--a-sandbox-reached-the-command-daemon-of-every-other-sandbox-on-its-docker-host) | A sandbox reached the command daemon of every other sandbox on its Docker host | Open |
 | [SEC-101](#sec-101--the-builders-workspace-search-returned-unredacted-connector-output-and-errors) | The Builder's workspace search returned unredacted connector output and errors | Fixed 2026-12-26 |
 | [SEC-100](#sec-100--a-state-hooks-failure-text-entered-state-and-the-logs-and-its-value-kept-a-renewed-credential) | A State hook's failure text entered State and the logs, and its value kept a renewed credential | Fixed 2026-12-26 |
 | [SEC-99](#sec-99--a-failed-connector-calls-raw-exception-was-logged) | A failed connector call's raw exception was logged | Fixed 2026-12-26 |
@@ -101,6 +102,45 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-102 — A sandbox reached the command daemon of every other sandbox on its Docker host
+
+**Status:** open. The direct path is closed since 2026-12-29; the path
+through published ports remains.
+
+**Found:** 2026-12-29, measuring what one sandbox reaches of another.
+
+**Where:** `network_mode` in the `opensandbox-config` of
+`docker-compose.yml`, and the command daemon (`execd`) OpenSandbox runs
+in each sandbox and publishes on a port of the host.
+
+**Exposure:** until 2026-12-29 OpenSandbox started every sandbox on
+Docker's default bridge, where containers connect to each other's
+addresses. The command daemon asks for no credential and runs commands
+as root, so a process on one machine could run commands on every other
+machine of the host, another organisation's included, and read its
+homes, tokens, and sessions. Placing an agent on a machine of its own
+(SEC-24) did not keep it apart from such a process. A sandbox also
+reaches the daemon through the port it is published on, at a bridge's
+gateway or at the host's own address, and this path remains. Whether a
+sandbox used either is not known: nothing logs such a connection.
+
+**Control in place:** since 2026-12-29 sandboxes run on
+`<Compose project>_sandboxes`, a bridge network created with
+`com.docker.network.bridge.enable_icc=false`, on which Docker drops
+what one container sends to another's address.
+`scripts/smoke-core-stack.sh` checks it from two containers on that
+network. It does not cover a sandbox started before the upgrade, which
+stays on the default bridge until its container is replaced
+([Maintain](../operations/maintain.md#move-running-machines-to-another-network)):
+on Docker Desktop, a container on the default bridge connects to a
+sandbox's published ports at its address on the new network. Nor does
+it cover a box whose `SANDBOX_NETWORK` names a network that lets containers
+connect, such as `bridge`.
+
+**Fix to make:** a command daemon that refuses a request without a
+credential only the orchestrator and the OpenSandbox server hold, which
+closes the path through published ports.
 
 ## SEC-101 — The Builder's workspace search returned unredacted connector output and errors
 
@@ -884,8 +924,12 @@ release replaces the chain whole and checks, from a container on the
 bridge, that the MCP listener answers and that port 80 and the
 metadata server do not; it prints the rules when a check fails.
 
-**Residual risk:** sandboxes on `docker0` reach each other. A sandbox
-still reaches metadata DNS and the internet. The VM service account's
+**Residual risk:** sandboxes on `docker0` reach each other. Since
+2026-12-29 core starts sandboxes on a network where they cannot connect
+to each other's addresses, and a deployment that keeps them on
+`docker0` closes that path with its own rules
+([SEC-102](#sec-102--a-sandbox-reached-the-command-daemon-of-every-other-sandbox-on-its-docker-host)).
+A sandbox still reaches metadata DNS and the internet. The VM service account's
 credentials were within a sandbox's reach until the fix; rotating the
 secrets it reads is the operator's decision.
 
