@@ -192,6 +192,14 @@ and `trusted-header`. Paths below are under
   `ensure` when it has the creation of the row. What a provider checks or
   sets up in `ensure` is then not done for that start.
 
+  A provider that places machines by the room left on a host counts what
+  their pools allow, which can be more than their sizes. A machine made
+  smaller keeps the larger limits until the containers created before the
+  change are replaced and the next one is created
+  ([Resizing](../concepts/machines.md#resizing)). Core tells a provider
+  nothing when a pool shrinks: each container's `pool_cpu` and
+  `pool_memory_mib` labels name the size it was created under.
+
   Core calls `listContainers` once at startup and once in each pass, every
   minute, to find the instances to settle. A listing of many containers is
   read in parts while containers come and go, so it may miss one: core

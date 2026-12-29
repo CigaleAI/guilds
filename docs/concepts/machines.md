@@ -593,6 +593,10 @@ more. So:
   size, and share the lower limit from that moment. If together they
   hold more memory than it allows, the kernel ends processes in the
   pool, as it does whenever a machine's instances need more than it has.
+- While a smaller machine's pool keeps its former limits, its instances
+  can use more of the host than the machine's size says. The CPU and
+  memory of a host's machines, added up by size, are then less than their
+  pools allow.
 
 ### The install
 
