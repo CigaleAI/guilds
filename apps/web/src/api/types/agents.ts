@@ -41,7 +41,10 @@ export type MachineBox = "standard" | "code" | "custom";
 /** A machine as an agent payload names it. */
 export type MachineRef = { id: string; name: string; box: MachineBox };
 
-/** An agent on a machine, with what it runs there. */
+/** What ties an agent to a machine: it is on it, or, on another, has its home or a container left there. */
+export type MachineTie = "placed" | "home" | "container";
+
+/** An agent tied to a machine, with what it runs there. */
 export type MachineAgent = {
   id: string;
   name: string;
@@ -49,11 +52,12 @@ export type MachineAgent = {
   guild_name: string;
   browser: boolean;
   model_source: ModelSource;
-  /** How many instances it has on this machine. */
+  tie: MachineTie;
+  /** How many instances it has on this machine: none unless its tie is `placed`. */
   instances: number;
 };
 
-/** `GET /api/orgs/:id/machines`: one of the organisation's machines, its agents, and what they use. */
+/** `GET /api/orgs/:id/machines`: one of the organisation's machines, the agents tied to it, and what they use. */
 export type Machine = MachineRef & {
   cpu: number;
   memory_mib: number;
@@ -66,11 +70,11 @@ export type Machine = MachineRef & {
   /** Its planned load: the sum of its agents' minimum CPUs, and of their minimum memory. */
   planned_cpu: number;
   planned_mib: number;
-  /** Its agents in guilds the viewer can see. */
+  /** The agents tied to it in guilds the viewer can see. */
   agents: MachineAgent[];
-  /** How many of its agents sit in guilds the viewer cannot see; the planned load counts them too. */
+  /** How many of them sit in guilds the viewer cannot see; the planned load counts those on it too. */
   hidden_agents: number;
-  /** How many instances the hidden agents have. */
+  /** How many instances the hidden agents have on it. */
   hidden_instances: number;
   /** The harness CLIs its image carries; null before it first started. */
   harnesses: Harness[] | null;

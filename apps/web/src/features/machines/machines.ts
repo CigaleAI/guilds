@@ -109,12 +109,12 @@ export function machineCapacity(size: MachineSize): MachineSize {
   return { cpu: size.cpu * overcommit.cpu, memory_mib: size.memory_mib * overcommit.memory };
 }
 
-/** Every agent on a machine, those in guilds the viewer cannot see included. */
+/** Every agent tied to a machine, those in guilds the viewer cannot see included. */
 export function machineAgentCount(machine: Pick<Machine, "agents" | "hidden_agents">): number {
   return machine.agents.length + machine.hidden_agents;
 }
 
-/** The instances of a machine's agents, hidden agents' included. */
+/** The instances on a machine, hidden agents' included. */
 export function machineInstanceCount(
   machine: Pick<Machine, "agents" | "hidden_instances">,
 ): number {
@@ -128,8 +128,27 @@ export function agentInstanceCount(
 ): number {
   const placed = machines
     .flatMap((machine) => machine.agents)
-    .find((agent) => agent.id === agentId);
+    .find((agent) => agent.id === agentId && agent.tie === "placed");
   return placed ? placed.instances : 1;
+}
+
+/** What a machine still holds of an agent on another machine; null for an agent on it. */
+export function machineTieLabel(agent: Pick<MachineAgent, "tie">): string | null {
+  const labels = {
+    placed: null,
+    home: "on another machine, its home here",
+    container: "on another machine, a container still here",
+  };
+  return labels[agent.tie];
+}
+
+/** Why a machine cannot be deleted, or null when it can. `last` is the organisation's only one. */
+export function machineDeleteBlocker(machine: Machine, last: boolean): string | null {
+  if (machineInstanceCount(machine) > 0) return `${machine.name} still has agents; move them first`;
+  if (machineAgentCount(machine) > 0) {
+    return `${machine.name} still holds homes or containers of agents on another machine`;
+  }
+  return last ? "The organisation keeps at least one machine" : null;
 }
 
 /** `×3` beside an agent with several instances on the machine; null with one. */

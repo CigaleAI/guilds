@@ -20,10 +20,12 @@ import { NoMachines } from "./MachineNotes";
 import {
   canManageMachines,
   machineAgentCount,
+  machineDeleteBlocker,
   machineAgentInstancesLabel,
   machineBoxLabel,
   machineSizeLabel,
   machineInstanceCount,
+  machineTieLabel,
   sharedMachineNote,
   sizingNote,
 } from "./machines";
@@ -125,12 +127,6 @@ function DeleteMachineDialog({ machine, onClose }: DeleteMachineDialogProps) {
   );
 }
 
-/** Why a machine cannot be deleted, or null when it can. */
-function deleteBlocker(machine: Machine, last: boolean): string | null {
-  if (machineAgentCount(machine) > 0) return `${machine.name} still has agents; move them first`;
-  return last ? "The organisation keeps at least one machine" : null;
-}
-
 type MachineCardProps = {
   machine: Machine;
   manager: boolean;
@@ -141,7 +137,7 @@ type MachineCardProps = {
 };
 
 function MachineCard({ machine, manager, last, onEdit, onDelete }: MachineCardProps) {
-  const blocker = deleteBlocker(machine, last);
+  const blocker = machineDeleteBlocker(machine, last);
   return (
     <article aria-label={machine.name} className="flex flex-col gap-4 rounded-xl bg-surface p-4">
       <header className="flex flex-wrap items-center gap-2">
@@ -195,8 +191,8 @@ function MachineCard({ machine, manager, last, onEdit, onDelete }: MachineCardPr
 type MachineAgentsProps = { machine: Machine };
 
 /**
- * The agents on a machine the viewer can see, then how many sit in guilds they cannot, under the
- * instances they have.
+ * The agents tied to a machine the viewer can see, then how many sit in guilds they cannot, under
+ * the instances on it.
  */
 function MachineAgents({ machine }: MachineAgentsProps) {
   const hidden = machine.hidden_agents;
@@ -229,6 +225,7 @@ type MachineAgentRowProps = { agent: MachineAgent };
 
 function MachineAgentRow({ agent }: MachineAgentRowProps) {
   const instances = machineAgentInstancesLabel(agent);
+  const tie = machineTieLabel(agent);
   return (
     <li className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 last:border-b-0">
       <Link
@@ -245,6 +242,7 @@ function MachineAgentRow({ agent }: MachineAgentRowProps) {
         </span>
       ) : null}
       <span className="min-w-0 flex-1 truncate text-xs text-muted">{agent.guild_name}</span>
+      {tie ? <span className="text-xs text-muted">{tie}</span> : null}
       {agent.browser ? (
         <Tag tone="tide" font="sans">
           Browser

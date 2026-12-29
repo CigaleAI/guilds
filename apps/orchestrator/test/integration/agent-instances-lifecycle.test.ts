@@ -99,7 +99,7 @@ test("a machine counts and reserves the disk of the homes it stores, not of the 
   const runs = await getMachineWithAgents(database.pool, "org_home", target);
   assert.equal(stores?.workspace_mib, 150);
   assert.equal(stores?.allocated_workspace_mib, 2 * 10240);
-  assert.deepEqual(stores?.agents, []);
+  assert.deepEqual(stores?.agents?.map((agent) => [agent.id, agent.tie, agent.instances]), [[AGENT, "home", 0]]);
   assert.equal(runs?.workspace_mib, null);
   assert.equal(runs?.allocated_workspace_mib, 0);
   assert.deepEqual(runs?.agents?.map((agent) => agent.id), [AGENT]);

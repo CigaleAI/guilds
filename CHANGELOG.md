@@ -33,7 +33,8 @@ What changes for operators:
   lowers its limits once every instance started before has stopped
   ([Resizing](docs/concepts/machines.md#resizing)).
 - A machine that stores the home of an agent that changed machine cannot
-  be deleted before that agent.
+  be deleted before that agent. It takes no agent from a user who cannot
+  see that agent's guild, as when the agent was on it.
 - A home counts against the disk cap of the machine that stores it, also
   once its agent runs on another machine. An agent's **Disk** settings and
   its **Usage** tab show that machine.
@@ -75,6 +76,7 @@ of its own ([The install](docs/concepts/machines.md#the-install)).
 | `hidden_slots` there | `hidden_instances` |
 | `machine` in `GET /api/agents/:id/usage`, the machine the agent is on | the machine that stores its home, `home_machine_id` of the agent |
 | An instance's state `moving` | gone; an instance has `running`, whether its container exists |
+| `agents` and `hidden_agents` of a machine count the agents on it | those with a home or a container left on it too; `tie` says which, and `instances` is 0 for them |
 | 409 when an agent that changes machine generates | the change is accepted |
 
 `POST /api/agents/:agent_id/instances/:instance_id/stop` stops an

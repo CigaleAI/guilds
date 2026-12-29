@@ -163,6 +163,7 @@ function machineAgent(id: string, instances: number, overrides: Partial<MachineA
     name: id,
     guild_id: "g_1",
     guild_name: "guild",
+    tie: "placed",
     instances,
     browser: false,
     model: null,

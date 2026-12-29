@@ -94,7 +94,7 @@ export type MachineRow = Omit<MachineQueryRow, "cpu" | "harnesses"> & {
 /** An agent on a machine, as the machine listing carries it. */
 export type MachineAgent = MachineAgentQueryRow;
 
-/** A machine with the agents on it, and the disk the homes it stores reserve. */
+/** A machine with the agents tied to it, and the disk the homes it stores reserve. */
 export type MachineWithAgents = MachineRow &
   Pick<MachineWithAgentsQueryRow, "allocated_workspace_mib"> & { agents: MachineAgent[] };
 

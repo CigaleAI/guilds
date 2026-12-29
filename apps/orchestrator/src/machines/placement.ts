@@ -156,7 +156,7 @@ export function validateMachineId(value: string | null | undefined): string | nu
 /**
  * The machine an agent goes on, with the policy's per-machine cap: the one named, else the agent's
  * current one, else the only eligible one. A machine other than the current one must take
- * one more agent and host no agent of a guild the user cannot see.
+ * one more agent, and no agent of a guild the user cannot see is tied to it.
  */
 export async function placeAgent(
   services: PlacementServices,

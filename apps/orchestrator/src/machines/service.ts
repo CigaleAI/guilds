@@ -53,14 +53,14 @@ export type MachineServices = {
 /** A member of the organisation acting on its machines: their membership, and who they are. */
 export type MachineMember = { membership: OrgMembershipRow; userId: string };
 
-/** An agent on a machine as the viewer sees it: who it is, its guild, its model source, and what it runs there. */
-export type MachineItemAgent = Pick<MachineAgent, "id" | "name" | "guild_id" | "guild_name" | "browser" | "instances"> & {
+/** An agent tied to a machine as the viewer sees it: who it is, its guild, its tie, its model source, and what it runs there. */
+export type MachineItemAgent = Pick<MachineAgent, "id" | "name" | "guild_id" | "guild_name" | "tie" | "browser" | "instances"> & {
   model_source: ModelSource["kind"];
 };
 
 /**
- * A machine as the operator app shows it: its size, the agents on it, their planned load (the sum
- * of their minimums), and its disk with what the homes it stores use and reserve of it, each its
+ * A machine as the operator app shows it: its size, the agents tied to it, the planned load of
+ * those placed on it (the sum of their minimums), and its disk with what the homes it stores use and reserve of it, each its
  * agent's disk cap. Agents of guilds the viewer cannot see count toward the planned load, the disk,
  * and `hidden_agents`, with no name or guild.
  */
@@ -71,7 +71,7 @@ export type MachineItem = Pick<MachineRow, "id" | "name" | "box" | "max_workspac
     planned_mib: number;
     agents: MachineItemAgent[];
     hidden_agents: number;
-    /** How many instances the hidden agents have. */
+    /** How many instances the hidden agents have placed on it. */
     hidden_instances: number;
   };
 
@@ -100,6 +100,7 @@ export function machineItem(
       name: agent.name,
       guild_id: agent.guild_id,
       guild_name: agent.guild_name,
+      tie: agent.tie,
       browser: agent.browser,
       instances: agent.instances,
       model_source: modelSourceOf(agent).kind,

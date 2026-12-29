@@ -91,7 +91,7 @@ function previewActor(org: OrgMembershipRow, user: UserRow): ArtifactActor {
   return operatorActor({ orgId: org.id, actorId: user.id, actorName: user.name ?? "operator" });
 }
 
-/** The instances of a machine's agents. */
+/** The instances placed on a machine. */
 function machineInstances(machine: Pick<MachineWithAgents, "agents">): number {
   return agentsByInstance(machine.agents).length;
 }
@@ -107,7 +107,7 @@ function machineChoice(machine: MachineWithAgents, minimum: MachineSize): Machin
     memory_mib: size.memory_mib,
     planned_cpu: planned.cpu,
     planned_mib: planned.memory_mib,
-    agents: machine.agents.length,
+    agents: machine.agents.filter((agent) => agent.tie === "placed").length,
     instances: machineInstances(machine),
     fits: sizeMeets(size, minimum),
   };
@@ -129,7 +129,7 @@ function rolesNeeds(recipe: RecipeDocument): Array<AgentNeeds & { role: string }
 /**
  * What blocks the roles on a machine: a role whose minimum the machine is below, a role whose
  * harness the runtime image lacks, more roles than the machine has room for under `maxAgents`, null for no cap,
- * or agents of a guild the operator cannot see on it.
+ * or agents of a guild the operator cannot see tied to it.
  */
 export function machineFindings(
   recipe: RecipeDocument,
@@ -172,7 +172,7 @@ export function machineFindings(
       code: "machine.private",
       severity: "error",
       path: "machine_id",
-      message: `${machine.name} hosts agents of a guild you cannot see; choose another machine`,
+      message: `${machine.name} hosts agents of a guild you cannot see, their homes or their containers; choose another machine`,
     });
   }
   return findings;

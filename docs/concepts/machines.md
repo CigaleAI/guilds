@@ -240,13 +240,15 @@ every machine of the organisation with:
 - its tier, CPUs, and memory
 - the agents on it, each with its guild and its Browser and
   Subscription flags; an agent's name opens its Settings on the Machine section
+- the agents on another machine that have a home or a container left on
+  it, each saying which
 - the planned load bars, CPU and memory, against its capacity
 - the disk the homes it stores use against its disk cap
 
 A **Sizing** line above the machines states the agent minimums and
 the overcommit factors. Owners and admins create a machine (name,
 tier, on Custom the CPUs and memory, and the disk cap), resize one,
-and delete one that holds no agents. A machine cannot shrink below
+and delete one no agent is [tied](#ties) to. A machine cannot shrink below
 the minimum of an agent on it. Other members see the tab read-only.
 
 ### The machine picker
@@ -348,7 +350,7 @@ holds the homes of the instances made while their agent was on it
 
 | Route | Who | Body or result |
 | --- | --- | --- |
-| `GET /api/orgs/:id/machines` | members | each machine with `cpu`, `memory_mib`, `max_workspace_mib`, `workspace_mib`, `allocated_workspace_mib`, `harnesses`, `planned_cpu` and `planned_mib` (its planned load), `agents` (`id`, `name`, `guild_id`, `guild_name`, `browser`, `model_source`, and `instances`, how many it has), and `hidden_agents` and `hidden_instances`, the number of agents of guilds the caller cannot see and of their instances, which `agents` leaves out |
+| `GET /api/orgs/:id/machines` | members | each machine with `cpu`, `memory_mib`, `max_workspace_mib`, `workspace_mib`, `allocated_workspace_mib`, `harnesses`, `planned_cpu` and `planned_mib` (its planned load), `agents`, those [tied to it](#ties) (`id`, `name`, `guild_id`, `guild_name`, `tie`, `browser`, `model_source`, and `instances`, how many it has on the machine), and `hidden_agents` and `hidden_instances`, the number of tied agents of guilds the caller cannot see and of their instances on it, which `agents` leaves out |
 | `POST /api/orgs/:id/machines` | owners, admins | `name`, `box`, `cpu`?, `memory_mib`?, `max_workspace_mib`?, `execution_target`?; 201 with the machine |
 | `PATCH /api/orgs/:id/machines/:machine_id` | owners, admins | the same fields except `execution_target`; omitted fields retain their values |
 | `DELETE /api/orgs/:id/machines/:machine_id` | owners, admins | 204 |
@@ -389,6 +391,23 @@ holds the homes of the instances made while their agent was on it
   Past it, a placement is refused with a limit error (409).
 - Both caps are unset in core.
 
+### Ties
+
+An agent is tied to a machine in one of three ways (`machineTies`,
+`apps/orchestrator/src/db/machines.ts`). One with several has the first:
+
+| `tie` | The agent |
+| --- | --- |
+| `placed` | is on the machine |
+| `home` | is on another, and the machine stores the home of an instance of it |
+| `container` | is on another, and a container of it is still in the machine's pool |
+
+| What reads the agents of a machine | Which it means |
+| --- | --- |
+| The machine list, `hidden_agents`, the refusal of a deletion, and the refusal of a [placement](#placement) beside a guild the caller cannot see | every tie |
+| `instances`, `hidden_instances`, the planned load, `maxAgentsPerMachine`, and the smallest size a machine can be given | placed |
+| `workspace_mib`, `allocated_workspace_mib`, and the disk cap | home, of an agent placed there or not |
+
 ### Sizing in code
 
 Both sizing rules live in `apps/orchestrator/src/machines/index.ts`
@@ -425,8 +444,8 @@ machine when it names another one. Agent payloads carry `machine_id` and
   harness and the machine and says to pick another machine or build
   the runtime image with the harness.
 - Agent create, a `machine_id` in `PUT /api/agents/:id/config`, and a
-  change of machine are 403 on a machine that hosts an agent of a guild
-  the caller cannot see
+  change of machine are 403 on a machine an agent of a guild the caller
+  cannot see is [tied](#ties) to
   ([SEC-26](../architecture/security-register.md#sec-26--a-member-could-place-an-agent-beside-a-private-guilds-agents)).
 - A placement that takes a machine past the policy's
   `maxAgentsPerMachine` is 409 `machine <name> is full`.
@@ -463,8 +482,8 @@ The change is refused in these cases:
 - The body has no `machine_id` (422).
 - The two machines are not on the same worker: another host, host
   generation or volume (409).
-- The target machine hosts an agent of a guild the caller cannot
-  see (403).
+- An agent of a guild the caller cannot see is [tied](#ties) to the
+  target machine (403).
 - The target machine is below the agent's minimum (422).
 - The box runs no generation loop (503, `generation is
   unavailable`).

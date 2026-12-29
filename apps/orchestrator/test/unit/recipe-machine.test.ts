@@ -25,6 +25,7 @@ function machineWith(box: MachineBox, agents: number, harnesses: Harness[] | nul
         name: `agent-${index}`,
         guild_id: "g_1",
         guild_name: "desk",
+        tie: "placed",
         instances: 1,
         browser: false,
         model: "deepinfra/zai-org/GLM-5.3-Flash",

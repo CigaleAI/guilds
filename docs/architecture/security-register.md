@@ -78,7 +78,7 @@ its date (the code that held the issue is removed).
 | [SEC-29](#sec-29--a-repository-can-carry-configuration-its-coding-harness-loads) | A repository can carry configuration its coding harness loads | Open |
 | [SEC-28](#sec-28--a-coding-harness-runs-with-its-permission-prompts-off) | A coding harness runs with its permission prompts off | Open |
 | [SEC-27](#sec-27--harness-subscription-tokens-and-logins-are-readable-on-the-agents-machine) | Harness subscription tokens and logins are readable on the agent's machine | Open |
-| [SEC-26](#sec-26--a-member-could-place-an-agent-beside-a-private-guilds-agents) | A member could place an agent beside a private guild's agents | Fixed 2026-10-13 |
+| [SEC-26](#sec-26--a-member-could-place-an-agent-beside-a-private-guilds-agents) | A member could place an agent beside a private guild's agents | Fixed 2026-10-13, extended 2026-12-29 |
 | [SEC-25](#sec-25--the-machine-list-named-the-agents-and-guilds-of-private-guilds) | The machine list named the agents and guilds of private guilds | Fixed 2026-10-13 |
 | [SEC-24](#sec-24--agents-on-one-machine-can-read-each-others-homes-tokens-and-sessions) | Agents on one machine can read each other's homes, tokens, and sessions | Fixed 2026-12-29 |
 | [SEC-23](#sec-23--a-runtime-connector-may-declare-an-instance-key-of-its-own) | A runtime connector may declare an instance key of its own | Fixed 2026-10-10 |
@@ -2852,9 +2852,12 @@ run's transcript.
 
 ## SEC-26 — A member could place an agent beside a private guild's agents
 
-**Status:** fixed 2026-10-13, before machines shipped.
+**Status:** fixed 2026-10-13, before machines shipped. Extended
+2026-12-29 to the agents that changed machine, before a release in which
+they leave anything behind.
 
-**Found:** 2026-10-13, reviewing machines.
+**Found:** 2026-10-13, reviewing machines. The agents that changed
+machine: 2026-12-29, reviewing instance containers.
 
 **Where:** `PUT /api/agents/:id/machine`, agent create,
 `PUT /api/agents/:id/config` with `machine_id`, and a recipe apply
@@ -2881,14 +2884,27 @@ agent can lower the score of its own processes to the command daemon's
 and no further, so that another agent's are ended before them.
 Containers have no `SYS_RESOURCE`, which going further takes.
 
+An agent that changes machine leaves its homes stored on the one it
+leaves, and its running containers in that machine's pool until they
+stop. The rule read the agents placed on the target alone, so a member
+could place an agent on a machine that a private guild's agent had left
+and still used: the two shared its CPU and memory, or its disk cap.
+
 **Fix:** a placement is refused with 403 when the target machine
 hosts an agent of a guild the caller cannot see. The refusal covers
 agent create, a `machine_id` in the agent configuration, a move,
-and a recipe apply (the blocking finding `machine.private`).
+and a recipe apply (the blocking finding `machine.private`). Since
+2026-12-29 it covers every agent
+[tied to the machine](../concepts/machines.md#ties): placed on it, with a
+home stored on it, or with a container in its pool. The machine list and
+the refusal of a machine's deletion read the same ties
+(`machineTies`, `apps/orchestrator/src/db/machines.ts`).
 
 **Residual risk:** owners and admins see every guild, so they can still
 place agents of different guilds on one machine, where they share its
-CPU and memory.
+CPU and memory. The rule holds when an agent is placed: a private guild's
+agent placed later, by a user who sees both guilds, joins those already
+there.
 
 ## SEC-25 — The machine list named the agents and guilds of private guilds
 
@@ -2904,8 +2920,9 @@ machines. Each machine listed its agents with their names and their
 guilds' names, private guilds included.
 
 **Fix:** the list leaves out every agent of a guild the caller
-cannot see and gives their number as `hidden_agents`. They still
-count toward the machine's instances and planned memory.
+cannot see and gives their number as `hidden_agents`, those that only
+have a home or a container left on the machine included. Those on it
+still count toward its instances and planned memory.
 
 **Residual risk:** a member learns that a machine holds agents they
 cannot see, and how many.

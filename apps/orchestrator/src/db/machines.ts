@@ -31,17 +31,21 @@ const MACHINE_KEYS = [
  */
 export type MachineQueryRow = Pick<Machine, (typeof MACHINE_KEYS)[number]> & { workspace_mib: number | null };
 
-/** An agent on a machine, as the machine listing reads it from the agent and its config. */
+/** What ties an agent to a machine: it is placed there, or, placed elsewhere, has a home or a container left there. */
+export type MachineTie = "placed" | "home" | "container";
+
+/** An agent tied to a machine, as the machine listing reads it from the agent and its config. */
 export type MachineAgentQueryRow = HostedAgentConfig & {
   id: string;
   name: string;
   guild_id: string;
   guild_name: string;
-  /** How many instances the agent has on the machine, its primary included. */
+  tie: MachineTie;
+  /** How many instances the agent has placed on the machine, its primary included: none unless its tie is `placed`. */
   instances: number;
 };
 
-/** A machine with the agents on it, and the disk the homes it stores reserve: each its agent's disk cap. */
+/** A machine with the agents tied to it, and the disk the homes it stores reserve: each its agent's disk cap. */
 export type MachineWithAgentsQueryRow = MachineQueryRow & {
   allocated_workspace_mib: number;
   agents: MachineAgentQueryRow[] | null;
@@ -73,6 +77,18 @@ export function machineWorkspaceMib(machine: "h" | "m" | "machines"): string {
 
 const MACHINE_COLUMNS = `${pickColumns(machines, MACHINE_KEYS)}, ${machineWorkspaceMib("machines")} AS workspace_mib`;
 
+/** The agents tied to the machine `machine` names, each once as `agent_id`, with the first of its ties as `tie`. */
+function machineTies(machine: "m.id" | "$1"): string {
+  return `(SELECT held.agent_id, (ARRAY['placed', 'home', 'container'])[MIN(held.rank)] AS tie
+             FROM (SELECT id AS agent_id, 1 AS rank FROM agents WHERE machine_id = ${machine}
+                   UNION ALL
+                   SELECT agent_id, 2 FROM agent_instances WHERE home_machine_id = ${machine}
+                   UNION ALL
+                   SELECT i.agent_id, 3 FROM instance_runtimes r JOIN agent_instances i ON i.id = r.instance_id
+                    WHERE r.machine_id = ${machine}) held
+            GROUP BY held.agent_id)`;
+}
+
 const MACHINES_WITH_AGENTS = `
   SELECT ${pickColumns(machines, MACHINE_KEYS, "m")}, ${machineWorkspaceMib("m")} AS workspace_mib,
          (SELECT COALESCE(SUM((a.config->>'max_workspace_mib')::integer), 0)::integer
@@ -81,13 +97,13 @@ const MACHINES_WITH_AGENTS = `
          (SELECT COALESCE(
                    jsonb_agg(jsonb_build_object(
                                'id', a.id, 'name', a.name, 'guild_id', a.guild_id, 'guild_name', g.name,
-                               'instances', (SELECT COUNT(*) FROM agent_instances i WHERE i.agent_id = a.id),
+                               'tie', t.tie,
+                               'instances', (SELECT COUNT(*) FROM agent_instances i WHERE i.agent_id = a.id AND i.machine_id = m.id),
                                'browser', COALESCE((a.config->>'browser')::boolean, FALSE),
                                'model', a.config->'model', 'harness', a.config->'harness')
                              ORDER BY a.created_at, a.id),
                    '[]'::jsonb)
-            FROM agents a JOIN guilds g ON g.id = a.guild_id
-           WHERE a.machine_id = m.id) AS agents
+            FROM ${machineTies("m.id")} t JOIN agents a ON a.id = t.agent_id JOIN guilds g ON g.id = a.guild_id) AS agents
     FROM machines m`;
 
 /** The default initial machine, created in the transaction that creates it. */
@@ -134,7 +150,7 @@ export async function lockMachine(
   return result.rows[0] ?? null;
 }
 
-/** The settings of each agent on a machine that say what it needs of the machine. */
+/** The settings of each agent placed on a machine that say what it needs of the machine. */
 export async function listHostedAgentConfigs(db: Queryable, machineId: string): Promise<HostedAgentConfig[]> {
   const result = await db.query<HostedAgentConfig>(
     `SELECT COALESCE((config->>'browser')::boolean, FALSE) AS browser,
@@ -145,7 +161,7 @@ export async function listHostedAgentConfigs(db: Queryable, machineId: string): 
   return result.rows;
 }
 
-/** The organisation's machines, oldest first, each with the agents on it. */
+/** The organisation's machines, oldest first, each with the agents tied to it. */
 export async function listMachines(
   pool: Queryable,
   orgId: string,
@@ -157,7 +173,7 @@ export async function listMachines(
   return result.rows;
 }
 
-/** One machine of the organisation with the agents on it. */
+/** One machine of the organisation with the agents tied to it. */
 export async function getMachineWithAgents(
   pool: Queryable,
   orgId: string,
@@ -182,7 +198,7 @@ export async function getMachine(
   return result.rows[0] ?? null;
 }
 
-/** The instances on a machine, every agent's: what `maxAgentsPerMachine` counts. */
+/** The instances placed on a machine, every agent's: what `maxAgentsPerMachine` counts. */
 export async function countMachineInstances(pool: Queryable, machineId: string): Promise<number> {
   const result = await pool.query<{ count: number }>(
     `SELECT COUNT(*)::int AS count FROM agent_instances WHERE machine_id = $1`,
@@ -199,23 +215,14 @@ export async function countOrgMachines(db: Queryable, orgId: string): Promise<nu
   return result.rows[0]?.count ?? 0;
 }
 
-/** What ties an agent to a machine: it is placed there, or, placed elsewhere, has a home or a container left there. */
-export type MachineTie = "placed" | "home" | "container";
-
 export type MachineTieRow = { name: string; guild_id: string; tie: MachineTie };
 
 /** The agents that depend on a machine, by name, each once under the first of its ties. */
 export async function listMachineTies(db: Queryable, machineId: string): Promise<MachineTieRow[]> {
   const result = await db.query<MachineTieRow>(
-    `SELECT a.name, a.guild_id,
-            CASE WHEN a.machine_id = $1 THEN 'placed'
-                 WHEN EXISTS (SELECT 1 FROM agent_instances i WHERE i.agent_id = a.id AND i.home_machine_id = $1) THEN 'home'
-                 ELSE 'container' END AS tie
-     FROM agents a
-     WHERE a.machine_id = $1
-        OR EXISTS (SELECT 1 FROM agent_instances i LEFT JOIN instance_runtimes r ON r.instance_id = i.id
-                   WHERE i.agent_id = a.id AND $1 IN (i.home_machine_id, r.machine_id))
-     ORDER BY a.name, a.id`,
+    `SELECT a.name, a.guild_id, t.tie
+       FROM ${machineTies("$1")} t JOIN agents a ON a.id = t.agent_id
+      ORDER BY a.name, a.id`,
     [machineId],
   );
   return result.rows;

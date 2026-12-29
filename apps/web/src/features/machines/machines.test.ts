@@ -14,6 +14,7 @@ import {
   formatMib,
   loadShares,
   machineAgentCount,
+  machineDeleteBlocker,
   machineAgentInstancesLabel,
   machineBoxLabel,
   machineBoxes,
@@ -21,6 +22,7 @@ import {
   machineFormOf,
   machineInputOf,
   machineInstanceCount,
+  machineTieLabel,
   newMachineForm,
   overcommit,
   placementBudget,
@@ -55,6 +57,7 @@ const agent = (id: string, browser: boolean, model_source: ModelSource = "key") 
   guild_name: "guild",
   browser,
   model_source,
+  tie: "placed" as const,
   instances: 1,
 });
 
@@ -369,4 +372,35 @@ test("a new agent's disk cap starts within the machine's unreserved disk when it
 
 test("the form offers every box a machine has a label for, standard first", () => {
   assert.deepEqual([...machineBoxes], Object.keys(machineBoxLabel));
+});
+
+test("an agent on another machine is read where it is placed, and named by what it left here", () => {
+  const left = { ...agent("a", false), tie: "home" as const, instances: 0 };
+  const machines = [
+    machine({ agents: [left] }),
+    machine({ id: "mach_2", agents: [{ ...agent("a", false), instances: 3 }] }),
+  ];
+  assert.equal(agentInstanceCount(machines, "a"), 3);
+  assert.equal(machineTieLabel(agent("a", false)), null);
+  assert.equal(machineTieLabel(left), "on another machine, its home here");
+  assert.equal(
+    machineTieLabel({ tie: "container" }),
+    "on another machine, a container still here",
+  );
+});
+
+test("a machine is deleted once no agent is on it and it holds nothing of one, unless it is the last", () => {
+  const left = { ...agent("a", false), tie: "home" as const, instances: 0 };
+  const holds = "default still holds homes or containers of agents on another machine";
+  assert.equal(
+    machineDeleteBlocker(machine({ agents: [agent("a", false)] }), false),
+    "default still has agents; move them first",
+  );
+  assert.equal(machineDeleteBlocker(machine({ agents: [left] }), false), holds);
+  assert.equal(machineDeleteBlocker(machine({ hidden_agents: 1 }), false), holds);
+  assert.equal(
+    machineDeleteBlocker(machine(), true),
+    "The organisation keeps at least one machine",
+  );
+  assert.equal(machineDeleteBlocker(machine(), false), null);
 });
