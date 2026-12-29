@@ -943,12 +943,12 @@ created until it is confirmed gone
 ([The container](../concepts/machines.md#the-container)). A process that
 ends in between leaves a row the next one settles.
 
-A start asks the sandbox server for a container whose id is the
-instance's. The server's 409 says one exists: the start lists the
-instance's containers and uses the one that matches, waits for one that
-is still being created, or removes the others and creates again. It uses
-a container that is still the one it listed once it is connected to. One
-that stays past the wait fails the start with
+A start lists the instance's containers and uses the one that matches,
+waits for one that is still being created, or removes the others. With
+none listed, it creates one whose id is the instance's. The server's 409
+says that id is taken by a container the listing did not hold: the start
+lists again. It uses a container that is still the one it listed once it
+is connected to. One that stays past the wait fails the start with
 `RuntimeOwnershipError`, and a pool the server cannot put in place with
 `SandboxPoolError`. Both leave the row `unknown`.
 
@@ -1009,13 +1009,11 @@ nothing of the host:
 is raised in one statement, only while the row says a container runs and
 only from the container whose `creation` label is the row's, so what
 ended in a container that a start replaces is not counted in the new one.
-Only the
-caller that raises it reports: two looks at once report once, and a
-restarted orchestrator reports what is new. A container with a count
-above 0 is replaced as one a change no longer fits. A look connects to a running
-container and starts none, and waits for no start or stop of the
-instance. It gives the container 10 seconds to be
-reached and to answer, so a generation's end waits that long at most,
+Only the caller that raises it reports: two looks at once report once, and
+a restarted orchestrator reports what is new. A container with a count
+above 0 is replaced as one a change no longer fits. A look connects to a
+running container and starts none, and waits for no start or stop of the
+instance. It gives the container 10 seconds to be reached and to answer, so a generation's end waits that long at most,
 and as long again when its harness was killed. A look that does not go
 through fails no run: it is logged as `memory.check`, and the next one
 finds what it missed.

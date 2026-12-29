@@ -157,7 +157,7 @@ GET /api/runs/:id/turns/:call_id/changes/:repository/diff
 - A turn the run did not record as changing the repository is 404
   ("that turn changed nothing in that repository").
 - A run whose instance was removed is 409 ("this run's instance was
-  removed"). An instance that is not `ready`, such as one being moved,
+  removed"). An instance that is not `ready`, such as one being removed,
   is 404.
 - Missing checkpoints in the repository, or a failing `git diff`, is
   404. Secrets that cannot be read to redact the diff, or a box
