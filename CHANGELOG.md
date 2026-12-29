@@ -148,6 +148,10 @@ answers 409 `this run's instance was removed`.
 when it is missing, not the primary's, and the platform's own commands
 for the run start in that home.
 
+**Fixed.** At startup, a subscription turn a restart cut off on an agent's
+second instance is read, and its harness stopped, in that instance's
+container. The primary's was looked at, where the turn never ran.
+
 **Breaking for extensions.** The calls of a `MachineWorkspace`, and of
 the `MountedWorkspace` that implements it, take an `InstanceId` where
 they took a string: `prepare`, `files`, `remove` and `copyBetween`. An extension that calls them with an id it received as

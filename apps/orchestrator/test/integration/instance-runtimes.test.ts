@@ -8,6 +8,7 @@ import { artifactStore } from "../../src/artifacts/store.js";
 import type { Database } from "../../src/db/client.js";
 import { installId } from "../../src/db/install.js";
 import { insertInstance, newInstanceId } from "../../src/db/instances.js";
+import { listActiveRuns } from "../../src/db/runs.js";
 import { getRuntime, saveRuntime } from "../../src/db/runtimes.js";
 import { generationLive } from "../../src/generation/completion.js";
 import { generationLoop, type GenerationLoop } from "../../src/generation/index.js";
@@ -178,6 +179,13 @@ test("a stop is refused while the instance generates, for another agent's instan
   assert.equal((await getRuntime(database.pool, second))?.state, "running", "its container still runs");
   assert.equal((await stop(second)).statusCode, 204, "a repeat stops it");
   assert.deepEqual(await running(), [agentId]);
+});
+
+test("a run cut off on a second instance is read back as that instance's", async () => {
+  const runId = await startRun(second);
+  await idle();
+  const cutOff = (await listActiveRuns(database.pool)).find((run) => run.id === runId);
+  assert.deepEqual([cutOff?.instance_id, cutOff?.instance_ordinal], [second, 2]);
 });
 
 test("a start cut off between the create and its answer is reconciled to the one container it made", async () => {
