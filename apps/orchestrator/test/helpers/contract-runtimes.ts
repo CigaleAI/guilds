@@ -1,6 +1,6 @@
 import { asAgentId, primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { RunSandboxes, type AgentSeat } from "../../src/sandbox/index.js";
-import type { MachineSpec, RuntimeSpec } from "../../src/sandbox/runtime.js";
+import { machinePoolName, type MachineSpec, type RuntimeSpec } from "../../src/sandbox/runtime.js";
 import type { SandboxHandle } from "../../src/sandbox/sdk.js";
 import { gated, run, runOnDockerHost, startOpenSandboxServer, type OpenSandboxServer } from "./opensandbox-server.js";
 
@@ -25,6 +25,8 @@ export function contractSpec(seat: AgentSeat, machine: MachineSpec): RuntimeSpec
   return { agentId, instanceId, machine, homeMachineId: machine.id, cpu: machine.cpu, memoryMib: machine.memoryMib, browserLanguage: seat.browserLanguage };
 }
 
+const CONTRACT_INSTALL = `install_contract_${process.pid}`;
+
 /** Instances run from the runtime image by an OpenSandbox server of the test's own. */
 export class ContractRuntimes {
   private constructor(
@@ -36,9 +38,14 @@ export class ContractRuntimes {
   static async start(machine: MachineSpec): Promise<ContractRuntimes> {
     const server = await startOpenSandboxServer();
     const { url, apiKey, workspaceRoot } = server;
-    const sandboxes = new RunSandboxes({ url, apiKey, image: RUNTIME_IMAGE, workspaceRoot, installId: `install_contract_${process.pid}` });
+    const sandboxes = new RunSandboxes({ url, apiKey, image: RUNTIME_IMAGE, workspaceRoot, installId: CONTRACT_INSTALL });
     await sandboxes.start();
     return new ContractRuntimes(server, sandboxes, machine);
+  }
+
+  /** The pool of the machine's containers. */
+  get poolName(): string {
+    return machinePoolName(CONTRACT_INSTALL, this.machine.id);
   }
 
   /** The running container of `seat`. */
@@ -51,7 +58,7 @@ export class ContractRuntimes {
     run("docker", ["rm", "--force", ...seats.map((seat) => containerName(seat.instanceId))], false);
     await this.sandboxes.close();
     await this.server.stop();
-    removePool(this.machine.id);
+    removePool(this.poolName);
   }
 }
 

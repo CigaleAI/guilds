@@ -63,8 +63,8 @@ first start the orchestrator removes the containers of the version
 before, which ends what still runs in them, and each instance's next work
 starts its own. Migration `0045` adds the `install` table, which names
 this install: every container carries the name, and an orchestrator acts
-on its own install's alone, so several installs can share a Docker
-engine. A copy of the database started on the same engine needs a name
+on its own install's alone, in resource pools of its own, so several installs
+can share a Docker engine. A copy of the database started on the same engine needs a name
 of its own ([The install](docs/concepts/machines.md#the-install)).
 
 **Breaking for API clients:**

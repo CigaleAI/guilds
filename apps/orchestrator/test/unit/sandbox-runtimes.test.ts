@@ -3,10 +3,12 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
+import { newId } from "../../src/lib/ids.js";
 import { endedBeforeDaemon } from "../../src/sandbox/kill-order.js";
 import {
   imageFingerprint,
   machinePool,
+  machinePoolName,
   machineSpec,
   RuntimeOwnershipError,
   runtimeFits,
@@ -24,10 +26,19 @@ test("a machine row is a pool of its tier's size, a custom one of its own", () =
   assert.deepEqual(machineSpec({ id: "m", org_id: "o", box: "code", cpu: null, memory_mib: null }), {
     id: "m", orgId: "o", box: "code", cpu: 2, memoryMib: 4096,
   });
-  assert.deepEqual(machinePool(machineSpec({ id: "m", org_id: "o", box: "custom", cpu: 1.5, memory_mib: 3072 })), {
-    name: "m", cpu: 1.5, memoryMib: 3072, maxProcesses: 6144,
+  assert.deepEqual(machinePool(machineSpec({ id: "m", org_id: "o", box: "custom", cpu: 1.5, memory_mib: 3072 }), "install_1"), {
+    name: machinePoolName("install_1", "m"), cpu: 1.5, memoryMib: 3072, maxProcesses: 6144,
   });
-  assert.equal(machinePool({ ...STANDARD, memoryMib: 1024 }).maxProcesses, 4096, "a small machine keeps the least a pool allows");
+  assert.equal(machinePool({ ...STANDARD, memoryMib: 1024 }, "install_1").maxProcesses, 4096, "a small machine keeps the least a pool allows");
+});
+
+test("a pool's name holds the machine's id, is the server's to take, and is another install's never", () => {
+  const [install, copy, machine] = [newId("install"), newId("install"), newId("mach")];
+  const name = machinePoolName(install, machine);
+  assert.match(name, /^[A-Za-z0-9][A-Za-z0-9_]{0,63}$/);
+  assert.ok(name.startsWith(`${machine}_`));
+  assert.equal(machinePoolName(install, machine), name);
+  assert.notEqual(machinePoolName(copy, machine), name);
 });
 
 test("a container's labels are label-safe, and one that differs in any but its creation is not the instance's", () => {
@@ -55,6 +66,9 @@ test("a container's labels are label-safe, and one that differs in any but its c
   assert.equal(runtimeFits(unnamed, labels), false, "one that names no creation could not be told from another");
   const left = runtimeLabels({ ...runtimeOf("a_1"), machine: { ...STANDARD, id: "mach_2", memoryMib: 8192 } }, origin);
   assert.equal(runtimeFits(left, labels), true, "one left in another machine's pool still fits, whatever that pool's size");
+  assert.equal(runtimeFits({ ...left, pool: "mach_2" }, labels), false, "and not in a pool this install does not give that machine");
+  const { pool: _pool, ...unpooled } = labels;
+  assert.equal(runtimeFits(unpooled, labels), false, "nor does one that does not say its pool");
   assert.equal(runtimeFits({ ...left, memory: "4096Mi" }, labels), false, "and not once its own ceiling differs");
 });
 
@@ -74,7 +88,7 @@ test("two instances on one machine get a container each, in the machine's pool, 
     assert.equal(existsSync(homeOf(sandboxes, "mach_1", instanceId)), true);
     assert.deepEqual(created?.resource, { cpu: "1", memory: "2048Mi" });
     assert.deepEqual(created?.entrypoint, ["sh", "-c", "echo 150 > /proc/self/oom_score_adj; exec tail -f /dev/null"]);
-    assert.equal(created?.extensions["opensandbox.extensions.resource-pool"], "mach_1");
+    assert.equal(created?.extensions["opensandbox.extensions.resource-pool"], machinePoolName(ENGINE_INSTALL, "mach_1"));
     assert.deepEqual(Object.keys(created?.env ?? {}), ["EXECD_ACCESS_TOKEN"], "no other secret reaches the container's environment");
   }
   assert.notEqual(engine.created[0]?.env.EXECD_ACCESS_TOKEN, engine.created[1]?.env.EXECD_ACCESS_TOKEN);
@@ -370,4 +384,24 @@ test("a container replaced while it is connected to is not the one a start answe
   };
   assert.equal((await sandboxes.ensure(runtimeOf("a_1"), "rt_3")).creation, "rt_2");
   assert.equal(engine.connected.length, 2);
+});
+
+test("two installs with the same machines each size a pool of their own, whatever the other runs", async () => {
+  const engine = new SandboxEngine();
+  const large: MachineSpec = { ...STANDARD, box: "code", cpu: 2, memoryMib: 4096 };
+  await (await engine.provider({ installId: "install_1" })).ensure(runtimeOf("a_1", large), "rt_1");
+  await (await engine.provider({ installId: "install_2" })).ensure(runtimeOf("a_2"), "rt_2");
+  const pools = engine.created.map(({ extensions }) => [
+    extensions["opensandbox.extensions.resource-pool"], extensions["opensandbox.extensions.resource-pool-memory-mib"],
+  ]);
+  assert.deepEqual(pools, [[machinePoolName("install_1", "mach_1"), "4096"], [machinePoolName("install_2", "mach_1"), "2048"]]);
+});
+
+test("a container in a pool this install does not name is replaced at the instance's next start", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  await sandboxes.ensure(runtimeOf("a_1"), "rt_1");
+  engine.replace("a_1", { pool: "mach_1" });
+  assert.equal(await sandboxes.fits(runtimeOf("a_1")), false);
+  assert.equal((await sandboxes.ensure(runtimeOf("a_1"), "rt_2")).creation, "rt_2");
 });

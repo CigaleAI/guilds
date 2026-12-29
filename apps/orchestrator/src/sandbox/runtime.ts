@@ -123,33 +123,53 @@ export class RuntimeOwnershipError extends SandboxError {
 const POOL_MIN_PROCESSES = 4096;
 const POOL_PROCESSES_PER_MIB = 2;
 
+function poolProcesses(memoryMib: number): number {
+  return Math.max(POOL_MIN_PROCESSES, memoryMib * POOL_PROCESSES_PER_MIB);
+}
+
+/** How many characters of its install's fingerprint a pool's name ends with. */
+const POOL_INSTALL_CHARACTERS = 16;
+
 /**
- * The pool a machine's containers share: named after the machine, with its size. Its process limit
+ * The name of a machine's pool on the engine it shares with other installs: the machine's id, then
+ * a fingerprint of the install's, since the two whole ids pass the 64 characters the server allows.
+ * A copy of a database has the machines of the first under the same ids, and pools of its own.
+ */
+export function machinePoolName(installId: string, machineId: string): string {
+  const install = createHash("sha256").update(installId).digest("hex").slice(0, POOL_INSTALL_CHARACTERS);
+  return `${machineId}_${install}`;
+}
+
+/**
+ * The pool an install's containers on a machine share, with the machine's size. Its process limit
  * follows its memory, which is what bounds how many processes it can run.
  */
-export function machinePool(machine: MachineSpec): SandboxPool {
+export function machinePool(machine: MachineSpec, installId: string): SandboxPool {
   return {
-    name: machine.id,
+    name: machinePoolName(installId, machine.id),
     cpu: machine.cpu,
     memoryMib: machine.memoryMib,
-    maxProcesses: Math.max(POOL_MIN_PROCESSES, machine.memoryMib * POOL_PROCESSES_PER_MIB),
+    maxProcesses: poolProcesses(machine.memoryMib),
   };
 }
 
 /**
- * The pool a create in the machine's asks for: the machine's size, and never less than the pool its
- * unfinished containers were created in, so a machine made smaller takes its limit from none of them.
+ * What a create asks of `pool`: its size, and never less than the size `containers`, those in it,
+ * were created under while they run or start, so a machine made smaller takes its limit from none
+ * of them.
  */
-export function poolHolding(machine: MachineSpec, containers: readonly SandboxInfo[]): SandboxPool {
+export function poolHolding(pool: SandboxPool, containers: readonly SandboxInfo[]): SandboxPool {
   const sizes = containers.filter((info) => isRunning(info) || isStarting(info)).map(({ metadata: labels }) => ({
     cpu: Number(labels?.pool_cpu ?? 0),
     memoryMib: Number(labels?.pool_memory_mib ?? 0),
   }));
-  return machinePool({
-    ...machine,
-    cpu: Math.max(machine.cpu, ...sizes.map((size) => size.cpu)),
-    memoryMib: Math.max(machine.memoryMib, ...sizes.map((size) => size.memoryMib)),
-  });
+  const memoryMib = Math.max(pool.memoryMib, ...sizes.map((size) => size.memoryMib));
+  return {
+    name: pool.name,
+    cpu: Math.max(pool.cpu, ...sizes.map((size) => size.cpu)),
+    memoryMib,
+    maxProcesses: poolProcesses(memoryMib),
+  };
 }
 
 /** An image reference as a label value: references are too long, and hold characters labels refuse. */
@@ -168,6 +188,8 @@ export type RuntimeLabels = OwnerLabels & {
   org_id: string;
   cpu: string;
   memory: string;
+  /** The pool it was created in. */
+  pool: string;
   /** The size of the machine its pool was given. */
   pool_cpu: string;
   pool_memory_mib: string;
@@ -187,6 +209,7 @@ export function runtimeLabels(spec: RuntimeSpec, origin: RuntimeOrigin): Runtime
     org_id: spec.machine.orgId,
     cpu: resource.cpu,
     memory: resource.memory,
+    pool: machinePoolName(origin.owner.install_id, spec.machine.id),
     pool_cpu: String(spec.machine.cpu),
     pool_memory_mib: String(spec.machine.memoryMib),
     browser: spec.browserLanguage ?? NO_BROWSER,
@@ -202,14 +225,18 @@ export function runtimeResource(spec: Pick<RuntimeSpec, "cpu" | "memoryMib">): S
 }
 
 /** The labels that say which pool a container is in. */
-const POOL_LABELS: readonly string[] = ["machine_id", "pool_cpu", "pool_memory_mib"];
+const POOL_LABELS: readonly string[] = ["machine_id", "pool", "pool_cpu", "pool_memory_mib"];
 
 /**
  * Whether a container is the one `wanted` would create: every label the same, and a creation of its own.
- * One left in the pool of another machine is compared on everything else.
+ * One left in the pool of another machine is compared on everything else, that pool being the one
+ * the install gives that machine.
  */
 export function runtimeFits(found: SandboxLabels | undefined, wanted: RuntimeLabels): boolean {
-  if (found?.creation === undefined) {
+  if (found?.creation === undefined || found.machine_id === undefined) {
+    return false;
+  }
+  if (found.pool !== machinePoolName(wanted.install_id, found.machine_id)) {
     return false;
   }
   const ignored = found.machine_id === wanted.machine_id ? ["creation"] : ["creation", ...POOL_LABELS];

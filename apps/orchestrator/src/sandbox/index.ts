@@ -24,6 +24,7 @@ import {
   isStarting,
   LOCAL_HOST,
   NO_BROWSER,
+  machinePool,
   poolHolding,
   runtimeContainer,
   runtimeLabels,
@@ -348,9 +349,14 @@ export class RunSandboxes {
     return found;
   }
 
+  /** The token the command daemon of an instance's container requires. */
+  private tokenOf(instanceId: InstanceId): string {
+    return daemonToken(this.config.apiKey, this.owner.install_id, instanceId);
+  }
+
   /** The connection to an instance's container: the server's, with the token the container's command daemon requires. */
   private instanceConnection(instanceId: InstanceId): ConnectionConfig {
-    return { ...this.config, headers: { [DAEMON_TOKEN_HEADER]: daemonToken(this.config.apiKey, instanceId) } };
+    return { ...this.config, headers: { [DAEMON_TOKEN_HEADER]: this.tokenOf(instanceId) } };
   }
 
   private async connect(id: string, instanceId: InstanceId): Promise<SandboxHandle> {
@@ -360,7 +366,7 @@ export class RunSandboxes {
 
   /** The labels a container of `spec` made by the start `creation` carries here. */
   private labelsOf(spec: RuntimeSpec, creation: string): RuntimeLabels {
-    const token = daemonToken(this.config.apiKey, spec.instanceId);
+    const token = this.tokenOf(spec.instanceId);
     return runtimeLabels(spec, { creation, image: this.image, token, owner: this.owner });
   }
 
@@ -442,7 +448,8 @@ export class RunSandboxes {
     const sdk = await this.module();
     const { instanceId, homeMachineId } = spec;
     await this.removeShared(spec);
-    const inPool = await listSandboxes(this.requireManager(), { metadata: { machine_id: spec.machine.id } });
+    const pool = machinePool(spec.machine, this.owner.install_id);
+    const inPool = await listSandboxes(this.requireManager(), { metadata: { pool: pool.name } });
     // A worker with a generation makes its own directories.
     const home = this.generation
       ? agentDirectory(this.workspaceRoot, homeMachineId, instanceId)
@@ -450,12 +457,12 @@ export class RunSandboxes {
     try {
       return await sdk.Sandbox.create(this.image, {
         timeoutSeconds: null,
-        env: { [DAEMON_TOKEN_ENV]: daemonToken(this.config.apiKey, instanceId) },
+        env: { [DAEMON_TOKEN_ENV]: this.tokenOf(instanceId) },
         metadata: labels,
         resource: runtimeResource(spec),
         entrypoint: MAIN_COMMAND,
         volumes: [{ name: "home", host: { path: home }, mountPath: agentHome(instanceId), readOnly: false }],
-        extensions: { sandboxId: instanceId, pool: poolHolding(spec.machine, inPool) },
+        extensions: { sandboxId: instanceId, pool: poolHolding(pool, inPool) },
         // The SDK deletes the sandbox when it does not answer once created.
         connectionConfig: connectionExpecting(this.instanceConnection(instanceId), identityLabels(labels)),
       });

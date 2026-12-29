@@ -6,7 +6,6 @@ import { agentHome } from "../../src/lib/agent-file.js";
 import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { agentSandbox, applyRunScripts, seatEnvironment, type AgentSeat } from "../../src/sandbox/index.js";
 import { INSTANCE_PORTS } from "../../src/sandbox/ports.js";
-import { machinePool } from "../../src/sandbox/runtime.js";
 import type { SandboxHandle } from "../../src/sandbox/sdk.js";
 import { invokeTool } from "../../src/toolbox/index.js";
 import {
@@ -48,7 +47,7 @@ test("two instances on one machine run in two containers of its pool, each with 
     const leftContainer = await runtimes.ensure(left);
     const rightContainer = await runtimes.ensure(right);
     assert.deepEqual([leftContainer.id, rightContainer.id], [left.instanceId, right.instanceId]);
-    const { cgroup, systemd } = poolCgroup(machinePool(machine).name);
+    const { cgroup, systemd } = poolCgroup(runtimes.poolName);
     for (const seat of [left, right]) {
       assert.equal(inspected("{{.HostConfig.CgroupParent}}", containerName(seat.instanceId)), systemd ? cgroup : `/${cgroup}`);
     }

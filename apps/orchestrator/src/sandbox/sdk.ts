@@ -33,8 +33,8 @@ export class SandboxTakenError extends SandboxError {
 
 /** The server could not give a machine's resource pool its limits, so it created no container in it. */
 export class SandboxPoolError extends SandboxError {
-  constructor(pool: string, reason: string) {
-    super(`the instance cannot start: the resource pool of machine ${pool} is not in place: ${reason}`);
+  constructor(machineId: string, reason: string) {
+    super(`the instance cannot start: the resource pool of machine ${machineId} is not in place: ${reason}`);
     this.name = "SandboxPoolError";
   }
 }
@@ -224,7 +224,7 @@ export type SandboxExtensions = { sandboxId?: string; pool?: SandboxPool };
 
 /**
  * A resource pool: what its containers may use together, each still under its own size. Its name
- * is of letters, digits, and `_`, as a machine's id is. The server gives the pool these limits
+ * is a letter or digit, then letters, digits, and `_`, 64 at most. The server gives the pool these limits
  * before it creates a container in it.
  */
 export type SandboxPool = { name: string; cpu: number; memoryMib: number; maxProcesses: number };
@@ -524,7 +524,7 @@ async function createRaw(raw: SandboxSdk, options: RawCreateOptions): Promise<un
       throw new SandboxTakenError(extensions?.["opensandbox.extensions.sandbox-id"] ?? "");
     }
     if (code === "DOCKER::RESOURCE_POOL_FAILED") {
-      throw new SandboxPoolError(extensions?.["opensandbox.extensions.resource-pool"] ?? "", errorMessage(error));
+      throw new SandboxPoolError(options.metadata?.machine_id ?? "", errorMessage(error));
     }
     throw error;
   }

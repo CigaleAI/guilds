@@ -18,6 +18,7 @@ const RUNTIME = runtimeOf("a_1");
 const INSTANCE = RUNTIME.instanceId;
 const SEAT: AgentSeat = { agentId: asAgentId("a_1"), instanceId: primaryInstanceId("a_1"), machineId: "mach_1", browserLanguage: "en-US" };
 const API_KEY = "server-key";
+const INSTALL = "install_1";
 
 let server: TokenDaemonServer;
 const workspaceRoot = tempDir("guilds-daemon-token-");
@@ -35,28 +36,29 @@ after(() => server.stop());
 
 /** A started manager on the fake server, holding nothing of an earlier one: an orchestrator after a restart. */
 async function startedManager(apiKey = API_KEY): Promise<RunSandboxes> {
-  const sandboxes = new RunSandboxes({ url: server.url, apiKey, image: "agent-runtime:0.4", workspaceRoot, installId: "install_1" });
+  const sandboxes = new RunSandboxes({ url: server.url, apiKey, image: "agent-runtime:0.4", workspaceRoot, installId: INSTALL });
   await sandboxes.start();
   return sandboxes;
 }
 
-test("a daemon token is stable for an instance and differs by instance and by key", () => {
-  const token = daemonToken(API_KEY, INSTANCE);
+test("a daemon token is stable for an instance and differs by instance, by install and by key", () => {
+  const token = daemonToken(API_KEY, INSTALL, INSTANCE);
   assert.match(token, /^[0-9a-f]{64}$/);
-  assert.equal(daemonToken(API_KEY, INSTANCE), token);
-  assert.notEqual(daemonToken(API_KEY, asInstanceId("a_2")), token);
-  assert.notEqual(daemonToken("other-key", INSTANCE), token);
+  assert.equal(daemonToken(API_KEY, INSTALL, INSTANCE), token);
+  assert.notEqual(daemonToken(API_KEY, INSTALL, asInstanceId("a_2")), token);
+  assert.notEqual(daemonToken("other-key", INSTALL, INSTANCE), token);
+  assert.notEqual(daemonToken(API_KEY, "install_2", INSTANCE), token, "a copy of the database has the same instances");
 });
 
 test("a token's fingerprint is a label value that does not hold the token", () => {
-  const token = daemonToken(API_KEY, INSTANCE);
+  const token = daemonToken(API_KEY, INSTALL, INSTANCE);
   assert.match(daemonTokenFingerprint(token), /^[0-9a-f]{16}$/);
   assert.equal(token.includes(daemonTokenFingerprint(token)), false);
 });
 
 test("a container is created with its instance's token, and its labels hold only the fingerprint", async () => {
   await (await startedManager()).ensure(RUNTIME, "rt_1");
-  const token = daemonToken(API_KEY, INSTANCE);
+  const token = daemonToken(API_KEY, INSTALL, INSTANCE);
   assert.deepEqual(server.containers[0]?.env, { EXECD_ACCESS_TOKEN: token });
   assert.equal(server.containers[0]?.metadata.daemon_token, daemonTokenFingerprint(token));
   assert.equal(Object.values(server.containers[0]?.metadata ?? {}).includes(token), false);
@@ -87,10 +89,10 @@ test("a container whose daemon requires no token, or another key's, is replaced 
   container.env = {};
   await (await startedManager()).ensure(RUNTIME, "rt_1");
   assert.equal(server.containers.length, 1);
-  assert.equal(server.containers[0]?.env.EXECD_ACCESS_TOKEN, daemonToken(API_KEY, INSTANCE));
+  assert.equal(server.containers[0]?.env.EXECD_ACCESS_TOKEN, daemonToken(API_KEY, INSTALL, INSTANCE));
   await (await startedManager("rotated-key")).ensure(RUNTIME, "rt_1");
   assert.equal(server.containers.length, 1);
-  assert.equal(server.containers[0]?.env.EXECD_ACCESS_TOKEN, daemonToken("rotated-key", INSTANCE));
+  assert.equal(server.containers[0]?.env.EXECD_ACCESS_TOKEN, daemonToken("rotated-key", INSTALL, INSTANCE));
 });
 
 test("the browser and terminal views reach their ports with the token, over HTTP and WebSocket", async () => {

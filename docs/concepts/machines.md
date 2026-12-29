@@ -479,7 +479,8 @@ It carries these labels:
 
 - `instance_id`, `agent_id`, `org_id` and `machine_id`
 - `cpu` and `memory`, its own ceiling
-- `pool_cpu` and `pool_memory_mib`, the size of its machine
+- `pool`, the name of its machine's pool, and `pool_cpu` and
+  `pool_memory_mib`, the size of its machine
 - `browser`, Chrome's language, or `off` for an agent without a browser
 - `image` and `daemon_token`, fingerprints of the image reference and of
   its command daemon's token
@@ -496,15 +497,19 @@ the ones it read, and no other.
 
 It mounts the instance's home at `/home/<instance id>` and no other
 folder of the host. It belongs to the machine's
-[resource pool](../architecture/deployment.md#resource-pools), named by
-the machine's id, with the machine's CPU and memory, and a limit on
-processes of two for each MiB of that memory and 4096 at least
-(`machinePool`, `apps/orchestrator/src/sandbox/runtime.ts`).
+[resource pool](../architecture/deployment.md#resource-pools), which has
+the machine's CPU and memory, and a limit on processes of two for each
+MiB of that memory and 4096 at least (`machinePool`,
+`apps/orchestrator/src/sandbox/runtime.ts`). The pool is the
+[install's](#the-install) own: its name is the machine's id, `_`, and 16
+hexadecimal characters of the SHA-256 of the install's id
+(`machinePoolName`).
 
 A container **fits** its instance when it carries the labels a start
 would give it now, `creation` aside. One left in the pool of a machine
 its agent changed from is compared on every label but `machine_id`,
-`pool_cpu` and `pool_memory_mib`. The labels are the only record of what
+`pool`, `pool_cpu` and `pool_memory_mib`, and its `pool` is the one this
+install gives that machine. The labels are the only record of what
 a container was made from, so a change is seen whenever it lands: during
 a start, or while the orchestrator was down. A container that lost a
 process for memory no longer fits either: its row's `memory_kills` says
@@ -574,6 +579,22 @@ install's when its `machine_id` is a machine of this database.
 A copy of a database carries the id too. Two installs that start from
 one backup on the same engine take each other's containers for their own:
 before the first start of the copy, run `DELETE FROM install;` in it.
+
+The copy then has an id of its own, and the machines and instances of the
+first under the same ids. On one engine:
+
+- Each install's machines have pools of their own, so neither changes the
+  other's limits. The engine has to hold both.
+- An instance runs in one install at a time, since its id is its
+  container's identity at the sandbox server. While one install runs it,
+  a start in the other is refused, `instance <id> is unavailable: a
+  container of another install or worker holds its identity`, and leaves
+  the container alone.
+- Each install derives its own tokens for the command daemons, so neither
+  reaches into the other's containers.
+
+Give the copy a `STATE_ROOT` of its own: a home is stored under the ids
+of its machine and its instance, which are the same in both.
 
 ### Idle timer
 

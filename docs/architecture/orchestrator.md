@@ -1190,9 +1190,10 @@ The container's `execd` answers 401 to any request without that token
 in `X-EXECD-ACCESS-TOKEN`, a request to a port it proxies included.
 
 The token is `daemonToken` (`sandbox/daemon-token.ts`): HMAC-SHA256,
-keyed by the sandbox server's API key, of a fixed prefix and the
-instance's id. It is stored nowhere: a manager with the same key derives
-it again after a restart. Each instance has its own. The container's
+keyed by the sandbox server's API key, of a fixed prefix, the
+[install's](../concepts/machines.md#the-install) id and the instance's
+id. It is stored nowhere: a manager of the same install with the same key
+derives it again after a restart. Each instance has its own. The container's
 `daemon_token` label holds the token's fingerprint, so the next ensure
 replaces a container created under another API key.
 

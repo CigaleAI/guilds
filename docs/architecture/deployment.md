@@ -289,7 +289,7 @@ A create request names the pool and its limits in its extensions:
 
 | Extension | Value |
 | --- | --- |
-| `opensandbox.extensions.resource-pool` | The pool's name: a letter or digit, then letters, digits, and `_`, 64 at most. A machine's id is one |
+| `opensandbox.extensions.resource-pool` | The pool's name: a letter or digit, then letters, digits, and `_`, 64 at most |
 | `opensandbox.extensions.resource-pool-memory-mib` | Memory in MiB. Swap is 0 where the host accounts for it |
 | `opensandbox.extensions.resource-pool-cpu-millis` | CPU in thousandths of one, 10 at least |
 | `opensandbox.extensions.resource-pool-pids` | Processes and threads |
