@@ -53,8 +53,9 @@ Chrome starts on a browser call while it is down, or when the
 operator opens its Browser tab. Opening the tab starts the instance
 first if it is stopped. Chrome stops with the instance's container, 5
 minutes after its last generation or the operator's last input in its
-view ([Idle timer](machines.md#idle-timer)). Its profile and logins stay
-in the instance's home.
+view ([Idle timer](machines.md#idle-timer)). It is closed before the
+container goes, however the instance is stopped, so a login made just
+before is saved. Its profile and logins stay in the instance's home.
 
 Turning the browser off, or changing its language, stops the agent's
 running instances: an idle one at once, one that generates when its

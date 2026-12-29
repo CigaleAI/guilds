@@ -186,10 +186,11 @@ runtime_with_checkout_scripts() {
     awk -v prefix="$name@" 'index($0, prefix) == 1 { print; exit }')"
   [[ -n "$base" ]] || fail "$runtime_image has no digest from $name"
   context="$(mktemp -d "$state/runtime.XXXXXX")"
-  install -m 755 runtime/agent-browser-start runtime/agent-cli-start runtime/guilds-websockify "$context/"
+  install -m 755 runtime/agent-browser-start runtime/agent-browser-stop runtime/agent-cli-start \
+    runtime/guilds-websockify "$context/"
   install -m 644 runtime/agent-lib.sh "$context/"
   printf '%s\n' "FROM $base" \
-    "COPY agent-browser-start agent-cli-start guilds-websockify /usr/local/bin/" \
+    "COPY agent-browser-start agent-browser-stop agent-cli-start guilds-websockify /usr/local/bin/" \
     "COPY agent-lib.sh /usr/local/lib/guilds/agent-lib.sh" \
     "RUN /usr/local/bin/guilds-websockify --help >/dev/null" >"$context/Dockerfile"
   tag="guilds-preview-runtime:$(cat "$context"/* | sha256sum | cut -c 1-12)"

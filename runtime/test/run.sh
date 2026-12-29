@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of agent-browser-start, agent-cli-start and guilds-websockify, run as any user without
+# Tests of agent-browser-start, agent-browser-stop, agent-cli-start and guilds-websockify, run as any user without
 # Docker, on Linux or macOS: the scripts run from a scratch directory laid out as on the runtime
 # image, with /run/guilds and /home moved into it (GUILDS_RUN_ROOT, GUILDS_HOME_ROOT) and the
 # display, noVNC, relay, Chrome and ttyd replaced by the programs in stubs/. Prints PASS, FAIL or
@@ -16,7 +16,7 @@ runtime="${RUNTIME_DIR:-$here/..}"
 work="$(mktemp -d "${TMPDIR:-/tmp}/guilds-runtime-test.XXXXXX")"
 bin="$work/bin"
 mkdir -p "$bin" "$work/lib/guilds" "$work/run" "$work/home" "$work/x11" "$work/state"
-cp "$runtime/agent-browser-start" "$runtime/agent-cli-start" "$bin/"
+cp "$runtime/agent-browser-start" "$runtime/agent-browser-stop" "$runtime/agent-cli-start" "$bin/"
 cp "$runtime/agent-lib.sh" "$work/lib/guilds/"
 # Run from the scratch directory, so the command line of every process they start names it.
 cp -R "$here/stubs" "$work/stubs"
@@ -229,6 +229,35 @@ case_display_not_probed() {
   expect "nothing connected to the display's RFB port" test ! -s "$work/state/connections.$port"
 }
 
+# A stop closes Chrome while its display runs, then ends the rest; another one, with no browser or
+# before any start, does nothing. A Chrome that does not close is ended all the same.
+case_stop_closes_chrome_first() {
+  local id=stopped n=9 port supervisor chrome status
+  port=$((base + 10 * n))
+  timeout 20 "$bin/agent-browser-stop" "$id" >&2
+  expect "a stop before any start succeeds" test $? = 0
+  start_browser "$id" "$n" >&2
+  supervisor="$(cat "$(run_dir_of "$id")/browser.pid")"
+  rm -f "$work"/state/display.*
+  echo "$(server_of "$port")" > "$work/state/display.$((900 + n))"
+  timeout 20 "$bin/agent-browser-stop" "$id" >&2
+  status=$?
+  expect "the stop succeeds" test "$status" = 0
+  expect "Chrome closed, its display still up" test "$(cat "$work/state/closed.$((port + 1))")" = 1
+  expect "the group is gone" eval "! alive $supervisor"
+  expect "the display is gone" eval "! port_answers $port"
+  expect "the pid file is gone" test ! -e "$(run_dir_of "$id")/browser.pid"
+  timeout 20 "$bin/agent-browser-stop" "$id" >&2
+  expect "a stop with no browser succeeds" test $? = 0
+
+  start_browser "$id" "$n" >&2
+  chrome="$(server_of $((port + 1)))"
+  kill -STOP "$chrome"
+  timeout 20 "$bin/agent-browser-stop" "$id" >&2
+  expect "a stop of a Chrome that hangs succeeds" test $? = 0
+  expect "the Chrome that hangs is gone" eval "! alive $chrome"
+}
+
 # A terminal that fails to start, with an earlier start's token in its log: the start fails and
 # prints the log with every token masked.
 case_terminal_tokens_masked() {
@@ -326,7 +355,7 @@ case_novnc_files_close() {
 
 failures=0
 for name in dead_display_not_ready component_exit_ends_browser chrome_restarted \
-  group_ignoring_term_replaced unreaped_group_replaced concurrent_starts display_not_probed \
+  group_ignoring_term_replaced unreaped_group_replaced concurrent_starts display_not_probed stop_closes_chrome_first \
   terminal_tokens_masked novnc_files_close; do
   case_failed=0
   case_skipped=""

@@ -65,7 +65,7 @@ export class SandboxEngine {
   /** What the server refuses every create with, when it does. */
   createRefusal: Error | null = null;
   /** What a container answers a command with, and the environment it is run in. */
-  run: (command: string, options?: EngineCommandOptions) => Promise<unknown> = async () => ({ exitCode: 0, logs: { stdout: [] } });
+  run: (command: string, options: EngineCommandOptions | undefined, id: string) => Promise<unknown> = async () => ({ exitCode: 0, logs: { stdout: [] } });
 
   readonly sdk = wrapOpenSandbox({
     SandboxManager: {
@@ -111,7 +111,7 @@ export class SandboxEngine {
   }
 
   private handle(id: string) {
-    return { id, commands: { run: async (command: string, options?: EngineCommandOptions) => (command.includes("memory.events") ? this.memoryOf(id) : this.run(command, options)) } };
+    return { id, commands: { run: async (command: string, options?: EngineCommandOptions) => (command.includes("memory.events") ? this.memoryOf(id) : this.run(command, options, id)) } };
   }
 
   /** What the container's cgroup says: a ceiling of 2 GiB, of which it held at most 1 GiB. */

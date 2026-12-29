@@ -113,6 +113,53 @@ test("a container left running is kept, and one of another size or that exited i
   assert.equal(engine.containers.length, 1);
 });
 
+test("a container goes once its browser was asked, once, to close, and goes when that fails", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  const steps: string[] = [];
+  engine.run = async (command, _options, id) => {
+    if (command.includes("agent-browser-stop")) {
+      steps.push(`${command} in ${id}`, `killed ${engine.killed.length}`);
+    }
+    return { exitCode: 0, logs: { stdout: [] } };
+  };
+  const browsing = { ...runtimeOf("a_1"), browserLanguage: "en-US" };
+  const asked = ["/usr/local/bin/agent-browser-stop a_1 in a_1", "killed 0"];
+  await sandboxes.ensure(browsing, "rt_1");
+  engine.stuck.add("a_1");
+  await assert.rejects(sandboxes.destroy(KEY), RuntimeOwnershipError);
+  assert.deepEqual(steps, asked, "a kill that is repeated asks once");
+  engine.stuck.clear();
+  await sandboxes.destroy(KEY);
+
+  // A replaced one, and one a reconciliation removes, are asked too.
+  await sandboxes.ensure(browsing, "rt_2");
+  [steps.length, engine.killed] = [0, []];
+  await sandboxes.ensure({ ...browsing, browserLanguage: "fr-FR" }, "rt_3");
+  assert.deepEqual(steps, asked);
+  const [listed] = (await sandboxes.listContainers()).containers;
+  assert.ok(listed);
+  [steps.length, engine.killed] = [0, []];
+  await sandboxes.removeContainer(listed);
+  assert.deepEqual(steps, asked);
+
+  // An exited one and one without a browser are not.
+  steps.length = 0;
+  await sandboxes.ensure(runtimeOf("a_1"), "rt_4");
+  await sandboxes.destroy(KEY);
+  await sandboxes.ensure(browsing, "rt_5");
+  for (const container of engine.containers) container.state = "Terminated";
+  await sandboxes.destroy(KEY);
+  assert.deepEqual(steps, []);
+
+  for (const answer of [{ exitCode: 127, logs: { stdout: [] } }, null]) {
+    engine.run = async () => answer ?? Promise.reject(new Error("no answer"));
+    await sandboxes.ensure(browsing, "rt_6");
+    await sandboxes.destroy(KEY);
+    assert.deepEqual(engine.containers, []);
+  }
+});
+
 test("a machine made smaller lowers its pool once no container from before runs in it", async () => {
   const engine = new SandboxEngine();
   const sandboxes = await engine.provider();

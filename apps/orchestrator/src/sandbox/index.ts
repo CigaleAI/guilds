@@ -1,4 +1,4 @@
-import { type AgentId, type InstanceId } from "../lib/instance-ids.js";
+import { isInstanceId, type AgentId, type InstanceId } from "../lib/instance-ids.js";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { Type } from "typebox";
@@ -6,6 +6,7 @@ import { Value } from "typebox/value";
 import { HARNESS_LIST, isHarness } from "../coding/harnesses.js";
 import type { Harness } from "../db/schema/index.js";
 import { agentHome } from "../lib/agent-file.js";
+import { within } from "../lib/within.js";
 import { errorMessage, writeLog } from "../observability/log.js";
 import { agentDirectory } from "../machines/index.js";
 import type { AgentScript } from "../scripts/catalog.js";
@@ -19,6 +20,7 @@ import {
   isRunning,
   isStarting,
   LOCAL_HOST,
+  NO_BROWSER,
   poolHolding,
   runtimeContainer,
   runtimeLabels,
@@ -42,6 +44,7 @@ import {
   openSandboxSdk,
   SandboxError,
   SandboxTakenError,
+  stderrOf,
   stdoutOf,
   type CommandResult,
   type ConnectionConfig,
@@ -55,7 +58,11 @@ import {
 
 export const BROWSER_PROFILE = ".browser";
 export const BROWSER_START = "/usr/local/bin/agent-browser-start";
+/** Closes an instance's browser before its container goes, so Chrome saves its profile. */
+export const BROWSER_STOP = "/usr/local/bin/agent-browser-stop";
 export const BROWSER_READY_SECONDS = 60;
+/** How long the end of a container waits for its browser to close: more than the helper takes at most. */
+const BROWSER_STOP_SECONDS = 15;
 export const CLI_ENTRYPOINT = "/usr/local/bin/agent-cli-start";
 export const CLI_START_SECONDS = 20;
 /** How often, and how far apart, a manager looks at a container that is starting or going. */
@@ -366,6 +373,7 @@ export class RunSandboxes {
   async ensure(spec: RuntimeSpec, creation: string): Promise<StartedRuntime> {
     const { instanceId } = spec;
     const labels = this.labelsOf(spec, creation);
+    const closed = new Set<string>();
     let reason = "";
     for (let poll = 0; poll < SETTLE_POLLS; poll += 1) {
       const found = await this.containersOf(instanceId);
@@ -377,7 +385,7 @@ export class RunSandboxes {
       if (held !== null) {
         reason = "its container is still starting";
       } else if (found.length > 0) {
-        reason = notStopping(await this.killAll(found));
+        reason = notStopping(await this.removeAll(found, closed));
       } else {
         const created = await this.create(spec, labels);
         if (created !== null) {
@@ -441,6 +449,7 @@ export class RunSandboxes {
    */
   private async confirmGone(owner: string, find: () => Promise<SandboxInfo[]>): Promise<void> {
     let refusal = "";
+    const closed = new Set<string>();
     for (let poll = 0; poll < SETTLE_POLLS; poll += 1) {
       const found = await find();
       if (found.length === 0) {
@@ -449,18 +458,49 @@ export class RunSandboxes {
       if (poll > 0) {
         await this.sleep(SETTLE_POLL_MS);
       }
-      refusal = await this.killAll(found);
+      refusal = await this.removeAll(found, closed);
     }
     throw new RuntimeOwnershipError(owner, notStopping(refusal));
   }
 
-  /** Kills the containers; why the server last refused, empty when it refused none. */
-  private async killAll(containers: readonly SandboxInfo[]): Promise<string> {
+  /**
+   * Kills the containers, each once its browser was asked to close; why the server last refused,
+   * empty when it refused none. `closed` keeps the ids asked, each once: one whose browser does not
+   * close goes all the same.
+   */
+  private async removeAll(containers: readonly SandboxInfo[], closed: Set<string>): Promise<string> {
     let refusal = "";
-    for (const { id } of containers) {
-      refusal = (await this.killRefusal(id)) || refusal;
+    for (const info of containers) {
+      if (!closed.has(info.id)) {
+        closed.add(info.id);
+        const kept = await this.browserRefusal(info);
+        if (kept) {
+          writeLog("warn", kept, { operation: "browser.stop", instance_id: info.metadata?.instance_id ?? null });
+        }
+      }
+      refusal = (await this.killRefusal(info.id)) || refusal;
     }
     return refusal;
+  }
+
+  /**
+   * Closes the browser in a running instance's container, so Chrome writes the cookies and logins
+   * it holds in memory to the profile, which outlives the container. Returns why it did not close
+   * in time, empty when it did or there is none.
+   */
+  private async browserRefusal(info: SandboxInfo): Promise<string> {
+    const { instance_id: instanceId = "", browser = NO_BROWSER } = info.metadata ?? {};
+    if (!isRunning(info) || browser === NO_BROWSER || !isInstanceId(instanceId)) {
+      return "";
+    }
+    try {
+      const run = this.connect(info.id, instanceId)
+        .then((sandbox) => sandbox.commands.run(`${BROWSER_STOP} ${instanceId}`, { timeoutSeconds: BROWSER_STOP_SECONDS }));
+      const result = await within(run, BROWSER_STOP_SECONDS * 1000, "closing the browser");
+      return exitCodeOf(result) === 0 ? "" : `closing the browser failed: ${stderrOf(result)}`;
+    } catch (error) {
+      return errorMessage(error);
+    }
   }
 
   /** Kills a container; why the server refused, empty when it did not. One already gone is refused too. */

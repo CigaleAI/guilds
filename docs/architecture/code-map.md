@@ -183,6 +183,7 @@ helper that acts for one agent takes its id, or reads its home from
 | `git-hooks/` | The platform's git hooks, at `/usr/local/share/guilds/git-hooks`: every hook name a link to `guilds-hook`, which runs the repository's own hook of that name, and for `prepare-commit-msg` then adds the `Guild-Run` and `Guild-Agent` trailers ([Commit trailers](../concepts/coding/reviewing-changes.md#commit-trailers)) |
 | `guilds-script-run` | Runs a named Python script with `GUILDS_SCRIPT_ARGS` on stdin |
 | `agent-browser-start <agent id> <display> <vnc port> <devtools port> <cdp relay port> <novnc port> <language>` | One agent's Xtigervnc display, Chrome, noVNC, and gost DevTools relay, which sets each request's Host to Chrome's, on the display and ports given |
+| `agent-browser-stop <agent id>` | Ends what `agent-browser-start` started, Chrome first and with its display still up, so it saves its profile |
 | `agent-cli-start <agent id> <terminal port> <first port> <last port>` | One agent's ttyd with bash in its home and its port block; prints the secret path segment it serves under |
 | `agent-lib.sh` | Shell helpers the `agent-*` scripts share |
 | `guilds-browser` | Playwright over the agent's CDP port for the browser tools ([Browser](../concepts/browser.md)) |

@@ -916,6 +916,10 @@ A manager's work:
 - start an agent's browser (`agent-browser-start`) and terminal
   (`agent-cli-start`) in its container
 - resolve the agent's noVNC, DevTools relay, and terminal endpoints
+- close an instance's browser (`agent-browser-stop`) before its container
+  is removed, so Chrome writes the cookies and logins it holds in memory
+  to the profile. It waits 15 seconds at most; a browser that does not
+  close is logged as `browser.stop` and goes with the container
 - list and remove containers, and confirm that a removed one is gone
 
 The generation loop hands every tool an agent's view of its

@@ -21,7 +21,8 @@ What changes for operators:
 - An instance's container stops 5 minutes after its own last work, its
   browser and terminal with it, whatever other agents on the machine
   do. **Stop**, beside each running instance in **Settings › Machine**,
-  stops it at once; its home stays.
+  stops it at once; its home stays. Chrome is closed before a container
+  goes, so it saves its logins.
 - An instance has a ceiling of 1 CPU and 2 GiB, 2 CPUs and 4 GiB on a
   subscription, never above its machine's size.
 - An agent can change machine while it works. Each instance moves at its

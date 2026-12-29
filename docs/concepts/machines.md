@@ -145,8 +145,8 @@ stateDiagram-v2
 The container starts on the instance's first generation, or when the
 operator opens its Browser tab or starts its CLI tab. It stops 5 minutes
 after its last generation ends, or after the last operator input in
-those tabs, and when the operator clicks **Stop**. Its browser and
-terminal stop with it. The next work starts a new one
+those tabs, and when the operator clicks **Stop**. Its browser is closed
+first, its logins saved, and its terminal stops with it. The next work starts a new one
 ([Idle timer](#idle-timer)).
 
 So:

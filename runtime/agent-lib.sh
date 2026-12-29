@@ -1,4 +1,4 @@
-# Shared by agent-browser-start and agent-cli-start, which source it from /usr/local/lib/guilds.
+# Shared by agent-browser-start, agent-browser-stop and agent-cli-start, which source it from /usr/local/lib/guilds.
 # The orchestrator passes every port; nothing here derives one.
 #
 # GUILDS_RUN_ROOT and GUILDS_HOME_ROOT replace /run/guilds and /home, for the scripts' tests.

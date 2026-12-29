@@ -2,9 +2,11 @@
 JSON object over HTTP, which is all agent-browser-start asks of noVNC, the relay and Chrome.
 Usage: serve.py <port> [the component's own arguments, kept for its command line].
 It writes its pid to $STUB_STATE/server.<port> once it listens.
-With STUB_TERM_SECONDS set, it takes that long to exit on TERM, as Chrome does.
+With STUB_TERM_SECONDS set, it takes that long to exit on TERM, as Chrome does, then writes to
+$STUB_STATE/closed.<port> how many of the stub displays still run.
 With STUB_CONNECTIONS_FILE set, it appends one line to that file per accepted connection."""
 
+import glob
 import os
 import signal
 import socket
@@ -12,9 +14,24 @@ import sys
 import threading
 import time
 
+def running_displays():
+    running = []
+    for path in glob.glob(f"{os.environ['STUB_STATE']}/display.*"):
+        with open(path) as pid_file:
+            pid = int(pid_file.read())
+        try:
+            os.kill(pid, 0)
+            running.append(pid)
+        except OSError:
+            pass
+    return running
+
+
 if os.environ.get("STUB_TERM_SECONDS"):
     def exit_slowly(_signal, _frame):
         time.sleep(float(os.environ["STUB_TERM_SECONDS"]))
+        with open(f"{os.environ['STUB_STATE']}/closed.{sys.argv[1]}", "w") as closed:
+            closed.write(str(len(running_displays())))
         sys.exit(0)
 
     signal.signal(signal.SIGTERM, exit_slowly)

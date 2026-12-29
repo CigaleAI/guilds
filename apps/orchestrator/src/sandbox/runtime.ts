@@ -25,6 +25,9 @@ export type MachineSpec = {
   memoryMib: number;
 };
 
+/** The `browser` label of a container whose agent has no browser. */
+export const NO_BROWSER = "off";
+
 /** A machine row as the pool its instances' containers belong to. */
 export function machineSpec(machine: Pick<MachineRow, "id" | "org_id" | "box" | "cpu" | "memory_mib">): MachineSpec {
   const size = machineSize(machine);
@@ -177,7 +180,7 @@ export function runtimeLabels(spec: RuntimeSpec, origin: RuntimeOrigin): Runtime
     memory: resource.memory,
     pool_cpu: String(spec.machine.cpu),
     pool_memory_mib: String(spec.machine.memoryMib),
-    browser: spec.browserLanguage ?? "off",
+    browser: spec.browserLanguage ?? NO_BROWSER,
     creation: origin.creation,
     image: imageFingerprint(origin.image),
     daemon_token: daemonTokenFingerprint(origin.token),

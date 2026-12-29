@@ -401,7 +401,7 @@ function runtimeScripts(): string {
   const runtime = path.join(repoRoot(import.meta.url), "runtime");
   mkdirSync(path.join(root, "bin"));
   mkdirSync(path.join(root, "lib", "guilds"), { recursive: true });
-  for (const name of ["agent-browser-start", "agent-cli-start"]) {
+  for (const name of ["agent-browser-start", "agent-browser-stop", "agent-cli-start"]) {
     copyFileSync(path.join(runtime, name), path.join(root, "bin", name));
   }
   copyFileSync(path.join(runtime, "agent-lib.sh"), path.join(root, "lib", "guilds", "agent-lib.sh"));
@@ -426,6 +426,8 @@ test("the agent helpers refuse a malformed agent id, port, or display before tou
     [bin("agent-browser-start"), "a_1", String(ports.display), String(ports.vnc), String(ports.cdp), "80", String(ports.novnc), "fr-FR"],
     [bin("agent-browser-start"), "a_1", ...browser, "fr FR"],
     [bin("agent-browser-start"), "a_1", "2", "fr-FR"],
+    [bin("agent-browser-stop"), "../a_1"],
+    [bin("agent-browser-stop")],
     [bin("agent-cli-start"), "a 1", String(ports.ttyd), String(ports.portsFrom), String(ports.portsTo)],
     [bin("agent-cli-start"), "a_1", "70000", String(ports.portsFrom), String(ports.portsTo)],
     [bin("agent-cli-start"), "a_1", String(ports.ttyd), String(ports.portsTo), String(ports.portsFrom)],
