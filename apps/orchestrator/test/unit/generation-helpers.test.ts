@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { newInstanceId } from "../../src/db/instances.js";
 import { modelSourceOf } from "../../src/db/schema/index.js";
 import { encryptPayload } from "../../src/credentials/crypto.js";
 import {
@@ -12,16 +13,22 @@ import { interruptedHarnessToolRecord } from "../../src/generation/harness-rows.
 import { configSnapshot } from "../../src/generation/snapshot.js";
 import { mcpIndex } from "../../src/generation/offered-tools.js";
 import { mcpRedactions } from "../../src/generation/run-secrets.js";
-import { workspaceMaxMib } from "../../src/generation/workspace.js";
+import { maintenanceRun, workspaceMaxMib } from "../../src/generation/workspace.js";
 import { offeredToolNames } from "../../src/toolbox/offered.js";
 import { HEX_MASTER_KEY } from "../helpers/env.js";
 import { connectionRow } from "../helpers/servers.js";
-import { AGENT_CONFIG, runSnapshot, toolCall } from "../helpers/generation.js";
+import { AGENT_CONFIG, agentRow, FakeCommands, runSnapshot, toolCall } from "../helpers/generation.js";
 
 test("workspaceMaxMib uses a positive integer env value and otherwise the default", () => {
   assert.equal(workspaceMaxMib({ WORKSPACE_MAX_MIB: "512" }), 512);
   assert.equal(workspaceMaxMib({ WORKSPACE_MAX_MIB: "0" }), 10240);
   assert.equal(workspaceMaxMib({}), 10240);
+});
+
+test("platform work for an agent loaded as a second instance runs as that instance, in its home", () => {
+  const instanceId = newInstanceId();
+  const run = maintenanceRun("r_1", agentRow({ instance_id: instanceId }), { id: "sbx_1", commands: new FakeCommands() });
+  assert.deepEqual([run.agent_id, run.instance_id, run.agent_home], ["a_1", instanceId, `/home/${instanceId}`]);
 });
 
 test("offeredToolNames drops memory, schedule, and secret_request when those flags are off", () => {

@@ -1,4 +1,4 @@
-import { asInstanceId } from "../../src/lib/instance-ids.js";
+import { asInstanceId, type InstanceId } from "../../src/lib/instance-ids.js";
 import type { ScheduleOccurrence } from "../../src/db/runs.js";
 import assert from "node:assert/strict";
 import { PLATFORM_SEED_TOOLS } from "../../src/access/runtime.js";
@@ -870,7 +870,7 @@ describe("generation", { concurrency: 1 }, () => {
     const notes = guildNotes();
     const failing = { on: true };
     class Busy extends MountedWorkspace {
-      override async remove(id: string): Promise<void> {
+      override async remove(id: InstanceId): Promise<void> {
         if (failing.on && id === "a_2") {
           throw Object.assign(new Error("ENOTEMPTY: directory not empty"), { code: "ENOTEMPTY" });
         }

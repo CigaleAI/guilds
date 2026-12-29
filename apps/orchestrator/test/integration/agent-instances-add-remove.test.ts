@@ -368,7 +368,7 @@ for (const remote of [false, true]) {
     const removed = await lifecycle.add(agentId, 2, CAPS);
     const failing = { on: true };
     class Busy extends MountedWorkspace {
-      override async remove(id: string): Promise<void> {
+      override async remove(id: InstanceId): Promise<void> {
         if (failing.on) throw Object.assign(new Error("ENOTEMPTY: directory not empty"), { code: "ENOTEMPTY" });
         await super.remove(id);
       }

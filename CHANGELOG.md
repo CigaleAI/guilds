@@ -8,6 +8,17 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Fixed.** A generation on a second instance makes that instance's home
+when it is missing, not the primary's, and the platform's own commands
+for the run start in that home.
+
+**Breaking for extensions.** The calls of a `MachineWorkspace`, and of
+the `MountedWorkspace` that implements it, take an `InstanceId` where
+they took a string: `prepare`, `files`, `hasHome`, `move`, `remove` and
+`copyBetween`. An extension that calls them with an id it received as
+text converts it with `asInstanceId`. A provider whose own methods take
+a string needs no change.
+
 **Fixed.** The orchestrator reads every page of the sandbox server's
 list of containers. On a box with more than 100, the containers past the
 first page were missed when machines were counted down to their idle stop

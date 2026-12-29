@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
@@ -201,6 +201,17 @@ for (const kind of ["mounted", "remote"] as const) {
       const messages = await listMessages(database.pool, runId);
       return messages.filter((row) => row.payload.role === "tool").map((row) => String(row.payload.content));
     }
+
+    test("a later message of a run on #2 makes #2's home again when it is missing, and never the primary's", { timeout: 60_000 }, async () => {
+      const run = await loop.runs.createRun(agentId, null, [], { instanceId: second });
+      for (const instanceId of [agentId, second]) rmSync(await home(instanceId), { recursive: true, force: true });
+      const sent = await app.inject({ method: "POST", url: `/api/runs/${run.id}/messages`, headers: OWNER, payload: { content: "go on" } });
+      assert.ok(sent.statusCode < 300, sent.body);
+      await idle();
+      assert.deepEqual((await app.inject({ method: "GET", url: `/api/runs/${run.id}`, headers: OWNER })).json().errors, []);
+      assert.equal(existsSync(await home(second)), true, "the generation made the home it works in");
+      assert.equal(existsSync(await home(agentId)), false, "the primary's home is not its to make");
+    });
 
     test("the file tools of a run on #2 read and write #2's home only", { timeout: 60_000 }, async () => {
       await seed(agentId, "report.txt", "primary's report");

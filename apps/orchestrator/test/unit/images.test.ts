@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { ImageService } from "../../src/images/service.js";
 import type { ModelCredentialsProvider, ModelUsage } from "../../src/llm/credentials.js";
 import { generateImage } from "../../src/llm/images.js";
@@ -174,7 +175,7 @@ function connected(reported: ModelUsage[] = []): ModelCredentialsProvider {
   };
 }
 
-const RUN = createToolRun({ run_id: "r_1", agent_id: "a_1", guild_id: "guild_1", sandbox: null, secrets: {} });
+const RUN = createToolRun({ run_id: "r_1", agent_id: "a_1", instance_id: primaryInstanceId("a_1"), guild_id: "guild_1", sandbox: null, secrets: {} });
 
 test("the image service makes the image on the agent's image model with its organisation's key, and reports what it spent", async () => {
   const received: Received[] = [];

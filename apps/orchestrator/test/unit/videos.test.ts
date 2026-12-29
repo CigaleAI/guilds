@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { usageDelta } from "../../src/db/usage.js";
 import type { VideoJobRow, VideoOutcome } from "../../src/db/videos.js";
 import type { ActiveGenerations } from "../../src/generation/active-generations.js";
@@ -325,7 +326,7 @@ function videoService(fetchFn: typeof fetch, jobs: FakeJobs, videoModel: string 
   });
 }
 
-const RUN = createToolRun({ run_id: "r_1", agent_id: "a_1", guild_id: "guild_1", sandbox: null, secrets: {} });
+const RUN = createToolRun({ run_id: "r_1", agent_id: "a_1", instance_id: primaryInstanceId("a_1"), guild_id: "guild_1", sandbox: null, secrets: {} });
 const { model: _model, ...CLIP } = clip();
 const ASK = { clip: CLIP, homePath: null, toolCallId: "call_1" };
 

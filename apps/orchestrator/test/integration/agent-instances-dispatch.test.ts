@@ -148,7 +148,7 @@ async function runCount(): Promise<number> {
 /** Puts `instead` in place of the next preparation of an instance's home; `prepare` runs the real one. */
 function interceptNextPreparation(instead: (prepare: () => Promise<void>) => Promise<void>): void {
   const original = MountedWorkspace.prototype.prepare;
-  MountedWorkspace.prototype.prepare = function intercepted(this: MountedWorkspace, instanceId: string, browser: boolean) {
+  MountedWorkspace.prototype.prepare = function intercepted(this: MountedWorkspace, instanceId: InstanceId, browser: boolean) {
     MountedWorkspace.prototype.prepare = original;
     return instead(() => original.call(this, instanceId, browser));
   };

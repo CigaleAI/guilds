@@ -1,5 +1,5 @@
 import type { WorkspaceDir } from "../lib/agent-file.js";
-import { primaryInstanceId, type InstanceId } from "../lib/instance-ids.js";
+import type { InstanceId } from "../lib/instance-ids.js";
 import type { Static, TObject } from "typebox";
 import { DEFAULT_MAX_SCRIPTS, DEFAULT_MAX_WAKE_UPS } from "../agents/config.js";
 import type { Harness, Effort, ReportedToolMetadata } from "../db/schema/index.js";
@@ -106,7 +106,7 @@ export type ToolRun = {
   artifact_actor: ArtifactActor | null;
   /** The agent's home on the orchestrator's host, where the file tools read and write. */
   workspace_dir: WorkspaceDir | null;
-  /** The agent's home in its machine, where its commands run: `/home/<agent id>`. */
+  /** The agent's home in its machine, where its commands run: `/home/<instance id>`. */
   agent_home: string;
   /** The instance the run works from: whose home, runtime folder, and logins it reaches. */
   instance_id: InstanceId;
@@ -150,9 +150,9 @@ export type ToolHooks = {
   secret_store: AgentSecretStore | null;
 };
 
-/** The run record of `partial`, every field it leaves out at its default. */
+/** The run record of `partial`, every field it leaves out at its default; its home is its instance's. */
 export function createToolRun(
-  partial: Pick<ToolRun, "run_id" | "agent_id" | "guild_id" | "sandbox" | "secrets"> & Partial<ToolRun>,
+  partial: Pick<ToolRun, "run_id" | "agent_id" | "guild_id" | "instance_id" | "sandbox" | "secrets"> & Partial<ToolRun>,
 ): ToolRun {
   return {
     guild_name: "",
@@ -163,8 +163,7 @@ export function createToolRun(
     secret_aliases: {},
     artifact_actor: null,
     workspace_dir: null,
-    agent_home: agentHome(partial.instance_id ?? primaryInstanceId(partial.agent_id)),
-    instance_id: partial.instance_id ?? primaryInstanceId(partial.agent_id),
+    agent_home: agentHome(partial.instance_id),
     cdp_port: null,
     cancel_event: null,
     memory_replaced_by: "",

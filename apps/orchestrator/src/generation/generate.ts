@@ -364,13 +364,13 @@ export class RunGenerator {
     return true;
   }
 
-  /** The agent's home on its machine's host, created when it is missing; the run keeps the host it ran on. */
+  /** The home of the run's instance on its machine's host, created when it is missing; the run keeps the host it ran on. */
   private async prepareHome(gen: Generation): Promise<boolean> {
     const { db, events, machines } = this.services;
     const machineId = gen.agent.machine_id;
     try {
       const workspace = await machines.workspace(machineId);
-      await workspace.prepare(gen.agent.id, gen.snapshot.browser);
+      await workspace.prepare(gen.agent.instance_id, gen.snapshot.browser);
       if (machines.sandboxes.workspace || machines.sandboxes.machineHost) {
         gen.log.host_id = workspace.identity.hostId;
         await db.mergeRunMetadata(gen.runId, { host_id: workspace.identity.hostId }, new Date());
@@ -515,7 +515,6 @@ export class RunGenerator {
       agent_name: agent.name,
       org_slug: agent.org_slug,
       cancel_event: generations.cancelEvent(runId),
-      agent_home: agentHome(seat.instanceId),
       instance_id: seat.instanceId,
       cdp_port: snapshot.browser ? slotPorts(seat.slot).cdp : null,
       run_kind: gen.run.kind,

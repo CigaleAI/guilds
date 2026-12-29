@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import type { InstanceId } from "../../src/lib/instance-ids.js";
 import { RunRequestError } from "../../src/generation/errors.js";
 import { sleep } from "../../src/lib/event.js";
 import { newId } from "../../src/lib/ids.js";
@@ -388,7 +389,7 @@ test("a deletion whose home cannot be removed is 503, the agent left deleting, a
   db.extraInstances = [{ id: SECOND, ordinal: 2, machine_slot: 1 }];
   const failing = { on: true };
   class Busy extends MountedWorkspace {
-    override async remove(id: string): Promise<void> {
+    override async remove(id: InstanceId): Promise<void> {
       if (failing.on && id === SECOND) throw Object.assign(new Error("ENOTEMPTY: directory not empty"), { code: "ENOTEMPTY" });
       await super.remove(id);
     }
