@@ -180,7 +180,7 @@ test("the runtime image carries Node, the harness list, git's commit trailers an
       {
         path: `/run/guilds/${agentId}/git-tokens.json`,
         data: JSON.stringify({
-          repositories: { shop: { token: "ghs_contract", expires_at: "2099-01-01T00:00:00Z", host: "github.com", path: "acme/shop" } },
+          repositories: { shop: { username: "x-access-token", token: "ghs_contract", expires_at: "2099-01-01T00:00:00Z", host: "github.com", path: "acme/shop" } },
         }),
       },
     ]);
