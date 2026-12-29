@@ -3495,16 +3495,17 @@ pushes; that is SEC-66, with SEC-28 and SEC-62.
 `workspace_size` in `runtime/guilds-code`.
 
 **Exposure:** a coding agent installs packages, builds, and
-clones into its home, `/home/<agent id>`. That folder is in its
+clones into its home, `/home/<agent id>`. That folder is in a
 machine's directory on the sandbox host's disk. Every agent on
 that host shares the disk. Since 2026-10-13 agents share machines
 (SEC-24): one agent can fill its machine's directory up to the
 machine's cap, and then every agent on the machine fails to start
 a generation until space is freed.
 
-**Control in place:** after each generation the orchestrator measures
-the instance's home with `du` inside its container and stores it; a
-machine's size is the sum of its instances'. Above the agent's
+**Control in place:** after each generation, when an operator's tab on
+the instance closes and before the instance stops, the orchestrator
+measures its home with `du` inside its container and stores the size; a
+machine's size is the sum of the homes it stores. Above the agent's
 `max_workspace_mib` (default 10240), and never above the host
 `WORKSPACE_MAX_MIB` (default 10240), or with the machine above its own
 `max_workspace_mib` (default 10240), the next generation fails at start

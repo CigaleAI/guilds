@@ -36,6 +36,9 @@ What changes for operators:
 - A home counts against the disk cap of the machine that stores it, also
   once its agent runs on another machine. An agent's **Disk** settings and
   its **Usage** tab show that machine.
+- A home is measured when a **CLI** or **Browser** tab on it closes and
+  before its instance stops, as well as after a generation, so space freed
+  in one agent's home counts at once for the others the machine stores.
 - Every instance has the same ports for its own servers, `20000` to
   `20099`, `PORT` being `20000`. A command that names a port of another
   block stops matching `PORT`; use the variable.

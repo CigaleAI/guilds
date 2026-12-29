@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { AdmissionCoordinator } from "../../src/admission/coordinator.js";
 import { ActiveGenerations } from "../../src/generation/active-generations.js";
 import type { RunEventBus } from "../../src/generation/events.js";
-import { WorkspaceLimits, type WorkspaceLimitsDatabase } from "../../src/generation/workspace.js";
+import { HomeSizes } from "../../src/generation/home-sizes.js";
+import { WorkspaceLimits } from "../../src/generation/workspace.js";
 import type { SandboxHandle } from "../../src/sandbox/sdk.js";
 import { agentRow } from "../helpers/generation.js";
 
@@ -14,15 +15,14 @@ test("a workspace measure waits for an exclusive lifecycle operation on its agen
     setInstanceWorkspaceMib: async (instanceId: string) => {
       measured.push(instanceId);
     },
-    setMachineWorkspaceMib: async () => undefined,
-  } as unknown as WorkspaceLimitsDatabase;
+  };
   const ran: string[] = [];
   const run = async () => {
     ran.push("measure");
     return { exitCode: 0, stdout: "1\n", stderr: "" };
   };
   const sandbox = { commands: { run } } as unknown as SandboxHandle;
-  const limits = new WorkspaceLimits(db, {} as RunEventBus, generations);
+  const limits = new WorkspaceLimits({ getMachine: async () => null }, {} as RunEventBus, generations, new HomeSizes(db));
   const unlock = await generations.lockLifecycle("a_1", "exclusive");
   const measuring = limits.recordSize("r_1", agentRow(), sandbox);
   await new Promise((resolve) => setTimeout(resolve, 20));

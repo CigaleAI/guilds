@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { QUIET_HOMES } from "../helpers/containers.js";
 import { captureLogLines } from "../helpers/log-lines.js";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -62,7 +63,7 @@ async function setup(remote: boolean, place: { orgId: string; guildId: string } 
   const machineId = (await getAgent(database.pool, agentId))?.machine_id ?? "";
   const generations = new ActiveGenerations(activeGenerationsDatabase(database.pool), new AdmissionCoordinator(), OPEN_POLICY);
   const containers = sandboxes as unknown as GenerationSandboxes;
-  const runtimes = new InstanceRuntimes({ db: instanceRuntimesDatabase(database.pool), sandboxes: containers, generations }, 0);
+  const runtimes = new InstanceRuntimes({ db: instanceRuntimesDatabase(database.pool), sandboxes: containers, generations, homes: QUIET_HOMES }, 0);
   const machines = new AgentMachines({
     db: agentMachinesDatabase(database.pool), sandboxes: containers, workspaceRoot: root, generations, runtimes,
   });

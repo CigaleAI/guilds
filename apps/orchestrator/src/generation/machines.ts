@@ -1,4 +1,4 @@
-import { asAgentId } from "../lib/instance-ids.js";
+import { asAgentId, isInstanceId } from "../lib/instance-ids.js";
 import type { CleanupTarget } from "../db/machine-cleanup.js";
 import type { WorkspaceDir } from "../lib/agent-file.js";
 import { MountedWorkspace, sameWorker, type WorkerCleanup, type MachineWorkspace } from "../sandbox/workspace.js";
@@ -397,6 +397,18 @@ export class AgentMachines {
   /** Operator input on a proxied Browser or CLI view counts as activity of the instance it shows. */
   touchSandbox(agentId: string, instanceId: string = agentId): void {
     this.runtimes.touch(agentId, instanceId);
+  }
+
+  /**
+   * An operator's connection to an instance's terminal or browser ended: its home, which they may
+   * have changed, is measured under the agent's shared lifecycle lock. An instance that is gone or
+   * stopped has nothing to measure.
+   */
+  async sessionEnded(agentId: string, instanceId: string): Promise<void> {
+    if (isInstanceId(instanceId)) {
+      const measured = this.generations.withLifecycle(agentId, "shared", () => this.runtimes.measureHome(instanceId));
+      logOperationFailure(await measured, "warn");
+    }
   }
 
   /** Each instance of the agent, in any state, with where its home is stored. */

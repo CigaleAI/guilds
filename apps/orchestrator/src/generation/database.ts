@@ -27,6 +27,7 @@ import { runEventsDatabase, type RunEventsDatabase } from "./events.js";
 import { runGeneratorDatabase, type RunGeneratorDatabase } from "./generate.js";
 import { harnessLoopDatabase, type HarnessLoopDatabase } from "./harness-loop.js";
 import { harnessMcpDatabase, type HarnessMcpDatabase } from "./harness-mcp.js";
+import { homeSizesDatabase, type HomeSizesDatabase } from "./home-sizes.js";
 import { instanceLifecycleDatabase, type InstanceLifecycleDatabase } from "./instance-lifecycle.js";
 import { agentMachinesDatabase, type AgentMachinesDatabase } from "./machines.js";
 import { memoryPressureDatabase, type MemoryPressureDatabase } from "./memory-pressure.js";
@@ -74,6 +75,7 @@ export type GenerationDatabase = ActiveGenerationsDatabase &
   ModelCompletionDatabase &
   CodingRunsDatabase &
   WorkspaceLimitsDatabase &
+  HomeSizesDatabase &
   ToolCallsDatabase &
   RunSecretsDatabase &
   RunsDatabase &
@@ -97,6 +99,7 @@ export function generationDatabase(db: Queryable): GenerationDatabase {
     ...modelCompletionDatabase(db),
     ...codingRunsDatabase(db),
     ...workspaceLimitsDatabase(db),
+    ...homeSizesDatabase(db),
     ...toolCallsDatabase(db),
     ...runSecretsDatabase(db),
     ...runsDatabase(db),

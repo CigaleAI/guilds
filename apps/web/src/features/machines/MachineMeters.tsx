@@ -169,7 +169,7 @@ export function DiskMeter({ usedMib, maxMib, label }: DiskMeterProps) {
       <p className="text-xs text-muted">
         {usedMib === null
           ? `Not measured yet, of ${formatMib(maxMib)}. Disk is measured after a generation.`
-          : `${formatMib(usedMib)} of ${formatMib(maxMib)} (${percent(usedMib, maxMib)}). Measured after the last generation.`}
+          : `${formatMib(usedMib)} of ${formatMib(maxMib)} (${percent(usedMib, maxMib)}). As last measured.`}
       </p>
     </div>
   );
@@ -216,7 +216,7 @@ export function DiskBudget({
           : "The other agents' caps reserve all of it."}{" "}
         {freeMib === null
           ? "Free disk is measured after a generation."
-          : `${formatMib(freeMib)} free now, measured after the last generation.`}
+          : `${formatMib(freeMib)} free as last measured.`}
       </p>
       {total > machineMib ? (
         <Banner

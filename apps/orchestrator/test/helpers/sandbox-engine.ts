@@ -36,6 +36,9 @@ export type EngineCreate = {
 /** A container, with how many of its processes were ended for memory, and how often at its own ceiling; none when left out. */
 type EngineContainer = { id: string; state: string; metadata: SandboxLabels; kills?: number; ceilingHits?: number };
 
+/** The options of a command that a test reads. */
+type EngineCommandOptions = { envs?: Record<string, string> };
+
 /** An error the server's refusal reads as through the SDK. */
 function refusal(code: string, message: string): Error {
   return Object.assign(new Error(message), { error: { code, message } });
@@ -61,7 +64,8 @@ export class SandboxEngine {
   killGate: Promise<void> | null = null;
   /** What the server refuses every create with, when it does. */
   createRefusal: Error | null = null;
-  run: (command: string) => Promise<unknown> = async () => ({ exitCode: 0, logs: { stdout: [] } });
+  /** What a container answers a command with, and the environment it is run in. */
+  run: (command: string, options?: EngineCommandOptions) => Promise<unknown> = async () => ({ exitCode: 0, logs: { stdout: [] } });
 
   readonly sdk = wrapOpenSandbox({
     SandboxManager: {
@@ -107,7 +111,7 @@ export class SandboxEngine {
   }
 
   private handle(id: string) {
-    return { id, commands: { run: async (command: string) => (command.includes("memory.events") ? this.memoryOf(id) : this.run(command)) } };
+    return { id, commands: { run: async (command: string, options?: EngineCommandOptions) => (command.includes("memory.events") ? this.memoryOf(id) : this.run(command, options)) } };
   }
 
   /** What the container's cgroup says: a ceiling of 2 GiB, of which it held at most 1 GiB. */

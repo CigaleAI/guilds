@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { RecordedRuntime, RuntimeRow } from "../../src/db/runtimes.js";
+import type { HomeSizes } from "../../src/generation/home-sizes.js";
 import type { InstanceId } from "../../src/lib/instance-ids.js";
 import { LOCAL_HOST, type ContainerListing, type RuntimeContainer, type RuntimeKey, type RuntimeSpec, type StartedRuntime } from "../../src/sandbox/runtime.js";
 import type { SandboxHandle } from "../../src/sandbox/sdk.js";
@@ -132,3 +133,6 @@ export class FakeRuntimeRows {
     return instanceId;
   }
 }
+
+/** Homes no measure is stored of. */
+export const QUIET_HOMES: Pick<HomeSizes, "record"> = { record: async () => null };

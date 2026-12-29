@@ -89,6 +89,7 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
         admitted = true;
         if (pendingInput) touch();
         socket.once("close", watchExecution(policy, agent.org_id, () => socket.close(1008), current));
+        socket.once("close", () => void loop().machines.sessionEnded(agent.id, params.instance_id ?? agent.id));
         socket.once("close", loop().machines.trackConnection(params.instance_id ?? agent.id, () => socket.close(INSTANCE_REMOVED_CLOSE_CODE, "instance removed")));
         return { base, extraHeaders, pathPart: filePathParam(request) };
       },

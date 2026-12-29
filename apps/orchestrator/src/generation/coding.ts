@@ -40,7 +40,7 @@ import { harnessTurnCallId, type SubscriptionGeneration } from "./harness-loop.j
 import { INSTANCE_REMOVED } from "./instance-lifecycle.js";
 import type { AgentMachines } from "./machines.js";
 import type { GenerationTools } from "./tool-calls.js";
-import { maintenanceRun } from "./workspace.js";
+import { maintenanceRun } from "./maintenance.js";
 
 export const RUN_DIFF_MAX_BYTES = 256 * 1024;
 

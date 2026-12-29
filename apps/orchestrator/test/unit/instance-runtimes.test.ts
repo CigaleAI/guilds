@@ -8,7 +8,7 @@ import { asInstanceId } from "../../src/lib/instance-ids.js";
 import { OPEN_POLICY } from "../../src/policy/index.js";
 import { SandboxError } from "../../src/sandbox/sdk.js";
 import type { AgentRow } from "../../src/db/agents.js";
-import { FakeRuntimeRows } from "../helpers/containers.js";
+import { FakeRuntimeRows, QUIET_HOMES } from "../helpers/containers.js";
 import { agentRow, deferred, FakeSandboxes, QUIET_LIFECYCLE } from "../helpers/generation.js";
 import { runtimeOf, SandboxEngine } from "../helpers/sandbox-engine.js";
 
@@ -32,7 +32,7 @@ function runtimesOn(sandboxes: ConstructorParameters<typeof InstanceRuntimes>[0]
     new AdmissionCoordinator(),
     OPEN_POLICY,
   );
-  return { db, generations, runtimes: new InstanceRuntimes({ db, sandboxes, generations }, idleTimeoutMs) };
+  return { db, generations, runtimes: new InstanceRuntimes({ db, sandboxes, generations, homes: QUIET_HOMES }, idleTimeoutMs) };
 }
 
 /** Waits until `holds`, for a second at most. */

@@ -226,7 +226,7 @@ export type AgentDetail = Agent & {
   /** The untagged group-chat messages it wakes for; empty means its focus stands in. */
   wake_triggers: string;
   config: AgentConfig;
-  /** The agent's home, measured after its last generation; null before one. */
+  /** The agent's homes, as last measured; null before a measure. */
   workspace_mib: number | null;
   /** The machine that stores its homes, which it may have left for `machine_id`. */
   home_machine_id: string;
@@ -270,7 +270,7 @@ export type AgentUsage = {
   /** `browse` calls, counted apart from model calls. */
   browser_calls: number;
   updated_at: string | null;
-  /** The agent's home, measured after the last generation; null before one. */
+  /** The agent's homes, as last measured; null before a measure. */
   workspace_mib: number | null;
   /** The agent's home cap in MiB. */
   max_workspace_mib: number;

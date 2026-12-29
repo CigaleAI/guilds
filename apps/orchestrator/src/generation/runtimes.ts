@@ -18,6 +18,7 @@ import type { SandboxHandle } from "../sandbox/sdk.js";
 import type { ActiveGenerations } from "./active-generations.js";
 import { logOperationFailure, type OperationFailure } from "./errors.js";
 import { IdleTimers } from "./idle.js";
+import type { HomeSizes } from "./home-sizes.js";
 import type { GenerationSandboxes } from "./machines.js";
 
 /** How long after one reconciliation the next runs. */
@@ -50,6 +51,7 @@ export type InstanceRuntimesServices = {
   db: InstanceRuntimesDatabase;
   sandboxes: Pick<GenerationSandboxes, "ensure" | "fits" | "connectRunning" | "destroy" | "listContainers" | "removeContainer">;
   generations: Pick<ActiveGenerations, "isInstanceClaimed" | "withLifecycle">;
+  homes: Pick<HomeSizes, "record">;
 };
 
 /** An instance a stop names: its agent, and the machine whose pool its container is in when no row says. */
@@ -98,12 +100,14 @@ export class InstanceRuntimes {
   private readonly db: InstanceRuntimesDatabase;
   private readonly sandboxes: InstanceRuntimesServices["sandboxes"];
   private readonly generations: InstanceRuntimesServices["generations"];
+  private readonly homes: InstanceRuntimesServices["homes"];
   private readonly locks = new KeyedLock();
 
   constructor(services: InstanceRuntimesServices, idleTimeoutMs: number) {
     this.db = services.db;
     this.sandboxes = services.sandboxes;
     this.generations = services.generations;
+    this.homes = services.homes;
     this.idle = new IdleTimers(idleTimeoutMs);
   }
 
@@ -191,11 +195,29 @@ export class InstanceRuntimes {
       : this.stopLocked({ agentId: row.agent_id, instanceId: row.instance_id, machineId: row.machine_id }, row);
   }
 
+  /**
+   * Stores the size of a running instance's home: what was freed or taken in it then counts for
+   * every agent whose home the machine stores. The caller holds the agent's lifecycle lock, or the
+   * instance's own. Returns the failure of a measure that did not go through, which stands in the
+   * way of nothing.
+   */
+  async measureHome(instanceId: InstanceId): Promise<OperationFailure | null> {
+    try {
+      const row = await this.db.getRuntime(instanceId);
+      const agent = row === null ? null : await this.db.getAgent(row.agent_id, instanceId);
+      const sandbox = agent === null ? null : await this.connect(agent);
+      return agent === null || sandbox === null ? null : await this.homes.record(agent, sandbox);
+    } catch (error) {
+      return { message: "home measure failed", fields: { instance_id: instanceId, operation: "workspace.measure" }, error };
+    }
+  }
+
   private async stopLocked(seat: RuntimeSeat, row: RuntimeRow | null): Promise<OperationFailure | null> {
     const { agentId, instanceId } = seat;
     const machineId = row?.machine_id ?? seat.machineId;
     this.idle.cancel(instanceId);
     if (row !== null) {
+      logOperationFailure(await this.measureHome(instanceId), "warn");
       await this.db.saveRuntime({ ...row, state: "stopping" });
     }
     try {

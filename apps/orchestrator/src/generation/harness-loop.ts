@@ -72,7 +72,7 @@ import { harnessNeverConnected, type HarnessGrant, type HarnessMcpServer } from 
 import { harnessTurnPrompt, placeAttachments, runAttachments } from "./harness-prompt.js";
 import { memoryKillCause, type MemoryKill, type MemoryPressure } from "./memory-pressure.js";
 import { pendingToolCalls, toolCallsOf, type GenerationTools } from "./tool-calls.js";
-import { maintenanceRun } from "./workspace.js";
+import { maintenanceRun } from "./maintenance.js";
 
 /** How often a subscription agent's turn is polled, and how long its minutes are; tests shorten both. */
 export const harnessTurnTiming = { pollMs: 1000, minuteMs: 60_000 };

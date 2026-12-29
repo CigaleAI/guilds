@@ -16,6 +16,7 @@ import { AgentMachines, agentMachinesDatabase, type GenerationSandboxes } from "
 import { OPEN_POLICY } from "../../src/policy/index.js";
 import { MountedWorkspace, type MachineWorkspace } from "../../src/sandbox/workspace.js";
 import { connect } from "../../src/seed/connect.js";
+import { QUIET_HOMES } from "../helpers/containers.js";
 import { addTestAgent } from "../helpers/agents.js";
 import { tempDir } from "../helpers/env.js";
 import { agentConfig, FakeSandboxes } from "../helpers/generation.js";
@@ -84,7 +85,7 @@ async function setup(provider: Provider, ownOrg?: string) {
   const machineId = (await getAgent(database.pool, agentId))?.machine_id ?? "";
   const generations = new ActiveGenerations(activeGenerationsDatabase(database.pool), new AdmissionCoordinator(), OPEN_POLICY);
   const containers = sandboxes as unknown as GenerationSandboxes;
-  const runtimes = new InstanceRuntimes({ db: instanceRuntimesDatabase(database.pool), sandboxes: containers, generations }, 0);
+  const runtimes = new InstanceRuntimes({ db: instanceRuntimesDatabase(database.pool), sandboxes: containers, generations, homes: QUIET_HOMES }, 0);
   const machines = new AgentMachines({
     db: agentMachinesDatabase(database.pool), sandboxes: containers, workspaceRoot: root, generations, runtimes,
   });

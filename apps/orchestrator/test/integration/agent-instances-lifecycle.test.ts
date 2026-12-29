@@ -16,6 +16,7 @@ import {
 import { countMachineInstances, deleteMachine, getMachine, getMachineWithAgents, insertMachine, machineHoldsInstances } from "../../src/db/machines.js";
 import { AdmissionCoordinator } from "../../src/admission/coordinator.js";
 import { ActiveGenerations } from "../../src/generation/active-generations.js";
+import { HomeSizes, homeSizesDatabase } from "../../src/generation/home-sizes.js";
 import { WorkspaceLimits, workspaceLimitsDatabase } from "../../src/generation/workspace.js";
 import { usageForAgent } from "../../src/usage/view.js";
 import type { MachineInput } from "../../src/machines/index.js";
@@ -112,7 +113,7 @@ test("a machine counts and reserves the disk of the homes it stores, not of the 
   const errors: string[] = [];
   const events = { recordError: async (_turn: unknown, _operation: string, error: Error) => { errors.push(error.message); } };
   const generations = new ActiveGenerations({} as never, new AdmissionCoordinator(), {} as never);
-  const limits = new WorkspaceLimits(workspaceLimitsDatabase(database.pool), events as never, generations);
+  const limits = new WorkspaceLimits(workspaceLimitsDatabase(database.pool), events as never, generations, new HomeSizes(homeSizesDatabase(database.pool)));
   const sandbox = { commands: { run: async () => helperAnswer({ mib: 120 }) } };
   assert.equal(await limits.hasRoom({ runId: "r_1" } as never, agent, sandbox as never), false);
   assert.match(errors[0] ?? "", /^machine \S+ holds 150 MiB, above the 100 MiB limit/);

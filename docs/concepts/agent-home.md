@@ -3,8 +3,8 @@
 Every agent has a home: its own folder on its [machine](machines.md).
 The home keeps what the agent builds up between runs: its
 [scripts](scripts.md), its [browser](browser.md) profile and logins,
-the repositories it picks, caches, and toolchains. The machine's
-container comes and goes, but the home stays.
+the repositories it picks, caches, and toolchains. The containers that
+mount it come and go, but the home stays.
 
 Every command an agent runs starts in its home. The operator reaches
 the same folder from the agent's **CLI** tab, a terminal in the
@@ -73,18 +73,27 @@ environment.
 
 ### The disk cap
 
-After each generation, the orchestrator measures the agent's home and
-the machine's folder, and stores both sizes. The next generation
-starts only while both are under their caps:
+The orchestrator measures a home in its instance's running container and
+stores its size:
 
-- the agent's home under the agent's own disk cap, which the host can
+- after each generation of the instance
+- when a CLI or Browser tab on the instance closes
+- before the instance stops
+
+A machine's disk use is the sum of the homes it stores, as each was last
+measured. A generation starts only while both are under their caps:
+
+- the instance's home under the agent's own disk cap, which the host can
   lower further
-- the machine's folder under the machine's disk cap
+- the homes of the machine that stores it under that machine's disk cap
 
-When either is over, the next generation fails at start with
-`workspace.full`. The operator frees space from the CLI tab, or raises
-the cap. A size that was over is measured again before the check, so
-space freed from the CLI tab counts at once.
+When either is over, the instance's own home is measured again. When one
+still is, the generation fails at start with `workspace.full`. The
+operator frees space from the CLI tab of any agent whose home the machine
+stores, or raises the cap. Space freed there counts for the other agents
+once the tab closes, and for the agent itself at its next generation. A
+measure that does not go through leaves the size stored before, and holds
+up no stop.
 
 The caps of the homes a machine stores reserve disk out of the machine's
 cap ([Machine sizing](machines.md#machine-sizing)).
@@ -128,7 +137,7 @@ start it. **Restart the terminal**, next to the status, starts it and
 opens a fresh session.
 
 **Usage** tab: the disk the agent's home uses against its cap, as
-measured after the last generation, and the disk of the machine that
+last measured, and the disk of the machine that
 stores it against that machine's cap ([Usage](usage.md)).
 
 **Disk**, under the machine picker in the create dialog and in the
@@ -161,7 +170,7 @@ agent's Settings, Machine section ([Machines](machines.md#the-machine-picker)):
 | Home | `/home/<agent id>` in the container; kept on the host across containers |
 | Agent disk cap | 10240 MiB by default; never above the host's cap (10240 MiB by default) |
 | Over the cap | the next generation fails at start with `workspace.full` |
-| Measured | after each generation, and again before a generation when the stored size was over |
+| Measured | after each generation, when a CLI or Browser tab closes, before a stop, and again before a generation when a stored size was over |
 | CLI tab | on every agent; root shell in the home; no secret values |
 | Instance started from the CLI tab | stays up 5 minutes after the last input |
 | Secrets in commands | resolved at generation start; a change reaches the next generation |
@@ -205,8 +214,9 @@ redaction. Commands run as root in the instance's container.
 home may grow, in MiB. It is a positive integer. The stored default is
 10240 (10 GiB).
 
-- After each generation the orchestrator measures the instance's home and
-  stores it on the instance. A machine's `workspace_mib` is the sum of
+- The size of an instance's home is stored on the instance each time it is
+  measured ([The disk cap](#the-disk-cap)). A stop waits 30 seconds for it at
+  most. A machine's `workspace_mib` is the sum of
   the homes it stores, and an agent's the sum of its own.
 - The effective cap is the agent's `max_workspace_mib`, and never
   above the host's `WORKSPACE_MAX_MIB` (default 10240).

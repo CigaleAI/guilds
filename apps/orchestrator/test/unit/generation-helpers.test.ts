@@ -13,7 +13,8 @@ import { interruptedHarnessToolRecord } from "../../src/generation/harness-rows.
 import { configSnapshot } from "../../src/generation/snapshot.js";
 import { mcpIndex } from "../../src/generation/offered-tools.js";
 import { mcpRedactions } from "../../src/generation/run-secrets.js";
-import { maintenanceRun, workspaceMaxMib } from "../../src/generation/workspace.js";
+import { maintenanceRun } from "../../src/generation/maintenance.js";
+import { workspaceMaxMib } from "../../src/generation/workspace.js";
 import { offeredToolNames } from "../../src/toolbox/offered.js";
 import { HEX_MASTER_KEY } from "../helpers/env.js";
 import { connectionRow } from "../helpers/servers.js";

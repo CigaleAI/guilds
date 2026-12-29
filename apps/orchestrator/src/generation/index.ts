@@ -36,6 +36,7 @@ import { runTakesMessages } from "./lifecycle.js";
 import { INSTANCE_REMOVED, InstanceLifecycle } from "./instance-lifecycle.js";
 import { AgentMachines, type GenerationSandboxes } from "./machines.js";
 import { MemoryPressure } from "./memory-pressure.js";
+import { HomeSizes } from "./home-sizes.js";
 import { InstanceRuntimes } from "./runtimes.js";
 import {
   generationArtifacts,
@@ -163,7 +164,8 @@ export class GenerationLoop implements GroupRunner {
     this.generations = new ActiveGenerations(db, this.admission, this.policy);
     this.events = services.events;
     this.credentials = services.credentials;
-    this.runtimes = new InstanceRuntimes({ db, sandboxes, generations: this.generations }, timings.idleTimeoutMs);
+    const homes = new HomeSizes(db);
+    this.runtimes = new InstanceRuntimes({ db, sandboxes, generations: this.generations, homes }, timings.idleTimeoutMs);
     this.memory = new MemoryPressure({ db, sandboxes, runtimes: this.runtimes, events: this.events });
     this.machines = new AgentMachines({ db, sandboxes, workspaceRoot, generations: this.generations, runtimes: this.runtimes });
     this.instances = new InstanceLifecycle({ db, machines: this.machines, generations: this.generations, runtimes: this.runtimes });
@@ -201,7 +203,7 @@ export class GenerationLoop implements GroupRunner {
     this.secrets = new RunSecrets(db, this.machines);
     const { tools } = services;
     this.coding = new CodingRuns({ db, machines: this.machines, events: this.events, tools });
-    this.workspace = new WorkspaceLimits(db, this.events, this.generations);
+    this.workspace = new WorkspaceLimits(db, this.events, this.generations, homes);
     this.toolCalls = new ToolCalls({
       db,
       mcp: this.mcp,

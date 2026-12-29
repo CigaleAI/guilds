@@ -9,7 +9,7 @@ import { InstanceRuntimes } from "../../src/generation/runtimes.js";
 import { asInstanceId, type InstanceId } from "../../src/lib/instance-ids.js";
 import { OPEN_POLICY } from "../../src/policy/index.js";
 import { SandboxError } from "../../src/sandbox/sdk.js";
-import { FakeRuntimeRows } from "../helpers/containers.js";
+import { FakeRuntimeRows, QUIET_HOMES } from "../helpers/containers.js";
 import { agentRow, QUIET_LIFECYCLE } from "../helpers/generation.js";
 import { SandboxEngine } from "../helpers/sandbox-engine.js";
 
@@ -35,7 +35,7 @@ async function pressureOn(engine: SandboxEngine, db = new Rows()) {
     OPEN_POLICY,
   );
   const sandboxes = await engine.provider();
-  const runtimes = new InstanceRuntimes({ db, sandboxes, generations }, 60_000);
+  const runtimes = new InstanceRuntimes({ db, sandboxes, generations, homes: QUIET_HOMES }, 60_000);
   const shown: string[][] = [];
   const events = {
     async recordError(turn: RunGeneration, operation: string, cause: unknown) {
