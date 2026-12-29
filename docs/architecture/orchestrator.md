@@ -237,7 +237,10 @@ Run reconciliation:
    container when it runs, its state cleared once the CLI has exited,
    the session its result names kept on the record, and the
    interrupted result, marked `from_harness`, for each call of the
-   harness's own tools without one
+   harness's own tools without one. The container is
+   [retired](../concepts/machines.md#the-container) when the harness was
+   not seen to stop: its host could not be read, it could not be reached,
+   or the read of the log or the stop did not go through
 3. append interruption tool results for unresolved committed tool
    calls
 4. leave direct runs, and runs an operator resumed, active and
@@ -983,8 +986,8 @@ again keeps its row for the next pass. A listed container of an instance
 without a row is removed as it was listed, while it is still that one.
 
 The pass every minute then looks for processes ended for memory, and
-last stops each instance that does not generate and whose container had
-one ended or no longer
+last stops each instance that does not generate and whose container is
+retired or no longer
 [fits it](../concepts/machines.md#the-container). Startup does not: a turn
 the restart cut off is first read from its container.
 
@@ -999,7 +1002,9 @@ one whose machines were not read, and startup goes on without it:
   processes ended for memory) asks nothing of that host.
 - At startup, a deletion or a removal that a restart cut off there waits
   for the next startup or a repeat, and a harness turn cut off there is
-  ended without its log.
+  ended without its log. The harness may still run, so its container is
+  retired: the instance's next start replaces it, or the pass that reads
+  the host again.
 
 At the end of each generation, and every minute once the containers are
 settled, `MemoryPressure` (`generation/memory-pressure.ts`) looks for
@@ -1020,8 +1025,8 @@ is raised in one statement, only while the row says a container runs and
 only from the container whose `creation` label is the row's, so what
 ended in a container that a start replaces is not counted in the new one.
 Only the caller that raises it reports: two looks at once report once, and
-a restarted orchestrator reports what is new. A container with a count
-above 0 is replaced as one a change no longer fits. A look connects to a
+a restarted orchestrator reports what is new. The same statement retires
+the container, which is replaced as one a change no longer fits. A look connects to a
 running container and starts none, and waits for no start or stop of the
 instance. It gives the container 10 seconds to be reached and to answer, so a generation's end waits that long at most,
 and as long again when its harness was killed. A look that does not go

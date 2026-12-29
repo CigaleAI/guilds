@@ -478,6 +478,104 @@ describe("a turn lost with the orchestrator", () => {
     await loop.reconcile();
     assert.equal(rows().at(-1)?.metadata.from_harness, "claude-code");
     assert.equal((db.run.metadata as { harness_turn?: { session_id: string | null } }).harness_turn?.session_id, "s_1");
+    assert.equal(db.runtimes.size, 0, "a stopped instance has no container to retire");
+  });
+});
+
+describe("the container of a harness that was not seen to stop", () => {
+  const LOST = { call_id: "turn_1_r_1", generation: 1, harness: "claude-code", session_id: "s_1", log_path: ".runs/r_1/turn_1_r_1.harness.jsonl" };
+  /** A loop whose run lost its turn in a running container, before its boot reconciliation. */
+  const lostTurn = async () => {
+    const lost = await subscriptionLoop(recordedEvents("claude-code"));
+    Object.assign(lost.db.run, { instance_id: "a_1", metadata: { harness_turn: LOST } });
+    await lost.loop.runtimes.start(agentRow());
+    return { ...lost, creation: lost.db.runtimes.get("a_1")?.creation };
+  };
+  type Lost = Awaited<ReturnType<typeof lostTurn>>;
+
+  test("is used again when the boot confirmed the stop", async () => {
+    const { loop, db, sandboxes, creation } = await lostTurn();
+    await loop.reconcile();
+    assert.equal(db.runtimes.get("a_1")?.retired, false);
+    await loop.runtimes.start(agentRow());
+    assert.deepEqual([db.runtimes.get("a_1")?.creation, sandboxes.destroyed], [creation, []]);
+    loop.runtimes.cancelTimers();
+  });
+
+  const unconfirmed: Array<[string, (lost: Lost) => void]> = [
+    ["its host could not be read", ({ sandboxes }) => {
+      sandboxes.unreadMachines = [agentRow().home_machine_id];
+    }],
+    ["the container could not be connected to", ({ sandboxes }) => {
+      const connect = sandboxes.connectRunning.bind(sandboxes);
+      sandboxes.connectRunning = async () => {
+        sandboxes.connectRunning = connect;
+        return null;
+      };
+    }],
+    ["the connection failed", ({ sandboxes }) => {
+      const connect = sandboxes.connectRunning.bind(sandboxes);
+      sandboxes.connectRunning = async () => {
+        sandboxes.connectRunning = connect;
+        throw new SandboxError("the container does not answer");
+      };
+    }],
+    ["its log could not be read", ({ sandbox }) => failOp(sandbox, "poll", "the container does not answer")],
+    ["the stop did not go through", ({ sandbox }) => failOp(sandbox, "stop", "the container does not answer")],
+  ];
+  for (const [cause, arrange] of unconfirmed) {
+    test(`is replaced at the instance's next start when at boot ${cause}`, async () => {
+      const lost = await lostTurn();
+      const { loop, db, sandboxes, creation } = lost;
+      arrange(lost);
+      await loop.reconcile();
+      const row = db.runtimes.get("a_1");
+      assert.deepEqual([row?.creation, row?.retired, sandboxes.destroyed], [creation, true, []]);
+      sandboxes.unreadMachines = [];
+      await loop.runtimes.start(agentRow());
+      const next = db.runtimes.get("a_1");
+      assert.deepEqual([next?.state, next?.retired, sandboxes.destroyed], ["running", false, ["a_1"]]);
+      assert.notEqual(next?.creation, creation);
+      loop.runtimes.cancelTimers();
+    });
+  }
+
+  test("goes with the minute's pass once its host is read, unless a generation has the instance", async () => {
+    const { loop, db, sandboxes } = await lostTurn();
+    sandboxes.unreadMachines = [agentRow().home_machine_id];
+    await loop.reconcile();
+    await loop.inspectInstances();
+    assert.deepEqual([db.runtimes.size, sandboxes.destroyed], [1, []], "a host that is not read is asked nothing");
+    sandboxes.unreadMachines = [];
+    await loop.beginGeneration("r_1", "a_1");
+    await loop.runtimes.reconcile();
+    await loop.inspectInstances();
+    assert.deepEqual(sandboxes.destroyed, [], "a claimed instance keeps its container");
+    loop.endGeneration("r_1");
+    await until("the container is stopped", () => db.runtimes.size === 0);
+    assert.deepEqual(sandboxes.destroyed, ["a_1"]);
+    loop.runtimes.cancelTimers();
+  });
+
+  test("is retired when a turn of this process ends with its harness still running, and kept until then", async () => {
+    const { loop, db, sandbox, sandboxes, errors } = await subscriptionLoop([...recordedEvents("claude-code").slice(0, 2), HANG]);
+    failOp(sandbox, "poll", "the sandbox is not answering");
+    failOp(sandbox, "stop", "the sandbox is not answering");
+    await loop.generator.generate("r_1", 1);
+    assert.match(String(errors().at(-1)?.message), /It did not stop and may still be running/);
+    assert.deepEqual([db.runtimes.get("a_1")?.retired, sandboxes.destroyed], [true, []]);
+    loop.runtimes.cancelTimers();
+  });
+
+  test("is retired when a turn of this process fails with its harness still running", async () => {
+    const { loop, db, sandbox } = await subscriptionLoop([...recordedEvents("claude-code").slice(0, 2), HANG]);
+    db.mergeRunMetadata = async () => {
+      throw new Error("the database is away");
+    };
+    failOp(sandbox, "stop", "the sandbox is not answering");
+    await loop.generator.generate("r_1", 1);
+    assert.equal(db.runtimes.get("a_1")?.retired, true);
+    loop.runtimes.cancelTimers();
   });
 });
 

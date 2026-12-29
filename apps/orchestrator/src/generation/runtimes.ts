@@ -168,20 +168,19 @@ export class InstanceRuntimes {
   }
 
   /**
-   * Whether the running container `row` records is not used again: a process in it was ended for
-   * memory, or it is not the one `spec` would create.
+   * Whether the running container `row` records is not used again: it was retired, or it is not the
+   * one `spec` would create.
    */
   private async isOutdated(row: RuntimeRow, spec: RuntimeSpec): Promise<boolean> {
-    return row.memory_kills > 0 || !(await this.sandboxes.fits(spec));
+    return row.retired || !(await this.sandboxes.fits(spec));
   }
 
   /**
    * Records the start of a new container in place of `row`: `starting`, its `creation` new. A
-   * container that had a process ended for memory is removed first: nothing in the container
-   * itself says so.
+   * retired container is removed first: nothing in the container itself says that it is.
    */
   private async recordStart(agent: AgentRow, row: RuntimeRow | null): Promise<RecordedRuntime> {
-    if (row !== null && row.memory_kills > 0) {
+    if (row !== null && row.retired) {
       await this.sandboxes.destroy({ instanceId: row.instance_id, machineId: row.machine_id });
     }
     const starting = {

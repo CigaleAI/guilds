@@ -612,7 +612,9 @@ A turn cut short by its lost state, its failed polls, or its time adds
 a next generation: a direct or resumed run, unless a wake-up reopened
 it for this generation. A group or schedule run completes and says
 nothing of a next turn. A harness that does not stop adds "It did not
-stop and may still be running; its log is `<path>`." Once `start` has gone, every way out
+stop and may still be running; its log is `<path>`." Its container is
+[retired](machines.md#the-container), and replaced once the generation has
+ended. Once `start` has gone, every way out
 but a clean exit or lost state sends `stop`: a cancel, the time limit,
 three failed polls, a stop the MCP server's calls asked for, or an
 error. `stop` ends every process the turn started, whatever session or
@@ -892,7 +894,10 @@ reply of that generation records the tokens the log reported: the
 CLI's report of the whole turn when the CLI finished it, else its
 model calls' as `partial`, else `usage_extent: "none"`
 ([Harness turns](#harness-turns)). A turn whose instance is stopped
-has no log read and records no reply.
+has no log read and records no reply. When the container runs, or may,
+and the CLI was not seen to stop, the container is
+[retired](machines.md#the-container): the instance's next generation has
+a new one, on the same home.
 
 An interrupted group or schedule run that the operator has not
 resumed records `generation.interrupted` (`orchestrator restarted`)

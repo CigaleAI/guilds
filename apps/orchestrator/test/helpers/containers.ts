@@ -130,8 +130,8 @@ export class FakeRuntimeRows {
   async saveRuntime(runtime: RecordedRuntime): Promise<void> {
     const { instance_id, machine_id, state, creation } = runtime;
     const kept = this.runtimes.get(instance_id);
-    const memory_kills = kept?.creation === creation ? kept.memory_kills : 0;
-    this.runtimes.set(instance_id, { instance_id, machine_id, state, creation, memory_kills, agent_id: this.agentOf(instance_id) });
+    const { memory_kills, retired } = kept?.creation === creation ? kept : { memory_kills: 0, retired: false };
+    this.runtimes.set(instance_id, { instance_id, machine_id, state, creation, memory_kills, retired, agent_id: this.agentOf(instance_id) });
   }
 
   async recordMemoryKills(container: Pick<RuntimeRow, "instance_id" | "creation">, kills: number): Promise<string | null> {
@@ -139,8 +139,15 @@ export class FakeRuntimeRows {
     if (row?.creation !== container.creation || row.state !== "running" || row.memory_kills >= kills) {
       return null;
     }
-    this.runtimes.set(row.instance_id, { ...row, memory_kills: kills });
+    this.runtimes.set(row.instance_id, { ...row, memory_kills: kills, retired: true });
     return "default";
+  }
+
+  async retireRuntime(instanceId: InstanceId): Promise<void> {
+    const row = this.runtimes.get(instanceId);
+    if (row !== undefined) {
+      this.runtimes.set(instanceId, { ...row, retired: true });
+    }
   }
 
   async deleteRuntime(instanceId: InstanceId): Promise<void> {

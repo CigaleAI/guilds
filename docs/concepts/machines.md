@@ -530,9 +530,11 @@ its agent changed from is compared on every label but `machine_id`,
 `pool`, `pool_cpu` and `pool_memory_mib`, and its `pool` is the one this
 install gives that machine. The labels are the only record of what
 a container was made from, so a change is seen whenever it lands: during
-a start, or while the orchestrator was down. A container that lost a
-process for memory no longer fits either: its row's `memory_kills` says
-so.
+a start, or while the orchestrator was down. A **retired** container,
+whose row has `retired`, no longer fits either. One is retired when it
+lost a process for memory, or when the harness of a
+[turn](runs.md#harness-turns) in it was not seen to stop, since that one
+may still work in the home.
 
 - A start uses the instance's running container when it fits, and
   removes it otherwise.
@@ -562,7 +564,9 @@ nothing and fails with the reason:
 | `unknown` | a start or a stop failed, and the container is still to be looked at |
 
 The row's `memory_kills` counts the processes of its container noticed
-ended for memory, from 0 for each `creation`.
+ended for memory, and `retired` says that the container is not used
+again. Both last as long as the container: only a new `creation` starts
+from 0 and false.
 
 An instance without a row is `stopped`. `GET /api/agents/:id/instances`
 gives each instance's state as `runtime`. A stop

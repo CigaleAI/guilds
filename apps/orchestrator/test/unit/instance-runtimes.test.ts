@@ -225,7 +225,7 @@ test("an instance on a host that was not read keeps its row, whatever its state"
     const row = { instance_id: AGENT.instance_id, machine_id: "mach_1", state, creation: "rt_1" };
     await db.saveRuntime(row);
     await runtimes.reconcile();
-    assert.deepEqual(db.runtimes.get("a_1"), { ...row, agent_id: "a_1", memory_kills: 0 });
+    assert.deepEqual(db.runtimes.get("a_1"), { ...row, agent_id: "a_1", memory_kills: 0, retired: false });
   }
   assert.equal(asked, 0);
 });
@@ -359,6 +359,27 @@ test("a container that goes while a start looks at it is replaced by one of a cr
   assert.equal(db.runtimes.get("a_1")?.creation, engine.created[1]?.metadata.creation);
   assert.equal(await provider.removeContainer(listed), "replaced");
   assert.equal(engine.containers.length, 1, "removing the one listed before leaves its replacement");
+});
+
+test("a retired container stays so across restarts and states, and only one of a new creation is not", async () => {
+  const sandboxes = new FakeSandboxes();
+  const { db, runtimes } = runtimesOn(sandboxes);
+  await runtimes.start(AGENT);
+  await db.retireRuntime(AGENT.instance_id);
+  const row = db.runtimes.get("a_1");
+  assert.ok(row);
+  await db.saveRuntime({ ...row, state: "unknown" });
+  await runtimesOn(sandboxes, 0, db).runtimes.reconcile();
+  assert.deepEqual([stateOf(db), db.runtimes.get("a_1")?.retired], ["running", true]);
+  const failing = sandboxes.destroy.bind(sandboxes);
+  sandboxes.destroy = async () => {
+    throw new SandboxError("host unreachable");
+  };
+  await assert.rejects(runtimes.start(AGENT), /host unreachable/);
+  assert.equal(db.runtimes.get("a_1")?.retired, true, "a removal that did not go through leaves it retired");
+  sandboxes.destroy = failing;
+  await runtimes.start(AGENT);
+  assert.deepEqual([stateOf(db), db.runtimes.get("a_1")?.retired, sandboxes.destroyed], ["running", false, ["a_1"]]);
 });
 
 test("a container that takes the place of the one a start looks at is used under its own creation", async () => {

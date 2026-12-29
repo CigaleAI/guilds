@@ -9,7 +9,7 @@ import type { Database } from "../../src/db/client.js";
 import { installId } from "../../src/db/install.js";
 import { insertInstance, newInstanceId } from "../../src/db/instances.js";
 import { listActiveRuns } from "../../src/db/runs.js";
-import { getRuntime, recordMemoryKills, saveRuntime } from "../../src/db/runtimes.js";
+import { getRuntime, recordMemoryKills, retireRuntime, saveRuntime } from "../../src/db/runtimes.js";
 import { generationLive } from "../../src/generation/completion.js";
 import { generationLoop, type GenerationLoop } from "../../src/generation/index.js";
 import { sleep } from "../../src/lib/event.js";
@@ -348,9 +348,48 @@ test("a process ended while a turn waits shows on its run at the next look, nami
   assert.ok(row);
   assert.equal(row.memory_kills, 1);
   await saveRuntime(database.pool, { ...row, state: "unknown" });
-  assert.equal((await getRuntime(database.pool, second))?.memory_kills, 1, "the same container keeps its count");
+  const known = await getRuntime(database.pool, second);
+  assert.deepEqual([known?.memory_kills, known?.retired], [1, true], "the same container keeps its count, and stays retired");
   assert.equal(await recordMemoryKills(database.pool, row, 2), null, "a container not known to run counts none");
   await saveRuntime(database.pool, { ...row, creation: "rt_next" });
-  assert.equal((await getRuntime(database.pool, second))?.memory_kills, 0, "another starts from none");
+  const next = await getRuntime(database.pool, second);
+  assert.deepEqual([next?.memory_kills, next?.retired], [0, false], "another starts from none");
   await saveRuntime(database.pool, row);
+});
+
+test("a container a lost turn's harness may still run in is not used by the instance's next turn, nor after a restart", async () => {
+  await stop(second);
+  await retireRuntime(database.pool, second);
+  assert.equal(await getRuntime(database.pool, second), null, "a stopped instance has none to retire");
+  const runId = await startRun(second);
+  await idle();
+  const before = await getRuntime(database.pool, second);
+  assert.ok(before);
+  // What a process that died mid-turn leaves, on a host its successor cannot read.
+  const turnLost = { call_id: "turn_1", generation: 1, harness: "claude-code", session_id: null, log_path: "turn_1.jsonl" };
+  await database.pool.query(
+    `UPDATE runs SET metadata = metadata || jsonb_build_object('harness_turn', $2::jsonb),
+       config_snapshot = config_snapshot || '{"model": null, "harness": "claude-code"}'::jsonb WHERE id = $1`,
+    [runId, JSON.stringify(turnLost)],
+  );
+  const { sandboxes } = loop.machines;
+  const list = sandboxes.listContainers.bind(sandboxes);
+  sandboxes.listContainers = async () => ({ containers: [], unreadMachines: [machineId] });
+  try {
+    await loop.reconcile();
+  } finally {
+    sandboxes.listContainers = list;
+  }
+  await database.pool.query("UPDATE runs SET status = 'completed' WHERE id = $1", [runId]);
+  await loop.reconcile();
+  const marked = await getRuntime(database.pool, second);
+  assert.deepEqual([marked?.creation, marked?.retired], [before.creation, true]);
+  assert.deepEqual(await turn(second), []);
+  const after = await getRuntime(database.pool, second);
+  assert.equal(after?.retired, false);
+  assert.notEqual(after?.creation, before.creation);
+  assert.deepEqual(
+    engine.containers.filter((container) => container.id === second).map((container) => container.metadata.creation),
+    [after?.creation],
+  );
 });

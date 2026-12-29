@@ -33,7 +33,7 @@ each could read the others' files, tokens and browser sessions
 5. Stop every orchestrator on the host. This version and the one before
    are not run against one host at the same time.
 6. [Back up](docs/operations/maintain.md#back-up). Migrations `0042` to
-   `0045` cannot be undone, and the version before does not run on the
+   `0046` cannot be undone, and the version before does not run on the
    database they leave.
 
 Then run the [update commands](docs/operations/maintain.md#update).
@@ -160,7 +160,14 @@ the container and can tell why. A container with none of them left to end
 stops, and is replaced the same way
 ([Which process is ended](docs/architecture/orchestrator.md#which-process-is-ended)).
 Migration `0044` adds
-`instance_runtimes.memory_kills`.
+`instance_runtimes.memory_kills`, and `0046` adds
+`instance_runtimes.retired`, which marks a container that is not used
+again.
+
+**Fixed.** A subscription agent's harness that was not seen to stop, as
+one a restart cut off on a host that does not answer, shares its home
+with no later turn: its container is replaced before the instance's next
+one ([The container](docs/concepts/machines.md#the-container)).
 
 **Fixed.** An empty line in a command's output reaches the agent as one
 line. It arrived as two.
