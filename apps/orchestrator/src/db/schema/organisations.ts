@@ -221,3 +221,9 @@ export const machineCleanup = pgTable("machine_cleanup", {
   retry_at: timestamptz("retry_at").notNull().defaultNow(),
   created_at: timestamptz("created_at").notNull().defaultNow(),
 }, (table) => [index("machine_cleanup_due").on(table.retry_at)]);
+
+/** The one row that names this install, written by its first start and read by every later one. */
+export const install = pgTable("install", {
+  singleton: boolean("singleton").primaryKey().default(true),
+  id: text("id").notNull(),
+}, (table) => [check("install_singleton_check", sql`${table.singleton}`)]);

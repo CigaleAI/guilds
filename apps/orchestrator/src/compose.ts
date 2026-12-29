@@ -45,6 +45,7 @@ import { installIntegrations } from "./instance/integrations.js";
 import { InstanceKeys } from "./instance/keys.js";
 import { installHarnessesOff } from "./coding/harnesses.js";
 import { refreshConnectorIntegrations, syncInstanceLogins } from "./connectors/instance.js";
+import { installId } from "./db/install.js";
 import { protectedHomes } from "./db/instances.js";
 
 export type Server = {
@@ -110,13 +111,16 @@ export async function createServer(
   const mcp = mcpPool(db, TOOLS_TTL_MS, process.env.ADAPTER_PROXY_URL ?? "");
   mcp.policy = policy;
   // An extension's manager, or one OpenSandbox manager for this box. Homes are laid out next.
+  // Every container names this install, whose id is kept in its database.
+  const install = await installId(db);
   const sandboxes: SandboxProvider =
-    extensionSandboxes(extensions, { db, config, masterKey }) ??
+    extensionSandboxes(extensions, { db, config, masterKey, installId: install }) ??
     new RunSandboxes({
       url: config.opensandboxUrl,
       apiKey: config.opensandboxApiKey,
       image: config.sandboxImage,
       workspaceRoot: config.workspaceRoot,
+      installId: install,
     });
   await sandboxes.start();
   await prepareMountedHomes(db, sandboxes, config.workspaceRoot);

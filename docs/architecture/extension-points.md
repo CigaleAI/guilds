@@ -179,10 +179,20 @@ and `trusted-header`. Paths below are under
   | Call | Contract |
   | --- | --- |
   | `ensure(spec, creation)` | The instance's running container and the creation it is labelled with: the one that holds the instance's identity when it is as `spec` describes, else a new one, made once the other is gone. It throws rather than start a second one |
-  | `connectRunning(key)` | The running container, or null |
-  | `destroy(key)` | Returns once no container is listed for the instance; throws when one stays |
-  | `listContainers()` | Every container of this orchestrator, in any state. Those of a host it did not reach are left out, so an absence proves nothing |
+  | `connectRunning(key)` | The running container, or null when there is none; null too when its host is gone for good. It throws when the host cannot be reached now |
+  | `destroy(key)` | Returns once the instance has no container, which is at once when its host is gone for good. It throws when a container stays, or when the host cannot be reached now |
+  | `listContainers()` | `containers`, this install's and those that name no install, in any state; and `unreadMachines`, the machines on a host it could not read now. A machine whose host is gone for good is not among them |
   | `removeContainer(container)` | Removes one listed container, on the host its `hostId` names; throws when it stays |
+
+  Core leaves alone the row of an instance on an unread machine, whatever
+  its state. An instance of a machine that was read, with no container
+  listed, is settled as stopped: core calls `destroy`, then drops its row.
+
+  Each listed container has a `hostId`, the host the provider read it on,
+  and an `installId`, null for one that names no install. Core removes
+  one that names no install only when its `machineId` is a machine of its
+  own database, so a provider lists it and does not judge it. Another
+  install's container is never listed, connected to or removed.
 
   On a container and an agent's seat (agent id, instance id, machine id,
   browser language): `startBrowser`, `novncTarget`, `cdpTarget` (the
@@ -197,8 +207,17 @@ and `trusted-header`. Paths below are under
   [resource pool](deployment.md#resource-pools), so its server is the
   one this project builds. One a provider builds derives its
   containers' command daemon tokens from the `apiKey` it is given
-  ([The command daemon](orchestrator.md#the-command-daemon)). One given
-  a `hostId` labels its containers with it and lists those alone.
+  ([The command daemon](orchestrator.md#the-command-daemon)).
+
+  The provider is built from `SandboxServices` (`src/extension.ts`): the
+  database, the configuration, the master key, and `installId`, the
+  [install's identity](../concepts/machines.md#the-install). Each
+  `RunSandboxes` is given that `installId`, and a `hostId` when the
+  provider has several hosts; without one the host is `local`. It labels
+  its containers with both, and with its `generation` when it has one, and
+  treats a container that carries another value of any of them as another
+  install's or worker's.
+
   The headers a target returns are sent with every request to it. A
   provider can supply
   `workspace(machineId)` for asynchronous preparation, file access,

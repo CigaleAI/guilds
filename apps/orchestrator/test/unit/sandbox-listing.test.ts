@@ -44,7 +44,7 @@ test("the containers of every page are listed", async () => {
   engine.containers = Array.from({ length: 250 }, (_, index) => ({
     id: `i_${index}`, state: "Running", metadata: { instance_id: `i_${index}`, machine_id: "mach_1" },
   }));
-  assert.equal((await (await engine.provider()).listContainers()).length, 250);
+  assert.equal((await (await engine.provider()).listContainers()).containers.length, 250);
 });
 
 test("listSandboxes lists a sandbox once when one created between two pages moves it to the next", async () => {

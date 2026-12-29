@@ -7,6 +7,7 @@ import { tempDir } from "./env.js";
 
 export const STANDARD: MachineSpec = { id: "mach_1", orgId: "org_1", box: "standard", cpu: 1, memoryMib: 2048 };
 export const ENGINE_IMAGE = "agent-runtime:0.4";
+export const ENGINE_INSTALL = "install_1";
 
 /** The instance `instanceId` of agent a_1 on a machine, with that machine's whole size as its ceiling. */
 export function runtimeOf(instanceId: string, machine: MachineSpec = STANDARD): RuntimeSpec {
@@ -74,7 +75,7 @@ export class SandboxEngine {
   /** A started provider on this server, holding nothing of an earlier one. */
   async provider(settings: Partial<SandboxHostSettings> = {}): Promise<RunSandboxes> {
     const sandboxes = new RunSandboxes(
-      { url: "http://opensandbox:8080", apiKey: "test", image: ENGINE_IMAGE, workspaceRoot: tempDir("guilds-engine-"), ...settings },
+      { url: "http://opensandbox:8080", apiKey: "test", image: ENGINE_IMAGE, workspaceRoot: tempDir("guilds-engine-"), installId: ENGINE_INSTALL, ...settings },
       { sdk: this.sdk, sleep: async () => undefined },
     );
     await sandboxes.start();

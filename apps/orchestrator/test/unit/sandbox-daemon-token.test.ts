@@ -35,7 +35,7 @@ after(() => server.stop());
 
 /** A started manager on the fake server, holding nothing of an earlier one: an orchestrator after a restart. */
 async function startedManager(apiKey = API_KEY): Promise<RunSandboxes> {
-  const sandboxes = new RunSandboxes({ url: server.url, apiKey, image: "agent-runtime:0.4", workspaceRoot });
+  const sandboxes = new RunSandboxes({ url: server.url, apiKey, image: "agent-runtime:0.4", workspaceRoot, installId: "install_1" });
   await sandboxes.start();
   return sandboxes;
 }

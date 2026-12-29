@@ -12,7 +12,7 @@ import type { AgentConfig } from "../db/schema/index.js";
 import { assignMachine, type MachineAssignmentLimits } from "../machines/placement.js";
 import { errorMessage, errorName, writeLog } from "../observability/log.js";
 import { BROWSER_PROFILE, type AgentSeat } from "../sandbox/index.js";
-import type { RuntimeContainer, RuntimeKey, RuntimeSpec, StartedRuntime } from "../sandbox/runtime.js";
+import type { ContainerListing, RuntimeContainer, RuntimeKey, RuntimeSpec, StartedRuntime } from "../sandbox/runtime.js";
 import { SandboxError, type SandboxHandle } from "../sandbox/sdk.js";
 import type { ActiveGenerations, InstanceRef } from "./active-generations.js";
 import {
@@ -39,14 +39,18 @@ export type GenerationSandboxes = {
    * once the other is gone. Never a second one: it throws when what holds the identity is unknown.
    */
   ensure(spec: RuntimeSpec, creation: string): Promise<StartedRuntime>;
+  /** The instance's running container; null when it has none, its host gone for good included. */
   connectRunning(key: RuntimeKey): Promise<SandboxHandle | null>;
-  /** Removes the instance's container and returns once none is listed for it; throws when one stays. */
+  /**
+   * Removes the instance's container and returns once it is gone, which one on a host that is gone
+   * for good already is. Throws when one stays, or when its host cannot be reached now.
+   */
   destroy(key: RuntimeKey): Promise<void>;
   /**
-   * Every container of this orchestrator, in any state, on each host the provider reached; those
-   * of a host it did not reach are left out.
+   * This install's containers and those that name no install, in any state, and the machines whose
+   * host could not be read. Another install's containers are never listed.
    */
-  listContainers(): Promise<RuntimeContainer[]>;
+  listContainers(): Promise<ContainerListing>;
   /** Removes one listed container and returns once it is no longer listed; throws when it stays. */
   removeContainer(container: RuntimeContainer): Promise<void>;
   /** The harness CLIs the machine's containers carry, read when the provider last created one. */

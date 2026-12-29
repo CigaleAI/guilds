@@ -14,6 +14,7 @@ function manager(): RunSandboxes {
     url: "http://sandbox:8080",
     apiKey: "host-key",
     image: "agent-runtime:0.4",
+    installId: "install_1",
     workspaceRoot: tempDir("guilds-sbx-"),
   });
 }

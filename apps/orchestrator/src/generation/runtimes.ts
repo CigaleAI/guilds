@@ -5,6 +5,7 @@
  * settles. Whatever starts, stops, or settles one instance runs alone, in the order it came.
  */
 import type { AgentRow } from "../db/agents.js";
+import { listMachineIds } from "../db/machines.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { deleteRuntime, getRuntime, listRuntimes, saveRuntime, type RuntimeRow } from "../db/runtimes.js";
 import { newId } from "../lib/ids.js";
@@ -12,7 +13,7 @@ import { asAgentId, isInstanceId, type InstanceId } from "../lib/instance-ids.js
 import { KeyedLock } from "../lib/lock.js";
 import { agentNeedsOf, instanceCeiling } from "../machines/index.js";
 import { writeLog } from "../observability/log.js";
-import { machineSpec, type MachineSpec, type RuntimeContainer, type RuntimeSpec } from "../sandbox/runtime.js";
+import { machineSpec, type ContainerListing, type MachineSpec, type RuntimeContainer, type RuntimeSpec } from "../sandbox/runtime.js";
 import type { SandboxHandle } from "../sandbox/sdk.js";
 import type { ActiveGenerations } from "./active-generations.js";
 import { logOperationFailure, type OperationFailure } from "./errors.js";
@@ -28,6 +29,7 @@ export type InstanceRuntimesDatabase = {
   listRuntimes: BoundQuery<typeof listRuntimes>;
   saveRuntime: BoundQuery<typeof saveRuntime>;
   deleteRuntime: BoundQuery<typeof deleteRuntime>;
+  listMachineIds: BoundQuery<typeof listMachineIds>;
 };
 
 /** The db/ functions the instances' containers are recorded through, on `db`. */
@@ -37,6 +39,7 @@ export function instanceRuntimesDatabase(db: Queryable): InstanceRuntimesDatabas
     listRuntimes: bindQuery(db, listRuntimes),
     saveRuntime: bindQuery(db, saveRuntime),
     deleteRuntime: bindQuery(db, deleteRuntime),
+    listMachineIds: bindQuery(db, listMachineIds),
   };
 }
 
@@ -246,14 +249,28 @@ export class InstanceRuntimes {
   }
 
   /**
-   * Settles every container and every row against each other: a container that serves a whole
-   * machine is removed, and an instance whose container and row differ is settled. Every running
-   * instance no generation has then counts down to its idle stop. Throws when the containers
-   * cannot be listed, or one that serves a whole machine cannot be removed: it mounts the homes.
+   * The containers of this install, and the machines whose host was not read. One that names no
+   * install is this one's when its machine is.
+   */
+  private async listOwn(): Promise<ContainerListing> {
+    const { containers, unreadMachines } = await this.sandboxes.listContainers();
+    const machines = new Set(await this.db.listMachineIds());
+    return {
+      containers: containers.filter((container) => container.installId !== null || machines.has(container.machineId)),
+      unreadMachines,
+    };
+  }
+
+  /**
+   * Settles every container of this install and every row against each other: a container that
+   * serves a whole machine is removed, and an instance whose container and row differ is settled.
+   * A row whose machine's host was not read stays as it is. Every running instance no generation
+   * has then counts down to its idle stop. Throws when the containers cannot be listed, or one
+   * that serves a whole machine cannot be removed: it mounts the homes.
    */
   async reconcile(): Promise<void> {
     const rows = await this.db.listRuntimes();
-    const containers = await this.sandboxes.listContainers();
+    const { containers } = await this.listOwn();
     for (const container of containers.filter((item) => item.instanceId === null)) {
       await this.sandboxes.removeContainer(container);
     }
@@ -281,12 +298,16 @@ export class InstanceRuntimes {
 
   /**
    * Leaves the instance with the one running container its row records, or stopped, with neither
-   * a container nor a row.
+   * a container nor a row. One whose machine's host was not read is left as it is.
    */
   private async settleLocked(instanceId: string): Promise<void> {
     const row = isInstanceId(instanceId) ? await this.db.getRuntime(instanceId) : null;
-    const held = (await this.sandboxes.listContainers()).filter((container) => container.instanceId === instanceId);
-    if (row !== null && (isRecorded(row, held) || (await this.runsUnlisted(row, held)))) {
+    const { containers, unreadMachines } = await this.listOwn();
+    if (row !== null && unreadMachines.includes(row.machine_id)) {
+      return;
+    }
+    const held = containers.filter((container) => container.instanceId === instanceId);
+    if (row !== null && isRecorded(row, held)) {
       await this.db.saveRuntime({ ...row, state: "running" });
       return;
     }
@@ -298,12 +319,6 @@ export class InstanceRuntimes {
       await this.db.deleteRuntime(row.instance_id);
     }
     writeLog("info", "instance settled as stopped", { instance_id: instanceId, operation: "instance.settle" });
-  }
-
-  /** Whether a running instance the list leaves out runs after all: a provider lists only the hosts it reached. */
-  private async runsUnlisted(row: RuntimeRow, held: readonly RuntimeContainer[]): Promise<boolean> {
-    return held.length === 0 && row.state === "running"
-      && (await this.sandboxes.connectRunning({ instanceId: row.instance_id, machineId: row.machine_id })) !== null;
   }
 
   /** Cancels every idle stop, as the loop closes. */

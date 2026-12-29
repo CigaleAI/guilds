@@ -6,6 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { buildApp } from "../../src/app.js";
 import { artifactStore } from "../../src/artifacts/store.js";
 import type { Database } from "../../src/db/client.js";
+import { installId } from "../../src/db/install.js";
 import { insertInstance, newInstanceId } from "../../src/db/instances.js";
 import { getRuntime, saveRuntime } from "../../src/db/runtimes.js";
 import { generationLive } from "../../src/generation/completion.js";
@@ -22,7 +23,7 @@ import { templatesRoot } from "../helpers/fixtures.js";
 import { completionReply, deferred } from "../helpers/generation.js";
 import { TEST_MODEL, connectModelProvider } from "../helpers/models.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
-import { SandboxEngine } from "../helpers/sandbox-engine.js";
+import { runtimeOf, SandboxEngine, STANDARD } from "../helpers/sandbox-engine.js";
 
 // Instances run through the API on a sandbox server that holds one container per identity: each
 // has a container of its own, and its home outlives it.
@@ -59,7 +60,7 @@ before(async () => {
     notes,
     workspaceRoot: root,
     harnessMcpUrl: "http://127.0.0.1:8090",
-    sandboxes: await engine.provider({ workspaceRoot: root }),
+    sandboxes: await engine.provider({ workspaceRoot: root, installId: await installId(db) }),
     artifacts: artifactStore(db, notes.templates),
   });
   app = await buildApp(database, { db, notes, scripts: agentScripts(db), schedules: agentSchedules(db), generation: loop });
@@ -180,6 +181,25 @@ test("an exited container does not block its instance", async () => {
   for (const container of engine.containers) container.state = "Terminated";
   assert.deepEqual(await turn(second), []);
   assert.deepEqual(engine.containers.filter((container) => container.id === second).map((container) => container.state), ["Running"]);
+});
+
+test("another install's containers on the engine outlive a reconciliation here", async () => {
+  const machine = { ...STANDARD, id: "mach_other" };
+  const other = await engine.provider({ installId: "install_other", workspaceRoot: root });
+  await other.ensure(runtimeOf("a_other", machine), "rt_other");
+  engine.containers.push({ id: "sbx_other", state: "Running", metadata: { machine_id: "mach_other" } });
+  engine.killed = [];
+  await loop.runtimes.reconcile();
+  const theirs = engine.containers.filter((container) => container.metadata.machine_id === "mach_other");
+  assert.deepEqual(theirs.map((container) => container.id), ["a_other", "sbx_other"]);
+  assert.deepEqual(engine.killed.filter((id) => theirs.some((container) => container.id === id)), []);
+  engine.containers = engine.containers.filter((container) => container.metadata.machine_id !== "mach_other");
+});
+
+test("a container left from when machines had one each is removed, and only this install's", async () => {
+  engine.containers.push({ id: "sbx_shared", state: "Running", metadata: { machine_id: machineId } });
+  await loop.runtimes.reconcile();
+  assert.equal(engine.containers.some((container) => container.id === "sbx_shared"), false);
 });
 
 test("a machine whose pool cannot be put in place leaves the instance unavailable, its run saying why", async () => {

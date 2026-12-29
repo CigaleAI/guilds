@@ -112,19 +112,58 @@ test("reconciliation removes shared, exited, unrecorded and half-stopped contain
   assert.equal(sandboxes.containers.length, 1);
 });
 
-test("an instance on a host the list left out keeps its row, whether it answers or not", async () => {
+test("two installs on one engine each reconcile their own containers alone", async () => {
+  const engine = new SandboxEngine();
+  const first = runtimesOn(await engine.provider({ installId: "install_1" }));
+  const second = runtimesOn(await engine.provider({ installId: "install_2" }));
+  second.db.machineIds = ["mach_9"];
+  const other = agentRow({ id: "a_9", instance_id: asInstanceId("a_9"), machine_id: "mach_9", home_machine_id: "mach_9" });
+  await first.runtimes.start(AGENT);
+  await second.runtimes.start(other);
+  await first.runtimes.reconcile();
+  await second.runtimes.reconcile();
+  assert.deepEqual([engine.containers.map((item) => item.id), engine.killed], [["a_1", "a_9"], []]);
+  assert.deepEqual([[...first.db.runtimes.keys()], [...second.db.runtimes.keys()]], [["a_1"], ["a_9"]]);
+});
+
+test("a container that names no install is removed when its machine is this install's, and left alone otherwise", async () => {
+  const engine = new SandboxEngine();
+  engine.containers = [
+    { id: "sbx_ours", state: "Running", metadata: { machine_id: "mach_1" } },
+    { id: "sbx_theirs", state: "Running", metadata: { machine_id: "mach_9" } },
+    { id: "a_theirs", state: "Running", metadata: { machine_id: "mach_9", instance_id: "a_theirs" } },
+  ];
+  await runtimesOn(await engine.provider()).runtimes.reconcile();
+  assert.deepEqual(engine.containers.map((item) => item.id), ["sbx_theirs", "a_theirs"]);
+});
+
+test("an instance on a host that was not read keeps its row, whatever its state", async () => {
+  const sandboxes = new FakeSandboxes();
+  sandboxes.unreadMachines = ["mach_1"];
+  let asked = 0;
+  const unreachable = async () => {
+    asked += 1;
+    throw new SandboxError("host unreachable");
+  };
+  sandboxes.connectRunning = unreachable;
+  sandboxes.destroy = unreachable;
+  const { db, runtimes } = runtimesOn(sandboxes);
+  for (const state of ["starting", "running", "stopping", "unknown"] as const) {
+    const row = { instance_id: AGENT.instance_id, machine_id: "mach_1", state, creation: "rt_1" };
+    await db.saveRuntime(row);
+    await runtimes.reconcile();
+    assert.deepEqual(db.runtimes.get("a_1"), { ...row, agent_id: "a_1" });
+  }
+  assert.equal(asked, 0);
+});
+
+test("an instance whose host is gone for good is stopped, its container gone with the host", async () => {
   const sandboxes = new FakeSandboxes();
   const { db, runtimes } = runtimesOn(sandboxes);
   await runtimes.start(AGENT);
-  sandboxes.listContainers = async () => [];
+  sandboxes.containers = [];
   await runtimes.reconcile();
-  assert.equal(stateOf(db), "running");
-  sandboxes.connectRunning = async () => {
-    throw new SandboxError("host unreachable");
-  };
-  await runtimes.reconcile();
-  assert.equal(stateOf(db), "running");
-  assert.deepEqual(sandboxes.destroyed, []);
+  assert.equal(stateOf(db), "stopped");
 });
 
 test("containers are reconciled again and again until it is stopped, past a pass that fails", async () => {

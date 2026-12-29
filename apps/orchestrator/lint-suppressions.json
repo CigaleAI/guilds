@@ -130,7 +130,7 @@
   },
   "src/extension.ts": {
     "limits/inline-parameter-type": {
-      "count": 5
+      "count": 4
     }
   },
   "src/generation/coding.ts": {

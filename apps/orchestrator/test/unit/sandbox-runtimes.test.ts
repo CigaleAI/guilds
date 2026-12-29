@@ -12,7 +12,7 @@ import {
   type MachineSpec,
 } from "../../src/sandbox/runtime.js";
 import { SandboxPoolError } from "../../src/sandbox/sdk.js";
-import { ENGINE_IMAGE, homeOf, runtimeOf, SandboxEngine, STANDARD } from "../helpers/sandbox-engine.js";
+import { ENGINE_IMAGE, ENGINE_INSTALL, homeOf, runtimeOf, SandboxEngine, STANDARD } from "../helpers/sandbox-engine.js";
 
 const KEY = { instanceId: runtimeOf("a_1").instanceId, machineId: "mach_1" };
 
@@ -27,7 +27,7 @@ test("a machine row is a pool of its tier's size, a custom one of its own", () =
 });
 
 test("a container's labels are label-safe, and one that differs in any but its creation is not the instance's", () => {
-  const origin = { creation: "rt_1", image: `registry.example/agent-runtime@sha256:${"ab".repeat(32)}`, token: "t1", hostId: "west" };
+  const origin = { creation: "rt_1", image: `registry.example/agent-runtime@sha256:${"ab".repeat(32)}`, token: "t1", owner: { install_id: "install_1", host_id: "west" } };
   const labels = runtimeLabels(runtimeOf("a_1"), origin);
   assert.equal(labels.image, imageFingerprint(origin.image));
   for (const value of Object.values(labels)) {
@@ -39,7 +39,8 @@ test("a container's labels are label-safe, and one that differs in any but its c
     runtimeLabels(runtimeOf("a_1", { ...STANDARD, id: "mach_2" }), origin),
     runtimeLabels(runtimeOf("a_1"), { ...origin, image: "agent-runtime:next" }),
     runtimeLabels(runtimeOf("a_1"), { ...origin, token: "t2" }),
-    runtimeLabels(runtimeOf("a_1"), { ...origin, hostId: "east" }),
+    runtimeLabels(runtimeOf("a_1"), { ...origin, owner: { install_id: "install_1", host_id: "east" } }),
+    runtimeLabels(runtimeOf("a_1"), { ...origin, owner: { install_id: "install_2", host_id: "west" } }),
   ];
   for (const other of others) {
     assert.equal(runtimeMatches(other, labels), false);
@@ -143,6 +144,44 @@ test("an identity held by a container with no label of the instance is not taken
   assert.deepEqual(engine.killed, []);
 });
 
+test("an identity held by another install's container is neither used, stopped, nor taken over", async () => {
+  const engine = new SandboxEngine();
+  await (await engine.provider({ installId: "install_2" })).ensure(runtimeOf("a_1"), "rt_1");
+  const sandboxes = await engine.provider();
+  for (const refused of [sandboxes.ensure(runtimeOf("a_1"), "rt_2"), sandboxes.connectRunning(KEY), sandboxes.destroy(KEY)]) {
+    await assert.rejects(refused, (error: unknown) => {
+      assert.ok(error instanceof RuntimeOwnershipError);
+      assert.match(error.message, /a container of another install or worker holds its identity/);
+      return true;
+    });
+  }
+  assert.deepEqual([engine.created.length, engine.killed], [1, []]);
+});
+
+test("an instance starts only once no container serves the whole machine its home is stored under", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  const moved = { ...runtimeOf("a_1", { ...STANDARD, id: "mach_2" }), homeMachineId: "mach_1" };
+  const shared = { id: "sbx_shared", state: "Running", metadata: { machine_id: "mach_1" } };
+  engine.containers = [shared];
+  engine.stuck.add("sbx_shared");
+  await assert.rejects(sandboxes.ensure(moved, "rt_1"), /instance a_1 is unavailable: its container does not stop/);
+  assert.deepEqual(engine.created, []);
+  engine.stuck.clear();
+  await sandboxes.ensure(moved, "rt_1");
+  assert.deepEqual(engine.containers.map((item) => item.id), ["a_1"]);
+});
+
+test("a container of another install that mounts the machine's homes keeps the instance from starting", async () => {
+  const engine = new SandboxEngine();
+  engine.containers = [{ id: "sbx_shared", state: "Running", metadata: { machine_id: "mach_1", install_id: "install_2" } }];
+  await assert.rejects(
+    (await engine.provider()).ensure(runtimeOf("a_1"), "rt_1"),
+    /a container of another install or worker mounts its home/,
+  );
+  assert.deepEqual([engine.created, engine.killed], [[], []]);
+});
+
 test("a create refused for the machine's pool names the machine and the reason", async () => {
   const engine = new SandboxEngine();
   engine.refusePools("cgroup.procs: permission denied");
@@ -153,24 +192,26 @@ test("a create refused for the machine's pool names the machine and the reason",
   });
 });
 
-test("the containers listed are those of this host's machines, in every state", async () => {
+test("the containers listed are this install's on its host and those that name no install, in every state", async () => {
   const engine = new SandboxEngine();
   engine.containers = [
-    { id: "a_1", state: "Terminated", metadata: { instance_id: "a_1", machine_id: "mach_1", host_id: "west", creation: "rt_1" } },
-    { id: "sbx_shared", state: "Running", metadata: { machine_id: "mach_1", host_id: "west" } },
+    { id: "a_1", state: "Terminated", metadata: { instance_id: "a_1", machine_id: "mach_1", host_id: "west", install_id: ENGINE_INSTALL, creation: "rt_1" } },
+    { id: "sbx_shared", state: "Running", metadata: { machine_id: "mach_1" } },
     { id: "a_2", state: "Running", metadata: { instance_id: "a_2", machine_id: "mach_2", host_id: "east" } },
+    { id: "a_3", state: "Running", metadata: { instance_id: "a_3", machine_id: "mach_3", host_id: "west", install_id: "install_2" } },
     { id: "unrelated", state: "Running", metadata: {} },
   ];
   const sandboxes = await engine.provider({ hostId: "west" });
-  const listed = await sandboxes.listContainers();
+  const { containers: listed, unreadMachines } = await sandboxes.listContainers();
+  assert.deepEqual(unreadMachines, []);
   assert.deepEqual(listed, [
-    { sandboxId: "a_1", hostId: "west", instanceId: "a_1", machineId: "mach_1", creation: "rt_1", running: false },
-    { sandboxId: "sbx_shared", hostId: "west", instanceId: null, machineId: "mach_1", creation: null, running: true },
+    { sandboxId: "a_1", hostId: "west", installId: ENGINE_INSTALL, instanceId: "a_1", machineId: "mach_1", creation: "rt_1", running: false },
+    { sandboxId: "sbx_shared", hostId: "west", installId: null, instanceId: null, machineId: "mach_1", creation: null, running: true },
   ]);
   for (const container of listed) {
     await sandboxes.removeContainer(container);
   }
-  assert.deepEqual(engine.containers.map((item) => item.id), ["a_2", "unrelated"]);
+  assert.deepEqual(engine.containers.map((item) => item.id), ["a_2", "a_3", "unrelated"]);
 });
 
 test("a worker leaves another worker's container alone, and makes no directory of its own", async () => {
@@ -184,8 +225,8 @@ test("a worker leaves another worker's container alone, and makes no directory o
   assert.equal(container.metadata.host_id, "west");
   container.metadata = { ...container.metadata, worker_generation: "g1" };
   for (const refused of [worker.ensure(runtimeOf("a_1"), "rt_2"), worker.connectRunning(KEY), worker.destroy(KEY)]) {
-    await assert.rejects(refused, /a container of another worker holds its identity/);
+    await assert.rejects(refused, /a container of another install or worker holds its identity/);
   }
   assert.deepEqual(engine.killed, []);
-  assert.deepEqual(await worker.listContainers(), []);
+  assert.deepEqual((await worker.listContainers()).containers, []);
 });

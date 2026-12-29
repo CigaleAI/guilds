@@ -940,15 +940,16 @@ container that stays past the wait fails the start with
 `SandboxPoolError`. Both leave the row `unknown`.
 
 At startup, before any work, and every minute after, the orchestrator
-lists its containers and compares them with the rows:
+lists [this install's](../concepts/machines.md#the-install) containers
+and compares them with the rows:
 
 | Found | Result |
 | --- | --- |
 | A container that names a machine and no instance | removed |
 | The one container the row records, running | the row is `running` |
 | Any other container of an instance | removed, and the row with it |
-| A row `starting`, `stopping` or `unknown` without its container | the row is removed: the instance is stopped |
-| A row `running` whose container is not listed | asked for by its instance, since a provider lists only the hosts it reached; removed when it does not run |
+| A row without its container | the row is removed: the instance is stopped |
+| A row whose machine is on a host that could not be read | left as it is, whatever its state |
 
 A running instance no generation has gets an idle timer. Startup fails
 when the containers cannot be listed, or when one that names no instance

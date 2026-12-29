@@ -89,6 +89,7 @@ test("waitForBrowser includes the start log", async () => {
     url: "http://opensandbox:8080",
     apiKey: "test",
     image: "agent-runtime:0.4",
+    installId: "install_1",
     workspaceRoot: root,
     readySeconds: 1,
   }, { sleep: async () => undefined });
@@ -135,6 +136,7 @@ test("waitForBrowser navigates off guilds.run onto about:blank", async () => {
     url: "http://opensandbox:8080",
     apiKey: "test",
     image: "agent-runtime:0.4",
+    installId: "install_1",
     workspaceRoot: root,
     readySeconds: 1,
   }, { sleep: async () => undefined });
@@ -347,6 +349,7 @@ test("an instance's browser starts on the ports every instance has", async () =>
     url: "http://opensandbox:8080",
     apiKey: "test",
     image: "agent-runtime:0.4",
+    installId: "install_1",
     workspaceRoot: mkdtempSync(path.join(tmpdir(), "guilds-sandbox-")),
     readySeconds: 1,
   }, { sleep: async () => undefined });
@@ -376,6 +379,7 @@ test("an agent's CDP target is its DevTools relay endpoint with the host's heade
     url: "http://opensandbox:8080",
     apiKey: "test",
     image: "agent-runtime:0.4",
+    installId: "install_1",
     workspaceRoot: mkdtempSync(path.join(tmpdir(), "guilds-sandbox-")),
   });
   const commands = { async run() { return { exit_code: 0, logs: { stdout: [] } }; } };

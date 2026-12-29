@@ -1,6 +1,6 @@
 import type { RuntimeRow } from "../../src/db/runtimes.js";
 import type { InstanceId } from "../../src/lib/instance-ids.js";
-import type { RuntimeContainer, RuntimeKey, RuntimeSpec } from "../../src/sandbox/runtime.js";
+import { LOCAL_HOST, type ContainerListing, type RuntimeContainer, type RuntimeKey, type RuntimeSpec } from "../../src/sandbox/runtime.js";
 import type { SandboxHandle } from "../../src/sandbox/sdk.js";
 
 /**
@@ -10,6 +10,8 @@ import type { SandboxHandle } from "../../src/sandbox/sdk.js";
 export abstract class FakeContainers {
   /** Every container, in any state. */
   containers: RuntimeContainer[] = [];
+  /** The machines whose host the provider cannot read. */
+  unreadMachines: string[] = [];
   /** What each start asked for, in order, a container kept included. */
   created: RuntimeSpec[] = [];
   /** Instances whose container went, in order. */
@@ -25,7 +27,7 @@ export abstract class FakeContainers {
   /** A container of the instance, running unless said otherwise, that no start of this process made. */
   leave(instanceId: string | null, container: Partial<RuntimeContainer> = {}): RuntimeContainer {
     const left: RuntimeContainer = {
-      sandboxId: instanceId ?? `sbx_${this.containers.length}`, hostId: null, instanceId, machineId: "mach_1", creation: "rt_left", running: true, ...container,
+      sandboxId: instanceId ?? `sbx_${this.containers.length}`, hostId: LOCAL_HOST, installId: "install_1", instanceId, machineId: "mach_1", creation: "rt_left", running: true, ...container,
     };
     this.containers.push(left);
     return left;
@@ -53,8 +55,9 @@ export abstract class FakeContainers {
     this.containers = this.containers.filter((item) => item.instanceId !== instanceId);
   }
 
-  async listContainers(): Promise<RuntimeContainer[]> {
-    return [...this.containers];
+  async listContainers(): Promise<ContainerListing> {
+    const containers = this.containers.filter((item) => !this.unreadMachines.includes(item.machineId));
+    return { containers, unreadMachines: this.unreadMachines };
   }
 
   async removeContainer({ sandboxId }: RuntimeContainer): Promise<void> {
@@ -66,6 +69,12 @@ export abstract class FakeContainers {
 /** The rows of the instances' containers, kept in memory as the database keeps them. */
 export class FakeRuntimeRows {
   runtimes = new Map<string, RuntimeRow>();
+  /** The machines of this install. */
+  machineIds = ["mach_1", "mach_2"];
+
+  async listMachineIds(): Promise<string[]> {
+    return this.machineIds;
+  }
 
   async getRuntime(instanceId: InstanceId): Promise<RuntimeRow | null> {
     return this.runtimes.get(instanceId) ?? null;

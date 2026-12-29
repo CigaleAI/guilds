@@ -50,15 +50,49 @@ export type RuntimeKey = { instanceId: InstanceId; machineId: string };
 /** An instance's running container, and the creation its label names. */
 export type StartedRuntime = { sandbox: SandboxHandle; creation: string };
 
-/** A container the provider lists, in any state. One that names no instance serves a whole machine. */
+/** A container a provider lists, in any state. One that names no instance serves a whole machine. */
 export type RuntimeContainer = {
   sandboxId: string;
-  hostId: string | null;
+  /** The host the provider read it on, which is where it is removed. */
+  hostId: string;
+  /** The install that created it: the provider's own, or null for a container that names none. */
+  installId: string | null;
   instanceId: string | null;
   machineId: string;
   creation: string | null;
   running: boolean;
 };
+
+/** What a provider read of its containers. */
+export type ContainerListing = {
+  containers: RuntimeContainer[];
+  /** The machines on a host it could not read now: what runs there is unknown. One whose host is gone for good is not among them. */
+  unreadMachines: string[];
+};
+
+/** The host a provider that places every machine on one host names it by. */
+export const LOCAL_HOST = "local";
+
+/** Whose a container is to a provider: its own, another install's or worker's, or no install's. */
+export type ContainerOwner = "own" | "foreign" | "unnamed";
+
+/** The labels that tell a provider's containers from another's on one engine. */
+export type OwnerLabels = { install_id: string; host_id: string; worker_generation?: string };
+
+/**
+ * Whose the container is to the provider that labels its own with `labels`. One that names no
+ * install was created before containers named one; a host or worker it names must still match.
+ */
+export function containerOwner(info: SandboxInfo, labels: OwnerLabels): ContainerOwner {
+  const found = info.metadata ?? {};
+  const { install_id: install, host_id: host, worker_generation: generation } = found;
+  const elsewhere = host !== undefined && host !== labels.host_id;
+  const otherWorker = labels.worker_generation !== undefined && generation !== labels.worker_generation;
+  if (elsewhere || otherWorker || (install !== undefined && install !== labels.install_id)) {
+    return "foreign";
+  }
+  return install === undefined ? "unnamed" : "own";
+}
 
 /**
  * Which container holds an instance's identity cannot be established, so the instance does not
@@ -93,11 +127,11 @@ export function imageFingerprint(image: string): string {
   return createHash("sha256").update(image).digest("hex").slice(0, 16);
 }
 
-/** What a container is created with besides its instance: the creation it belongs to, its image, its daemon's token, and its host. */
-export type RuntimeOrigin = { creation: string; image: string; token: string; hostId?: string | undefined };
+/** What a container is created with besides its instance: the creation it belongs to, its image, its daemon's token, and what tells it from another provider's. */
+export type RuntimeOrigin = { creation: string; image: string; token: string; owner: OwnerLabels };
 
 /** The labels an instance's container carries. */
-export type RuntimeLabels = {
+export type RuntimeLabels = OwnerLabels & {
   machine_id: string;
   instance_id: string;
   agent_id: string;
@@ -107,7 +141,6 @@ export type RuntimeLabels = {
   creation: string;
   image: string;
   daemon_token: string;
-  host_id?: string;
 };
 
 export function runtimeLabels(spec: RuntimeSpec, origin: RuntimeOrigin): RuntimeLabels {
@@ -122,7 +155,7 @@ export function runtimeLabels(spec: RuntimeSpec, origin: RuntimeOrigin): Runtime
     creation: origin.creation,
     image: imageFingerprint(origin.image),
     daemon_token: daemonTokenFingerprint(origin.token),
-    ...(origin.hostId ? { host_id: origin.hostId } : {}),
+    ...origin.owner,
   };
 }
 
@@ -136,15 +169,16 @@ export function runtimeMatches(found: SandboxLabels | undefined, wanted: Sandbox
     && Object.entries(wanted).every(([name, value]) => name === "creation" || found[name] === value);
 }
 
-/** A listed sandbox as the container of an instance or a machine; null for one that is neither. */
-export function runtimeContainer(info: SandboxInfo): RuntimeContainer | null {
+/** A sandbox listed on `hostId` as the container of an instance or a machine; null for one that is neither. */
+export function runtimeContainer(info: SandboxInfo, hostId: string): RuntimeContainer | null {
   const labels = info.metadata;
   if (labels?.machine_id === undefined) {
     return null;
   }
   return {
     sandboxId: info.id,
-    hostId: labels.host_id ?? null,
+    hostId,
+    installId: labels.install_id ?? null,
     instanceId: labels.instance_id ?? null,
     machineId: labels.machine_id,
     creation: labels.creation ?? null,

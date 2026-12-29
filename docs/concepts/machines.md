@@ -421,7 +421,9 @@ It carries these labels:
 - `image` and `daemon_token`, fingerprints of the image reference and of
   its command daemon's token
 - `creation`, the start that created it
-- `host_id`, when the provider places machines on hosts
+- `install_id`, the [install](#the-install) that created it
+- `host_id`, the host it runs on: `local`, or the one a provider with
+  several names
 
 It mounts the instance's home at `/home/<instance id>` and no other
 folder of the host. It belongs to the machine's
@@ -432,9 +434,16 @@ processes of two for each MiB of that memory and 4096 at least
 
 When a start finds a container with the instance's identity, it uses it
 if it runs with the labels the start would give it, `creation` aside,
-and removes it otherwise. A start whose container cannot be established
-starts nothing and fails with the reason: the container that holds the
-identity does not go, or the machine's pool is not in place.
+and removes it otherwise. A container that serves a whole machine, as
+those of versions before instances had their own did, mounts every home
+of the machine: a start removes it before it creates one on a home of
+that machine. A start whose container cannot be established starts
+nothing and fails with the reason:
+
+- the container that holds the identity does not go
+- the container that holds the identity, or one that mounts the
+  machine's homes, is another install's
+- the machine's pool is not in place
 
 `instance_runtimes` holds a row for each instance with a container:
 
@@ -446,8 +455,22 @@ identity does not go, or the machine's pool is not in place.
 | `unknown` | a start or a stop failed, and the container is still to be looked at |
 
 An instance without a row is stopped. The orchestrator compares the
-rows with the containers of its host at startup and every minute
+rows with this install's containers at startup and every minute
 ([Orchestrator](../architecture/orchestrator.md#instances-containers)).
+
+### The install
+
+One Docker engine can run the containers of several installs. Each
+install has an id, which its first start writes in its database (the
+`install` table) and which stays the same through restarts, upgrades and
+changes of any setting, `OPENSANDBOX_API_KEY` included. The orchestrator
+lists, uses and removes only the containers labelled with it. A container
+that names no install, from a version before the label, is this
+install's when its `machine_id` is a machine of this database.
+
+A copy of a database carries the id too. Two installs that start from
+one backup on the same engine take each other's containers for their own:
+before the first start of the copy, run `DELETE FROM install;` in it.
 
 ### Idle timer
 

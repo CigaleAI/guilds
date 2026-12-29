@@ -49,7 +49,11 @@ under, and drop `agent_moves`, `agent_instances.machine_slot` and
 `machines.workspace_mib`. They cannot be undone. No home is moved. At its
 first start the orchestrator removes the containers of the version
 before, which ends what still runs in them, and each instance's next work
-starts its own.
+starts its own. Migration `0044` adds the `install` table, which names
+this install: every container carries the name, and an orchestrator acts
+on its own install's alone, so several installs can share a Docker
+engine. A copy of the database started on the same engine needs a name
+of its own ([The install](docs/concepts/machines.md#the-install)).
 
 **Breaking for API clients:**
 
@@ -70,7 +74,10 @@ generates, and 503 when its container stays, for a repeat to finish.
 - `ensure(spec, creation)` takes a `RuntimeSpec` and returns
   `{ sandbox, creation }`. `connectRunning` and `destroy` take a
   `RuntimeKey`, and `destroy` returns once the container is gone.
-  `listContainers` and `removeContainer` are new.
+  `listContainers` and `removeContainer` are new. A provider says which
+  machines it could not read (`unreadMachines`), and answers for an
+  instance whose host is gone for good as for a stopped one.
+- `sandboxes()` is given `installId`, which every `RunSandboxes` takes.
 - `stopBrowser`, `purgeAgent`, `listRunningMachineIds` and
   `destroyAgentSandboxes` are gone, and so is an `AgentSeat`'s `slot`.
 - `MachineWorkspace` loses `move` and `hasHome`.

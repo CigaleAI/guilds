@@ -20,6 +20,9 @@ export type SandboxProvider = GenerationSandboxes & {
   mountedRoot?(machineId: string): Promise<string | null>;
 };
 
+/** What an extension builds its sandbox provider from; `installId` names this install on every container it creates. */
+export type SandboxServices = { db: Queryable; config: AppConfig; masterKey: Buffer; installId: string };
+
 /** What an extension adds on top of core (docs/architecture/extension-points.md). Core runs with none. */
 export type ServerExtension = {
   name: string;
@@ -44,7 +47,7 @@ export type ServerExtension = {
   /** Who may administer the instance, in place of core's rule. */
   instanceAdmin?(services: { db: Queryable }): InstanceAdmin;
   /** The sandbox provider that replaces core's one OpenSandbox from the configuration. */
-  sandboxes?(services: { db: Queryable; config: AppConfig; masterKey: Buffer }): SandboxProvider;
+  sandboxes?(services: SandboxServices): SandboxProvider;
   /** Where attachment bytes are kept, when the extension keeps them somewhere of its own. */
   blobStore?(services: { config: AppConfig }): BlobStore | undefined;
   /** The directory of the operator app's build this extension serves, in place of core's. */
@@ -92,7 +95,7 @@ export function extensionInstanceAdmin(
 /** The sandbox provider the extensions supply, if one does. */
 export function extensionSandboxes(
   extensions: readonly ServerExtension[],
-  services: { db: Queryable; config: AppConfig; masterKey: Buffer },
+  services: SandboxServices,
 ): SandboxProvider | undefined {
   for (const extension of extensions) {
     const sandboxes = extension.sandboxes?.(services);

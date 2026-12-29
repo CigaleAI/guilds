@@ -15,6 +15,7 @@ import { fastbrowseEnv } from "../src/browse/env.js";
 import { loadToolConfig } from "../src/config/index.js";
 import { getAgent } from "../src/db/agents.js";
 import { createPool } from "../src/db/client.js";
+import { installId } from "../src/db/install.js";
 import { agentSeat } from "../src/generation/machines.js";
 import { RunSandboxes } from "../src/sandbox/index.js";
 
@@ -110,6 +111,7 @@ const sandboxes = new RunSandboxes({
   apiKey: config.opensandboxApiKey,
   image: config.sandboxImage,
   workspaceRoot: config.workspaceRoot,
+  installId: await installId(pool),
 });
 try {
   const agent = await getAgent(pool, agentId);

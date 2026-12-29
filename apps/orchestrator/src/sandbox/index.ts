@@ -15,13 +15,17 @@ import type { RunScriptSnapshot } from "../db/schema/index.js";
 import { DAEMON_TOKEN_ENV, DAEMON_TOKEN_HEADER, daemonToken } from "./daemon-token.js";
 import { INSTANCE_PORTS } from "./ports.js";
 import {
+  containerOwner,
   isRunning,
+  LOCAL_HOST,
   machinePool,
   runtimeContainer,
   runtimeLabels,
   runtimeMatches,
   RuntimeOwnershipError,
   runtimeResource,
+  type ContainerListing,
+  type OwnerLabels,
   type RuntimeContainer,
   type RuntimeKey,
   type RuntimeSpec,
@@ -223,14 +227,17 @@ async function loadOpenSandbox(): Promise<OpenSandboxModule> {
 
 /**
  * The OpenSandbox server a manager drives and what it runs there: the image every instance runs,
- * the root of the machines' directories, the host labelled on each container, and how many
- * seconds a browser has to answer.
+ * the root of the machines' directories, the install and the host labelled on each container, and
+ * how many seconds a browser has to answer.
  */
 export type SandboxHostSettings = {
   url: string;
   apiKey: string;
   image: string;
   workspaceRoot: string;
+  /** This install's id: the manager acts on its containers, and leaves another install's alone. */
+  installId: string;
+  /** The host the server runs on; `LOCAL_HOST` for a manager whose every machine is on one. */
   hostId?: string | undefined;
   readySeconds?: number | undefined;
   /** A remote worker creates its own directories and serves only containers bearing this generation. */
@@ -260,9 +267,11 @@ export class RunSandboxes {
   /** The image every instance runs: Chromium and the coding toolchains. */
   image: string;
   workspaceRoot: string;
-  hostId: string | undefined;
+  hostId: string;
   private config: ConnectionConfig;
   private readonly generation: string | undefined;
+  /** What this manager's containers carry, and another's do not. */
+  private readonly owner: OwnerLabels;
   private manager: SandboxManagerHandle | null = null;
   private sdk: OpenSandboxModule | null;
   private sleep: (ms: number) => Promise<void>;
@@ -273,9 +282,14 @@ export class RunSandboxes {
   constructor(settings: SandboxHostSettings, dependencies: SandboxDependencies = {}) {
     this.image = settings.image;
     this.workspaceRoot = settings.workspaceRoot;
-    this.hostId = settings.hostId;
+    this.hostId = settings.hostId ?? LOCAL_HOST;
     this.generation = settings.generation;
-    if (this.generation && !this.hostId) throw new SandboxError("remote worker needs a host id");
+    this.owner = {
+      install_id: settings.installId,
+      host_id: this.hostId,
+      ...(settings.generation ? { worker_generation: settings.generation } : {}),
+    };
+    if (this.generation && !settings.hostId) throw new SandboxError("remote worker needs a host id");
     this.config = connectionConfig(settings.url, settings.apiKey);
     this.readySeconds = settings.readySeconds ?? BROWSER_READY_SECONDS;
     this.sdk = dependencies.sdk ?? null;
@@ -309,22 +323,14 @@ export class RunSandboxes {
     return this.manager;
   }
 
-  /** The label of this worker's generation; none outside a worker that has one. */
-  private generationLabels(): SandboxLabels {
-    return this.generation ? { worker_generation: this.generation } : {};
-  }
-
-  /** Whether this manager's host created the container: any, for a manager that names no host. */
-  private isOwn(info: SandboxInfo): boolean {
-    return (this.hostId === undefined || info.metadata?.host_id === this.hostId)
-      && (this.generation === undefined || info.metadata?.worker_generation === this.generation);
-  }
-
-  /** Every container of the instance, in any state; refused when another worker's holds its identity. */
+  /**
+   * Every container of the instance, in any state; refused when one is another install's or
+   * worker's, which then holds the identity.
+   */
   private async containersOf(instanceId: InstanceId): Promise<SandboxInfo[]> {
     const found = await listSandboxes(this.requireManager(), { metadata: { instance_id: instanceId } });
-    if (this.generation && !found.every((info) => this.isOwn(info))) {
-      throw new RuntimeOwnershipError(instanceId, "a container of another worker holds its identity");
+    if (found.some((info) => containerOwner(info, this.owner) === "foreign")) {
+      throw new RuntimeOwnershipError(instanceId, "a container of another install or worker holds its identity");
     }
     return found;
   }
@@ -346,8 +352,8 @@ export class RunSandboxes {
    */
   async ensure(spec: RuntimeSpec, creation: string): Promise<StartedRuntime> {
     const { instanceId } = spec;
-    const origin = { creation, image: this.image, token: daemonToken(this.config.apiKey, instanceId), hostId: this.hostId };
-    const labels = { ...runtimeLabels(spec, origin), ...this.generationLabels() };
+    const origin = { creation, image: this.image, token: daemonToken(this.config.apiKey, instanceId), owner: this.owner };
+    const labels = runtimeLabels(spec, origin);
     let reason = "";
     for (let poll = 0; poll < SETTLE_POLLS; poll += 1) {
       const found = await this.containersOf(instanceId);
@@ -374,10 +380,25 @@ export class RunSandboxes {
     throw new RuntimeOwnershipError(instanceId, reason);
   }
 
+  /**
+   * Removes the containers that serve the whole machine the instance's home is stored under: each
+   * mounts every home there. Throws `RuntimeOwnershipError` when one is another's, or stays.
+   */
+  private async removeShared({ instanceId, homeMachineId }: RuntimeSpec): Promise<void> {
+    const shared = async (): Promise<SandboxInfo[]> =>
+      (await listSandboxes(this.requireManager(), { metadata: { machine_id: homeMachineId } }))
+        .filter((info) => info.metadata?.instance_id === undefined);
+    if ((await shared()).some((info) => containerOwner(info, this.owner) === "foreign")) {
+      throw new RuntimeOwnershipError(instanceId, "a container of another install or worker mounts its home");
+    }
+    await this.confirmGone(instanceId, shared);
+  }
+
   /** Creates the instance's container; null when another took its identity first. */
   private async create(spec: RuntimeSpec, labels: SandboxLabels): Promise<SandboxHandle | null> {
     const sdk = await this.module();
     const { instanceId, homeMachineId } = spec;
+    await this.removeShared(spec);
     // A worker with a generation makes its own directories.
     const home = this.generation
       ? agentDirectory(this.workspaceRoot, homeMachineId, instanceId)
@@ -593,10 +614,13 @@ export class RunSandboxes {
     return stdoutOf(await runOrNull(sandbox, command, 5));
   }
 
-  /** Every container this manager's host runs or keeps for a machine or an instance, in any state. */
-  async listContainers(): Promise<RuntimeContainer[]> {
+  /** Every container on this manager's host of a machine or an instance, another install's or worker's left out. */
+  async listContainers(): Promise<ContainerListing> {
     const listed = await listSandboxes(this.requireManager(), {});
-    return listed.filter((info) => this.isOwn(info)).flatMap((info) => runtimeContainer(info) ?? []);
+    const containers = listed
+      .filter((info) => containerOwner(info, this.owner) !== "foreign")
+      .flatMap((info) => runtimeContainer(info, this.hostId) ?? []);
+    return { containers, unreadMachines: [] };
   }
 
   /** Stops the instance: its container removed, its home kept. Returns once the server lists none. */

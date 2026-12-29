@@ -36,7 +36,7 @@ export class ContractRuntimes {
   static async start(machine: MachineSpec): Promise<ContractRuntimes> {
     const server = await startOpenSandboxServer();
     const { url, apiKey, workspaceRoot } = server;
-    const sandboxes = new RunSandboxes({ url, apiKey, image: RUNTIME_IMAGE, workspaceRoot });
+    const sandboxes = new RunSandboxes({ url, apiKey, image: RUNTIME_IMAGE, workspaceRoot, installId: `install_contract_${process.pid}` });
     await sandboxes.start();
     return new ContractRuntimes(server, sandboxes, machine);
   }

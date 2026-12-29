@@ -6,6 +6,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import type { Pool } from "pg";
 import { applyMigrations, createPool } from "../../src/db/client.js";
+import { installId } from "../../src/db/install.js";
 import { listInstances, protectedHomes } from "../../src/db/instances.js";
 import { getMachine } from "../../src/db/machines.js";
 import { listRuntimes } from "../../src/db/runtimes.js";
@@ -16,7 +17,7 @@ import { agentConfig } from "../helpers/generation.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
 
 // Migrations 0042 and 0043 give each instance a container of its own: every home is recorded where
-// it is stored, and an instance takes no slot of its machine.
+// it is stored, and an instance takes no slot of its machine. 0044 names the install.
 
 const now = new Date().toISOString();
 const opened: Array<{ name: string; pool: Pool }> = [];
@@ -107,4 +108,12 @@ test("an agent cut off while it moved stops the upgrade, with nothing changed", 
   await assert.rejects(applyMigrations(pool), (error: Error) => /still moving between machines/.test(String(error.cause)));
   const slots = await pool.query("SELECT machine_slot FROM public.agent_instances ORDER BY machine_id, machine_slot");
   assert.deepEqual(slots.rows.map((row) => row.machine_slot), [0, 5, 0]);
+});
+
+test("an install keeps the id its first start wrote, however many starts there are", async () => {
+  const pool = await databaseBefore();
+  await applyMigrations(pool);
+  const [first, second] = await Promise.all([installId(pool), installId(pool)]);
+  assert.match(first, /^[A-Za-z0-9_.-]{1,63}$/, "it is a label value");
+  assert.deepEqual([second, await installId(pool)], [first, first]);
 });

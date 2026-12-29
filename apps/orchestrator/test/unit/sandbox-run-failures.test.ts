@@ -43,6 +43,7 @@ function browserSandboxes(readySeconds: number): { sandboxes: RunSandboxes; slee
       url: "http://opensandbox:8080",
       apiKey: "test",
       image: "agent-runtime:0.4",
+      installId: "install_1",
       workspaceRoot: mkdtempSync(path.join(tmpdir(), "guilds-sandbox-")),
       readySeconds,
     },
