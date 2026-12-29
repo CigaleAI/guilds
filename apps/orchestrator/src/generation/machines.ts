@@ -12,7 +12,7 @@ import type { AgentConfig } from "../db/schema/index.js";
 import { assignMachine, type MachineAssignmentLimits } from "../machines/placement.js";
 import { errorMessage, errorName, writeLog } from "../observability/log.js";
 import { BROWSER_PROFILE, type AgentSeat } from "../sandbox/index.js";
-import type { ContainerListing, RuntimeContainer, RuntimeKey, RuntimeSpec, StartedRuntime } from "../sandbox/runtime.js";
+import type { ContainerListing, ContainerRemoval, RuntimeContainer, RuntimeKey, RuntimeSpec, StartedRuntime } from "../sandbox/runtime.js";
 import { SandboxError, type SandboxHandle } from "../sandbox/sdk.js";
 import type { ActiveGenerations, InstanceRef } from "./active-generations.js";
 import {
@@ -58,8 +58,11 @@ export type GenerationSandboxes = {
    * host could not be read. Another install's containers are never listed.
    */
   listContainers(): Promise<ContainerListing>;
-  /** Removes one listed container and returns once it is no longer listed; throws when it stays. */
-  removeContainer(container: RuntimeContainer): Promise<void>;
+  /**
+   * Removes one listed container and returns once it is no longer listed; throws when it stays. A
+   * container that took its sandbox id since is another one: it stays, and `replaced` says so.
+   */
+  removeContainer(container: RuntimeContainer): Promise<ContainerRemoval>;
   /** The harness CLIs the machine's containers carry, read when the provider last created one. */
   harnessesOf?(machineId: string): string[] | null;
   /**

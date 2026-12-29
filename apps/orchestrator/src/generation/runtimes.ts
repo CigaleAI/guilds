@@ -358,7 +358,8 @@ export class InstanceRuntimes {
 
   /**
    * Leaves the instance with the one running container its row records, or stopped, with neither
-   * a container nor a row. One whose machine's host was not read is left as it is.
+   * a container nor a row. One whose machine's host was not read is left as it is, and so is one
+   * whose container was replaced since it was listed, which the next pass settles.
    */
   private async settleLocked(instanceId: string): Promise<void> {
     const row = isInstanceId(instanceId) ? await this.db.getRuntime(instanceId) : null;
@@ -372,7 +373,9 @@ export class InstanceRuntimes {
       return;
     }
     for (const container of held) {
-      await this.sandboxes.removeContainer(container);
+      if ((await this.sandboxes.removeContainer(container)) === "replaced") {
+        return;
+      }
     }
     if (row !== null) {
       await this.sandboxes.destroy({ instanceId: row.instance_id, machineId: row.machine_id });

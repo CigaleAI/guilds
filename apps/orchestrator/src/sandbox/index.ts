@@ -18,6 +18,8 @@ import { MAIN_COMMAND } from "./kill-order.js";
 import { INSTANCE_PORTS } from "./ports.js";
 import {
   containerOwner,
+  identityLabels,
+  isListedContainer,
   isRunning,
   isStarting,
   LOCAL_HOST,
@@ -29,6 +31,7 @@ import {
   RuntimeOwnershipError,
   runtimeResource,
   type ContainerListing,
+  type ContainerRemoval,
   type OwnerLabels,
   type RuntimeContainer,
   type RuntimeKey,
@@ -38,6 +41,7 @@ import {
 } from "./runtime.js";
 import {
   commandOptions,
+  connectionExpecting,
   endpointHeaders,
   exitCodeOf,
   killSandbox,
@@ -379,9 +383,9 @@ export class RunSandboxes {
     for (let poll = 0; poll < SETTLE_POLLS; poll += 1) {
       const found = await this.containersOf(instanceId);
       const held = heldContainer(found, labels);
-      if (held !== null && isRunning(held)) {
-        const { creation: made = creation, machine_id: machineId = spec.machine.id } = held.metadata ?? {};
-        return { sandbox: await this.connect(held.id, instanceId), creation: made, machineId };
+      const adopted = held === null ? null : await this.adopt(held, instanceId);
+      if (adopted !== null) {
+        return adopted;
       }
       if (held !== null) {
         reason = "its container is still starting";
@@ -403,17 +407,34 @@ export class RunSandboxes {
   }
 
   /**
+   * The container that holds the instance's identity, connected to; null while it does not run, or
+   * when another took its place before the connection was made.
+   */
+  private async adopt(held: SandboxInfo, instanceId: InstanceId): Promise<StartedRuntime | null> {
+    const listed = runtimeContainer(held, this.hostId);
+    if (listed?.running !== true || listed.creation === null) {
+      return null;
+    }
+    const sandbox = await this.connect(held.id, instanceId);
+    const present = await this.containersOf(instanceId);
+    return present.some((info) => isListedContainer(info, listed))
+      ? { sandbox, creation: listed.creation, machineId: listed.machineId }
+      : null;
+  }
+
+  /**
    * Removes the containers that serve the whole machine the instance's home is stored under: each
    * mounts every home there. Throws `RuntimeOwnershipError` when one is another's, or stays.
    */
   private async removeShared({ instanceId, homeMachineId }: RuntimeSpec): Promise<void> {
-    const shared = async (): Promise<SandboxInfo[]> =>
-      (await listSandboxes(this.requireManager(), { metadata: { machine_id: homeMachineId } }))
+    await this.confirmGone(instanceId, async () => {
+      const shared = (await listSandboxes(this.requireManager(), { metadata: { machine_id: homeMachineId } }))
         .filter((info) => info.metadata?.instance_id === undefined);
-    if ((await shared()).some((info) => containerOwner(info, this.owner) === "foreign")) {
-      throw new RuntimeOwnershipError(instanceId, "a container of another install or worker mounts its home");
-    }
-    await this.confirmGone(instanceId, shared);
+      if (shared.some((info) => containerOwner(info, this.owner) === "foreign")) {
+        throw new RuntimeOwnershipError(instanceId, "a container of another install or worker mounts its home");
+      }
+      return shared;
+    });
   }
 
   /** Creates the instance's container; null when another took its identity first. */
@@ -435,7 +456,8 @@ export class RunSandboxes {
         entrypoint: MAIN_COMMAND,
         volumes: [{ name: "home", host: { path: home }, mountPath: agentHome(instanceId), readOnly: false }],
         extensions: { sandboxId: instanceId, pool: poolHolding(spec.machine, inPool) },
-        connectionConfig: this.instanceConnection(instanceId),
+        // The SDK deletes the sandbox when it does not answer once created.
+        connectionConfig: connectionExpecting(this.instanceConnection(instanceId), identityLabels(labels)),
       });
     } catch (error) {
       if (error instanceof SandboxTakenError) {
@@ -480,7 +502,7 @@ export class RunSandboxes {
           writeLog("warn", kept, { operation: "browser.stop", instance_id: info.metadata?.instance_id ?? null });
         }
       }
-      refusal = (await this.killRefusal(info.id)) || refusal;
+      refusal = (await this.killRefusal(info)) || refusal;
     }
     return refusal;
   }
@@ -505,13 +527,20 @@ export class RunSandboxes {
     }
   }
 
-  /** Kills a container; why the server refused, empty when it did not. One already gone is refused too. */
-  private async killRefusal(sandboxId: string): Promise<string> {
+  /**
+   * Kills the container `info` was read from, and no other that has its sandbox id by now; why the
+   * server refused, empty when it did not. One already gone or replaced is refused too.
+   */
+  private async killRefusal(info: SandboxInfo): Promise<string> {
+    const sdk = await this.module();
+    const manager = await sdk.SandboxManager.create(connectionExpecting(this.config, identityLabels(info.metadata)));
     try {
-      await killSandbox(this.requireManager(), sandboxId);
+      await killSandbox(manager, info.id);
       return "";
     } catch (error) {
       return errorMessage(error);
+    } finally {
+      await manager.close?.();
     }
   }
 
@@ -684,11 +713,15 @@ export class RunSandboxes {
     await this.confirmGone(instanceId, () => this.containersOf(instanceId));
   }
 
-  /** Removes one listed container. Returns once the server no longer lists it. */
-  async removeContainer({ sandboxId, machineId }: RuntimeContainer): Promise<void> {
+  /** Removes one listed container, never one that has its sandbox id since. Returns once the server no longer lists it. */
+  async removeContainer(container: RuntimeContainer): Promise<ContainerRemoval> {
+    const { sandboxId, instanceId, machineId } = container;
+    const metadata = instanceId === null ? { machine_id: machineId } : { instance_id: instanceId };
+    let holders: SandboxInfo[] = [];
     await this.confirmGone(sandboxId, async () => {
-      const listed = await listSandboxes(this.requireManager(), { metadata: { machine_id: machineId } });
-      return listed.filter((info) => info.id === sandboxId);
+      holders = (await listSandboxes(this.requireManager(), { metadata })).filter((info) => info.id === sandboxId);
+      return holders.filter((info) => containerOwner(info, this.owner) !== "foreign" && isListedContainer(info, container));
     });
+    return holders.length > 0 ? "replaced" : "removed";
   }
 }

@@ -468,6 +468,17 @@ export async function killSandbox(manager: SandboxManagerHandle, id: string): Pr
   await kill.call(manager, id);
 }
 
+/** The header a delete names, as JSON, the labels the sandbox must carry in. */
+const IF_LABELS_HEADER = "X-Sandbox-If-Labels";
+
+/** The labels a delete expects of a sandbox, null for one it must not carry. */
+export type ExpectedLabels = Record<string, string | null>;
+
+/** The connection through which a delete removes a sandbox only while its container carries `labels`: the server compares and removes one same container. */
+export function connectionExpecting(config: ConnectionConfig, labels: ExpectedLabels): ConnectionConfig {
+  return { ...config, headers: { ...config.headers, [IF_LABELS_HEADER]: JSON.stringify(labels) } };
+}
+
 function connectionOf(options: SandboxConnectOptions): ConnectionConfig | undefined {
   return options.connectionConfig ?? options.connection_config;
 }

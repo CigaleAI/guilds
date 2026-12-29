@@ -90,6 +90,9 @@ generates, and 503 when its container stays, for a repeat to finish.
   `fits`, `listContainers` and `removeContainer` are new. A provider says which
   machines it could not read (`unreadMachines`), and answers for an
   instance whose host is gone for good as for a stopped one.
+  `removeContainer` returns `removed`, or `replaced` when another
+  container has the listed one's sandbox id by then, which it leaves
+  alone.
 - `sandboxes()` is given `installId`, which every `RunSandboxes` takes.
 - `stopBrowser`, `purgeAgent`, `listRunningMachineIds` and
   `destroyAgentSandboxes` are gone, and so is an `AgentSeat`'s `slot`.
@@ -166,9 +169,11 @@ headers `novncTarget`, `cdpTarget` and `cliTarget` return.
 **Changed.** The OpenSandbox server is built from its pinned commit with
 `scripts/opensandbox-server.patch` applied, and its image tag names both.
 The update commands build it and recreate the server. A create request
-can set the sandbox's id, a second create with that id is a 409, and can
-name a resource pool with its memory, CPU, and process limits, which cap
-the pool's containers together
+can set the sandbox's id, and a second create with that id is a 409. A
+delete request can name the labels of the container it means, and is a
+412 when another has the id. A create request can also name a resource
+pool with its memory, CPU, and process limits, which cap the pool's
+containers together
 ([Resource pools](docs/architecture/deployment.md#resource-pools)). To
 set them, the server runs a privileged container on the host
 ([SEC-114](docs/architecture/security-register.md#sec-114--the-sandbox-server-runs-a-privileged-container-on-the-host-to-set-a-pools-limits)).

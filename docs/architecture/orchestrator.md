@@ -920,7 +920,10 @@ A manager's work:
   is removed, so Chrome writes the cookies and logins it holds in memory
   to the profile. It waits 15 seconds at most; a browser that does not
   close is logged as `browser.stop` and goes with the container
-- list and remove containers, and confirm that a removed one is gone
+- list and remove containers, and confirm that a removed one is gone. A
+  container is removed as it was read: the delete names its install, host,
+  worker generation, machine, instance and creation labels, and the server
+  refuses it for a container that took the same sandbox id since
 
 The generation loop hands every tool an agent's view of its
 container: each command runs in the instance's home with
@@ -943,8 +946,9 @@ ends in between leaves a row the next one settles.
 A start asks the sandbox server for a container whose id is the
 instance's. The server's 409 says one exists: the start lists the
 instance's containers and uses the one that matches, waits for one that
-is still being created, or removes the others and creates again. A
-container that stays past the wait fails the start with
+is still being created, or removes the others and creates again. It uses
+a container that is still the one it listed once it is connected to. One
+that stays past the wait fails the start with
 `RuntimeOwnershipError`, and a pool the server cannot put in place with
 `SandboxPoolError`. Both leave the row `unknown`.
 
@@ -956,7 +960,7 @@ and compares them with the rows:
 | --- | --- |
 | A container that names a machine and no instance | removed |
 | The one container the row records, running | the row is `running` |
-| Any other container of an instance | removed, and the row with it |
+| Any other container of an instance | removed, and the row with it. One replaced since it was listed is left for the next pass |
 | A row without its container | the row is removed: the instance is stopped |
 | A row whose machine is on a host that could not be read | left as it is, whatever its state |
 

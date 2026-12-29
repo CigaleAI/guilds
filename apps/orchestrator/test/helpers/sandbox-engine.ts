@@ -63,6 +63,8 @@ export class SandboxEngine {
   unlisted = new Set<string>();
   /** What every kill waits for before it is done. */
   killGate: Promise<void> | null = null;
+  /** Called as a connection to a container is made. */
+  connecting: (id: string) => void = () => undefined;
   /** What the server refuses every create with, when it does. */
   createRefusal: Error | null = null;
   /** What a container answers a command with, and the environment it is run in. */
@@ -70,11 +72,12 @@ export class SandboxEngine {
 
   readonly sdk = wrapOpenSandbox({
     SandboxManager: {
-      create: () => ({
+      create: ({ connectionConfig }) => ({
         listSandboxInfos: async (filter: SandboxFilter) => this.page(filter),
         killSandbox: async (id: string) => {
           this.killing.push(id);
           await this.killGate;
+          this.refuseOtherLabels(id, connectionConfig.headers?.["X-Sandbox-If-Labels"]);
           this.kill(id);
         },
       }),
@@ -83,6 +86,7 @@ export class SandboxEngine {
       create: async (options: unknown) => this.create(options as EngineCreate),
       connect: async ({ sandboxId }) => {
         this.connected.push(sandboxId);
+        this.connecting(sandboxId);
         return this.handle(sandboxId);
       },
     },
@@ -132,6 +136,21 @@ export class SandboxEngine {
     this.created.push(options);
     this.containers.push({ id, state: "Running", metadata: options.metadata });
     return this.handle(id);
+  }
+
+  /** Refuses a kill that names labels, as JSON, the container does not carry as the kill is done. */
+  private refuseOtherLabels(id: string, wanted: string | undefined): void {
+    const labels = this.containers.find((container) => container.id === id)?.metadata ?? {};
+    const expected = Object.entries(JSON.parse(wanted ?? "{}") as Record<string, string | null>);
+    if (expected.some(([name, value]) => (labels[name] ?? null) !== value)) {
+      throw refusal("DOCKER::SANDBOX_LABELS_DIFFER", `sandbox ${id} is not the container the request names`);
+    }
+  }
+
+  /** Another provider's container takes the place of the one `id` names, as after a stop and a start elsewhere. */
+  replace(id: string, labels: SandboxLabels): void {
+    this.containers = this.containers.map((container) =>
+      container.id === id ? { ...container, metadata: { ...container.metadata, ...labels } } : container);
   }
 
   private kill(id: string): void {

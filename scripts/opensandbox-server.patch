@@ -1,3 +1,58 @@
+diff --git a/server/opensandbox_server/api/lifecycle.py b/server/opensandbox_server/api/lifecycle.py
+index f222f3a3..7a68ce58 100644
+--- a/server/opensandbox_server/api/lifecycle.py
++++ b/server/opensandbox_server/api/lifecycle.py
+@@ -19,10 +19,11 @@ This module defines FastAPI routes that map to the OpenAPI specification endpoin
+ All business logic is delegated to the service layer that backs each operation.
+ """
+ 
+-from typing import List, Optional
++from typing import Dict, List, Optional
+ 
+ from fastapi import APIRouter, Body, Header, HTTPException, Query, Request, status
+ from fastapi.responses import Response
++from pydantic import Json
+ 
+ from opensandbox_server.extensions import validate_extensions
+ from opensandbox_server.config import get_config
+@@ -250,11 +251,17 @@ def patch_sandbox_metadata(
+         403: {"model": ErrorResponse, "description": "The authenticated user lacks permission for this operation"},
+         404: {"model": ErrorResponse, "description": "The requested resource does not exist"},
+         409: {"model": ErrorResponse, "description": "The operation conflicts with the current state"},
++        412: {"model": ErrorResponse, "description": "The sandbox does not carry the labels the request names"},
+         500: {"model": ErrorResponse, "description": "An unexpected server error occurred"},
+     },
+ )
+ def delete_sandbox(
+     sandbox_id: str,
++    x_sandbox_if_labels: Optional[Json[Dict[str, Optional[str]]]] = Header(
++        None,
++        alias="X-Sandbox-If-Labels",
++        description="JSON object of the labels the sandbox must carry to be deleted, null for one it must not",
++    ),
+     x_request_id: Optional[str] = Header(None, alias="X-Request-ID", description="Unique request identifier for tracing"),
+ ) -> Response:
+     """
+@@ -264,6 +271,7 @@ def delete_sandbox(
+ 
+     Args:
+         sandbox_id: Unique sandbox identifier
++        x_sandbox_if_labels: The labels the sandbox must carry; it is left alone with a 412 otherwise.
+         x_request_id: Unique request identifier for tracing (optional; server generates if omitted).
+ 
+     Returns:
+@@ -273,7 +281,10 @@ def delete_sandbox(
+         HTTPException: If sandbox not found or deletion fails
+     """
+     # Delegate to the service layer for deletion
+-    sandbox_service.delete_sandbox(sandbox_id)
++    if x_sandbox_if_labels is None:
++        sandbox_service.delete_sandbox(sandbox_id)
++    else:
++        sandbox_service.delete_sandbox_if_labels(sandbox_id, x_sandbox_if_labels)
+     return Response(status_code=status.HTTP_204_NO_CONTENT)
+ 
+ 
 diff --git a/server/opensandbox_server/extensions/__init__.py b/server/opensandbox_server/extensions/__init__.py
 index ef0e75b7..3e46c845 100644
 --- a/server/opensandbox_server/extensions/__init__.py
@@ -90,7 +145,7 @@ index a4ce4eb1..621318ca 100644
                  status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                  detail={
 diff --git a/server/opensandbox_server/services/docker/docker_service.py b/server/opensandbox_server/services/docker/docker_service.py
-index d9c91e4e..5510a3f7 100644
+index d9c91e4e..972e2649 100644
 --- a/server/opensandbox_server/services/docker/docker_service.py
 +++ b/server/opensandbox_server/services/docker/docker_service.py
 @@ -27,6 +27,7 @@ import json
@@ -241,6 +296,31 @@ index d9c91e4e..5510a3f7 100644
                              continue
                          raise
              else:
+@@ -1130,7 +1190,24 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
+         Raises:
+             HTTPException: If sandbox not found or deletion fails
+         """
++        self._delete_container(sandbox_id, self._get_container_by_sandbox_id(sandbox_id))
++
++    def delete_sandbox_if_labels(self, sandbox_id: str, labels: dict[str, Optional[str]]) -> None:
++        # The kill and the removal address the container compared here by its engine id, so one
++        # that takes the sandbox id meanwhile is not theirs.
+         container = self._get_container_by_sandbox_id(sandbox_id)
++        found = container.attrs.get("Config", {}).get("Labels") or {}
++        if any(found.get(name) != value for name, value in labels.items()):
++            raise HTTPException(
++                status_code=status.HTTP_412_PRECONDITION_FAILED,
++                detail={
++                    "code": "DOCKER::SANDBOX_LABELS_DIFFER",
++                    "message": f"Sandbox {sandbox_id} is not the container the request names.",
++                },
++            )
++        self._delete_container(sandbox_id, container)
++
++    def _delete_container(self, sandbox_id: str, container: Any) -> None:
+         labels = container.attrs.get("Config", {}).get("Labels") or {}
+         mount_keys_raw = labels.get(SANDBOX_OSSFS_MOUNTS_LABEL, "[]")
+         try:
 diff --git a/server/opensandbox_server/services/docker/resource_pool.py b/server/opensandbox_server/services/docker/resource_pool.py
 new file mode 100644
 index 00000000..4ffd229c
@@ -370,3 +450,48 @@ index 00000000..4ffd229c
 +            "message": f"Failed to establish resource pool {pool.name}: {reason}",
 +        },
 +    )
+diff --git a/server/opensandbox_server/services/sandbox_service.py b/server/opensandbox_server/services/sandbox_service.py
+index 5be656e6..c8ca4938 100644
+--- a/server/opensandbox_server/services/sandbox_service.py
++++ b/server/opensandbox_server/services/sandbox_service.py
+@@ -24,6 +24,8 @@ import socket
+ from typing import Optional
+ from uuid import uuid4
+ 
++from fastapi import HTTPException, status
++
+ from opensandbox_server.api.schema import (
+     CreateSandboxRequest,
+     CreateSandboxResponse,
+@@ -35,6 +37,7 @@ from opensandbox_server.api.schema import (
+     RenewSandboxExpirationResponse,
+     Sandbox,
+ )
++from opensandbox_server.services.constants import SandboxErrorCodes
+ from opensandbox_server.services.diagnostics import DiagnosticResult
+ from opensandbox_server.services.validators import ensure_valid_port
+ 
+@@ -154,6 +157,23 @@ class SandboxService(ABC):
+         """
+         pass
+ 
++    def delete_sandbox_if_labels(self, sandbox_id: str, labels: dict[str, Optional[str]]) -> None:
++        """
++        Delete a sandbox only while its container carries these labels, None for one it lacks.
++
++        A sandbox id a caller chose can name a later container than the one the caller read.
++
++        Raises:
++            HTTPException: 412 if the labels differ; 501 where the runtime cannot tell
++        """
++        raise HTTPException(
++            status_code=status.HTTP_501_NOT_IMPLEMENTED,
++            detail={
++                "code": SandboxErrorCodes.API_NOT_SUPPORTED,
++                "message": "This runtime does not delete a sandbox by its labels.",
++            },
++        )
++
+     @abstractmethod
+     def delete_sandbox(self, sandbox_id: str) -> None:
+         """

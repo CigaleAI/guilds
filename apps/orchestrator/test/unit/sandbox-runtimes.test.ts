@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { endedBeforeDaemon } from "../../src/sandbox/kill-order.js";
 import {
   imageFingerprint,
@@ -13,6 +14,8 @@ import {
   type MachineSpec,
 } from "../../src/sandbox/runtime.js";
 import { SandboxPoolError } from "../../src/sandbox/sdk.js";
+import type { SandboxLabels } from "../../src/sandbox/sdk.js";
+import { deferred } from "../helpers/generation.js";
 import { ENGINE_IMAGE, ENGINE_INSTALL, homeOf, runtimeOf, SandboxEngine, STANDARD } from "../helpers/sandbox-engine.js";
 
 const KEY = { instanceId: runtimeOf("a_1").instanceId, machineId: "mach_1" };
@@ -48,6 +51,8 @@ test("a container's labels are label-safe, and one that differs in any but its c
     assert.equal(runtimeFits(other, labels), false);
   }
   assert.equal(runtimeFits(undefined, labels), false);
+  const { creation: _creation, ...unnamed } = labels;
+  assert.equal(runtimeFits(unnamed, labels), false, "one that names no creation could not be told from another");
   const left = runtimeLabels({ ...runtimeOf("a_1"), machine: { ...STANDARD, id: "mach_2", memoryMib: 8192 } }, origin);
   assert.equal(runtimeFits(left, labels), true, "one left in another machine's pool still fits, whatever that pool's size");
   assert.equal(runtimeFits({ ...left, memory: "4096Mi" }, labels), false, "and not once its own ceiling differs");
@@ -272,8 +277,8 @@ test("the containers listed are this install's on its host and those that name n
   const { containers: listed, unreadMachines } = await sandboxes.listContainers();
   assert.deepEqual(unreadMachines, []);
   assert.deepEqual(listed, [
-    { sandboxId: "a_1", hostId: "west", installId: ENGINE_INSTALL, instanceId: "a_1", machineId: "mach_1", creation: "rt_1", running: false },
-    { sandboxId: "sbx_shared", hostId: "west", installId: null, instanceId: null, machineId: "mach_1", creation: null, running: true },
+    { sandboxId: "a_1", hostId: "west", installId: ENGINE_INSTALL, workerGeneration: null, instanceId: "a_1", machineId: "mach_1", creation: "rt_1", running: false },
+    { sandboxId: "sbx_shared", hostId: "west", installId: null, workerGeneration: null, instanceId: null, machineId: "mach_1", creation: null, running: true },
   ]);
   for (const container of listed) {
     await sandboxes.removeContainer(container);
@@ -296,4 +301,73 @@ test("a worker leaves another worker's container alone, and makes no directory o
   }
   assert.deepEqual(engine.killed, []);
   assert.deepEqual((await worker.listContainers()).containers, []);
+});
+
+/** What a container that takes another's sandbox id says instead of it, one identity label each. */
+const REPLACEMENTS: readonly SandboxLabels[] = [
+  { creation: "rt_next" }, { install_id: "install_2" }, { worker_generation: "g2" }, { host_id: "east" }, { machine_id: "mach_2" },
+];
+
+test("a listed container that was replaced since is not removed, whatever its replacement differs in", async () => {
+  for (const labels of REPLACEMENTS) {
+    const engine = new SandboxEngine();
+    const sandboxes = await engine.provider({ hostId: "west", generation: "g1" });
+    await sandboxes.ensure(runtimeOf("a_1"), "rt_1");
+    const [listed] = (await sandboxes.listContainers()).containers;
+    assert.ok(listed);
+    engine.replace("a_1", labels);
+    assert.equal(await sandboxes.removeContainer(listed), "replaced");
+    assert.deepEqual([engine.containers.length, engine.killed], [1, []], JSON.stringify(labels));
+  }
+});
+
+test("a listed container is removed, one already gone counts as removed, and one that names no instance is told by its machine", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  await sandboxes.ensure(runtimeOf("a_1"), "rt_1");
+  engine.containers.push({ id: "sbx_shared", state: "Running", metadata: { machine_id: "mach_1" } });
+  const { containers } = await sandboxes.listContainers();
+  for (const expected of [["a_1", "sbx_shared"], []]) {
+    assert.deepEqual(await Promise.all(containers.map((container) => sandboxes.removeContainer(container))), ["removed", "removed"]);
+    assert.deepEqual(engine.killed.splice(0).sort(), expected);
+  }
+});
+
+test("a container replaced while its browser closes is not killed for the one it replaced", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  await sandboxes.ensure({ ...runtimeOf("a_1"), browserLanguage: "en-US" }, "rt_1");
+  engine.run = async () => {
+    engine.replace("a_1", { install_id: "install_2" });
+    return { exitCode: 0, logs: { stdout: [] } };
+  };
+  await assert.rejects(sandboxes.destroy(KEY), /a container of another install or worker holds its identity/);
+  assert.deepEqual([engine.containers.length, engine.killed], [1, []]);
+});
+
+test("a container of another install that comes to serve the whole machine is not removed with this install's", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  engine.containers = [{ id: "sbx_shared", state: "Running", metadata: { machine_id: "mach_1" } }];
+  engine.stuck.add("sbx_shared");
+  const gate = deferred<void>();
+  engine.killGate = gate.promise;
+  const starting = assert.rejects(sandboxes.ensure(runtimeOf("a_1"), "rt_1"), /a container of another install or worker mounts its home/);
+  while (engine.killing.length === 0) await setImmediate();
+  engine.containers.push({ id: "sbx_other", state: "Running", metadata: { machine_id: "mach_1", install_id: "install_2" } });
+  gate.resolve();
+  await starting;
+  assert.equal(engine.killing.includes("sbx_other"), false);
+});
+
+test("a container replaced while it is connected to is not the one a start answers with", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  await sandboxes.ensure(runtimeOf("a_1"), "rt_1");
+  engine.connecting = () => {
+    engine.connecting = () => undefined;
+    engine.replace("a_1", { creation: "rt_2" });
+  };
+  assert.equal((await sandboxes.ensure(runtimeOf("a_1"), "rt_3")).creation, "rt_2");
+  assert.equal(engine.connected.length, 2);
 });

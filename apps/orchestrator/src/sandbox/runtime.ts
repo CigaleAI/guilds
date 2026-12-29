@@ -4,6 +4,7 @@ import { machineSize, type MachineBox, type MachineRow } from "../machines/index
 import { daemonTokenFingerprint } from "./daemon-token.js";
 import {
   SandboxError,
+  type ExpectedLabels,
   type SandboxHandle,
   type SandboxInfo,
   type SandboxLabels,
@@ -62,11 +63,19 @@ export type RuntimeContainer = {
   hostId: string;
   /** The install that created it: the provider's own, or null for a container that names none. */
   installId: string | null;
+  /** The generation of the worker that created it; null for one that names none. */
+  workerGeneration: string | null;
   instanceId: string | null;
   machineId: string;
   creation: string | null;
   running: boolean;
 };
+
+/**
+ * What came of removing a listed container: `removed` once it is gone, and `replaced` when another
+ * container has its sandbox id by then, which was left alone.
+ */
+export type ContainerRemoval = "removed" | "replaced";
 
 /** What a provider read of its containers. */
 export type ContainerListing = {
@@ -196,11 +205,11 @@ export function runtimeResource(spec: Pick<RuntimeSpec, "cpu" | "memoryMib">): S
 const POOL_LABELS: readonly string[] = ["machine_id", "pool_cpu", "pool_memory_mib"];
 
 /**
- * Whether a container is the one `wanted` would create: every label the same, its creation aside.
+ * Whether a container is the one `wanted` would create: every label the same, and a creation of its own.
  * One left in the pool of another machine is compared on everything else.
  */
 export function runtimeFits(found: SandboxLabels | undefined, wanted: RuntimeLabels): boolean {
-  if (found === undefined) {
+  if (found?.creation === undefined) {
     return false;
   }
   const ignored = found.machine_id === wanted.machine_id ? ["creation"] : ["creation", ...POOL_LABELS];
@@ -217,11 +226,28 @@ export function runtimeContainer(info: SandboxInfo, hostId: string): RuntimeCont
     sandboxId: info.id,
     hostId,
     installId: labels.install_id ?? null,
+    workerGeneration: labels.worker_generation ?? null,
     instanceId: labels.instance_id ?? null,
     machineId: labels.machine_id,
     creation: labels.creation ?? null,
     running: isRunning(info),
   };
+}
+
+/** What tells a listed container from one that took its sandbox id later: all of it but its state. */
+const IDENTITY_FIELDS = ["sandboxId", "installId", "workerGeneration", "instanceId", "machineId", "creation"] as const;
+
+/** Whether a sandbox is the container a provider listed, in whatever state it is now. */
+export function isListedContainer(info: SandboxInfo, listed: RuntimeContainer): boolean {
+  const found = runtimeContainer(info, listed.hostId);
+  return found !== null && IDENTITY_FIELDS.every((field) => found[field] === listed[field]);
+}
+
+const IDENTITY_LABELS = ["install_id", "host_id", "worker_generation", "machine_id", "instance_id", "creation"] as const;
+
+/** The labels that tell a container from any other that has or had its sandbox id, null for one it does not carry. */
+export function identityLabels(labels: SandboxLabels = {}): ExpectedLabels {
+  return Object.fromEntries(IDENTITY_LABELS.map((name) => [name, labels[name] ?? null]));
 }
 
 /** Whether the server is still creating the container. */

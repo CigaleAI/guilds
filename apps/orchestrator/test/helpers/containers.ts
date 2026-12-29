@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { RecordedRuntime, RuntimeRow } from "../../src/db/runtimes.js";
 import type { HomeSizes } from "../../src/generation/home-sizes.js";
 import type { InstanceId } from "../../src/lib/instance-ids.js";
-import { LOCAL_HOST, type ContainerListing, type RuntimeContainer, type RuntimeKey, type RuntimeSpec, type StartedRuntime } from "../../src/sandbox/runtime.js";
+import { LOCAL_HOST, type ContainerListing, type ContainerRemoval, type RuntimeContainer, type RuntimeKey, type RuntimeSpec, type StartedRuntime } from "../../src/sandbox/runtime.js";
 import type { SandboxHandle } from "../../src/sandbox/sdk.js";
 
 /**
@@ -32,7 +32,7 @@ export abstract class FakeContainers {
   /** A container of the instance, running unless said otherwise, that no start of this process made. */
   leave(instanceId: string | null, container: Partial<RuntimeContainer> = {}): RuntimeContainer {
     const left: RuntimeContainer = {
-      sandboxId: instanceId ?? `sbx_${this.containers.length}`, hostId: LOCAL_HOST, installId: "install_1", instanceId, machineId: "mach_1", creation: "rt_left", running: true, ...container,
+      sandboxId: instanceId ?? `sbx_${this.containers.length}`, hostId: LOCAL_HOST, installId: "install_1", workerGeneration: null, instanceId, machineId: "mach_1", creation: "rt_left", running: true, ...container,
     };
     this.containers.push(left);
     return left;
@@ -84,9 +84,13 @@ export abstract class FakeContainers {
     return { containers, unreadMachines: this.unreadMachines };
   }
 
-  async removeContainer({ sandboxId }: RuntimeContainer): Promise<void> {
+  async removeContainer({ sandboxId, creation }: RuntimeContainer): Promise<ContainerRemoval> {
+    if (this.containers.some((item) => item.sandboxId === sandboxId && item.creation !== creation)) {
+      return "replaced";
+    }
     this.containers = this.containers.filter((item) => item.sandboxId !== sandboxId);
     this.destroyed.push(sandboxId);
+    return "removed";
   }
 }
 

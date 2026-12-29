@@ -210,6 +210,12 @@ The patch adds to the server, on the Docker runtime:
   `DOCKER::SANDBOX_ALREADY_EXISTS`
 - `opensandbox.extensions.resource-pool` and its limits, which create
   the container in a [resource pool](#resource-pools)
+- `X-Sandbox-If-Labels`, a delete request's header that names, as a JSON
+  object, the labels the container must carry, `null` for one it must
+  not. The server reads the container once, compares, and removes that
+  same container by its engine id. When a label differs the delete is a
+  412 with the code `DOCKER::SANDBOX_LABELS_DIFFER`, and nothing is
+  removed
 - one published port per container: the command daemon's
 
 `docker-compose.yml` names the image by its tag, and

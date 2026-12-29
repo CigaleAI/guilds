@@ -128,6 +128,23 @@ test("reconciliation removes shared, exited, unrecorded and half-stopped contain
   assert.equal(sandboxes.containers.length, 1);
 });
 
+test("a container that takes a settled one's place meanwhile is left for the next reconciliation", async () => {
+  const sandboxes = new FakeSandboxes();
+  const { db, runtimes } = runtimesOn(sandboxes);
+  sandboxes.leave("a_1", { creation: "rt_old" });
+  await db.saveRuntime({ instance_id: AGENT.instance_id, machine_id: "mach_1", state: "unknown", creation: "rt_next" });
+  const list = sandboxes.listContainers.bind(sandboxes);
+  const listed = await list();
+  sandboxes.listContainers = async () => listed;
+  sandboxes.containers = [];
+  sandboxes.leave("a_1", { creation: "rt_next" });
+  await runtimes.reconcile();
+  assert.deepEqual([sandboxes.destroyed, stateOf(db)], [[], "unknown"]);
+  sandboxes.listContainers = list;
+  await runtimes.reconcile();
+  assert.deepEqual([sandboxes.destroyed, stateOf(db)], [[], "running"]);
+});
+
 test("two installs on one engine each reconcile their own containers alone", async () => {
   const engine = new SandboxEngine();
   const first = runtimesOn(await engine.provider({ installId: "install_1" }));

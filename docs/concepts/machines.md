@@ -487,6 +487,12 @@ It carries these labels:
 - `install_id`, the [install](#the-install) that created it
 - `host_id`, the host it runs on: `local`, or the one a provider with
   several names
+- `worker_generation`, the worker that created it, on a host that has one
+
+`install_id`, `host_id`, `worker_generation`, `machine_id`,
+`instance_id` and `creation` tell a container from every other that has
+had its identity. The orchestrator removes the container that carries
+the ones it read, and no other.
 
 It mounts the instance's home at `/home/<instance id>` and no other
 folder of the host. It belongs to the machine's

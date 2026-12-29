@@ -183,14 +183,15 @@ and `trusted-header`. Paths below are under
   | `connectRunning(key)` | The running container, or null when there is none; null too when its host is gone for good. It throws when the host cannot be reached now. Its commands run in the container itself, where core reads the container's memory from `/sys/fs/cgroup` ([Instances' containers](orchestrator.md#instances-containers)) |
   | `destroy(key)` | Returns once the instance has no container, which is at once when its host is gone for good. It throws when a container stays, or when the host cannot be reached now |
   | `listContainers()` | `containers`, this install's and those that name no install, in any state; and `unreadMachines`, the machines on a host it could not read now. A machine whose host is gone for good is not among them |
-  | `removeContainer(container)` | Removes one listed container, on the host its `hostId` names; throws when it stays |
+  | `removeContainer(container)` | Removes one listed container, on the host its `hostId` names, and returns `removed` once it is gone; throws when it stays. A container that has its `sandboxId` since, and differs in its install, worker generation, instance, machine or creation, is another one: it stays, and the call returns `replaced` |
 
   Core leaves alone the row of an instance on an unread machine, whatever
   its state. An instance of a machine that was read, with no container
   listed, is settled as stopped: core calls `destroy`, then drops its row.
 
   Each listed container has a `hostId`, the host the provider read it on,
-  and an `installId`, null for one that names no install. Core removes
+  an `installId`, null for one that names no install, and a
+  `workerGeneration`, null for one that names none. Core removes
   one that names no install only when its `machineId` is a machine of its
   own database, so a provider lists it and does not judge it. Another
   install's container is never listed, connected to or removed.
@@ -205,8 +206,10 @@ and `trusted-header`. Paths below are under
   `close`. Core's `RunSandboxes` runs on `OPENSANDBOX_URL` and
   `WORKSPACE_ROOT`, every machine on this host. It creates each
   container in its machine's
-  [resource pool](deployment.md#resource-pools), so its server is the
-  one this project builds. One a provider builds derives its
+  [resource pool](deployment.md#resource-pools), and removes one only
+  while it carries the labels it was listed with, so every host's server
+  is the one this version builds: an earlier one removes whichever
+  container has the id. One a provider builds derives its
   containers' command daemon tokens from the `apiKey` it is given
   ([The command daemon](orchestrator.md#the-command-daemon)).
 

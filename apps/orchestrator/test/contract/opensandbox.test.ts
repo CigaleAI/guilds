@@ -4,7 +4,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import { requestHeaders } from "../../src/sandbox/index.js";
-import type { SandboxPool } from "../../src/sandbox/sdk.js";
+import { connectionExpecting, killSandbox, type ExpectedLabels, type SandboxPool } from "../../src/sandbox/sdk.js";
 import { poolCgroup, removePool } from "../helpers/contract-runtimes.js";
 import { EXECD_IMAGE, gated, run, runOnDockerHost, startOpenSandboxServer, stdoutOf } from "../helpers/opensandbox-server.js";
 
@@ -173,6 +173,33 @@ test("the server gives a pool its limits before it creates a sandbox in it", { s
     run("docker", ["rm", "--force", `sandbox-${first}`, `sandbox-${second}`, `sandbox-${refused}`], false);
     await server.stop();
     removePool(name);
+  }
+});
+
+test("a delete that names labels removes the container that carries them, and no other with its sandbox id", { skip: gated }, async () => {
+  const sandboxId = `contract_labels_${process.pid}`;
+  const server = await startOpenSandboxServer();
+  const remove = async (labels: ExpectedLabels): Promise<void> =>
+    killSandbox(await server.sdk.SandboxManager.create(connectionExpecting(server.config, labels)), sandboxId);
+  const present = () => run("docker", ["inspect", `sandbox-${sandboxId}`], false).status === 0;
+  try {
+    await server.sdk.Sandbox.create(EXECD_IMAGE, {
+      timeout: null,
+      entrypoint: ["sleep", "infinity"],
+      metadata: { creation: "rt_2", install_id: "install_contract" },
+      resource: { cpu: "1", memory: "256Mi" },
+      extensions: { sandboxId },
+      connection_config: server.config,
+    });
+    for (const labels of [{ creation: "rt_1" }, { creation: null }, { creation: "rt_2", worker_generation: "g1" }]) {
+      await assert.rejects(remove(labels), /is not the container the request names/);
+      assert.equal(present(), true, JSON.stringify(labels));
+    }
+    await remove({ creation: "rt_2", install_id: "install_contract", worker_generation: null });
+    assert.equal(present(), false);
+  } finally {
+    run("docker", ["rm", "--force", `sandbox-${sandboxId}`], false);
+    await server.stop();
   }
 });
 
