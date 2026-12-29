@@ -190,7 +190,9 @@ and `trusted-header`. Paths below are under
   minute, to find the instances to settle. A listing of many containers is
   read in parts while containers come and go, so it may miss one: core
   takes a container for gone only on `listInstanceContainers`, which it
-  calls for each instance it settles. A provider with
+  calls for each instance with a row that it settles. The machine in its
+  key is the one the row names, which a container left in another
+  machine's pool is not on. A provider with
   several hosts bounds how long it waits for each, reads them together,
   and names the machines of one that does not answer in `unreadMachines`;
   it throws only when it cannot tell which machines it read. Startup fails

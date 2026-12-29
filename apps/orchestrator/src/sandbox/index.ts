@@ -40,13 +40,13 @@ import {
   type RuntimeSpec,
   type StartedRuntime,
 } from "./runtime.js";
+import { listSandboxes } from "./listing.js";
 import {
   commandOptions,
   connectionExpecting,
   endpointHeaders,
   exitCodeOf,
   killSandbox,
-  listSandboxes,
   openSandboxSdk,
   SandboxError,
   SandboxTakenError,

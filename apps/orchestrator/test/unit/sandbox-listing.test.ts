@@ -1,12 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { primaryInstanceId } from "../../src/lib/instance-ids.js";
-import {
-  listSandboxes,
-  type SandboxFilter,
-  type SandboxInfo,
-  type SandboxManagerHandle,
-} from "../../src/sandbox/sdk.js";
+import { listSandboxes } from "../../src/sandbox/listing.js";
+import type { SandboxFilter, SandboxInfo, SandboxManagerHandle } from "../../src/sandbox/sdk.js";
 import { SandboxEngine } from "../helpers/sandbox-engine.js";
 
 /** `count` sandboxes labelled `metadata`, the newest first, as the server lists them: `<prefix>_<count>` to `<prefix>_1`. */
@@ -94,6 +90,21 @@ test("listSandboxes misses no sandbox when one removed between two pages moves i
     assert.deepEqual(server.left().filter((id) => !ids.has(id)), []);
     assert.deepEqual(server.asked, asked);
   }
+});
+
+test("listSandboxes reads on to the end once sandboxes that keep going have sent it back 16 times", async () => {
+  const asked: Array<number | undefined> = [];
+  const manager: SandboxManagerHandle = {
+    listSandboxInfos: async (filter) => {
+      asked.push(filter.page);
+      // One goes after each first page and one comes after each second, so the total falls on every second page.
+      return filter.page === 1
+        ? { items: [{ id: "sbx_2" }], pagination: { totalItems: 150, hasNextPage: true } }
+        : { items: [{ id: "sbx_1" }], pagination: { totalItems: 149, hasNextPage: false } };
+    },
+  };
+  assert.deepEqual((await listSandboxes(manager, {})).map((info) => info.id), ["sbx_2", "sbx_1"]);
+  assert.equal(asked.length, 2 + 16 * 2);
 });
 
 test("listSandboxes reads a pagination spelled in snake case, and takes an answer without one as the only page", async () => {

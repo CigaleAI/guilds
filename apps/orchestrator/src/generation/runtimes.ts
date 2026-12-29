@@ -386,15 +386,12 @@ export class InstanceRuntimes {
 
   /**
    * Leaves the instance with the one running container its row records, or stopped, with neither
-   * a container nor a row. The containers of an instance with a row are read again under its lock:
-   * the listing of the pass may be older than a start or a stop, and may have missed one. When a
-   * container is replaced as it is removed, the instance is left to the next pass.
+   * a container nor a row. When a container is replaced as it is removed, the instance is left to
+   * the next pass.
    */
   private async settleLocked(instanceId: string, listed: readonly RuntimeContainer[]): Promise<void> {
     const row = isInstanceId(instanceId) ? await this.db.getRuntime(instanceId) : null;
-    const held = row === null
-      ? listed
-      : await this.sandboxes.listInstanceContainers({ instanceId: row.instance_id, machineId: row.machine_id });
+    const held = row === null ? listed : await this.containersToSettle(row, listed);
     for (const container of held.filter((item) => row === null || !isRecorded(row, item))) {
       if ((await this.sandboxes.removeContainer(container)) === "replaced") {
         return;
@@ -411,6 +408,20 @@ export class InstanceRuntimes {
       await this.db.deleteRuntime(row.instance_id);
     }
     writeLog("info", "instance settled as stopped", { instance_id: instanceId, operation: "instance.settle" });
+  }
+
+  /**
+   * The containers an instance with a row is settled on: those read again under its lock, since
+   * the listing of the pass may be older than a start or a stop and may have missed one, and those
+   * the pass listed that the row does not record, which a provider reads on the machine the row
+   * names and so leaves out when they are in another machine's pool.
+   */
+  private async containersToSettle(row: RuntimeRow, listed: readonly RuntimeContainer[]): Promise<RuntimeContainer[]> {
+    const read = await this.sandboxes.listInstanceContainers({ instanceId: row.instance_id, machineId: row.machine_id });
+    const unread = listed.filter((item) =>
+      !isRecorded(row, item)
+      && !read.some((other) => other.sandboxId === item.sandboxId && other.creation === item.creation));
+    return [...read, ...unread];
   }
 
   /** Cancels every idle stop, as the loop closes. */

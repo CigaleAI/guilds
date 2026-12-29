@@ -968,9 +968,12 @@ A pass lists every container once, to find the instances whose
 containers and row differ. That listing proves no container gone: the
 server makes it anew for each page, and a container can go or come
 meanwhile. Each instance found is settled under its own lock, on its row
-and its containers as they are then, so the running container a row
-records is never removed, whatever the listing left out. An instance whose
-containers cannot be read again keeps its row for the next pass.
+as it is then. The containers of an instance with a row are read again,
+so the running container a row records is never removed, whatever the
+listing left out; the listed containers the row does not record are
+removed with those read. An instance whose containers cannot be read
+again keeps its row for the next pass. A listed container of an instance
+without a row is removed as it was listed, while it is still that one.
 
 The pass every minute then looks for processes ended for memory, and
 last stops each instance that does not generate and whose container had

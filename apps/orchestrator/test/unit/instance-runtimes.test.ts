@@ -144,6 +144,16 @@ test("settling an instance removes every container but the running one its row r
   assert.deepEqual([sandboxes.containers.length, sandboxes.destroyed, stateOf(db)], [1, ["sbx_other"], "running"]);
 });
 
+test("a container the pass listed that the row's machine does not hold is removed with the others", async () => {
+  const sandboxes = new FakeSandboxes();
+  const { db, runtimes } = runtimesOn(sandboxes);
+  sandboxes.leave("a_1", { creation: "rt_old" });
+  await db.saveRuntime({ instance_id: AGENT.instance_id, machine_id: "mach_2", state: "starting", creation: "rt_next" });
+  sandboxes.listInstanceContainers = async () => [];
+  await runtimes.reconcile();
+  assert.deepEqual([sandboxes.containers.length, sandboxes.destroyed.length, stateOf(db)], [0, 1, "stopped"]);
+});
+
 test("an instance whose container cannot be read again is left as it was", async () => {
   const sandboxes = new FakeSandboxes();
   const { db, runtimes } = runtimesOn(sandboxes);
