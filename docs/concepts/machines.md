@@ -596,7 +596,9 @@ container is created in it, before that container exists.
 container created gives its room to the pool. An idle instance stops at
 once, a busy one when its generation ends, and each starts again within
 the new size. A start that read the machine before the change does not
-take the new limits from a container already created under them.
+take the new limits from a container already created under them: the
+containers of one pool are created one after the other, and each create
+keeps the largest size one in the pool was created under.
 
 **A smaller size**, fewer CPUs or less memory whatever the other does, is
 saved only with the machine's pool empty (`MachinePools`,

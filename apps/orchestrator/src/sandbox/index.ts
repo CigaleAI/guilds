@@ -6,6 +6,7 @@ import { Value } from "typebox/value";
 import { HARNESS_LIST, isHarness } from "../coding/harnesses.js";
 import type { Harness } from "../db/schema/index.js";
 import { agentHome } from "../lib/agent-file.js";
+import { KeyedLock } from "../lib/lock.js";
 import { within } from "../lib/within.js";
 import { errorMessage, writeLog } from "../observability/log.js";
 import { agentDirectory } from "../machines/index.js";
@@ -292,6 +293,8 @@ export class RunSandboxes {
   private readySeconds: number;
   /** The harness CLIs of the last container this process created in each machine's pool. */
   private carried = new Map<string, Harness[]>();
+  /** One create at a time in each pool, by its name. */
+  private readonly pools = new KeyedLock();
 
   constructor(settings: SandboxHostSettings, dependencies: SandboxDependencies = {}) {
     this.image = settings.image;
@@ -445,27 +448,33 @@ export class RunSandboxes {
     });
   }
 
-  /** Creates the instance's container; null when another took its identity first. */
+  /**
+   * Creates the instance's container; null when another took its identity first. What is in its pool
+   * is read, and the create that sets the pool's limits answered, before the next create in it, so
+   * each knows the size of every container created before it.
+   */
   private async create(spec: RuntimeSpec, labels: RuntimeLabels): Promise<SandboxHandle | null> {
     const sdk = await this.module();
     const { instanceId, homeMachineId } = spec;
     await this.removeShared(spec);
     const pool = machinePool(spec.machine, this.owner.install_id);
-    const inPool = await listSandboxes(this.requireManager(), { metadata: { pool: pool.name } });
     // A worker with a generation makes its own directories.
     const home = this.generation
       ? agentDirectory(this.workspaceRoot, homeMachineId, instanceId)
       : prepareWorkspace(this.workspaceRoot, homeMachineId, instanceId);
     try {
-      return await sdk.Sandbox.create(this.image, {
-        timeoutSeconds: null,
-        env: { [DAEMON_TOKEN_ENV]: this.tokenOf(instanceId) },
-        metadata: labels,
-        resource: runtimeResource(spec),
-        entrypoint: MAIN_COMMAND,
-        volumes: [{ name: "home", host: { path: home }, mountPath: agentHome(instanceId), readOnly: false }],
-        extensions: { sandboxId: instanceId, pool: poolHolding(pool, inPool) },
-        connectionConfig: this.instanceConnection(instanceId),
+      return await this.pools.run(pool.name, async () => {
+        const inPool = await listSandboxes(this.requireManager(), { metadata: { pool: pool.name } });
+        return sdk.Sandbox.create(this.image, {
+          timeoutSeconds: null,
+          env: { [DAEMON_TOKEN_ENV]: this.tokenOf(instanceId) },
+          metadata: labels,
+          resource: runtimeResource(spec),
+          entrypoint: MAIN_COMMAND,
+          volumes: [{ name: "home", host: { path: home }, mountPath: agentHome(instanceId), readOnly: false }],
+          extensions: { sandboxId: instanceId, pool: poolHolding(pool, inPool) },
+          connectionConfig: this.instanceConnection(instanceId),
+        });
       });
     } catch (error) {
       if (error instanceof SandboxTakenError) {

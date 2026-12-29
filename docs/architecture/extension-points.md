@@ -192,6 +192,13 @@ and `trusted-header`. Paths below are under
   `ensure` when it has the creation of the row. What a provider checks or
   sets up in `ensure` is then not done for that start.
 
+  Starts of several instances of one machine come together, each with the
+  machine's size as it read it, so one may bring a size older than
+  another's. A `RunSandboxes` creates one container at a time in a pool,
+  and gives the pool no less than the size a container in it was created
+  under. A provider that keeps one `RunSandboxes` for a host has both; one
+  that creates containers itself does the same.
+
   A provider that places machines by the room left on a host may count
   each at its size. Core writes a smaller size once every container in the
   machine's pool is confirmed gone, with every start in it waiting until

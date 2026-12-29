@@ -199,6 +199,38 @@ test("a create that asks less than a running container was created under leaves 
   assert.equal(poolMemory(), "2048");
 });
 
+test("a create that takes long leaves its machine's pool at the size of one asked after it, and holds up no other machine's", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  const poolSizes = () => engine.created.map(({ extensions }) => extensions["opensandbox.extensions.resource-pool-memory-mib"]);
+  const [asked, gate] = [deferred<void>(), deferred<void>()];
+  engine.creating = async (id) => {
+    if (id === "a_1") {
+      asked.resolve();
+      await gate.promise;
+    }
+  };
+  const early = sandboxes.ensure(runtimeOf("a_1"), "rt_1");
+  await asked.promise;
+  const large: MachineSpec = { ...STANDARD, box: "code", cpu: 2, memoryMib: 4096 };
+  const late = sandboxes.ensure(runtimeOf("a_2", large), "rt_2");
+  // The engine answers from memory: a create that waits for nothing is done by then.
+  await setImmediate();
+  await sandboxes.ensure(runtimeOf("a_3", { ...STANDARD, id: "mach_2" }), "rt_3");
+  gate.resolve();
+  await Promise.all([early, late]);
+  assert.deepEqual(poolSizes(), ["2048", "2048", "4096"], "the pool of the first machine is last given its larger size");
+});
+
+test("a create that fails lets the next one of its machine through", async () => {
+  const engine = new SandboxEngine();
+  const sandboxes = await engine.provider();
+  engine.refusePools("no cgroup v2");
+  await assert.rejects(sandboxes.ensure(runtimeOf("a_1"), "rt_1"), SandboxPoolError);
+  engine.createRefusal = null;
+  assert.equal((await sandboxes.ensure(runtimeOf("a_2"), "rt_2")).creation, "rt_2");
+});
+
 test("a container that is starting is waited for", async () => {
   const engine = new SandboxEngine();
   const sandboxes = await engine.provider();

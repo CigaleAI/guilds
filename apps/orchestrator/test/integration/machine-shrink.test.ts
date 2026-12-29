@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../../src/app.js";
 import { artifactStore } from "../../src/artifacts/store.js";
@@ -23,7 +24,8 @@ import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../h
 import { SandboxEngine } from "../helpers/sandbox-engine.js";
 import { until } from "../helpers/until.js";
 
-// A machine made smaller through the API: its size is written only once nothing runs in its pool.
+// A machine resized through the API: a smaller size is written only once nothing runs in its pool,
+// and a larger one is not taken from the pool by a start that read the size before.
 
 const OWNER = { "X-Guilds-User": "user_operator", "X-Guilds-Org": "org_home" };
 const JSON_OWNER = { ...OWNER, "content-type": "application/json" };
@@ -87,6 +89,8 @@ afterEach(async () => {
   hold = null;
   modelCalled = () => undefined;
   engine.killGate = null;
+  engine.creating = async () => undefined;
+  engine.paged = () => undefined;
   engine.stuck.clear();
   await until("every generation ends", () => loop.generations.runIds().length === 0);
 });
@@ -224,6 +228,35 @@ test("a larger size, a disk cap and a name are saved while instances work, and s
     assert.equal(saved.statusCode, 200, saved.body);
   }
   assert.deepEqual([await sizeOf(machineId), isRunning(agentId), engine.killing], [{ cpu: 5, memory_mib: 8192 }, true, []]);
+});
+
+test("a start under way as its machine is made larger does not take the larger size from the pool", async () => {
+  assert.equal((await resize(SMALL)).statusCode, 200);
+  const other = await addAgent(machineId);
+  const [asked, gate, looked] = [deferred<void>(), deferred<void>(), deferred<void>()];
+  engine.creating = async (id) => {
+    if (id === agentId) {
+      asked.resolve();
+      await gate.promise;
+    }
+  };
+  const early = wake(agentId);
+  await asked.promise;
+  const resizing = resize(LARGE);
+  await until("the larger size is written", async () => (await sizeOf(machineId)).cpu === LARGE.cpu);
+  // A start's last look before its create is for a container that serves its whole machine.
+  engine.paged = ({ metadata }) => {
+    if (metadata?.machine_id === machineId) looked.resolve();
+  };
+  const late = wake(other);
+  await looked.promise;
+  // The engine answers from memory: a create that waits for nothing is done by then.
+  await setImmediate();
+  gate.resolve();
+  await Promise.all([early, late]);
+  const resized = await resizing;
+  assert.equal(resized.statusCode, 200, resized.body);
+  assert.deepEqual([engine.created.at(-1)?.metadata.instance_id, lastPool()], [other, ["4000", "8192", "16384"]]);
 });
 
 test("a disk cap and a name stop no idle instance", async () => {

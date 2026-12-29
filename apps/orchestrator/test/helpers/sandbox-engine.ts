@@ -69,6 +69,8 @@ export class SandboxEngine {
   killAsked: () => void = () => undefined;
   /** Called as a connection to a container is made. */
   connecting: (id: string) => void = () => undefined;
+  /** What each create waits for as it is asked, before the server acts on it. */
+  creating: (id: string) => Promise<void> = async () => undefined;
   /** What the server refuses every create with, when it does. */
   createRefusal: Error | null = null;
   /** What a container answers a command with, and the environment it is run in. */
@@ -130,11 +132,12 @@ export class SandboxEngine {
     return memoryReport({ kills: container?.kills ?? 0, ceilingHits: container?.ceilingHits ?? 0, ceilingMib: 2048, peakMib: 1024 });
   }
 
-  private create(options: EngineCreate) {
+  private async create(options: EngineCreate) {
+    const id = options.extensions["opensandbox.extensions.sandbox-id"] ?? "";
+    await this.creating(id);
     if (this.createRefusal !== null) {
       throw this.createRefusal;
     }
-    const id = options.extensions["opensandbox.extensions.sandbox-id"] ?? "";
     if (this.containers.some((container) => container.id === id)) {
       throw refusal("DOCKER::SANDBOX_ALREADY_EXISTS", `sandbox ${id} already exists`);
     }

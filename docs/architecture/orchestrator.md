@@ -958,7 +958,17 @@ Such a start lists the instance's containers and uses the one that matches,
 waits for one that is still being created, or removes the others. With
 none listed, it creates one whose id is the instance's. The server's 409
 says that id is taken by a container the listing did not hold: the start
-lists again. It uses a container that is still the one it listed once it
+lists again. In one pool a manager creates one container at a time: it
+lists the containers of the pool, and asks for the pool the machine's
+size, or the largest size one of them was created under when that is
+more. The next create in the pool waits until this one answered, so a
+start that read its machine before a larger size was saved does not lower
+the pool under a container of that size. Pools do not wait for each
+other. The order holds within one manager of one process. A create whose
+answer is lost can still be at work on the server when the next one is
+sent.
+
+A start uses a container that is still the one it listed once it
 is connected to. One that stays past the wait fails the start with
 `RuntimeOwnershipError`, and a pool the server cannot put in place with
 `SandboxPoolError`. Both leave the row `unknown`.
