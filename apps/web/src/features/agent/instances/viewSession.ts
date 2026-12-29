@@ -122,7 +122,7 @@ export type ViewInstanceOptions = {
  * listing fetched before a removal still holds the removed instance, which is never offered again.
  */
 export function viewInstanceOptions(
-  listed: readonly Pick<AgentInstance, "id" | "ordinal" | "state" | "running" | "generating">[],
+  listed: readonly Pick<AgentInstance, "id" | "ordinal" | "state" | "runtime" | "generating">[],
   removedIds: ReadonlySet<string>,
 ): ViewInstanceOptions {
   const offered = listed.filter((instance) => !removedIds.has(instance.id));

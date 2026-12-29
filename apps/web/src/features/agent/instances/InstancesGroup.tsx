@@ -11,6 +11,7 @@ import { useAgentRuns } from "../../../api/queries/runs";
 import type { AgentInstance, Harness } from "../../../api/types/agents";
 import { Group } from "../settings/Group";
 import {
+  canStop,
   instanceLabel,
   instanceRunningRunId,
   instanceStatus,
@@ -27,8 +28,8 @@ type InstancesGroupProps = {
 
 /**
  * The agent's instances under Settings › Machine: each one's state, login and disk, a generating
- * one opening its run, Stop on each that runs, Remove on each but the first, and Add while the plan allows another, copying
- * the first's browser logins by default.
+ * one opening its run, Stop on each not known to be stopped, Remove on each but the first, and Add
+ * while the plan allows another, copying the first's browser logins by default.
  */
 export function InstancesGroup({ guildId, agentId, harness }: InstancesGroupProps) {
   const instances = useAgentInstances(agentId);
@@ -164,7 +165,7 @@ function InstanceRow({
       ) : (
         <div className="flex flex-1 items-center gap-4">{summary}</div>
       )}
-      {instance.running ? (
+      {canStop(instance) ? (
         <Button
           variant="ghost"
           size="sm"

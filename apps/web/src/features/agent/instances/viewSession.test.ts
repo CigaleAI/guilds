@@ -169,7 +169,7 @@ test("an explicit pick connects to the picked instance", () => {
 
 /** An instance as the agent's listing holds it. */
 function listing(id: string, ordinal: number, state: "ready" | "removing" = "ready") {
-  return { id, ordinal, state, running: false, generating: false };
+  return { id, ordinal, state, runtime: "stopped" as const, generating: false };
 }
 
 /** The ids of a tab's offered options. */

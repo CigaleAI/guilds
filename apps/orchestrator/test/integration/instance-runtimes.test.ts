@@ -129,12 +129,17 @@ function stop(instanceId: string) {
   return app.inject({ method: "POST", url: `/api/agents/${agentId}/instances/${instanceId}/stop`, headers: OWNER });
 }
 
-/** The ids of the agent's instances the API lists as running. */
-async function running(): Promise<string[]> {
+/** Each of the agent's instances the API lists, with what it says of its container. */
+async function listedRuntimes(): Promise<Array<[string, string]>> {
   const listed = await app.inject({ method: "GET", url: `/api/agents/${agentId}/instances`, headers: OWNER });
   assert.equal(listed.statusCode, 200, listed.body);
-  const { instances } = listed.json() as { instances: Array<{ id: string; running: boolean }> };
-  return instances.filter((instance) => instance.running).map((instance) => instance.id);
+  const { instances } = listed.json() as { instances: Array<{ id: string; runtime: string }> };
+  return instances.map((instance) => [instance.id, instance.runtime]);
+}
+
+/** The ids of the agent's instances the API lists as running. */
+async function running(): Promise<string[]> {
+  return (await listedRuntimes()).filter(([, runtime]) => runtime === "running").map(([id]) => id);
 }
 
 test("two instances on one machine run in a container each, with their own home mounted alone", async () => {
@@ -179,6 +184,22 @@ test("a stop is refused while the instance generates, for another agent's instan
   assert.equal((await getRuntime(database.pool, second))?.state, "running", "its container still runs");
   assert.equal((await stop(second)).statusCode, 204, "a repeat stops it");
   assert.deepEqual(await running(), [agentId]);
+});
+
+test("an instance is listed as its container is known: running only once confirmed, and stopped from any state", async () => {
+  engine.createRefusal = new Error("no space left on the host");
+  assert.equal((await turn(second)).length, 1);
+  assert.deepEqual(await listedRuntimes(), [[agentId, "running"], [second, "unknown"]]);
+  engine.createRefusal = null;
+  assert.equal((await stop(second)).statusCode, 204, "the failed start is cleared");
+  assert.deepEqual(await listedRuntimes(), [[agentId, "running"], [second, "stopped"]]);
+
+  for (const state of ["starting", "stopping"] as const) {
+    await saveRuntime(database.pool, { instance_id: second, machine_id: machineId, state, creation: "rt_cut_off" });
+    assert.deepEqual(await listedRuntimes(), [[agentId, "running"], [second, state]]);
+    assert.equal((await stop(second)).statusCode, 204);
+    assert.deepEqual(await listedRuntimes(), [[agentId, "running"], [second, "stopped"]]);
+  }
 });
 
 test("a run cut off on a second instance is read back as that instance's", async () => {

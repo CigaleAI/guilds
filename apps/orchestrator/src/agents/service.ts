@@ -2,7 +2,7 @@ import { resolveTarget } from "../policy/targets.js";
 import { lockAgentPlacement } from "../db/machines.js";
 import type { ActiveGenerations } from "../generation/active-generations.js";
 import { listInstances, type InstanceRow } from "../db/instances.js";
-import { listRunningInstances } from "../db/runtimes.js";
+import { listRuntimeStates, type RuntimeRow } from "../db/runtimes.js";
 import type { AddedInstance, InstanceLifecycle, LoginCopy } from "../generation/instance-lifecycle.js";
 import type { DatabaseError } from "pg";
 import type { ArtifactActor } from "../artifacts/types.js";
@@ -565,13 +565,15 @@ function instancesOf(services: AgentServices): Pick<InstanceLifecycle, "add" | "
   return instances;
 }
 
-/** One instance of an agent as its page lists it: its seat, state, logins, disk, and whether it runs and generates. */
+/** What is known of an instance's container: its row's state, or `stopped` for an instance without one. */
+export type InstanceRuntimeState = RuntimeRow["state"] | "stopped";
+
+/** One instance of an agent as its page lists it: its seat, state, logins, disk, container, and whether it generates. */
 export type AgentInstanceView = {
   id: string;
   ordinal: number;
   state: InstanceRow["state"];
-  /** Whether it has a container; false while it is stopped. */
-  running: boolean;
+  runtime: InstanceRuntimeState;
   generating: boolean;
   logins: InstanceRow["harness_logins"];
   workspace_mib: number | null;
@@ -585,12 +587,14 @@ export async function listAgentInstances(
   const limits = await executionLimits(services.policy, agent.org_id);
   const generations = services.generation?.generations ?? null;
   const rows = await listInstances(services.db, agent.id);
-  const running = new Set(await listRunningInstances(services.db, agent.id));
+  const runtimes = new Map<string, InstanceRuntimeState>(
+    (await listRuntimeStates(services.db, agent.id)).map((runtime) => [runtime.instance_id, runtime.state]),
+  );
   const instances = rows.map((row) => ({
     id: row.id,
     ordinal: row.ordinal,
     state: row.state,
-    running: running.has(row.id),
+    runtime: runtimes.get(row.id) ?? "stopped",
     generating: generations?.isInstanceBusy({ agentId: agent.id, instanceId: row.id }) ?? false,
     logins: row.harness_logins,
     workspace_mib: row.workspace_mib,

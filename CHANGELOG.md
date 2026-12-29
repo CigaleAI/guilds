@@ -75,7 +75,7 @@ of its own ([The install](docs/concepts/machines.md#the-install)).
 | `slots` of an agent in `GET /api/orgs/:id/machines` | `instances`, their number |
 | `hidden_slots` there | `hidden_instances` |
 | `machine` in `GET /api/agents/:id/usage`, the machine the agent is on | the machine that stores its home, `home_machine_id` of the agent |
-| An instance's state `moving` | gone; an instance has `running`, whether its container exists |
+| An instance's state `moving` | gone; an instance has `runtime`, what is known of its container: `stopped`, `starting`, `running`, `stopping` or `unknown` |
 | `agents` and `hidden_agents` of a machine count the agents on it | those with a home or a container left on it too; `tie` says which, and `instances` is 0 for them |
 | 409 when an agent that changes machine generates | the change is accepted |
 

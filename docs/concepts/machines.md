@@ -281,7 +281,7 @@ with its planned load bars and **Disk** under it, as in the create
 dialog. Saving another machine moves the agent there: an instance that
 runs moves when it next starts. The agent's
 [instances](agents.md#in-the-app) are listed under it, each with
-**Stop** while it runs.
+**Stop** unless it is stopped.
 
 The **Model** section greys out **Browser** while it is off and the
 machine is below the minimum it would set, with a
@@ -564,7 +564,9 @@ nothing and fails with the reason:
 The row's `memory_kills` counts the processes of its container noticed
 ended for memory, from 0 for each `creation`.
 
-An instance without a row is stopped. The orchestrator compares the
+An instance without a row is `stopped`. `GET /api/agents/:id/instances`
+gives each instance's state as `runtime`. A stop
+([Agents](agents.md#http)) ends any of them. The orchestrator compares the
 rows with this install's containers at startup and every minute
 ([Orchestrator](../architecture/orchestrator.md#instances-containers)).
 

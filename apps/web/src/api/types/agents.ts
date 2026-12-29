@@ -318,6 +318,12 @@ export type NovncUi = { rfb?: RfbConnection | null; connected?: boolean };
 /** Where an instance stands: only a `ready` one takes work. */
 export type InstanceState = "provisioning" | "ready" | "removing";
 
+/**
+ * What is known of an instance's container: `running` once confirmed, `unknown` after a start or a
+ * stop that did not go through, until the container is looked at again.
+ */
+export type InstanceRuntimeState = "stopped" | "starting" | "running" | "stopping" | "unknown";
+
 /** When a harness check last found a login in an instance's home, and whose it is. */
 export type InstanceLogin = { seen_at: string | null; account: string | null };
 
@@ -326,8 +332,7 @@ export type AgentInstance = {
   id: string;
   ordinal: number;
   state: InstanceState;
-  /** Whether its container runs; false while it is stopped. */
-  running: boolean;
+  runtime: InstanceRuntimeState;
   generating: boolean;
   logins: Partial<Record<Harness, InstanceLogin>>;
   workspace_mib: number | null;

@@ -64,11 +64,14 @@ export async function deleteRuntime(db: Queryable, instanceId: InstanceId): Prom
   await db.query(`DELETE FROM instance_runtimes WHERE instance_id = $1`, [instanceId]);
 }
 
-/** The ids of the agent's instances that have a container; the others are stopped. */
-export async function listRunningInstances(db: Queryable, agentId: string): Promise<InstanceId[]> {
-  const result = await db.query<Pick<RuntimeRow, "instance_id">>(
-    "SELECT r.instance_id FROM instance_runtimes r JOIN agent_instances i ON i.id = r.instance_id WHERE i.agent_id = $1",
+/** What is known of the containers of the agent's instances; one it does not list is stopped. */
+export async function listRuntimeStates(
+  db: Queryable,
+  agentId: string,
+): Promise<Pick<RuntimeRow, "instance_id" | "state">[]> {
+  const result = await db.query<Pick<RuntimeRow, "instance_id" | "state">>(
+    "SELECT r.instance_id, r.state FROM instance_runtimes r JOIN agent_instances i ON i.id = r.instance_id WHERE i.agent_id = $1",
     [agentId],
   );
-  return result.rows.map((row) => row.instance_id);
+  return result.rows;
 }

@@ -356,11 +356,13 @@ one **Discard** at the bottom cover every section. Enter in a field
 saves.
 
 **Machine** lists the agent's instances: each one's number, state
-(**Stopped**, **Running**, **Generating**, **Setting up**,
-**Removing**), **Not signed in** for a
-subscription agent's harness, and disk. **Stop**, on one that runs and
-does not generate, removes its container: its home stays, and its next
-work starts it again. Where the plan allows more, **Add instance** adds the next
+(**Stopped**, **Starting**, **Running**, **Stopping**, **State
+unknown**, **Generating**, **Setting up**, **Removing**), **Not signed
+in** for a subscription agent's harness, and disk. **State unknown**
+means a start or a stop did not go through. **Stop**, on one that is not
+stopped and does not generate, removes its container: its home stays, and
+its next work starts it again. On one of unknown state it clears what the
+start or stop left. Where the plan allows more, **Add instance** adds the next
 number, with **Copy logins from instance #1** on by default (the
 browser profile only; each harness signs in on its own). **Remove**,
 on each instance but the first while it is idle, deletes its
@@ -572,7 +574,7 @@ prompt, and it is not part of the recipient Choice.
 | `GET /api/agents/:id` | the agent, with `model_source`, its `machine_id`, and `home_machine_id`, the machine its home is stored under | 200 | 404 |
 | `PUT /api/agents/:id/config` | saves `config` plus optional `name`, `avatar_shape`, `avatar_color`, `focus`, `wake_triggers`, `machine_id` | 200 | 422 validation; 403 a `keep_tool_result_generations` change from someone not a guild admin; 409 rename while generating or while the guild is being deleted, name taken; a placement refusal; an extension's policy limit |
 | `PUT /api/agents/:id/machine` | changes the agent's machine to `machine_id` ([Machines](machines.md#change-rules)) | 200 | a placement refusal |
-| `GET /api/agents/:id/instances` | the agent's instances, each with its state, logins, disk, whether it is `running`, and whether it generates | 200 | 404 |
+| `GET /api/agents/:id/instances` | the agent's instances, each with its `state`, `logins`, disk, `runtime` (what is known of its container: `stopped`, `starting`, `running`, `stopping` or `unknown`, as [Machines](machines.md#the-container) defines them), and whether it is `generating` | 200 | 404 |
 | `POST /api/agents/:id/instances/:instance_id/stop` | stops an instance: its container goes, its home stays | 204 | 404; 409 generating; 503 when its container stays, for a repeat to finish |
 | `DELETE /api/agents/:id` | deletes the agent | 204 | 409 generating; 404 |
 | `GET /api/guilds/:id/embed-status` | each agent's `broken_embeds` | 200 | |
