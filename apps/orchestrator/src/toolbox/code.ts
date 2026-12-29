@@ -123,7 +123,7 @@ export async function runCodeHelper(
 /**
  * Runs one op of a sandbox helper on a request that holds a credential: the request always
  * travels through a request file under `/run/guilds`, which only root reads and the helper
- * removes once read, and never on a command line, where any process on the machine sees it.
+ * removes once read, and never on a command line, where any process in the container sees it.
  */
 export async function runCodeHelperFromFile(
   run: ToolRun,

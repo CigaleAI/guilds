@@ -94,7 +94,7 @@ export type ToolRun = {
   agent_name: string;
   org_slug: string;
   run_kind: string;
-  /** The agent's container on its machine, with the run's environment; null without one. */
+  /** The instance's container, with the run's environment; null without one. */
   sandbox: RunSandbox | null;
   /** The values of the run's secrets, which its tool results are redacted with. */
   secrets: Record<string, string>;

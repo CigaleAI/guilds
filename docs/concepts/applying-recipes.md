@@ -209,7 +209,7 @@ created, and returns to the library.
 | Agent names | Must be free on the whole box |
 | Model | Every agent needs one; none is picked for you when the organisation has no fitting model |
 | Harness | Every subscription agent needs one: the recipe's, else the operator's pick |
-| Machine | One machine for all agents; at least the largest agent's minimum; room for all of them, at most 32 agents per machine or the policy's lower cap |
+| Machine | One machine for all agents; at least the largest agent's minimum; room for all their instances under the policy's cap on a machine, when it has one |
 | Organisation limits | Checked once for the whole batch: agents, browser agents, subscription agents, guilds |
 | Routines | Created paused; start on Activate |
 | Secret values | Never written by apply |

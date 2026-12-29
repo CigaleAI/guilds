@@ -200,7 +200,7 @@ export class RunVideos {
         AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
         this.services.fetch,
       );
-      // The write takes the agent's lifecycle lock shared, so it never lands in a home that is moving,
+      // The write takes the agent's lifecycle lock shared, so it never lands in a home being removed,
       // and finds the run's instance where it is now, under that lock.
       await this.services.generations.withLifecycle(agent.id, "shared", async () =>
         writeAgentFile(await this.runHome(job), job.home_path, video.bytes),
@@ -218,7 +218,7 @@ export class RunVideos {
     return { bytes, usage, error: null };
   }
 
-  /** The home of the instance the job's run works from, on the machine it is on now; the primary's for a run written before instances. */
+  /** The home of the instance the job's run works from, where it is stored; the primary's for a run written before instances. */
   private async runHome(job: VideoJobRow): Promise<WorkspaceDir> {
     const { db, machines } = this.services;
     const run = await db.getRun(job.run_id);

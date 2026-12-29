@@ -12,8 +12,8 @@ The words used throughout guilds.run. Each one links to the page that explains i
 | [Guild](concepts/guilds.md) | A standing team of agents with one group chat, shared notes, and shared collections. |
 | [Agent](concepts/agents.md) | One worker in one guild: a name, a focus, a model source, and tools. It sits on one machine. |
 | [Subscription agent](concepts/agents.md#model-source) | An agent with no model on a key: every turn runs its harness on the operator's own subscription. Its harness's shell makes it the agent that writes [code](concepts/coding/index.md). |
-| [Machine](concepts/machines.md) | One sandbox container, shared by several agents of one organisation. |
-| [Home](concepts/agent-home.md) | One agent's directory on its machine. |
+| [Machine](concepts/machines.md) | A share of the host's CPU, memory and disk, given to several agents of one organisation, each instance in a container of its own. |
+| [Home](concepts/agent-home.md) | One agent instance's directory, on the machine it was made on. |
 
 ## People
 

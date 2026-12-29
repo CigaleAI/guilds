@@ -61,7 +61,7 @@ export const OVERCOMMIT = { cpu: 5, memory: 3 } as const;
 
 /**
  * What an agent needs of its machine: Chrome, and the harness CLI its every turn runs on, which
- * the machine's image must carry: a subscription agent's, else null.
+ * the runtime image must carry: a subscription agent's, else null.
  */
 export type AgentNeeds = { browser: boolean; harness: Harness | null };
 
@@ -148,7 +148,7 @@ export function agentsMinimum(agents: readonly AgentNeeds[]): MachineSize {
   return largestSize([AGENT_MINIMUMS.base, ...agents.map(agentMinimum)]);
 }
 
-/** Whether the machine's image carries the harness; a machine whose container never started is taken to. */
+/** Whether the runtime image carries the harness; a machine whose container never started is taken to. */
 export function carriesHarness(machine: Pick<MachineRow, "harnesses">, harness: Harness): boolean {
   return machine.harnesses === null || machine.harnesses.includes(harness);
 }

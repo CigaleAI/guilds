@@ -1019,8 +1019,8 @@ New register entries:
 [SEC-61](docs/architecture/security-register.md#sec-61--a-repositorys-access-token-is-long-lived-and-written-to-its-agents-machine),
 [SEC-62](docs/architecture/security-register.md#sec-62--a-subscription-agents-harness-holds-its-whole-prompt-beside-its-secrets-and-the-network),
 [SEC-63](docs/architecture/security-register.md#sec-63--on-docker-desktop-every-sandbox-reaches-the-operator-app),
-[SEC-64](docs/architecture/security-register.md#sec-64--a-subscription-agents-mcp-token-lets-any-process-on-its-machine-call-its-guilds-tools),
-[SEC-65](docs/architecture/security-register.md#sec-65--an-image-attached-to-a-subscription-agents-message-is-a-file-every-process-on-its-machine-reads),
+[SEC-64](docs/architecture/security-register.md#sec-64--a-subscription-agents-mcp-token-lets-any-process-in-its-container-call-its-guilds-tools),
+[SEC-65](docs/architecture/security-register.md#sec-65--an-image-attached-to-an-agents-message-is-a-file-every-process-in-its-container-reads),
 [SEC-66](docs/architecture/security-register.md#sec-66--a-subscription-agents-harness-pushes-to-its-repositories-and-what-it-reads-can-steer-the-push),
 [SEC-67](docs/architecture/security-register.md#sec-67--cursor-and-antigravity-run-a-subscription-agents-turn-under-their-vendors-own-system-prompt).
 On Docker Desktop every sandbox reaches the operator app's port

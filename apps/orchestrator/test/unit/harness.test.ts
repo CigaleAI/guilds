@@ -323,7 +323,7 @@ describe("a turn with the Claude Code driver", () => {
     const sandbox = new HostCodeSandbox("a_1", { PATH: tempDir("harness-empty-bin-") + ":/usr/bin:/bin" });
     mkdirSync(path.join(sandbox.home, "repos", "app"), { recursive: true });
     const { ctx } = context(sandbox);
-    await assert.rejects(assertHarnessReady(ctx.services, ctx.run), /^HarnessSetupError: Claude Code is not installed in this machine's image|Claude Code is not installed in this machine's image/);
+    await assert.rejects(assertHarnessReady(ctx.services, ctx.run), /^HarnessSetupError: Claude Code is not installed in the runtime image|Claude Code is not installed in the runtime image/);
   });
 
   test("output the driver does not parse fails with that reason", async () => {

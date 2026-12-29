@@ -40,8 +40,8 @@ function watchSockets(view: Window, nonce: number, dispatch: Dispatch<ViewSessio
 }
 
 /**
- * A bash session in the agent's home, on the machine it shares with other agents. Nothing starts
- * until the operator asks: opening the terminal wakes the machine, which then stays up for five
+ * A bash session in the agent's home, in its instance's container. Nothing starts
+ * until the operator asks: opening the terminal starts the instance, which then stays up for five
  * minutes after the last input. The shell has the agent's home and port block, and no secrets.
  */
 export function AgentCli() {
@@ -137,7 +137,7 @@ export function AgentCli() {
         <div className="grid flex-1 place-items-center">
           <div role="status" className="flex flex-col items-center gap-2 text-sm text-muted">
             <StatusBadge status="running">Starting the terminal</StatusBadge>
-            It can take up to a minute when the machine is asleep.
+            It can take up to a minute when the instance is stopped.
           </div>
         </div>
       )}

@@ -1,7 +1,7 @@
 # Browser
 
 The browser is a capability an [agent](agents.md) can have: its own
-Chrome on its [machine](machines.md). With the browser on, the agent
+Chrome, in its instance's [container](machines.md). With the browser on, the agent
 gets tools to open pages, read them, click, type, and run JavaScript.
 The operator watches the same Chrome live in the agent's **Browser**
 tab, and can take over the keyboard and mouse.
@@ -66,7 +66,7 @@ the machine are not affected.
 
 The browser language sets Chrome's interface language and the
 language sites see. It is `en-US` by default. The timezone comes from
-the machine's public IP address, not from a setting.
+the host's public IP address, not from a setting.
 
 ### The browser tools
 
@@ -147,7 +147,7 @@ show it.
 | Machine minimum | 1 CPU and 2 GiB |
 | Display | 1280×720, fixed |
 | Language | `en-US` by default; one of a fixed list of tags |
-| Timezone | from the machine's public IP |
+| Timezone | from the host's public IP |
 | Chrome start | a browser call while Chrome is down, or opening the Browser tab |
 | Chrome stop | 5 minutes after the last browser call or tab input; on browser off or a language change |
 | Profile and logins | kept in the agent's home across runs and containers |
@@ -157,7 +157,7 @@ show it.
 
 ### Config keys
 
-- `browser` is whether this agent has its own Chrome on its machine.
+- `browser` is whether this agent has its own Chrome.
   Default false. It selects the Browser tab and the browser tools:
   `browser_navigate`, `browser_snapshot`, `browser_click`,
   `browser_type`, `browser_fill`, `browser_scroll`,
@@ -264,10 +264,10 @@ Its cost counts as browser usage ([Usage](usage.md#browse-calls)).
 The orchestrator proxies the agent's noVNC view into its Browser tab.
 The tab embeds noVNC, scales the framebuffer to the pane, and keeps
 the remote desktop size. Operator input on the proxied view restarts
-the machine's idle timer and the 5-minute timer of the Chrome of the
-instance the view shows, at most once every 30 seconds
+the idle timer of the instance the view shows, at most once every 30
+seconds
 ([Machines](machines.md#idle-timer)). When the container closes the
-view's connection, the tab's socket closes with the machine's code when
+view's connection, the tab's socket closes with the container's code when
 a server may send it, else 1011, and the reason `upstream closed`.
 
 ### Browser login strip

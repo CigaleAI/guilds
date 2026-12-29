@@ -261,7 +261,7 @@ describe("subscription runs at the start of a generation", () => {
     assert.deepEqual(cleared, ["claude-code"]);
   });
 
-  test("a subscription run whose harness is not in the machine's image fails at start, naming the image to build", async () => {
+  test("a subscription run whose harness is not in the runtime image fails at start, naming the image to build", async () => {
     const sandbox = new HostCodeSandbox();
     answerOps(sandbox, { check: { installed: false, version: null, credential: null } });
     const db = withRepositories(new FakeDB(subscriptionSnapshot()), ["shop", "admin"]);

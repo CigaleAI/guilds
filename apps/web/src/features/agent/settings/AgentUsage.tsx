@@ -36,7 +36,7 @@ function InstancesDisk({ agentId }: InstancesDiskProps) {
 
 /**
  * What the agent's model and browse calls have used since it was made, and its disk: its home
- * against its own cap, and every home on its machine against the machine's cap.
+ * against its own cap, and every home on the machine that stores it against that machine's cap.
  */
 export function AgentUsage() {
   const { agentId } = useParams({ from: "/guilds/$guildId/agents/$agentId" });

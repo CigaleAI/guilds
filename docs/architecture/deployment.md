@@ -5,9 +5,9 @@ It owns every run. It is the only process that talks to the model
 providers, OpenSandbox, and PostgreSQL.
 
 Agent code runs in OpenSandbox containers built from `runtime/`, one
-per machine of an organisation, each shared by the agents placed on
-it. Each machine has a persistent directory on the host, with one
-home per agent. Durable application state is PostgreSQL.
+per instance of an agent. The containers of one machine of an
+organisation share its CPU and memory. Each machine has a persistent
+directory on the host, with the homes made on it. Durable application state is PostgreSQL.
 
 How the process works inside is [Orchestrator](orchestrator.md).
 Where each module lives is the [Code map](code-map.md).
@@ -141,7 +141,7 @@ Docker drops what one container on it sends to another's address.
 
 | From a sandbox to | Reached |
 | --- | --- |
-| Another sandbox's address on the network | No |
+| Another sandbox's address on the network | No. On a network that lets containers connect, yes |
 | The OpenSandbox server's address on the network | No |
 | A port published on an address of the host that containers reach, the MCP listener's among them | Yes |
 | Another sandbox's command daemon, through the port of the host OpenSandbox publishes it on | The port answers; the daemon refuses a request without that sandbox's token ([SEC-112](security-register.md#sec-112--a-sandbox-could-run-commands-in-another-sandbox-through-its-command-daemon)) |
@@ -157,8 +157,10 @@ the network, and the next start uses it again.
 
 A deployment sets `SANDBOX_NETWORK` to run its sandboxes on a network
 it manages, such as `bridge`, Docker's default bridge, when its
-firewall rules name `docker0`. Sandboxes on the default bridge connect
-to each other's addresses unless those rules drop it.
+firewall rules name `docker0`. Sandboxes on such a network connect to
+each other's addresses, and so to each other's noVNC and DevTools relay,
+unless those rules drop it
+([SEC-113](security-register.md#sec-113--a-sandbox-can-drive-the-browsers-of-another-sandbox-on-its-bridge)).
 
 ### The MCP listener
 
@@ -196,7 +198,7 @@ sandboxes' network.
   `scripts/opensandbox-server.patch` applied
   (`guilds-opensandbox-server`), tagged with the first eight characters
   of the commit and of the patch's git hash, built once per tag
-- `agent-runtime:0.4`, which every machine runs, from `runtime/`,
+- `agent-runtime:0.4`, which every instance runs, from `runtime/`,
   rebuilt from Docker's cache each time
 
 The patch adds to the server, on the Docker runtime:
@@ -258,15 +260,15 @@ The sandbox profile is the `opensandbox-config` in
   ([The command daemon](orchestrator.md#the-command-daemon))
 - host mounts limited to `STATE_ROOT/workspaces`
   (`allowed_host_paths`)
-- one sandbox and one persistent directory per machine, one home per
-  agent in it
+- one sandbox per agent instance, which mounts its home alone, and one
+  persistent directory per machine, with the homes made on it
 - dropped capabilities (`AUDIT_WRITE`, `MKNOD`, `NET_ADMIN`,
   `NET_RAW`, `SYS_ADMIN`, `SYS_MODULE`, `SYS_PTRACE`, `SYS_TIME`,
   `SYS_TTY_CONFIG`)
 - `no_new_privileges`
 - `pids_limit` 4096
-- CPU and memory limits per sandbox, set by the machine's tier or
-  custom size
+- CPU and memory limits per sandbox, the instance's ceiling, inside its
+  machine's [resource pool](#resource-pools)
 
 ### Resource pools
 
@@ -374,8 +376,8 @@ in-process ticker.
 
 ### Machines and homes
 
-Docker containers share the host kernel. Sandboxes cannot connect to
-each other's addresses
+Docker containers share the host kernel. On the default
+`SANDBOX_NETWORK`, sandboxes cannot connect to each other's addresses
 ([The sandboxes' network](#the-sandboxes-network)). They have egress
 to the public internet. Sandbox egress and the
 orchestrator share the host's NAT.
@@ -383,11 +385,12 @@ orchestrator share the host's NAT.
 An agent has artifact rows in PostgreSQL and one persistent home per
 instance. An instance runs its commands as root in a container of its
 own, which mounts its home alone, so agents on one machine share its CPU
-and memory and nothing else. A machine never spans organisations
+and memory, and no files or processes. A machine never spans organisations
 ([Trust between agents](../concepts/machines.md#trust-between-agents)).
 
 A container's noVNC and DevTools relay ports take no credential. The
-sandboxes' network keeps other containers from reaching them
+default sandboxes' network keeps other containers from reaching them;
+one that lets containers connect does not
 ([SEC-113](security-register.md#sec-113--a-sandbox-can-drive-the-browsers-of-another-sandbox-on-its-bridge)).
 
 An instance's container stops after 5 idle minutes. It is recreated on
@@ -420,7 +423,7 @@ container and never open a path in its home from the orchestrator
 A subscription agent's repository tokens sit in `/run/guilds/<agent id>/`,
 outside every home: GitHub installation tokens, and the values of the
 secrets that hold its repositories' access tokens. They are readable
-by any process on its machine, whichever agent started it: a GitHub
+by any process in its instance's container, whichever command started it: a GitHub
 token for its hour, an access token until the operator revokes it on
 its host. The App's private key and the installation ids stay in the
 orchestrator.
@@ -461,7 +464,7 @@ Secrets reach an agent's commands as environment variables on each
 command, never in the container's environment. A secret reaches
 every agent its access names. Organisation-wide is every agent in
 the organisation. A guild grant is every agent in that guild. Any
-process on those agents' machines can read it while their commands
+process in those agents' containers can read it while their commands
 run, and send it.
 
 Every organisation member reads each secret's name, description, and
@@ -482,9 +485,9 @@ Remote MCP servers and adapters run in the orchestrator. Connect
 tokens never enter the sandbox. Encryption uses one master key. A
 subscription agent's harness calls its connector tools through the
 orchestrator's MCP server: the token of its running generation, a file
-on its machine and, on Codex, a variable of the CLI's process, reaches
+in its container and, on Codex, a variable of the CLI's process, reaches
 them, never the login's credential
-([SEC-64](security-register.md#sec-64--a-subscription-agents-mcp-token-lets-any-process-on-its-machine-call-its-guilds-tools)).
+([SEC-64](security-register.md#sec-64--a-subscription-agents-mcp-token-lets-any-process-in-its-container-call-its-guilds-tools)).
 
 Official tool HTTP leaves the orchestrator. It goes through
 `ADAPTER_PROXY_URL` when it is set and direct otherwise.

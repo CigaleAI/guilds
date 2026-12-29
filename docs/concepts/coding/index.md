@@ -230,7 +230,7 @@ own, and a **Changes** panel under the transcript
 | Who works in repositories | Any agent that picks some: a subscription agent with its harness's shell, an agent on a key with its scripts |
 | Harness | Required on a subscription agent: `claude-code`, `codex`, `cursor`, or `antigravity` |
 | Repository on Cursor or Antigravity | Required on every create and update; a run of one whose repositories are all gone fails at start |
-| Machine minimum | 2 CPUs and 4 GiB, with the harness in the machine's image |
+| Machine minimum | 2 CPUs and 4 GiB, with the harness in the runtime image |
 | Browser | Independent of the harness: an agent that debugs a web front end has both |
 | Subscription agents per organisation | `maxSubscriptionAgents` in the organisation's policy; core sets no bound |
 | Repositories | The guild's, each agent picking the ones it works on; a pick the agent can no longer use fails the run at start |

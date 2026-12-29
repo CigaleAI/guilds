@@ -49,7 +49,7 @@ toward the agent's disk cap ([Agent home](../agent-home.md)).
 
 ### Diffs
 
-A diff is computed on demand, on the agent's machine, waking it as the
+A diff is computed on demand, in the agent's container, starting it as the
 **CLI** tab does. It is read from the clone in the home of the instance
 the run worked from. It is redacted with the agent's secret values and cut
 at 256 KiB.

@@ -197,11 +197,19 @@ that reaches its limit needs more memory, or fewer agents at work on it.
 Commands run as root in the instance's own container. It mounts the
 instance's home alone, so an agent reads no other agent's files, git
 tokens, Chrome profile or processes, on its machine or on another.
-Containers cannot connect to each other's addresses, and a container's
-command daemon refuses a request without that container's token
+A container's command daemon refuses a request without that container's
+token
 ([Security register](../architecture/security-register.md#sec-112--a-sandbox-could-run-commands-in-another-sandbox-through-its-command-daemon)).
 
-What agents on one machine share is its CPU and memory. When they
+Whether a container connects to another's address depends on the
+network the box runs them on, `SANDBOX_NETWORK`. On the default one it
+cannot. On one that lets containers connect, such as Docker's `bridge`,
+it can, unless the host's firewall drops it: an agent then drives the
+browser of any other instance on the host whose browser is up, with its
+logins
+([Security register](../architecture/security-register.md#sec-113--a-sandbox-can-drive-the-browsers-of-another-sandbox-on-its-bridge)).
+
+Agents on one machine share its CPU and memory. When they
 together reach the machine's memory, the kernel ends a process of one of
 them ([When memory runs out](#when-memory-runs-out)). So an agent can slow another on its machine, or cost it a process.
 An operator cannot place an agent on a machine that hosts an agent of a
@@ -429,6 +437,11 @@ display and ports (`INSTANCE_PORTS`,
 | noVNC | `6100` |
 | ttyd | `7700` |
 | The agent's own servers | `20000` to `20099` |
+
+The relay and noVNC listen on the container's address and ask for no
+credential, and so does a server the agent starts on it. Which other
+containers reach them is the network's
+([Trust between agents](#trust-between-agents)).
 
 ### Change rules
 

@@ -54,7 +54,7 @@ variable, and boot stops.
 - `ATTACHMENTS_ROOT` (empty keeps attachment bytes in memory)
 - `TEMPLATES_ROOT` (the prompt templates, `src/prompts` by default)
 - `OPENSANDBOX_URL` and `OPENSANDBOX_API_KEY` (required)
-- `SANDBOX_IMAGE` (required: the image every machine runs)
+- `SANDBOX_IMAGE` (required: the image every agent instance runs)
 - `SECRETS_MASTER_KEY` (required), and `ALLOW_ZERO_MASTER_KEY=1` on a
   development stack
 - `AUTH_MODE` (`compat-cookie` by default) with the `trusted-header`
@@ -368,7 +368,7 @@ flowchart TD
   Snap --> Persist["Insert run + messages in Postgres"]
   Persist --> Loop["RunGenerator.generate"]
   Loop --> WS["prepareWorkspace: the agent's home"]
-  WS --> Box["sandboxes.ensure(machine)"]
+  WS --> Box["sandboxes.ensure(instance)"]
   Box --> Step["streamCompletion"]
   Step -->|assistant text| Save["append messages"]
   Step -->|tool_calls| Tools["toolbox / MCP / adapters"]
@@ -1034,7 +1034,7 @@ aborted run's spend is logged as uncounted (`browse.cost`), since
 fastbrowse answers no result. Each step is published as the call's
 `tool.progress` event, redacted with the run's secrets and clipped
 like a harness's progress lines, and re-arms the instance's idle timer
-(`touch_browser`); a step that fails to publish is
+(`touchSandbox`); a step that fails to publish is
 logged (`browse.progress`) and the run goes on. The result is
 formatted for the model (`browse/format.ts`), and its cost lines
 become the call's `browser_usage` (`browse/cost.ts`), which

@@ -17,7 +17,7 @@ export type AppConfig = {
   templatesRoot: string;
   opensandboxUrl: string;
   opensandboxApiKey: string;
-  /** The image every machine runs: coding tools and Chromium. */
+  /** The image every instance runs: coding tools and Chromium. */
   sandboxImage: string;
   secretsMasterKey: string;
   authMode: AuthMode;

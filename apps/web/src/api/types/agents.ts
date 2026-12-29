@@ -200,7 +200,7 @@ export type AgentHarness = {
   /** The effort the harness runs its model at; null for the harness's default. */
   harness_effort: HarnessEffort | null;
   harnesses: HarnessCredential[];
-  /** The harness CLIs the agent's machine's image carries; null before the machine first started. */
+  /** The harness CLIs the runtime image carries; null before the machine first started. */
   machine_harnesses: Harness[] | null;
   /**
    * The repositories the agent's generations clone, by name: those it picks and can use, in its

@@ -73,7 +73,7 @@ Finish within 15 minutes of the first message: a hold ends then.
 
 1. Open the guild `test-inst-<tester>`, then its agent
    `test-inst-<tester>`. The **Chat** tab opens.
-2. Send `hold test-a`. The first message starts the agent's machine,
+2. Send `hold test-a`. The first message starts the agent's container,
    which takes a moment. The session stays working, on instance #1.
 3. Click **New session** and send `hold test-b`. No instance is asked
    for. The session stays working, its title ends in ` · #2`, and the

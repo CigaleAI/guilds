@@ -204,7 +204,7 @@ text looks like a credential (see
 | `schedules` | `[{ key, cron or window, description, instruction, author }]`, at most 50 |
 | `native_tools` | `{ [tool]: boolean }`. Each entry overlays a catalog where every native tool is on, so a tool the map leaves out stays on |
 | `browser` | `{ required, instructions, author }`. `required` defaults to `config.browser` and must match it. `instructions` is at most 8 KiB |
-| `instances` | Optional. How many [instances](agents.md#instances) the role's agent works from: a whole number from 1 to 8, one when absent. Capture writes it when an agent has more than one. Apply creates them with the agent, each in a slot of the machine, and the machine check counts the role once per instance |
+| `instances` | Optional. How many [instances](agents.md#instances) the role's agent works from: a whole number from 1 to 8, one when absent. Capture writes it when an agent has more than one. Apply creates them with the agent, and the machine check counts the role once per instance |
 
 A role's `config` holds only [agent configuration keys](agents.md).
 Validation errors with `config.unknown` on any other key, `coding`

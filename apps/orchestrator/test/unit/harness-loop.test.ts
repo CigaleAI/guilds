@@ -394,7 +394,7 @@ describe("a subscription agent's generation runs a turn of its harness", () => {
     answerOps(sandbox, { poll: { missing: true } });
     await loop.generator.generate("r_1", 1);
     assert.equal(errors().at(-1)?.operation, "harness.lost");
-    assert.match(String(errors().at(-1)?.message), /^Claude Code's state is gone: the machine restarted/);
+    assert.match(String(errors().at(-1)?.message), /^Claude Code's state is gone: its container restarted/);
   });
 
   test("a CLI that does not start ends the generation with harness.start", async () => {

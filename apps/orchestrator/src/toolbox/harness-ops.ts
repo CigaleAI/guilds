@@ -84,7 +84,7 @@ export type HarnessOpFields = {
   mcp_token?: string;
 };
 
-/** Runs one `guilds-harness` op for the call `callId` names on the machine. */
+/** Runs one `guilds-harness` op for the call `callId` names in its container. */
 export async function harnessOp(ops: ToolRun, callId: string, op: string, args: HarnessOpFields): Promise<CodeResult> {
   return runCodeHelper(
     ops,
@@ -167,7 +167,7 @@ export type HarnessStart = {
 };
 
 /**
- * Starts the harness CLI for the call `callId` names on the machine, under the model name and
+ * Starts the harness CLI for the call `callId` names in its container, under the model name and
  * effort the CLI takes. A start that gives it the MCP server travels through a request file, so
  * the token is on no command line.
  */

@@ -128,7 +128,7 @@ function rolesNeeds(recipe: RecipeDocument): Array<AgentNeeds & { role: string }
 
 /**
  * What blocks the roles on a machine: a role whose minimum the machine is below, a role whose
- * harness the machine's image lacks, more roles than the machine has room for under `maxAgents`, null for no cap,
+ * harness the runtime image lacks, more roles than the machine has room for under `maxAgents`, null for no cap,
  * or agents of a guild the operator cannot see on it.
  */
 export function machineFindings(

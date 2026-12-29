@@ -68,7 +68,7 @@ remove_preview() {
   if [[ -f "$tree/.env" ]]; then
     (cd "$tree" && "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1) || true
   fi
-  # A machine's container is the sandbox server's, not Compose's, so `down` leaves it and its network.
+  # The instances' containers are the sandbox server's, not Compose's, so `down` leaves them and their network.
   docker ps --all --quiet --filter "network=${project}_sandboxes" | xargs docker rm --force >/dev/null 2>&1 || true
   docker network rm "${project}_sandboxes" >/dev/null 2>&1 || true
   # `down` reads no optional Compose file, so it leaves the network each of them adds.
@@ -152,31 +152,19 @@ seed_fake_mcp() {
   fi
 }
 
-# Fails unless the preview agent may have two instances and its machine has a free slot for the
-# second: the limit the orchestrator applies, read back, not the value written to .env.
-check_instance_room() {
-  local agent
-  agent="$(curl -fsS "$base/api/guilds/$2/agents" | id_of)" || fail "the preview agent could not be read"
-  curl -fsS "$base/api/agents/$agent/instances" >"$state/instances.json" || fail "the preview agent's instances could not be read"
-  curl -fsS "$base/api/orgs/$1/machines" >"$state/machines.json" || fail "the organisation's machines could not be read"
-  python3 - "$state/instances.json" "$state/machines.json" "$agent" <<'PY' || fail "the preview has no room for a second instance"
-import json, sys
-instances = json.load(open(sys.argv[1]))
-machines = json.load(open(sys.argv[2]))
-if instances["max_instances"] != 2:
-    sys.exit(f"preview: the agent may have {instances['max_instances']} instances, not 2")
-machine = next((m for m in machines if any(a["id"] == sys.argv[3] for a in m["agents"])), None)
-if machine is None:
-    sys.exit("preview: the agent is on no machine")
-taken = sum(len(a["slots"]) for a in machine["agents"]) + machine["hidden_slots"]
-if taken + 1 > 32:
-    sys.exit(f"preview: {machine['name']} has {32 - taken} free slots, not one for a second instance")
-PY
+# Fails unless the preview agent of the guild $1 may have two instances: the limit the orchestrator
+# applies, read back, not the value written to .env.
+check_instance_limit() {
+  local agent most
+  agent="$(curl -fsS "$base/api/guilds/$1/agents" | id_of)" || fail "the preview agent could not be read"
+  most="$(curl -fsS "$base/api/agents/$agent/instances" |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["max_instances"])')" || fail "the preview agent's instances could not be read"
+  [[ "$most" == 2 ]] || fail "the preview agent may have $most instances, not 2"
 }
 
 # Builds the pulled runtime image, pinned by its digest, with this checkout's agent scripts and the
 # launcher the browser start script runs in place of its own, installed as runtime/Dockerfile
-# installs them, so the preview's machines run the scripts under review; the build checks the image
+# installs them, so the preview's instances run the scripts under review; the build checks the image
 # can run the launcher. The image is tagged by its content and never pushed. Prints its tag; its
 # identity, for the deployment's log, goes to stderr.
 runtime_with_checkout_scripts() {
@@ -333,13 +321,13 @@ up() {
   [[ -f .env ]] || ./setup.sh --env-only >/dev/null
   scripts/images.sh opensandbox >&2
   # Pulled, not built: building Chromium into the runtime takes longer than a preview lasts. Only
-  # a machine starting needs it, so the preview comes up without it.
+  # an instance starting needs it, so the preview comes up without it.
   if docker pull --quiet "$runtime_image" >/dev/null 2>"$state/pull.log"; then
     local sandbox_image
     sandbox_image="$(runtime_with_checkout_scripts)"
     set_env SANDBOX_IMAGE "$sandbox_image"
   else
-    echo "preview: $runtime_image could not be pulled, so no agent machine can start: $(tail -n 1 "$state/pull.log")" >&2
+    echo "preview: $runtime_image could not be pulled, so no agent instance can start: $(tail -n 1 "$state/pull.log")" >&2
     set_env SANDBOX_IMAGE "$runtime_image"
   fi
   set_env MAX_INSTANCES_PER_AGENT 2
@@ -388,7 +376,7 @@ up() {
     python3 -c 'import json, os; print(json.dumps({"name": "preview", "config": {"model": os.environ["PREVIEW_MODEL"]}, "focus": "Tries the pull request this preview serves."}))' |
       curl -fsS -o /dev/null -H "Content-Type: application/json" --data-binary @- "$base/api/guilds/$guild/agents" ||
       fail "the preview agent could not be created"
-    check_instance_room "$org" "$guild"
+    check_instance_limit "$guild"
   fi
 
   if [[ -n "$fake_mcp" ]]; then seed_fake_mcp "$org" "$guild"; fi

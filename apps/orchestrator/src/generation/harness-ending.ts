@@ -25,7 +25,7 @@ const SETTLED_CODE: Record<UncleanSettled, HarnessTurnError["code"]> = {
 
 /** What each way a started turn can end other than cleanly says, of `label`'s turn that could run `minutes`. */
 const SETTLED_MESSAGE: Record<UncleanSettled, (label: string, minutes: number) => string> = {
-  missing: (label) => `${label}'s state is gone: the machine restarted or its container was recreated.`,
+  missing: (label) => `${label}'s state is gone: its container restarted or was replaced.`,
   unreadable: (label) => `${label} exited, and its result could not be read.`,
   unresponsive: (label) => `${label} stopped answering, so it was stopped.`,
   timed_out: (label, minutes) => `${label} was stopped after ${minutes} minutes.`,

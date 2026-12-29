@@ -48,7 +48,7 @@ function browseStop(cancel: CancelEvent | null, seconds: number): BrowseStop {
 /**
  * Runs `browse` calls: each delegates one web task to fastbrowse on the agent's Chrome, with the
  * System One key as its Jev key and the agent's browser model on the organisation's credentials.
- * The keys stay in the orchestrator's fastbrowse process; the machine's container sees only
+ * The keys stay in the orchestrator's fastbrowse process; the instance's container sees only
  * DevTools traffic.
  */
 export class BrowseService {

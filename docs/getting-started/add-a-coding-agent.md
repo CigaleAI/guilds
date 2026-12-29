@@ -128,7 +128,7 @@ in another.
 - The agent's [Task](../concepts/task.md) sets how it names branches
   and delivers changes. Protect the default branch on the git host to
   enforce a review.
-- A harness marked **Not on machine** is missing from the machine's
+- A harness marked **Not in image** is missing from the runtime
   image. The image built by the setup script carries all four.
 
 [Code work](../concepts/coding/index.md) explains how the agent, the

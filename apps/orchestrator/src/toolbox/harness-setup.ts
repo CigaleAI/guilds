@@ -44,7 +44,7 @@ function assertInstalled(harness: Harness, meta: HarnessCheckMeta): void {
       : `build the runtime image with HARNESSES naming ${harness}`;
   throw new HarnessSetupError(
     "harness.not_installed",
-    `${HARNESS_INFO[harness].label} is not installed in this machine's image: ${fix}`,
+    `${HARNESS_INFO[harness].label} is not installed in the runtime image: ${fix}`,
   );
 }
 

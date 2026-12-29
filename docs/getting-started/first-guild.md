@@ -84,7 +84,7 @@ What is a guild, in one sentence?
 Send it.
 
 You should see a row that says **researcher is responding…**. The
-first reply takes a while, because the agent's machine starts up.
+first reply takes a while, because the agent's container starts up.
 Then the reply appears on the left, with an **Inspect run** button.
 
 A message with no tag wakes every agent in the guild. A message that

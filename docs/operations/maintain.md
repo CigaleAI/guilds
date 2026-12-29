@@ -12,19 +12,19 @@ The stack is three containers.
 |---|---|---|
 | `orchestrator` | The server and the operator app | `127.0.0.1:8080` (`ORCHESTRATOR_PORT`) |
 | `postgres` | The database | No |
-| `opensandbox` | Starts and stops machines' containers through the Docker socket | No |
+| `opensandbox` | Starts and stops agents' containers through the Docker socket | No |
 
 Only the orchestrator is reachable from outside Docker, and only on
-this host. Agents run on their organisation's machines: one
-sandbox container per machine, shared by every agent placed on it
+this host. Agents run on their organisation's machines, each instance
+in a sandbox container of its own that shares its machine's CPU and memory
 ([Machines](../concepts/machines.md)). Sandboxes
 can reach the public internet. They run on a Docker network of their
-own, `guilds_sandboxes`, where they cannot connect to each other's
-addresses ([Deployment](../architecture/deployment.md#the-sandboxes-network)).
+own, `guilds_sandboxes` unless `SANDBOX_NETWORK` names another, where
+they cannot connect to each other's addresses ([Deployment](../architecture/deployment.md#the-sandboxes-network)).
 
 ## The agent image
 
-Every machine runs `agent-runtime:0.4` (`SANDBOX_IMAGE`). It has a
+Every agent instance runs `agent-runtime:0.4` (`SANDBOX_IMAGE`). It has a
 browser and the coding toolchains. `./setup.sh` builds it from
 `runtime/` with two build arguments at their defaults:
 
@@ -380,7 +380,7 @@ monitor outside the box can poll it.
 | Model keys cannot browse a provider's catalog, or lists stale models | The box could not fetch models.dev. It serves its last catalog or the snapshot it ships with ([Configure](configure.md#model-catalog)) |
 | A run fails at start with `workspace.full` | The agent's home is over its `max_workspace_mib` (or `WORKSPACE_MAX_MIB`), or the machine that stores the home is over its cap. The message names which. Free space from the CLI tab, or raise the cap in the agent's Settings or under **Settings**, **Machines** |
 | `machine_id is required: the organisation has more than one machine` | An agent create named no machine while the organisation has several |
-| `machine … is full` | The machine already holds 32 agents, or the policy's agents-per-machine cap |
+| `machine … is full` | The machine already holds as many instances as the policy's `maxAgentsPerMachine` allows |
 | Stored credentials fail to decrypt after a restore | The restore runs under a different `SECRETS_MASTER_KEY` than the one the data was written with |
 
 The orchestrator container restarts on its own

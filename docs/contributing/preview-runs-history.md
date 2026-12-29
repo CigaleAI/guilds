@@ -34,7 +34,7 @@ set leaves it as it is and fails the preview.
 
 A failed seed fails the preview on purpose, because the fixture is
 useless without its history. This includes runs that cannot start
-because no agent machine can start, for example when the runtime image
+because no agent instance can start, for example when the runtime image
 could not be pulled.
 
 ## What it holds
@@ -152,11 +152,11 @@ the call.
 
 ## Limits
 
-- A run needs the agent's machine. A preview whose runtime image could
+- A run needs the agent's container. A preview whose runtime image could
   not be pulled has no finished runs to show, and the seed fails it.
 - The runs are made when the preview starts, so all of them are minutes
   apart, and older only relative to each other.
-- A machine stops when it is idle for a while. The next message starts
+- An instance stops when it is idle for a while. The next message starts
   it again, which adds to the time the run generates.
 - Each test of a live run adds a session, and so does **Trigger now** on the
   routine. The counts above are those of a bundle nobody used yet.

@@ -271,8 +271,8 @@ something:
   may pass when run again.
 
 While it runs, each step (`click "Sign in" at https://…`) is the
-call's progress in the run view, and keeps the agent's Chrome and
-machine from their idle stops. A cancel of the run stops the call
+call's progress in the run view, and keeps the agent's instance
+from its idle stop. A cancel of the run stops the call
 with `ERROR: browse cancelled`; a run still going 30 seconds past
 `max_seconds` stops with `ERROR: browse stopped at its time limit`.
 The call's metadata keeps `status`, `final_url`, `steps`, and
@@ -391,7 +391,7 @@ other native tool.
   CI run, a deploy, or an export, and not pausing or pacing ordinary
   work. It asks for a note that says what to check and where, since
   earlier tool results are stubbed by then; a delay under 5 minutes to
-  check a background command, since processes on the machine end 5
+  check a background command, since the instance's processes end 5
   minutes after the last generation; and a routine for work on a
   clock.
 

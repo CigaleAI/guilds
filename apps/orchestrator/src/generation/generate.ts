@@ -335,7 +335,7 @@ export class RunGenerator {
   }
 
   /**
-   * What the generation's first step needs: its tools, and its machine's container, where
+   * What the generation's first step needs: its tools, and its instance's container, where
    * platform work runs with the agent's home and ports and none of its secrets. Null when part
    * of it failed, and the run says why.
    */

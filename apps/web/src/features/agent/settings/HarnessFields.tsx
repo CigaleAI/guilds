@@ -205,7 +205,7 @@ type HarnessChoiceFieldsProps = {
 
 /**
  * A button with its logo for each harness the box offers and, once one is picked, its model and
- * effort. A harness the machine's image lacks is disabled with a note; one the box turns off
+ * effort. A harness the runtime image lacks is disabled with a note; one the box turns off
  * shows only while the agent is on it. A picked harness that keeps its own system prompt shows a
  * line saying what it suits. Picking another harness clears the model and effort.
  */
@@ -220,7 +220,7 @@ export function HarnessChoiceFields({ form, onChange, errors, carried }: Harness
   const catalog = useHarnessCatalog();
   const items = HARNESS_ITEMS.filter((item) => harnessOffered(catalog.data, item.value, form.harness));
   const unavailable = (value: Harness) =>
-    harnessCarried(carried, value) === false ? "Not on machine" : null;
+    harnessCarried(carried, value) === false ? "Not in image" : null;
   const ownPrompt = form.harness !== "" && keepsOwnPrompt(catalog.data, form.harness);
   return (
     <div className="flex flex-col gap-3">

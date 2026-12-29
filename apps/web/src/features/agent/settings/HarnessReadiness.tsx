@@ -126,7 +126,7 @@ function TokenPicker(choice: TokenChoice) {
 
 type CheckLoginProps = { agent: SettingsAgent; harness: Harness };
 
-/** Looks for the harness's login in the agent's home, waking its machine, and records what it finds. */
+/** Looks for the harness's login in the agent's home, starting its instance, and records what it finds. */
 function CheckLogin({ agent, harness }: CheckLoginProps) {
   const check = useCheckHarness(agent.agentId);
   const run = () =>
@@ -142,7 +142,7 @@ function CheckLogin({ agent, harness }: CheckLoginProps) {
                 kind: "error",
                 title: result.installed
                   ? "No login found"
-                  : "The harness isn't in this machine's image",
+                  : "The harness isn't in the runtime image",
               },
         ),
     });

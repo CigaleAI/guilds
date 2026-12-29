@@ -256,7 +256,7 @@ export class ModelCompletion {
 
   /**
    * Removes the images of the run's messages from the agent's home once a generation ends, so
-   * they are on its machine only while it works; returns the failure of a removal that did not go
+   * they are in its container only while it works; returns the failure of a removal that did not go
    * through, which leaves the image there until the run's next generation ends.
    */
   async removeRunAttachments(

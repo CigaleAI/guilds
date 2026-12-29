@@ -52,7 +52,7 @@ does not reach the container.
 | Variable | Default | Role |
 |---|---|---|
 | `ORCHESTRATOR_IMAGE` | `guilds-orchestrator:local` | The orchestrator image the stack runs. `docker compose up --build` builds it from the checkout under this tag |
-| `SANDBOX_IMAGE` | `agent-runtime:0.4` | The image every machine runs. `./setup.sh` builds `agent-runtime:0.4` from `runtime/` |
+| `SANDBOX_IMAGE` | `agent-runtime:0.4` | The image every agent instance runs. `./setup.sh` builds `agent-runtime:0.4` from `runtime/` |
 
 The OpenSandbox server runs the `guilds-opensandbox-server` image
 `docker-compose.yml` names, which `./setup.sh` builds from the pinned
@@ -114,10 +114,10 @@ its own keys under **Settings**, **Model keys**
 
 | Variable | Default | Role |
 |---|---|---|
-| `SANDBOX_NETWORK` | `<Compose project>_sandboxes`, `guilds_sandboxes` on a box | The Docker network OpenSandbox starts machines' containers on. On the default one, which the Compose file defines, they cannot connect to each other's addresses ([Deployment](../architecture/deployment.md#the-sandboxes-network)). Another value names a network that exists, in lowercase: `bridge` is Docker's default bridge, where they can |
+| `SANDBOX_NETWORK` | `<Compose project>_sandboxes`, `guilds_sandboxes` on a box | The Docker network OpenSandbox starts agents' containers on. On the default one, which the Compose file defines, they cannot connect to each other's addresses ([Deployment](../architecture/deployment.md#the-sandboxes-network)). Another value names a network that exists, in lowercase: `bridge` is Docker's default bridge, where they can |
 
 A change takes effect at the next `docker compose up`, which starts the
-sandbox server again. A machine's running container stays on the
+sandbox server again. An instance's running container stays on the
 network it was created on until it stops
 ([Maintain](maintain.md#move-running-instances-to-another-network)).
 

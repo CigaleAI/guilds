@@ -144,11 +144,11 @@ harness with its shell, an agent on a key with its scripts
 
 ### Browser calls
 
-Each step-by-step browser call starts the agent's Chrome on its
-machine when it is not running. It then runs
+Each step-by-step browser call starts the agent's Chrome in its
+instance's container when it is not running. It then runs
 `/usr/local/bin/guilds-browser` there. The
 helper attaches Playwright to the agent's own Chrome at its DevTools
-port, `http://127.0.0.1:<9300 + slot>`, and leaves Chrome running
+port, `http://127.0.0.1:9300`, and leaves Chrome running
 ([Browser](../concepts/browser.md)).
 
 ## How a tool call runs

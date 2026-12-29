@@ -882,16 +882,16 @@ On orchestrator startup, unresolved tool calls in active runs get
 those interruption results. Startup does not replay a model call. A
 subscription agent's run with
 a `metadata.harness_turn` has its harness turn ended first: when the
-agent's machine runs, the turn's whole log is read and its CLI gets
+instance's container runs, the turn's whole log is read and its CLI gets
 `stop`, the session its result names replaces the one kept, so the
 run's next generation resumes it, and each call of the harness's own
 tools without a result gets the interrupted result, marked
-`from_harness`. When the turn's call still had its state on the
-machine and no reply of its generation recorded its tokens, an empty
+`from_harness`. When the turn's call still had its state in the
+container and no reply of its generation recorded its tokens, an empty
 reply of that generation records the tokens the log reported: the
 CLI's report of the whole turn when the CLI finished it, else its
 model calls' as `partial`, else `usage_extent: "none"`
-([Harness turns](#harness-turns)). A turn whose machine is not running
+([Harness turns](#harness-turns)). A turn whose instance is stopped
 has no log read and records no reply.
 
 An interrupted group or schedule run that the operator has not

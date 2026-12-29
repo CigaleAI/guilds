@@ -30,7 +30,7 @@ its date (the code that held the issue is removed).
 | [SEC-77](#sec-77--a-cursor-turn-loads-the-plugins-of-the-account-it-runs-on) | A Cursor turn loads the plugins of the account it runs on | Open |
 | [SEC-76](#sec-76--cursor-loaded-a-repositorys-mcp-server-on-an-approval-stored-in-the-agents-home) | Cursor loaded a repository's MCP server on an approval stored in the agent's home | Fixed 2026-11-17 |
 | [SEC-75](#sec-75--work-a-harness-turn-started-went-on-after-the-turn-ended-and-could-push-with-a-credential-it-had-already-read) | Work a harness turn started went on after the turn ended, and could push with a credential it had already read | Fixed 2026-11-17 |
-| [SEC-74](#sec-74--an-agent-on-a-key-holds-a-git-token-and-a-clone-on-its-machine-and-what-it-reads-can-steer-what-it-does-with-them) | An agent on a key holds a git token and a clone on its machine, and what it reads can steer what it does with them | Open |
+| [SEC-74](#sec-74--an-agent-on-a-key-holds-a-git-token-and-a-clone-in-its-container-and-what-it-reads-can-steer-what-it-does-with-them) | An agent on a key holds a git token and a clone in its container, and what it reads can steer what it does with them | Open |
 | [SEC-73](#sec-73--a-repository-an-agent-only-reads-on-a-host-other-than-github-is-read-only-by-its-clones-push-url-alone) | A repository an agent only reads, on a host other than GitHub, is read-only by its clone's push URL alone | Open, accepted |
 | [SEC-72](#sec-72--a-sandbox-on-the-hosted-vm-reached-the-metadata-server-private-addresses-and-caddy) | A sandbox on the hosted VM reached the metadata server, private addresses, and Caddy | Fixed 2026-11-16 |
 | [SEC-71](#sec-71--a-sandbox-on-the-hosted-vm-reached-cloud-sqls-private-address-and-every-port-of-the-vm) | A sandbox on the hosted VM reached Cloud SQL's private address and every port of the VM | Fixed 2026-11-16 |
@@ -39,8 +39,8 @@ its date (the code that held the issue is removed).
 | [SEC-68](#sec-68--every-organisations-sandboxes-on-the-hosted-vm-reach-the-one-mcp-listener) | Every organisation's sandboxes on the hosted VM reach the one MCP listener | Open, accepted |
 | [SEC-67](#sec-67--cursor-and-antigravity-run-a-subscription-agents-turn-under-their-vendors-own-system-prompt) | Cursor and Antigravity run a subscription agent's turn under their vendor's own system prompt | Open, accepted |
 | [SEC-66](#sec-66--a-subscription-agents-harness-pushes-to-its-repositories-and-what-it-reads-can-steer-the-push) | A subscription agent's harness pushes to its repositories, and what it reads can steer the push | Open |
-| [SEC-65](#sec-65--an-image-attached-to-an-agents-message-is-a-file-every-process-on-its-machine-reads) | An image attached to an agent's message is a file every process on its machine reads | Open |
-| [SEC-64](#sec-64--a-subscription-agents-mcp-token-lets-any-process-on-its-machine-call-its-guilds-tools) | A subscription agent's MCP token lets any process on its machine call its Guilds tools | Open |
+| [SEC-65](#sec-65--an-image-attached-to-an-agents-message-is-a-file-every-process-in-its-container-reads) | An image attached to an agent's message is a file every process in its container reads | Open |
+| [SEC-64](#sec-64--a-subscription-agents-mcp-token-lets-any-process-in-its-container-call-its-guilds-tools) | A subscription agent's MCP token lets any process in its container call its Guilds tools | Open |
 | [SEC-63](#sec-63--on-docker-desktop-every-sandbox-reaches-the-operator-app) | On Docker Desktop every sandbox reaches the operator app | Open |
 | [SEC-62](#sec-62--a-subscription-agents-harness-holds-its-whole-prompt-beside-its-secrets-and-the-network) | A subscription agent's harness holds its whole prompt beside its secrets and the network | Open |
 | [SEC-61](#sec-61--a-repositorys-access-token-is-long-lived-and-written-to-its-agents-machine) | A repository's access token is long-lived and written to its agents' machine | Open |
@@ -51,7 +51,7 @@ its date (the code that held the issue is removed).
 | [SEC-56](#sec-56--deleting-a-private-guild-showed-the-history-of-its-notes-and-files-to-every-operator) | Deleting a private guild showed the history of its notes and files to every operator | Fixed 2026-11-03 |
 | [SEC-55](#sec-55--a-notes-or-a-files-reach-came-from-its-owner-as-well-as-its-access-list) | A note's or a file's reach came from its owner as well as its access list | Fixed 2026-11-02 |
 | [SEC-54](#sec-54--while-a-browse-call-runs-any-process-on-the-orchestrators-host-can-drive-the-agents-chrome-through-its-cdp-bridge) | While a `browse` call runs, any process on the orchestrator's host can drive the agent's Chrome through its CDP bridge | Open, accepted |
-| [SEC-53](#sec-53--an-agents-devtools-relay-answers-any-process-on-its-machines-container-network-without-authentication) | An agent's DevTools relay answers any process on its machine's container network without authentication | Open, accepted |
+| [SEC-53](#sec-53--an-agents-devtools-relay-answers-any-process-on-its-container-network-without-authentication) | An agent's DevTools relay answers any process on its container network without authentication | Open, accepted |
 | [SEC-52](#sec-52--the-sandbox-proxy-sent-a-request-to-any-host-a-proxied-path-named) | The sandbox proxy sent a request to any host a proxied path named | Fixed 2026-10-29 |
 | [SEC-51](#sec-51--a-recipe-capture-copies-the-notes-of-private-guilds-its-operator-does-not-operate) | A recipe capture copies the notes of private guilds its operator does not operate | Fixed 2026-10-28 |
 | [SEC-50](#sec-50--an-operators-read-of-a-memory-revision-path-is-not-limited-to-its-organisation) | An operator's read of a Memory revision path is not limited to its organisation | Fixed 2026-10-28 |
@@ -151,7 +151,7 @@ container, and the Docker bridge the containers share.
 
 **Exposure:** neither port asks for a credential. A process in one
 sandbox that connects to a neighbour's bridge address reads and drives
-the Chrome of any agent there whose browser is up, through its desktop
+the Chrome of the instance there when its browser is up, through its desktop
 or DevTools: its pages, cookies, and logins, and the files Chrome opens,
 which it opens as root. The containers of every organisation on a host
 share the bridge.
@@ -171,12 +171,22 @@ network.
 A container has one instance's browser, so a process beside
 it in the container is that instance's own (SEC-24).
 
-**Residual risk:** a sandbox started before the upgrade stays on the
-default bridge until its container is replaced
-([Maintain](../operations/maintain.md#move-running-instances-to-another-network)).
-A box whose `SANDBOX_NETWORK` names a network that lets containers
-connect, such as `bridge`, keeps the exposure unless its own rules drop
-traffic between containers.
+**Residual risk:** what holds depends on `SANDBOX_NETWORK`.
+
+- On core's network, a sandbox does not reach a port of another at its
+  address. It still reaches every port published on the host's
+  addresses, another sandbox's command daemon among them, which asks for
+  that sandbox's token (SEC-112).
+- On a network that lets containers connect, such as `bridge`, the
+  exposure stays: every sandbox on it, of any agent or organisation of
+  the host, drives the browser of another whose browser is up, and
+  reaches any other server that sandbox listens with on its address. Only
+  rules of the host's own firewall that drop traffic between containers
+  close it; core sets and checks none.
+- A sandbox keeps the network it was created on until its container is
+  replaced
+  ([Maintain](../operations/maintain.md#move-running-instances-to-another-network)).
+- The host itself reaches every sandbox's address on either network.
 
 ## SEC-112 — A sandbox could run commands in another sandbox through its command daemon
 
@@ -829,7 +839,7 @@ once the turn's configuration is written: its approval names the
 `guilds` server with the turn's URL and token, and the home alone.
 
 **Residual risk:** between the reset and the start of the CLI, another
-process on the machine can store an approval again; the window is the
+process in the container can store an approval again; the window is the
 time of one exec, as for the rest of the configuration the reset
 removes (SEC-29).
 ## SEC-75 — Work a harness turn started went on after the turn ended, and could push with a credential it had already read
@@ -887,7 +897,7 @@ ended stays valid for the rest of its hour wherever the turn sent it
 (SEC-66). A process a script of an agent on a key leaves running still
 runs until the idle stop (SEC-5).
 
-## SEC-74 — An agent on a key holds a git token and a clone on its machine, and what it reads can steer what it does with them
+## SEC-74 — An agent on a key holds a git token and a clone in its container, and what it reads can steer what it does with them
 
 **Status:** open.
 
@@ -905,7 +915,7 @@ and the `script_repositories` part of
 
 **Exposure:** an agent on a key that picks repositories gets, at each
 generation, a clone of each in its home and a token for each in its
-machine's tokens file, which the credential helper answers to git.
+container's tokens file, which the credential helper answers to git.
 Its model reads repository files, commit messages, what its connector
 tools return of pull requests and issues, and its scripts' output.
 Instructions planted in any of it can steer it to write and run a
@@ -1248,7 +1258,7 @@ each repository's default branch on its host, and give an agent whose
 repositories take content from people the organisation does not trust
 a machine of its own.
 
-## SEC-65 — An image attached to an agent's message is a file every process on its machine reads
+## SEC-65 — An image attached to an agent's message is a file every process in its container reads
 
 **Status:** open.
 
@@ -1291,7 +1301,7 @@ made while the generation ran is not removed.
 such as a package install. Since 2026-12-29 the container serves one
 instance and mounts its home alone, so no other agent reads it.
 
-## SEC-64 — A subscription agent's MCP token lets any process on its machine call its Guilds tools
+## SEC-64 — A subscription agent's MCP token lets any process in its container call its Guilds tools
 
 **Status:** open.
 
@@ -1818,7 +1828,7 @@ that way keeps its bytes in the blob store (SEC-46).
 
 **Status:** open, accepted, by design since 2026-10-30. Fastbrowse
 runs in the orchestrator so that the System One key and the model key
-stay out of the machine's container.
+stay out of the instance's container.
 
 **Found:** 2026-10-30, building the `browse` tool.
 
@@ -1842,14 +1852,14 @@ connection it holds when the call ends, however it ends. It forwards
 only the DevTools paths and only to the one relay it was opened for;
 any other path answers 404. The sandbox host's headers never leave the
 orchestrator. The TypeSafe and model keys stay in the orchestrator's
-fastbrowse process and never enter the machine's container.
+fastbrowse process and never enter the instance's container.
 
 **Residual risk:** a process on the orchestrator's host is already
 trusted with the orchestrator's own credentials. Closing the window
 takes a per-call secret the client presents, which fastbrowse's CDP
 client cannot send.
 
-## SEC-53 — An agent's DevTools relay answers any process on its machine's container network without authentication
+## SEC-53 — An agent's DevTools relay answers any process on its container network without authentication
 
 **Status:** open, accepted, by design since 2026-10-30. The relay is
 the agent-optimized browser's way into Chrome from the orchestrator.
@@ -1878,7 +1888,9 @@ Browser tab's noVNC port does: the same exposure class. The relay runs
 only while the agent's browser runs and stops with it.
 
 **Residual risk:** a process able to reach the container's address
-directly on the sandbox host's network drives the agent's Chrome.
+directly on the sandbox host's network drives the agent's Chrome: the
+host's own always, and another sandbox's where `SANDBOX_NETWORK` lets
+containers connect ([SEC-113](#sec-113--a-sandbox-can-drive-the-browsers-of-another-sandbox-on-its-bridge)).
 Closing that takes the relay listening only where the sandbox host's
 endpoint connects from, or a credential on the DevTools connection.
 
@@ -2737,7 +2749,7 @@ one it runs in, in the home and in `~/repos/`.
 **Residual risk:** Cursor runs a repository's hooks (SEC-31).
 Instruction files in the repository (`CLAUDE.md`, `AGENTS.md`,
 `.cursor/rules`) are read and can steer the harness (SEC-28). Between
-the reset and the start of the CLI, another process on the machine
+the reset and the start of the CLI, another process in the container
 can write configuration back; the window is the time of one exec.
 
 ## SEC-28 — A coding harness runs with its permission prompts off
@@ -2888,7 +2900,7 @@ guilds' names, private guilds included.
 
 **Fix:** the list leaves out every agent of a guild the caller
 cannot see and gives their number as `hidden_agents`. They still
-count toward the machine's slots and planned memory.
+count toward the machine's instances and planned memory.
 
 **Residual risk:** a member learns that a machine holds agents they
 cannot see, and how many.
@@ -3419,7 +3431,7 @@ Since 2026-11-16 the tokens are a subscription agent's alone, written
 for a turn and emptied when it ends (SEC-66): the coding agent, its
 `shell` with `GH_TOKEN`, and its run-long tokens that also wrote pull
 requests are removed. The issue stands for a turn's tokens, readable by
-any process on the machine while the turn runs. Since 2026-11-17 an
+any process in the instance's container while the turn runs. Since 2026-11-17 an
 agent on a key that picks repositories also holds their tokens, written
 for each of its generations and emptied when it ends (SEC-74).
 
@@ -3473,8 +3485,8 @@ only by grant.
 and its granted secrets allow, including pushing to the unprotected
 branches of the repositories it picks and opening pull requests with
 its installation token (SEC-10). Its own token cannot reach other
-guilds' repositories; the tokens of other agents on its machine
-can (SEC-24). Since 2026-11-16 a subscription agent's harness reads
+guilds' repositories; until 2026-12-29 the tokens of other agents on
+its machine could (SEC-24). Since 2026-11-16 a subscription agent's harness reads
 its repositories' content and pushes in its own turn, with no other
 model between them (SEC-66).
 

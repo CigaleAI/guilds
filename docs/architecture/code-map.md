@@ -11,7 +11,7 @@ flowchart LR
   Orch --> Place["sandbox provider"]
   Place --> OS[OpenSandbox]
   Orch --> LLM[model providers<br/>on the organisation's keys]
-  OS --> Docker["one agent-runtime container per machine<br/>Chromium + coding harnesses, sized by tier, shared by its agents"]
+  OS --> Docker["one agent-runtime container per agent instance<br/>Chromium + coding harnesses, in its machine's resource pool"]
 ```
 
 ## Repository
@@ -21,7 +21,7 @@ flowchart LR
 | `apps/orchestrator/` | The Node control plane ([Orchestrator](orchestrator.md)) |
 | `apps/web/` | The React operator app, served at the site root ([Web app](web-app.md)) |
 | `packages/ui/` | `@guildsrun/ui`, the design system ([Design system](design-system.md)) |
-| `runtime/` | The `agent-runtime:0.4` image every machine runs, and the helpers baked into it |
+| `runtime/` | The `agent-runtime:0.4` image every agent instance runs, and the helpers baked into it |
 | `fixtures/compat/` | The frozen contracts `compat-verify` checks the code against, one folder per area (HTTP, SSE, WebSocket, codecs, crypto, adapters, and more), indexed in `manifest.json` |
 | `docs/` | This documentation |
 | `docker-compose.yml`, `docker-compose.watch.yml`, `docker-compose.dev.yml` | The shipped stack, the development overlay, and the two merged ([Deployment](deployment.md#compose-stacks-and-images)) |
@@ -168,7 +168,7 @@ One directory per area. The screens are in the
 
 ## `runtime/`
 
-Runs **inside** a machine's Docker sandbox, not in Node. Every
+Runs **inside** an instance's container, not in Node. Every
 helper that acts for one agent takes its id, or reads its home from
 `GUILDS_AGENT_HOME`.
 

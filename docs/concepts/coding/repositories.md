@@ -66,7 +66,7 @@ back or is unpicked.
 ### What a generation does with them
 
 Every generation of an agent that picks repositories, on a key or on a
-subscription, places them on its machine before its first step. The
+subscription, places them in its home before its first step. The
 run checks the agent's picks first: one it can no longer use fails the
 run with `coding.repositories_gone`, naming it. An agent that picks
 none skips the rest; a subscription agent's turn then starts in its
@@ -532,7 +532,7 @@ item that is not a repository name, a name twice, or a name
 also be in repositories".
 
 The generation of an agent that picks repositories fails at start,
-before the machine wakes, with `coding.repositories_gone` while the
+before the instance starts, with `coding.repositories_gone` while the
 agent picks a repository it can no longer use: "this agent picks
 `<names>`, which it can no longer use: add it back in the guild's
 Repositories, or unpick it in the agent's Settings under Repositories,

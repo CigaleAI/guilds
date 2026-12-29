@@ -454,7 +454,7 @@ export function scriptNameHint(
 /** The form's words for adding a script and for saving a new version of one. */
 const SCRIPT_FORM_COPY = Object.freeze({
   add: {
-    description: "Python the agent runs on its machine.",
+    description: "Python the agent runs in its container.",
     submit: "Add script",
   },
   edit: {

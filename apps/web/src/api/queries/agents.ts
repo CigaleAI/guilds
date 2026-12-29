@@ -101,7 +101,7 @@ export function useAgentHarness(agentId: string) {
   });
 }
 
-/** Checks the agent's machine for a harness's login, waking the machine; the credentials then re-read. */
+/** Checks the agent's home for a harness's login, starting its instance; the credentials then re-read. */
 export function useCheckHarness(agentId: string) {
   const client = useQueryClient();
   return useMutation({

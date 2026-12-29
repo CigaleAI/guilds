@@ -148,14 +148,14 @@ not offered, whatever the bindings say.
 
 | Switch | Gives the agent | Default | Page |
 | --- | --- | --- | --- |
-| Browser | its own Chrome on its machine, and the browser tools | off | [Browser](browser.md) |
+| Browser | its own Chrome, and the browser tools | off | [Browser](browser.md) |
 | Scripting | reusable Python scripts and the script tools | on for an agent on a key; a subscription agent has none | [Scripts](scripts.md) |
 | Memory | a Memory that it reads and rewrites after each run | on | [Memory](memory.md) |
 
 Browser needs a large enough machine, as a subscription agent's
 harness does ([Machines](machines.md#machine-sizing)).
 
-Every agent also has a terminal on its machine, the **CLI** tab. It is
+Every agent also has a terminal in its home, the **CLI** tab. It is
 not a capability and no switch turns it off
 ([Agent home](agent-home.md)).
 
@@ -619,7 +619,7 @@ Deleting an agent refuses while it is generating (409 `agent is
 already generating`). It then:
 
 - stops the agent's instances and removes their homes; other agents on
-  the machine keep running;
+  the machine are not affected;
 - for an agent of a private guild, first homes in that guild every
   note and file, live or deleted, with no home whose access list is
   not empty and names only the agent, so it stays hidden from the
