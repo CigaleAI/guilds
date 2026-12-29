@@ -49,8 +49,8 @@ export type MachineAgent = {
   guild_name: string;
   browser: boolean;
   model_source: ModelSource;
-  /** The machine slot of each of its instances on this machine, lowest first. */
-  slots: number[];
+  /** How many instances it has on this machine. */
+  instances: number;
 };
 
 /** `GET /api/orgs/:id/machines`: one of the organisation's machines, its agents, and what they use. */
@@ -70,8 +70,8 @@ export type Machine = MachineRef & {
   agents: MachineAgent[];
   /** How many of its agents sit in guilds the viewer cannot see; the planned load counts them too. */
   hidden_agents: number;
-  /** The slots the hidden agents' instances take. */
-  hidden_slots: number;
+  /** How many instances the hidden agents have. */
+  hidden_instances: number;
   /** The harness CLIs its image carries; null before it first started. */
   harnesses: Harness[] | null;
 };
@@ -310,16 +310,18 @@ export type RfbConnection = {
 export type NovncUi = { rfb?: RfbConnection | null; connected?: boolean };
 
 /** Where an instance stands: only a `ready` one takes work. */
-export type InstanceState = "provisioning" | "ready" | "moving" | "removing";
+export type InstanceState = "provisioning" | "ready" | "removing";
 
 /** When a harness check last found a login in an instance's home, and whose it is. */
 export type InstanceLogin = { seen_at: string | null; account: string | null };
 
-/** One seat an agent works from: its own home, machine slot, and one generation at a time. */
+/** One seat an agent works from: its own home and container, and one generation at a time. */
 export type AgentInstance = {
   id: string;
   ordinal: number;
   state: InstanceState;
+  /** Whether its container runs; false while it is stopped. */
+  running: boolean;
   generating: boolean;
   logins: Partial<Record<Harness, InstanceLogin>>;
   workspace_mib: number | null;

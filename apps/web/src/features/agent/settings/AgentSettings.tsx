@@ -158,7 +158,7 @@ export function carriedHarnesses(
 /** The hint under the machine: that saving moves the agent, or that a subscription agent needs a Code machine. */
 export function machineHint(moveTo: string | undefined, kind: SettingsKind): string | undefined {
   if (moveTo)
-    return "Saving moves the agent and its home there. It can't move while it is generating.";
+    return "Saving moves the agent there. An instance that runs now moves when it next starts; its home stays where it is stored.";
   return kind === "subscription" ? "Subscription agents need a Code machine." : undefined;
 }
 

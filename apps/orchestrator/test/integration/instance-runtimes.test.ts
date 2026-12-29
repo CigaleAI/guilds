@@ -1,0 +1,192 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { after, afterEach, before, test } from "node:test";
+import type { FastifyInstance } from "fastify";
+import { buildApp } from "../../src/app.js";
+import { artifactStore } from "../../src/artifacts/store.js";
+import type { Database } from "../../src/db/client.js";
+import { insertInstance, newInstanceId } from "../../src/db/instances.js";
+import { getRuntime, saveRuntime } from "../../src/db/runtimes.js";
+import { generationLive } from "../../src/generation/completion.js";
+import { generationLoop, type GenerationLoop } from "../../src/generation/index.js";
+import { sleep } from "../../src/lib/event.js";
+import type { InstanceId } from "../../src/lib/instance-ids.js";
+import { mcpPool } from "../../src/mcp/pool.js";
+import { NotesStore } from "../../src/notes/store.js";
+import { agentScripts } from "../../src/scripts/catalog.js";
+import { agentSchedules } from "../../src/schedules/service.js";
+import { connect } from "../../src/seed/connect.js";
+import { HEX_MASTER_KEY, tempDir } from "../helpers/env.js";
+import { templatesRoot } from "../helpers/fixtures.js";
+import { completionReply, deferred } from "../helpers/generation.js";
+import { TEST_MODEL, connectModelProvider } from "../helpers/models.js";
+import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
+import { SandboxEngine } from "../helpers/sandbox-engine.js";
+
+// Instances run through the API on a sandbox server that holds one container per identity: each
+// has a container of its own, and its home outlives it.
+
+const OWNER = { "X-Guilds-User": "user_operator", "X-Guilds-Org": "org_home" };
+const JSON_OWNER = { ...OWNER, "content-type": "application/json" };
+const dbName = uniqueDbName("agent_platform_instance_containers");
+const previousStream = generationLive.streamCompletion;
+const engine = new SandboxEngine();
+const root = tempDir("guilds-containers-ws-");
+/** While set, every model call waits for it. */
+let hold: ReturnType<typeof deferred<void>> | null = null;
+
+let database: Database;
+let app: FastifyInstance;
+let loop: GenerationLoop;
+let agentId: string;
+let machineId: string;
+let second: InstanceId;
+
+before(async () => {
+  process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
+  generationLive.streamCompletion = async function* stream() {
+    await hold?.promise;
+    yield ["done", completionReply("done")];
+  };
+  database = await connect(await createIsolatedDatabase(dbName));
+  const db = database.pool;
+  await connectModelProvider(db, "org_home", "deepinfra");
+  const notes = new NotesStore(tempDir("guilds-containers-notes-"), templatesRoot());
+  await notes.ensureSystemPrompt();
+  loop = generationLoop(db, {
+    mcp: mcpPool(db),
+    notes,
+    workspaceRoot: root,
+    harnessMcpUrl: "http://127.0.0.1:8090",
+    sandboxes: await engine.provider({ workspaceRoot: root }),
+    artifacts: artifactStore(db, notes.templates),
+  });
+  app = await buildApp(database, { db, notes, scripts: agentScripts(db), schedules: agentSchedules(db), generation: loop });
+  const guild = await app.inject({ method: "POST", url: "/api/guilds", headers: JSON_OWNER, payload: { name: "containers" } });
+  const agent = await app.inject({
+    method: "POST", url: `/api/guilds/${guild.json().id}/agents`, headers: JSON_OWNER,
+    payload: { name: "worker", config: { model: TEST_MODEL, browser: false } },
+  });
+  assert.equal(agent.statusCode, 201, agent.body);
+  agentId = String(agent.json().id);
+  machineId = String(agent.json().machine_id);
+  second = newInstanceId();
+  await insertInstance(db, { id: second, agentId, ordinal: 2, machineId, state: "ready" }, new Date());
+});
+
+afterEach(async () => {
+  hold?.resolve();
+  hold = null;
+  engine.createRefusal = null;
+  await idle();
+});
+
+after(async () => {
+  generationLive.streamCompletion = previousStream;
+  await loop.close();
+  await app.close();
+  await database.close();
+  await dropIsolatedDatabase(dbName);
+});
+
+async function idle(): Promise<void> {
+  for (let attempt = 0; attempt < 400 && loop.isAgentBusy(agentId); attempt += 1) await sleep(25);
+  assert.equal(loop.isAgentBusy(agentId), false);
+}
+
+async function startRun(instanceId: string): Promise<string> {
+  const started = await app.inject({
+    method: "POST", url: `/api/agents/${agentId}/runs`, headers: JSON_OWNER, payload: { message: "go", instance_id: instanceId },
+  });
+  assert.equal(started.statusCode, 202, started.body);
+  return String(started.json().id);
+}
+
+/** Runs one turn on the instance to its end; the run's errors. */
+async function turn(instanceId: string): Promise<Array<{ message: string }>> {
+  const runId = await startRun(instanceId);
+  await idle();
+  return (await app.inject({ method: "GET", url: `/api/runs/${runId}`, headers: OWNER })).json().errors;
+}
+
+function stop(instanceId: string) {
+  return app.inject({ method: "POST", url: `/api/agents/${agentId}/instances/${instanceId}/stop`, headers: OWNER });
+}
+
+/** The ids of the agent's instances the API lists as running. */
+async function running(): Promise<string[]> {
+  const listed = await app.inject({ method: "GET", url: `/api/agents/${agentId}/instances`, headers: OWNER });
+  assert.equal(listed.statusCode, 200, listed.body);
+  const { instances } = listed.json() as { instances: Array<{ id: string; running: boolean }> };
+  return instances.filter((instance) => instance.running).map((instance) => instance.id);
+}
+
+test("two instances on one machine run in a container each, with their own home mounted alone", async () => {
+  assert.deepEqual(await running(), []);
+  assert.deepEqual([await turn(agentId), await turn(second)], [[], []]);
+  assert.deepEqual(engine.containers.map((container) => container.id).sort(), [agentId, second].sort());
+  assert.deepEqual(
+    engine.created.map((created) => created.volumes.map((volume) => volume.host.path)),
+    [[path.join(root, machineId, agentId)], [path.join(root, machineId, second)]],
+  );
+  assert.deepEqual(await running(), [agentId, second]);
+});
+
+test("a stop removes the instance's container alone and keeps its home, which its next turn has", async () => {
+  const note = path.join(root, machineId, second, "note.txt");
+  writeFileSync(note, "kept");
+  const stopped = await stop(second);
+  assert.equal(stopped.statusCode, 204, stopped.body);
+  assert.deepEqual(engine.containers.map((container) => container.id), [agentId]);
+  assert.deepEqual(await running(), [agentId]);
+  assert.equal((await stop(second)).statusCode, 204, "stopping a stopped instance changes nothing");
+
+  assert.deepEqual(await turn(second), []);
+  assert.equal(readFileSync(note, "utf8"), "kept");
+  assert.equal(engine.created.at(-1)?.volumes[0]?.host.path, path.dirname(note), "the new container mounts the same home");
+  assert.deepEqual(await running(), [agentId, second]);
+});
+
+test("a stop is refused while the instance generates, for another agent's instance, and when its container stays", async () => {
+  hold = deferred<void>();
+  await startRun(second);
+  assert.equal((await stop(second)).statusCode, 409);
+  hold.resolve();
+  await idle();
+  assert.equal((await stop(newInstanceId())).statusCode, 404);
+
+  engine.stuck.add(second);
+  assert.equal((await stop(second)).statusCode, 503);
+  assert.equal((await getRuntime(database.pool, second))?.state, "unknown");
+  engine.stuck.clear();
+  await loop.runtimes.reconcile();
+  assert.equal((await getRuntime(database.pool, second))?.state, "running", "its container still runs");
+  assert.equal((await stop(second)).statusCode, 204, "a repeat stops it");
+  assert.deepEqual(await running(), [agentId]);
+});
+
+test("a start cut off between the create and its answer is reconciled to the one container it made", async () => {
+  assert.deepEqual(await turn(second), []);
+  const row = await getRuntime(database.pool, second);
+  assert.ok(row);
+  await saveRuntime(database.pool, { ...row, state: "starting" });
+  await loop.runtimes.reconcile();
+  assert.equal((await getRuntime(database.pool, second))?.state, "running");
+  assert.equal(engine.containers.filter((container) => container.id === second).length, 1);
+});
+
+test("an exited container does not block its instance", async () => {
+  for (const container of engine.containers) container.state = "Terminated";
+  assert.deepEqual(await turn(second), []);
+  assert.deepEqual(engine.containers.filter((container) => container.id === second).map((container) => container.state), ["Running"]);
+});
+
+test("a machine whose pool cannot be put in place leaves the instance unavailable, its run saying why", async () => {
+  await stop(second);
+  engine.refusePools("the cgroup filesystem is read-only");
+  const errors = await turn(second);
+  assert.match(errors.map((error) => error.message).join("\n"), new RegExp(`resource pool of machine ${machineId} is not in place: .*read-only`));
+  assert.equal(engine.containers.some((container) => container.id === second), false);
+  assert.ok(existsSync(path.join(root, machineId, second)));
+});

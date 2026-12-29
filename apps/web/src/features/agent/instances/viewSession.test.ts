@@ -124,7 +124,7 @@ test("a browser view closed without a code is removed once its instance is liste
   assert.equal(viewSessionBadge(removed).label, "Instance removed");
   const kept = [
     { id: PRIMARY, state: "ready" },
-    { id: SECOND, state: "moving" },
+    { id: SECOND, state: "ready" },
   ];
   assert.equal(
     after(disconnected, listedEvent(kept)),
@@ -169,7 +169,7 @@ test("an explicit pick connects to the picked instance", () => {
 
 /** An instance as the agent's listing holds it. */
 function listing(id: string, ordinal: number, state: "ready" | "removing" = "ready") {
-  return { id, ordinal, state, generating: false };
+  return { id, ordinal, state, running: false, generating: false };
 }
 
 /** The ids of a tab's offered options. */

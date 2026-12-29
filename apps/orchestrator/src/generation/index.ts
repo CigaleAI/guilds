@@ -162,7 +162,7 @@ export class GenerationLoop implements GroupRunner {
     this.credentials = services.credentials;
     this.runtimes = new InstanceRuntimes({ db, sandboxes, generations: this.generations }, timings.idleTimeoutMs);
     this.machines = new AgentMachines({ db, sandboxes, workspaceRoot, generations: this.generations, runtimes: this.runtimes });
-    this.instances = new InstanceLifecycle({ db, machines: this.machines, generations: this.generations });
+    this.instances = new InstanceLifecycle({ db, machines: this.machines, generations: this.generations, runtimes: this.runtimes });
     const { groupRouter } = services;
     this.groupChat = services.groupChat;
     this.groupChat.bind(this);

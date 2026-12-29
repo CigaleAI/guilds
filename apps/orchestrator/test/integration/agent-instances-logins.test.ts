@@ -89,7 +89,7 @@ async function setup(provider: Provider, ownOrg?: string) {
     db: agentMachinesDatabase(database.pool), sandboxes: containers, workspaceRoot: root, generations, runtimes,
   });
   const db = { ...instanceLifecycleDatabase(database.pool), getAgent: (id: string) => getAgent(database.pool, id) };
-  const lifecycle = new InstanceLifecycle({ db, machines, generations });
+  const lifecycle = new InstanceLifecycle({ db, machines, generations, runtimes });
   const home = (id: string) => path.join(root, machineId, id);
   const profile = (id: string) => path.join(home(id), ".browser");
   /** The primary's profile: a cookie file, a running Chrome's lock link, and a nested folder. */

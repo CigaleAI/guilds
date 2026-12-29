@@ -37,3 +37,12 @@ export async function saveRuntime(db: Queryable, runtime: InferSelectModel<typeo
 export async function deleteRuntime(db: Queryable, instanceId: InstanceId): Promise<void> {
   await db.query(`DELETE FROM instance_runtimes WHERE instance_id = $1`, [instanceId]);
 }
+
+/** The ids of the agent's instances that have a container; the others are stopped. */
+export async function listRunningInstances(db: Queryable, agentId: string): Promise<InstanceId[]> {
+  const result = await db.query<Pick<RuntimeRow, "instance_id">>(
+    "SELECT r.instance_id FROM instance_runtimes r JOIN agent_instances i ON i.id = r.instance_id WHERE i.agent_id = $1",
+    [agentId],
+  );
+  return result.rows.map((row) => row.instance_id);
+}

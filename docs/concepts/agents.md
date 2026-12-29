@@ -355,17 +355,20 @@ lists what is missing. One **Save** and
 one **Discard** at the bottom cover every section. Enter in a field
 saves.
 
-**Machine** lists the agent's instances when it has several, or when
-the plan allows more: each one's number, state (**Ready**, **Running**,
-**Setting up**, **Removing**), **Not signed in** for a
-subscription agent's harness, and disk. **Add instance** adds the next
+**Machine** lists the agent's instances: each one's number, state
+(**Stopped**, **Running**, **Generating**, **Setting up**,
+**Removing**), **Not signed in** for a
+subscription agent's harness, and disk. **Stop**, on one that runs and
+does not generate, removes its container: its home stays, and its next
+work starts it again. Where the plan allows more, **Add instance** adds the next
 number, with **Copy logins from instance #1** on by default (the
 browser profile only; each harness signs in on its own). **Remove**,
-on each instance but the first while it is idle, deletes its home; its sessions stay readable. With several instances,
+on each instance but the first while it is idle, deletes its
+home; its sessions stay readable. With several instances,
 **CLI** and **Browser** offer an instance picker, a new **Chat** session
 goes to the first eligible free instance when its message is sent, a
 session's title names its instance after the first (` · #2`), and the
-header reads `2 of 3 running`.
+header reads `2 of 3 generating`.
 
 - **Identity**: the name, the focus, the avatar picker, and **Wake me
   when** under **Group chat**, which shows the focus while it is
@@ -404,7 +407,7 @@ header reads `2 of 3 running`.
 | Rename | refused while the agent generates, or while its guild is being deleted |
 | Delete | refused while the agent generates |
 | Configuration change | affects new runs only |
-| Instances | 1 by default, at most the plan's `maxInstancesPerAgent` and never more than 8; each counts as an agent against the organisation's caps; the first can't be removed; adding or removing one is limited to 10 requests a minute per user |
+| Instances | 1 by default, at most the plan's `maxInstancesPerAgent` and never more than 8; each counts as an agent against the organisation's caps; the first can't be removed; adding, stopping or removing one is limited to 10 requests a minute per user |
 
 ## Reference
 
@@ -566,6 +569,8 @@ prompt, and it is not part of the recipient Choice.
 | `GET /api/agents/:id` | the agent, with `model_source` | 200 | 404 |
 | `PUT /api/agents/:id/config` | saves `config` plus optional `name`, `avatar_shape`, `avatar_color`, `focus`, `wake_triggers`, `machine_id` | 200 | 422 validation; 403 a `keep_tool_result_generations` change from someone not a guild admin; 409 rename while generating or while the guild is being deleted, name taken; a placement refusal; an extension's policy limit |
 | `PUT /api/agents/:id/machine` | changes the agent's machine to `machine_id` ([Machines](machines.md#change-rules)) | 200 | a placement refusal |
+| `GET /api/agents/:id/instances` | the agent's instances, each with its state, logins, disk, whether it is `running`, and whether it generates | 200 | 404 |
+| `POST /api/agents/:id/instances/:instance_id/stop` | stops an instance: its container goes, its home stays | 204 | 404; 409 generating; 503 when its container stays, for a repeat to finish |
 | `DELETE /api/agents/:id` | deletes the agent | 204 | 409 generating; 404 |
 | `GET /api/guilds/:id/embed-status` | each agent's `broken_embeds` | 200 | |
 
@@ -651,7 +656,7 @@ The name may be reused.
 - `apps/orchestrator/src/avatars/`: the default look, the stored shape
   and colour formats, and the renderer
 - `apps/orchestrator/src/agents/service.ts`: create, configure, change
-  machine, and delete
+  machine, stop an instance, and delete
 - `apps/orchestrator/src/http/agent-routes.ts`: agent routes
 - `apps/web/src/features/agent/`: the create dialog, inspector, and
   Settings

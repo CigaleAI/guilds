@@ -83,7 +83,7 @@ export function CapabilitiesFields({
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <CapabilityField
           label="Browser"
-          hint="Browser tab and tools. Uses a browser slot."
+          hint="Browser tab and tools. Runs in each instance's own container."
           icon={Globe}
           checked={form.browser}
           disabled={isBlocked("Browser")}

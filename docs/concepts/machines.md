@@ -136,13 +136,14 @@ stateDiagram-v2
   Running --> Idle: its generation ends, or a tab started it
   Idle --> Running: a generation starts
   Idle --> Idle: operator input in Browser or CLI restarts the timer
-  Idle --> Stopped: 5 minutes idle
+  Idle --> Stopped: 5 minutes idle, or Stop
 ```
 
 The container starts on the instance's first generation, or when the
 operator opens its Browser tab or starts its CLI tab. It stops 5 minutes
 after its last generation ends, or after the last operator input in
-those tabs. Its browser and terminal stop with it. The next work starts a new one
+those tabs, and when the operator clicks **Stop**. Its browser and
+terminal stop with it. The next work starts a new one
 ([Idle timer](#idle-timer)).
 
 So:
@@ -228,7 +229,9 @@ machine."
 In the agent's **Settings**, the **Machine** section holds the picker
 with its planned load bars and **Disk** under it, as in the create
 dialog. Saving another machine moves the agent there: an instance that
-runs moves when it next starts.
+runs moves when it next starts. The agent's
+[instances](agents.md#in-the-app) are listed under it, each with
+**Stop** while it runs.
 
 The **Model** section greys out **Browser** while it is off and the
 machine is below the minimum it would set, with a
@@ -255,6 +258,7 @@ The recipe apply preview has the same picker, and warns the same way
 | Delete | refused while the machine has agents or stores a home, or when it is the last machine |
 | Resize | refused below the minimum of an agent on it; replaces its instances' containers |
 | Idle stop | per instance, 5 minutes after its last generation or tab input |
+| Stop | refused while the instance generates |
 | Change of machine | takes effect at each instance's next start; no home moves |
 
 ## Reference
@@ -299,6 +303,7 @@ holds the homes of the instances made while their agent was on it
 | `PATCH /api/orgs/:id/machines/:machine_id` | owners, admins | the same fields except `execution_target`; omitted fields retain their values |
 | `DELETE /api/orgs/:id/machines/:machine_id` | owners, admins | 204 |
 | `PUT /api/agents/:id/machine` | anyone who sees the guild | `machine_id`; changes the agent's machine and returns the agent |
+| `POST /api/agents/:id/instances/:instance_id/stop` | anyone who sees the guild | stops the instance; 204 |
 
 - Another organisation's id, or an unknown machine, is 404.
 - A write by a member who is neither owner nor admin is 403.

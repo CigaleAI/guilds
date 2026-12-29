@@ -69,7 +69,8 @@ export const machineBoxLabel: Record<MachineBox, string> = {
 };
 
 /** The line every placement shows: what sharing a machine means. */
-export const sharedMachineNote = "Agents on one machine can read each other's files and sessions.";
+export const sharedMachineNote =
+  "Agents on one machine share its CPUs and memory. Each runs in a container of its own, with its own files.";
 
 /** Owners and admins create, resize and delete machines; every member sees them. */
 export function canManageMachines(role: OrgRole): boolean {
@@ -113,15 +114,14 @@ export function machineAgentCount(machine: Pick<Machine, "agents" | "hidden_agen
   return machine.agents.length + machine.hidden_agents;
 }
 
-/** The slots a machine's agents take, one per instance, hidden agents' included. */
-export function machineSlotCount(machine: Pick<Machine, "agents" | "hidden_slots">): number {
-  return machine.agents.reduce(
-    (total, agent) => total + Math.max(1, agent.slots.length),
-    machine.hidden_slots,
-  );
+/** The instances of a machine's agents, hidden agents' included. */
+export function machineInstanceCount(
+  machine: Pick<Machine, "agents" | "hidden_instances">,
+): number {
+  return machine.agents.reduce((total, agent) => total + agent.instances, machine.hidden_instances);
 }
 
-/** How many instances an agent seats: the slots it takes on whichever machine holds it; 1 when none does. */
+/** How many instances an agent seats on whichever machine holds it; 1 when none does. */
 export function agentInstanceCount(
   machines: readonly Pick<Machine, "agents">[],
   agentId: string | undefined,
@@ -129,12 +129,12 @@ export function agentInstanceCount(
   const placed = machines
     .flatMap((machine) => machine.agents)
     .find((agent) => agent.id === agentId);
-  return placed ? Math.max(1, placed.slots.length) : 1;
+  return placed ? placed.instances : 1;
 }
 
 /** `×3` beside an agent with several instances on the machine; null with one. */
-export function machineAgentInstancesLabel(agent: Pick<MachineAgent, "slots">): string | null {
-  return agent.slots.length > 1 ? `×${agent.slots.length}` : null;
+export function machineAgentInstancesLabel(agent: Pick<MachineAgent, "instances">): string | null {
+  return agent.instances > 1 ? `×${agent.instances}` : null;
 }
 
 /** A memory size in MiB, in GiB from 1 GiB up. */
@@ -213,7 +213,7 @@ function scaledSize(size: MachineSize, factor: number): MachineSize {
 
 /**
  * The placement budget of an agent on a machine. An agent already on the machine leaves its
- * minimum out once per slot it takes there, and adds the minimum of the needs it is given here once
+ * minimum out once per instance it has there, and adds the minimum of the needs it is given here once
  * per instance.
  */
 export function placementBudget(
@@ -222,7 +222,7 @@ export function placementBudget(
 ): PlacementBudget {
   const current = machine.agents.find((item) => item.id === agent.id);
   const own = current
-    ? scaledSize(agentMinimum(current), Math.max(1, current.slots.length))
+    ? scaledSize(agentMinimum(current), current.instances)
     : { cpu: 0, memory_mib: 0 };
   const minimum = agentMinimum(agent);
   return {

@@ -71,8 +71,8 @@ export function AgentCli() {
       <div className="grid flex-1 place-items-center p-6">
         <EmptyState
           icon={SquareTerminal}
-          title="Open a terminal on this agent's machine"
-          description={`Starting it wakes the machine, which stays up for five minutes after the last input. The machine is shared with the other agents on it. The shell runs in ${home} with the agent's port block; no secret values reach it.`}
+          title="Open a terminal in this agent's container"
+          description={`Starting it starts the instance, which stays up for five minutes after the last input. The shell runs in ${home} with the agent's port block; no secret values reach it.`}
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
               <InstancePicker instanceId={session.instanceId} options={options} onPick={onPick} />
@@ -91,9 +91,8 @@ export function AgentCli() {
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-7 py-5">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm text-fg-2">
-          Bash in {home}, on the machine the agent shares with the other agents there. It
-          stays up for five minutes after the last input; once it stops, the terminal waits until you
-          restart it. No secret values reach it.
+          Bash in {home}, in the instance's own container. It stays up for five minutes after the
+          last input; once it stops, the terminal waits until you restart it. No secret values reach it.
         </span>
         <span className="flex-1" />
         <InstancePicker instanceId={session.instanceId} options={options} onPick={onPick} />

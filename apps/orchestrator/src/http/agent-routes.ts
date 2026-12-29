@@ -6,6 +6,7 @@ import {
   copyAgentLogins,
   deleteAgent,
   removeAgentInstance,
+  stopAgentInstance,
   listBrokenTaskEmbeds,
   listGuildAgents,
   type AgentRequest,
@@ -190,6 +191,17 @@ export async function registerAgentRoutes(app: RouteApp, deps: RouteDeps): Promi
         browser: request.body.browser,
         harnesses: request.body.harnesses ?? [],
       });
+      return reply.code(204).send();
+    },
+  );
+
+  app.post(
+    "/api/agents/:agent_id/instances/:instance_id/stop",
+    { schema: { params: InstanceParams }, ...limited },
+    async (request, reply) => {
+      const user = await currentUser(db, request, deps);
+      const agent = await requireVisibleAgent(db, request.params.agent_id, user.id);
+      await stopAgentInstance(services, agent, request.params.instance_id);
       return reply.code(204).send();
     },
   );

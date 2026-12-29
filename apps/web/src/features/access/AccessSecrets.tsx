@@ -153,8 +153,7 @@ export function AccessSecrets({ owner }: AccessSecretsProps) {
       <div className="mx-auto flex max-w-240 flex-col gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <p className="min-w-60 flex-1 text-sm text-fg-2">
-            {copy.lead} Values reach the agents' commands; other agents on the same machine can read
-            them.
+            {copy.lead} Values reach the agents' commands.
           </p>
           {secrets.data?.length ? addButton : null}
         </div>

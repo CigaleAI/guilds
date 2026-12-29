@@ -20,7 +20,8 @@ What changes for operators:
 
 - An instance's container stops 5 minutes after its own last work, its
   browser and terminal with it, whatever other agents on the machine
-  do.
+  do. **Stop**, beside each running instance in **Settings › Machine**,
+  stops it at once; its home stays.
 - An instance has a ceiling of 1 CPU and 2 GiB, 2 CPUs and 4 GiB on a
   subscription, never above its machine's size.
 - An agent can change machine while it works. Each instance moves at its
@@ -56,8 +57,12 @@ starts its own.
 | --- | --- |
 | `slots` of an agent in `GET /api/orgs/:id/machines` | `instances`, their number |
 | `hidden_slots` there | `hidden_instances` |
-| An instance's state `moving` | gone |
+| An instance's state `moving` | gone; an instance has `running`, whether its container exists |
 | 409 when an agent that changes machine generates | the change is accepted |
+
+`POST /api/agents/:agent_id/instances/:instance_id/stop` stops an
+instance: 204, 404 for one the agent does not have, 409 while it
+generates, and 503 when its container stays, for a repeat to finish.
 
 **Breaking for extensions** that supply a sandbox provider
 ([Extension points](docs/architecture/extension-points.md)):
@@ -264,7 +269,7 @@ instance's browser logins by default) and **Remove**. **CLI** and
 **Browser** offer an instance picker, a new **Chat** session goes to the
 first eligible free instance when its message is sent, a session's title
 names its instance after the first, and the inspector header reads `2 of 3
-running`. A recipe role may set `instances` (1 to 8): capture writes it,
+generating`. A recipe role may set `instances` (1 to 8): capture writes it,
 validation refuses more than the plan allows, and apply creates the
 instances. Log lines about one instance carry `instance_id`.
 A routine can be pinned to one instance: routine create and update take

@@ -2,6 +2,7 @@ import { resolveTarget } from "../policy/targets.js";
 import { lockAgentPlacement } from "../db/machines.js";
 import type { ActiveGenerations } from "../generation/active-generations.js";
 import { listInstances, type InstanceRow } from "../db/instances.js";
+import { listRunningInstances } from "../db/runtimes.js";
 import type { AddedInstance, InstanceLifecycle, LoginCopy } from "../generation/instance-lifecycle.js";
 import type { DatabaseError } from "pg";
 import type { ArtifactActor } from "../artifacts/types.js";
@@ -75,7 +76,7 @@ export type AgentServices = {
   generation:
     | (Pick<GenerationLoop, "isDeletingGuild" | "isAgentBusy" | "deleteAgent"> & {
         machines: Pick<AgentMachines, "assignMachine" | "agentBrowserChanged">;
-        instances?: Pick<InstanceLifecycle, "add" | "remove" | "copyLogins">;
+        instances?: Pick<InstanceLifecycle, "add" | "remove" | "copyLogins" | "stop">;
         generations?: Pick<ActiveGenerations, "isInstanceBusy">;
       })
     | null;
@@ -560,7 +561,7 @@ export async function moveAgentToMachine(
 }
 
 /** The generation loop's instance lifecycle; refused on a box that cannot add or remove one. */
-function instancesOf(services: AgentServices): Pick<InstanceLifecycle, "add" | "remove" | "copyLogins"> {
+function instancesOf(services: AgentServices): Pick<InstanceLifecycle, "add" | "remove" | "copyLogins" | "stop"> {
   const instances = generationOf(services).instances;
   if (!instances) {
     throw new AgentError(409, "this box cannot add or remove instances");
@@ -568,11 +569,13 @@ function instancesOf(services: AgentServices): Pick<InstanceLifecycle, "add" | "
   return instances;
 }
 
-/** One instance of an agent as its page lists it: its seat, state, logins, disk, and whether it generates. */
+/** One instance of an agent as its page lists it: its seat, state, logins, disk, and whether it runs and generates. */
 export type AgentInstanceView = {
   id: string;
   ordinal: number;
   state: InstanceRow["state"];
+  /** Whether it has a container; false while it is stopped. */
+  running: boolean;
   generating: boolean;
   logins: InstanceRow["harness_logins"];
   workspace_mib: number | null;
@@ -586,10 +589,12 @@ export async function listAgentInstances(
   const limits = await executionLimits(services.policy, agent.org_id);
   const generations = services.generation?.generations ?? null;
   const rows = await listInstances(services.db, agent.id);
+  const running = new Set(await listRunningInstances(services.db, agent.id));
   const instances = rows.map((row) => ({
     id: row.id,
     ordinal: row.ordinal,
     state: row.state,
+    running: running.has(row.id),
     generating: generations?.isInstanceBusy({ agentId: agent.id, instanceId: row.id }) ?? false,
     logins: row.harness_logins,
     workspace_mib: row.workspace_mib,
@@ -619,6 +624,11 @@ export async function addAgentInstance(
 /** Replaces one instance's browser profile with another instance's; harness logins are refused. */
 export async function copyAgentLogins(services: AgentServices, agent: AgentRow, copy: LoginCopy): Promise<void> {
   await instancesOf(services).copyLogins(agent.id, copy);
+}
+
+/** Stops one idle instance of the agent, by id; its home stays, and its next work starts it again. */
+export async function stopAgentInstance(services: AgentServices, agent: AgentRow, instanceId: string): Promise<void> {
+  await instancesOf(services).stop(agent.id, instanceId);
 }
 
 /** Removes one instance of the agent, by id; never the primary. */

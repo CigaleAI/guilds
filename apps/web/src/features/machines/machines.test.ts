@@ -19,7 +19,7 @@ import {
   machineFormErrors,
   machineFormOf,
   machineInputOf,
-  machineSlotCount,
+  machineInstanceCount,
   newMachineForm,
   overcommit,
   placementBudget,
@@ -41,7 +41,7 @@ function machine(patch: Partial<Machine> = {}): Machine {
     planned_mib: 0,
     agents: [],
     hidden_agents: 0,
-    hidden_slots: 0,
+    hidden_instances: 0,
     harnesses: null,
     ...patch,
   };
@@ -54,7 +54,7 @@ const agent = (id: string, browser: boolean, model_source: ModelSource = "key") 
   guild_name: "guild",
   browser,
   model_source,
-  slots: [0],
+  instances: 1,
 });
 
 test("an agent's minimum is the largest of its capabilities' minimums, not their sum", () => {
@@ -118,8 +118,8 @@ test("a placement counts an agent with several instances once per instance", () 
     planned_cpu: 4,
     planned_mib: 4 * 2048,
     agents: [
-      { ...agent("a", true), slots: [0, 1] },
-      { ...agent("b", true), slots: [2, 3] },
+      { ...agent("a", true), instances: 2 },
+      { ...agent("b", true), instances: 2 },
     ],
   });
   const edited = placementBudget(host, {
@@ -142,10 +142,10 @@ test("a placement counts an agent with several instances once per instance", () 
   assert.deepEqual(moved.minimum, agentMinimums.browser, "the fit is per instance");
 });
 
-test("an agent's instance count is the slots it takes on its machine, 1 when not placed", () => {
+test("an agent's instance count is those it has on its machine, 1 when not placed", () => {
   const machines = [
     machine({ agents: [agent("b", false)] }),
-    machine({ id: "mach_2", agents: [{ ...agent("a", false), slots: [0, 3, 4] }] }),
+    machine({ id: "mach_2", agents: [{ ...agent("a", false), instances: 3 }] }),
   ];
   assert.equal(agentInstanceCount(machines, "a"), 3);
   assert.equal(agentInstanceCount(machines, "b"), 1);
@@ -172,21 +172,20 @@ test("a machine's agent count includes those of guilds the viewer cannot see", (
   assert.equal(machineAgentCount(machine()), 0);
 });
 
-test("a machine's slots count each instance, hidden agents' slots included", () => {
-  const three = { ...agent("a", false), slots: [0, 2, 5] };
+test("a machine counts each instance, hidden agents' included", () => {
+  const three = { ...agent("a", false), instances: 3 };
   assert.equal(
-    machineSlotCount(
-      machine({ agents: [three, agent("b", false)], hidden_agents: 2, hidden_slots: 3 }),
+    machineInstanceCount(
+      machine({ agents: [three, agent("b", false)], hidden_agents: 2, hidden_instances: 3 }),
     ),
     7,
   );
-  assert.equal(machineSlotCount(machine({ agents: [{ ...agent("c", false), slots: [] }] })), 1);
-  assert.equal(machineSlotCount(machine()), 0);
+  assert.equal(machineInstanceCount(machine()), 0);
 });
 
 test("an agent with several instances on a machine shows their count", () => {
-  assert.equal(machineAgentInstancesLabel({ slots: [0, 2, 5] }), "×3");
-  assert.equal(machineAgentInstancesLabel({ slots: [4] }), null);
+  assert.equal(machineAgentInstancesLabel({ instances: 3 }), "×3");
+  assert.equal(machineAgentInstancesLabel({ instances: 1 }), null);
 });
 
 test("the chosen machine, or the only one", () => {

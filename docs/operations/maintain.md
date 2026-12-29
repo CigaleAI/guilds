@@ -100,7 +100,8 @@ listens ([Orchestrator](../architecture/orchestrator.md)).
 ## Move running instances to another network
 
 An instance's container stays on the Docker network it was created on. It
-moves when it is next created: after 5 idle minutes. To move every instance at once after the sandboxes' network
+moves when it is next created: after 5 idle minutes, or after a
+**Stop**. To move every instance at once after the sandboxes' network
 changed, remove the containers. This ends what agents are doing in them.
 Their homes stay, and an instance's next work starts a new container:
 

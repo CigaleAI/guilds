@@ -20,16 +20,17 @@ export function nextOrdinal(
 }
 
 /** What an instance's row says it is doing. */
-export function instanceStatus(instance: Pick<AgentInstance, "state" | "generating">): string {
+export function instanceStatus(
+  instance: Pick<AgentInstance, "state" | "running" | "generating">,
+): string {
   switch (instance.state) {
     case "provisioning":
       return "Setting up";
-    case "moving":
-      return "Moving";
     case "removing":
       return "Removing";
     case "ready":
-      return instance.generating ? "Running" : "Ready";
+      if (instance.generating) return "Generating";
+      return instance.running ? "Running" : "Stopped";
   }
 }
 
@@ -80,12 +81,12 @@ export function instanceRunningRunId(
   return runs.find((run) => run.generating && (run.instance_id ?? run.agent_id) === instanceId)?.id;
 }
 
-/** `2 of 3 running` on an agent with several instances; null with one. */
+/** `2 of 3 generating` on an agent with several instances; null with one. */
 export function runningSummary(
   instances: readonly Pick<AgentInstance, "generating">[],
 ): string | null {
   if (instances.length < 2) return null;
-  return `${instances.filter((instance) => instance.generating).length} of ${instances.length} running`;
+  return `${instances.filter((instance) => instance.generating).length} of ${instances.length} generating`;
 }
 
 /**
@@ -112,7 +113,7 @@ export type InstanceOption = { value: string; label: string; description?: strin
  * two are ready, so no picker shows.
  */
 export function instanceOptions(
-  instances: readonly Pick<AgentInstance, "id" | "ordinal" | "state" | "generating">[],
+  instances: readonly Pick<AgentInstance, "id" | "ordinal" | "state" | "running" | "generating">[],
 ): InstanceOption[] {
   const each = readyInstanceOptions(instances);
   return each.length < 2 ? [] : each;
@@ -120,7 +121,7 @@ export function instanceOptions(
 
 /** An option for each ready instance, however many there are. */
 export function readyInstanceOptions(
-  instances: readonly Pick<AgentInstance, "id" | "ordinal" | "state" | "generating">[],
+  instances: readonly Pick<AgentInstance, "id" | "ordinal" | "state" | "running" | "generating">[],
 ): InstanceOption[] {
   return instances
     .filter((instance) => instance.state === "ready")

@@ -67,7 +67,7 @@ async function setup(remote: boolean, place: { orgId: string; guildId: string } 
     db: agentMachinesDatabase(database.pool), sandboxes: containers, workspaceRoot: root, generations, runtimes,
   });
   const db = { ...instanceLifecycleDatabase(database.pool), getAgent: (id: string) => getAgent(database.pool, id) };
-  const lifecycle = new InstanceLifecycle({ db, machines, generations });
+  const lifecycle = new InstanceLifecycle({ db, machines, generations, runtimes });
   const home = (id: string) => path.join(root, machineId, id);
   /** Starts the container of one instance of the agent. */
   const start = async (instanceId: InstanceId): Promise<void> => {

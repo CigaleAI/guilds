@@ -96,7 +96,7 @@ type MachineDialogProps = {
   onClose: () => void;
 };
 
-/** Adds a machine, or renames, resizes and re-caps one; a new tier or size restarts it once idle. */
+/** Adds a machine, or renames, resizes and re-caps one; a new tier or size restarts its instances once idle. */
 export function MachineDialog({ machine, onClose }: MachineDialogProps) {
   const { org } = useIdentity();
   const { form, set, errors, submit, pending, blocked, failure } = useMachineSubmit(
@@ -113,7 +113,7 @@ export function MachineDialog({ machine, onClose }: MachineDialogProps) {
             title={machine ? `Edit ${machine.name}` : "Add a machine"}
             description={
               machine
-                ? "A new tier or size restarts the machine once none of its agents is generating."
+                ? "A new tier or size restarts each running instance on the machine once it is not generating."
                 : `A new machine for ${org.name}'s agents.`
             }
           />

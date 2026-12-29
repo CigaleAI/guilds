@@ -23,7 +23,7 @@ import {
   machineAgentInstancesLabel,
   machineBoxLabel,
   machineSizeLabel,
-  machineSlotCount,
+  machineInstanceCount,
   sharedMachineNote,
   sizingNote,
 } from "./machines";
@@ -53,8 +53,7 @@ export function MachinesTab() {
           <h2 className="type-label text-muted">Machines</h2>
           <div className="flex flex-wrap items-start gap-3">
             <p className="min-w-60 flex-1 text-sm text-fg-2">
-              Every agent runs on one of {org.name}'s machines, and shares its CPU, memory and disk
-              with the other agents there. {sharedMachineNote}
+              Every agent runs on one of {org.name}'s machines. {sharedMachineNote}
               {manager ? null : " Owners and admins add, resize and delete machines."}
             </p>
             {machines.data?.length ? addButton : null}
@@ -197,15 +196,15 @@ type MachineAgentsProps = { machine: Machine };
 
 /**
  * The agents on a machine the viewer can see, then how many sit in guilds they cannot, under the
- * slots they take, one per instance.
+ * instances they have.
  */
 function MachineAgents({ machine }: MachineAgentsProps) {
   const hidden = machine.hidden_agents;
-  const slots = machineSlotCount(machine);
+  const instances = machineInstanceCount(machine);
   return (
     <section aria-label="Agents" className="flex flex-col gap-1.5">
       <h3 className="type-label text-muted">
-        Agents · {slots} {slots === 1 ? "slot" : "slots"}
+        Agents · {instances} {instances === 1 ? "instance" : "instances"}
       </h3>
       {machine.agents.length ? (
         <ul className="flex flex-col overflow-hidden rounded-lg bg-paper">
@@ -241,7 +240,7 @@ function MachineAgentRow({ agent }: MachineAgentRowProps) {
         {agent.name}
       </Link>
       {instances ? (
-        <span className="font-mono text-xs text-muted" title={`${agent.slots.length} instances`}>
+        <span className="font-mono text-xs text-muted" title={`${agent.instances} instances`}>
           {instances}
         </span>
       ) : null}

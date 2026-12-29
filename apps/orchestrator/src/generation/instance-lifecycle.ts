@@ -1,5 +1,5 @@
 /**
- * Adding and removing an agent's instances, each under the agent's exclusive lifecycle lock, and
+ * Adding, stopping and removing an agent's instances, each under the agent's exclusive lifecycle lock, and
  * finishing at boot what a restart cut off. An added instance is `provisioning` until its home is
  * made; a removed one is `removing` from the moment its runs are detached until its row goes.
  */
@@ -19,6 +19,7 @@ import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import type { ActiveGenerations } from "./active-generations.js";
 import { logOperationFailure, RunRequestError, type OperationFailure } from "./errors.js";
 import type { AgentMachines } from "./machines.js";
+import type { InstanceRuntimes } from "./runtimes.js";
 
 /** What a run whose instance was removed answers to Resume, a message, a wake-up, or a turn's diff. */
 export const INSTANCE_REMOVED = "this run's instance was removed";
@@ -50,6 +51,7 @@ export type InstanceLifecycleServices = {
   db: InstanceLifecycleDatabase;
   machines: Pick<AgentMachines, "prepareInstanceHome" | "removeInstanceHome" | "copyBrowserProfile">;
   generations: ActiveGenerations;
+  runtimes: Pick<InstanceRuntimes, "stop">;
 };
 
 const ADD_REFUSALS = {
@@ -208,9 +210,33 @@ export class InstanceLifecycle {
   }
 
   /**
+   * Stops an idle instance: its container is removed, its home kept, and its next work starts it
+   * again. A stop that does not go through is 503, for a repeat to finish.
+   */
+  async stop(agentId: string, instanceId: string): Promise<void> {
+    const { db, generations, runtimes } = this.services;
+    await generations.withLifecycle(agentId, "exclusive", async () => {
+      const instance = await db.getInstance(agentId, instanceId);
+      if (instance === null) {
+        throw new RunRequestError(404, "instance not found");
+      }
+      generations.holdInstance(instance.id);
+      try {
+        const failure = await runtimes.stop({ agentId, instanceId: instance.id, machineId: instance.machine_id });
+        if (failure !== null) {
+          logOperationFailure(failure);
+          throw new RunRequestError(503, "the instance did not stop; try again");
+        }
+      } finally {
+        generations.releaseInstance(instance.id);
+      }
+    });
+  }
+
+  /**
    * Removes an idle instance other than the primary, one left `provisioning` by a failed add
-   * included: held, its runs detached and its routines paused in one transaction, then stopped, its home removed, then its row. A
-   * stop that does not go through, or a home that is not removed, is 503, the instance left `removing`
+   * included: held, its runs detached and its routines paused in one transaction, then stopped, its
+   * home removed, then its row. A stop that does not go through, or a home that is not removed, is 503, the instance left `removing`
    * with its row: a repeat or the next boot retries the removal, and nothing else does.
    * A repeat after the row went is 404.
    */

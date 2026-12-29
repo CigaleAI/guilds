@@ -25,7 +25,7 @@ const machine: Machine = {
   planned_mib: 0,
   agents: [],
   hidden_agents: 0,
-  hidden_slots: 0,
+  hidden_instances: 0,
   harnesses: ["codex"],
 };
 
