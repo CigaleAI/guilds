@@ -2,8 +2,9 @@
 JSON object over HTTP, which is all agent-browser-start asks of noVNC, the relay and Chrome.
 Usage: serve.py <port> [the component's own arguments, kept for its command line].
 It writes its pid to $STUB_STATE/server.<port> once it listens.
-With STUB_TERM_SECONDS set, it takes that long to exit on TERM, as Chrome does, then writes to
-$STUB_STATE/closed.<port> how many of the stub displays still run.
+With STUB_TERM_SECONDS set, it takes that long to exit on TERM or INT, as Chrome does. On INT, which
+closes Chrome with its profile written, it then writes to $STUB_STATE/closed.<port> how many of the
+stub displays still run.
 With STUB_CONNECTIONS_FILE set, it appends one line to that file per accepted connection."""
 
 import glob
@@ -30,11 +31,16 @@ def running_displays():
 if os.environ.get("STUB_TERM_SECONDS"):
     def exit_slowly(_signal, _frame):
         time.sleep(float(os.environ["STUB_TERM_SECONDS"]))
+        sys.exit(0)
+
+    def close(_signal, _frame):
+        time.sleep(float(os.environ["STUB_TERM_SECONDS"]))
         with open(f"{os.environ['STUB_STATE']}/closed.{sys.argv[1]}", "w") as closed:
             closed.write(str(len(running_displays())))
         sys.exit(0)
 
     signal.signal(signal.SIGTERM, exit_slowly)
+    signal.signal(signal.SIGINT, close)
 
 
 def answer(connection):

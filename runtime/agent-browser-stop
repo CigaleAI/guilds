@@ -3,9 +3,9 @@
 #
 # Ends the browser that agent-browser-start started for the container's agent instance, before the
 # container goes. Chrome is asked to close first, its display still up, so it writes the cookies and
-# logins it holds in memory to the profile; the rest of the browser's processes end after it. It
-# takes 13 seconds at most: 5 for a start under way to end, 5 for Chrome to close, and 3 for the
-# rest. Without a browser it does nothing.
+# logins it holds in memory to the profile. That is SIGINT: on SIGTERM it ends without writing them.
+# The rest of the browser's processes end after it. It takes 13 seconds at most: 5 for a start under
+# way to end, 5 for Chrome to close, and 3 for the rest. Without a browser it does nothing.
 set -euo pipefail
 source "${BASH_SOURCE[0]%/*}/../lib/guilds/agent-lib.sh"
 
@@ -39,7 +39,7 @@ group="$(cat "$PID_FILE")"
 chrome="$(chrome_of "$group")"
 if [ -n "$chrome" ]; then
   # Unquoted: one argument for each pid.
-  kill -TERM $chrome 2>/dev/null || true
+  kill -INT $chrome 2>/dev/null || true
   wait_until 50 chrome_closed "$group" || echo "Chrome did not close in time" >&2
 fi
 end_group_in_file "$PID_FILE"
