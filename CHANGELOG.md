@@ -73,6 +73,7 @@ of its own ([The install](docs/concepts/machines.md#the-install)).
 | --- | --- |
 | `slots` of an agent in `GET /api/orgs/:id/machines` | `instances`, their number |
 | `hidden_slots` there | `hidden_instances` |
+| `machine` in `GET /api/agents/:id/usage`, the machine the agent is on | the machine that stores its home, `home_machine_id` of the agent |
 | An instance's state `moving` | gone; an instance has `running`, whether its container exists |
 | 409 when an agent that changes machine generates | the change is accepted |
 

@@ -566,7 +566,7 @@ prompt, and it is not part of the recipient Choice.
 | --- | --- | --- | --- |
 | `GET /api/guilds/:id/agents` | lists the guild's agents with their busy state and `model_source` (`key` or `subscription`) | 200 | |
 | `POST /api/guilds/:id/agents` | creates an agent from `name`, `config`, and optional `focus`, `wake_triggers`, `avatar_shape`, `avatar_color`, `machine_id` | 201 | 422 validation or model not connected; 403 a `keep_tool_result_generations` of its own from someone not a guild admin; 409 guild being deleted, `this guild is limited to N agents`, name taken, or an operator of that name; a placement refusal; an extension's policy limit |
-| `GET /api/agents/:id` | the agent, with `model_source` | 200 | 404 |
+| `GET /api/agents/:id` | the agent, with `model_source`, its `machine_id`, and `home_machine_id`, the machine its home is stored under | 200 | 404 |
 | `PUT /api/agents/:id/config` | saves `config` plus optional `name`, `avatar_shape`, `avatar_color`, `focus`, `wake_triggers`, `machine_id` | 200 | 422 validation; 403 a `keep_tool_result_generations` change from someone not a guild admin; 409 rename while generating or while the guild is being deleted, name taken; a placement refusal; an extension's policy limit |
 | `PUT /api/agents/:id/machine` | changes the agent's machine to `machine_id` ([Machines](machines.md#change-rules)) | 200 | a placement refusal |
 | `GET /api/agents/:id/instances` | the agent's instances, each with its state, logins, disk, whether it is `running`, and whether it generates | 200 | 404 |
