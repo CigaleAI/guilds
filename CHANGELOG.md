@@ -8,6 +8,11 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Fixed.** The diff of a turn that ran on an agent's second instance is
+read from that instance's home, where the turn worked. It was looked up
+in the primary's home and not found. A run whose instance was removed
+answers 409 `this run's instance was removed`.
+
 **Fixed.** A generation on a second instance makes that instance's home
 when it is missing, not the primary's, and the platform's own commands
 for the run start in that home.

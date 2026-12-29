@@ -38,6 +38,7 @@ import type { ActiveGenerations } from "./active-generations.js";
 import { RunRequestError } from "./errors.js";
 import type { RunEventBus, RunGeneration } from "./events.js";
 import { harnessTurnCallId, type SubscriptionGeneration } from "./harness-loop.js";
+import { INSTANCE_REMOVED } from "./instance-lifecycle.js";
 import type { AgentMachines } from "./machines.js";
 import type { GenerationTools } from "./tool-calls.js";
 import { maintenanceRun } from "./workspace.js";
@@ -294,7 +295,8 @@ export class CodingRuns {
 
   /**
    * The diff one subscription turn of a run, `callId`, made in one repository, between the
-   * turn's start and end checkpoints, from the agent's machine (woken as the CLI tab wakes it),
+   * turn's start and end checkpoints, from the home of the run's instance on the agent's machine
+   * (woken as the CLI tab wakes it),
    * at most 256 KiB and redacted.
    */
   async turnDiff(runId: string, callId: string, repository: string): Promise<CodeDiff> {
@@ -365,15 +367,21 @@ export class CodingRuns {
     }
   }
 
-  /** The run's agent, refused while its guild is being deleted, and its machine, woken. */
+  /**
+   * The run's agent as the instance the run works from, refused while its guild is being deleted
+   * and once that instance is removed, and its machine, woken.
+   */
   private async runAgent(runId: string): Promise<{ agent: AgentRow; sandbox: SandboxHandle }> {
     const { db, generations, machines } = this.services;
     const run = await db.getRun(runId);
     if (run === null) {
       throw new RunRequestError(404, "run not found");
     }
-    const agent = await generations.runnableAgent(run.agent_id);
-    return { agent, sandbox: await machines.wakeSandbox(run.agent_id) };
+    if (run.instance_id === null) {
+      throw new RunRequestError(409, INSTANCE_REMOVED);
+    }
+    const agent = await generations.runnableAgent(run.agent_id, run.instance_id);
+    return { agent, sandbox: await machines.wakeSandbox(run.agent_id, run.instance_id) };
   }
 
   /**

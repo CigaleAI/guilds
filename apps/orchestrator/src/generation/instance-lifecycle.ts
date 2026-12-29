@@ -21,7 +21,7 @@ import type { ActiveGenerations } from "./active-generations.js";
 import { logOperationFailure, RunRequestError, type OperationFailure } from "./errors.js";
 import type { AgentMachines } from "./machines.js";
 
-/** What a run whose instance was removed answers to Resume, a message, or a wake-up. */
+/** What a run whose instance was removed answers to Resume, a message, a wake-up, or a turn's diff. */
 export const INSTANCE_REMOVED = "this run's instance was removed";
 
 /** The db/ functions instance lifecycle runs through. */
