@@ -225,7 +225,11 @@ The sandbox profile is the `opensandbox-config` in
 `docker-compose.yml`:
 
 - the Docker runtime on bridge networking, with
-  `opensandbox/execd:v1.1.0` as the command daemon
+  `opensandbox/execd:v1.1.0` as the command daemon. The daemon listens
+  on container port 44772, published on a port of every host address
+  the engine picks. It answers 401 to a request without its
+  container's token
+  ([The command daemon](orchestrator.md#the-command-daemon))
 - host mounts limited to `STATE_ROOT/workspaces`
   (`allowed_host_paths`)
 - one sandbox and one persistent directory per machine, one home per
@@ -307,6 +311,11 @@ commands there as root. Agents on one machine can read each other's
 homes, git tokens, Chrome sessions, and the environment of a command
 running at the same moment. A machine never spans organisations
 ([SEC-24](security-register.md#sec-24--agents-on-one-machine-can-read-each-others-homes-tokens-and-sessions)).
+
+Containers on the Docker bridge reach each other's addresses. A
+container's command daemon refuses its neighbours. Its agents' noVNC
+and DevTools relay ports do not
+([SEC-113](security-register.md#sec-113--a-sandbox-can-drive-the-browsers-of-another-sandbox-on-its-bridge)).
 
 The machine's container may stop after 5 idle minutes with no agent
 on it generating. It is recreated on the next generation of one of

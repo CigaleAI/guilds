@@ -10,6 +10,8 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-113](#sec-113--a-sandbox-can-drive-the-browsers-of-another-sandbox-on-its-bridge) | A sandbox can drive the browsers of another sandbox on its bridge | Open |
+| [SEC-112](#sec-112--a-sandbox-could-run-commands-in-another-sandbox-through-its-command-daemon) | A sandbox could run commands in another sandbox through its command daemon | Fixed 2026-12-29 |
 | [SEC-101](#sec-101--the-builders-workspace-search-returned-unredacted-connector-output-and-errors) | The Builder's workspace search returned unredacted connector output and errors | Fixed 2026-12-26 |
 | [SEC-100](#sec-100--a-state-hooks-failure-text-entered-state-and-the-logs-and-its-value-kept-a-renewed-credential) | A State hook's failure text entered State and the logs, and its value kept a renewed credential | Fixed 2026-12-26 |
 | [SEC-99](#sec-99--a-failed-connector-calls-raw-exception-was-logged) | A failed connector call's raw exception was logged | Fixed 2026-12-26 |
@@ -101,6 +103,69 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-113 — A sandbox can drive the browsers of another sandbox on its bridge
+
+**Status:** open.
+
+**Found:** 2026-12-29, checking what a sandbox reaches once the command
+daemon requires a token (SEC-112).
+
+**Where:** `runtime/agent-browser-start`, which starts each agent's
+noVNC (`guilds-websockify`) and DevTools relay on every address of its
+container, and the Docker bridge the containers share.
+
+**Exposure:** neither port asks for a credential. A process in one
+sandbox that connects to a neighbour's bridge address reads and drives
+the Chrome of any agent there whose browser is up, through its desktop
+or DevTools: its pages, cookies, and logins, and the files Chrome opens,
+which it opens as root. The containers of every organisation on a host
+share the bridge.
+
+**Control in place:** the ports are not published on the host. Through
+the daemon's proxy they require the container's token. The terminal's
+path holds a secret.
+
+**Fix to make:** listen on the container's loopback, where the daemon's
+proxy reaches them, or drop traffic between containers on the bridge.
+
+## SEC-112 — A sandbox could run commands in another sandbox through its command daemon
+
+**Status:** fixed 2026-12-29.
+
+**Found:** 2026-12-29, testing what one sandbox reaches in another. No
+use of it is known.
+
+**Where:** `execd`, the command daemon in every container, on container
+port 44772, which the sandbox server publishes on a port of every host
+address, and `RunSandboxes.ensure` in
+`apps/orchestrator/src/sandbox/index.ts`.
+
+**Exposure:** the daemon took commands from anyone. A process in one
+sandbox that connected to a neighbour's published port on the host, or
+to port 44772 at its bridge address, ran commands as root in it,
+whatever organisation it belonged to, and so read its agents' homes,
+tokens, and logins. Refusing traffic between containers did not close
+the published port. Whoever else reached that port on the host's
+addresses could do the same.
+
+**Fix:** a container is created with a token its daemon requires on
+every request, proxied ports included, and answers 401 without. The
+token is an HMAC of the machine's id under the sandbox server's API key,
+which no container holds, so one container's token opens no other. The
+orchestrator replaces a container without its token at the next ensure
+([The command daemon](orchestrator.md#the-command-daemon)). Container
+port 8080, which nothing used, is no longer published.
+
+**Residual risk:** the daemon's port is still published on every host
+address, behind the token. A container created before the upgrade stays
+open until it stops or is replaced. A process in a container reads that
+container's token, which stays the same for the machine until the API
+key changes, and a token an agent prints is not redacted from its
+transcript: whoever learns it and reaches the port runs commands on that
+machine. An API key short enough to guess can be searched for from a
+token; `./setup.sh` generates a random one. Other ports of a container
+still answer its neighbours on the bridge (SEC-113).
 
 ## SEC-101 — The Builder's workspace search returned unredacted connector output and errors
 
@@ -884,7 +949,10 @@ release replaces the chain whole and checks, from a container on the
 bridge, that the MCP listener answers and that port 80 and the
 metadata server do not; it prints the rules when a check fails.
 
-**Residual risk:** sandboxes on `docker0` reach each other. A sandbox
+**Residual risk:** sandboxes on `docker0` reach each other's addresses
+and every port that listens there. The command daemon among them
+refuses a neighbour since 2026-12-29 (SEC-112); an agent's noVNC and
+DevTools relay do not (SEC-113). A sandbox
 still reaches metadata DNS and the internet. The VM service account's
 credentials were within a sandbox's reach until the fix; rotating the
 secrets it reads is the operator's decision.
@@ -2795,8 +2863,9 @@ them there. A guild is not a boundary on a machine. A steered agent
 
 **Control in place:** a machine never spans organisations: its
 container and its host directory are its organisation's alone.
-Secrets are never in the container's environment. They reach a
-command only through that command's environment, so another agent
+Secrets are never in the container's environment, which holds one
+credential, the container's own command daemon token (SEC-112). They
+reach a command only through that command's environment, so another agent
 sees them only while such a command runs. The CLI tab's shell
 carries no secret values. Owners and admins create the machines,
 and whoever places an agent picks its machine: an agent whose data

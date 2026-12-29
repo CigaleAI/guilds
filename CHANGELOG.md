@@ -8,6 +8,18 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Fixed.** A sandbox can no longer run commands in another one through
+its command daemon
+([SEC-112](docs/architecture/security-register.md#sec-112--a-sandbox-could-run-commands-in-another-sandbox-through-its-command-daemon)).
+Each machine's daemon requires a token of its own, which the
+orchestrator derives from `OPENSANDBOX_API_KEY` and the machine's id.
+A container created before the upgrade is replaced when work next starts
+on its machine with none under way; homes stay, and processes left
+running in the container end. The same happens after
+`OPENSANDBOX_API_KEY` changes. **Breaking for extensions** whose
+sandbox provider calls a container's daemon or ports itself: send the
+headers `novncTarget`, `cdpTarget` and `cliTarget` return.
+
 **Changed.** The OpenSandbox server is built from its pinned commit with
 `scripts/opensandbox-server.patch` applied, and its image tag names both.
 The update commands build it and recreate the server. A create request

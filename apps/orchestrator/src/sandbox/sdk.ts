@@ -26,6 +26,8 @@ export type ConnectionConfig = {
   requestTimeoutSeconds: number;
   useServerProxy: boolean;
   disableMetrics: boolean;
+  /** What every request adds, those the sandbox server passes on to a sandbox included. */
+  headers?: Record<string, string>;
 };
 
 /** A moment as the SDK reports it: a date, its text, or milliseconds since the epoch. */
@@ -511,7 +513,8 @@ function wrapFiles(files: SandboxFiles): SandboxFiles {
   return wrapped;
 }
 
-function wrapHandle(sandbox: RawSandboxHandle): SandboxHandle {
+/** The SDK's sandbox as the application holds it; a request to its endpoints carries its connection's headers. */
+function wrapHandle(sandbox: RawSandboxHandle, connection: ConnectionConfig | undefined): SandboxHandle {
   const handle: SandboxHandle = {
     id: sandbox.id,
     commands: wrapCommands(sandbox.commands),
@@ -522,7 +525,7 @@ function wrapHandle(sandbox: RawSandboxHandle): SandboxHandle {
   if (sandbox.getEndpoint) {
     handle.getEndpoint = async (port: number) => {
       const endpoint = await sandbox.getEndpoint!(port);
-      const headers = () => ({ ...(endpoint.headers ?? {}) });
+      const headers = () => ({ ...connection?.headers, ...endpoint.headers });
       return {
         ...endpoint,
         build_request_headers: headers,
@@ -593,7 +596,7 @@ export function wrapOpenSandbox(raw: SandboxSdk): OpenSandboxModule {
           connectionConfig: connectionOf(options),
         });
         assertSandbox(created);
-        return wrapHandle(created);
+        return wrapHandle(created, connectionOf(options));
       },
       async connect(id: string, options: SandboxConnectOptions) {
         const connected = await raw.Sandbox.connect({
@@ -601,7 +604,7 @@ export function wrapOpenSandbox(raw: SandboxSdk): OpenSandboxModule {
           connectionConfig: connectionOf(options),
         });
         assertSandbox(connected);
-        return wrapHandle(connected);
+        return wrapHandle(connected, connectionOf(options));
       },
     },
   };
