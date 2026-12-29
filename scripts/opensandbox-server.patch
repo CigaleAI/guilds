@@ -1,36 +1,41 @@
 diff --git a/server/opensandbox_server/extensions/__init__.py b/server/opensandbox_server/extensions/__init__.py
-index ef0e75b7..602fc60d 100644
+index ef0e75b7..3e46c845 100644
 --- a/server/opensandbox_server/extensions/__init__.py
 +++ b/server/opensandbox_server/extensions/__init__.py
-@@ -25,9 +25,13 @@ from opensandbox_server.extensions.keys import (
-     ACCESS_RENEW_EXTEND_SECONDS_KEY,
-     ACCESS_RENEW_EXTEND_SECONDS_METADATA_KEY,
-     BOOTSTRAP_EXECD_ISOLATION_KEY,
-+    CGROUP_PARENT_KEY,
-+    CGROUP_PARENT_PATTERN,
+@@ -28,6 +28,14 @@ from opensandbox_server.extensions.keys import (
      EXTENSIONS_ANNOTATION_PREFIX,
      ANNOTATION_METADATA_PREFIX,
      ISOLATION_UPPER_MOUNT_PATH,
++    RESOURCE_POOL_CPU_MILLIS_KEY,
++    RESOURCE_POOL_KEY,
++    RESOURCE_POOL_LIMIT_PATTERNS,
++    RESOURCE_POOL_MEMORY_MIB_KEY,
++    RESOURCE_POOL_PATTERN,
++    RESOURCE_POOL_PIDS_KEY,
 +    SANDBOX_ID_KEY,
 +    SANDBOX_ID_PATTERN,
  )
  from opensandbox_server.extensions.validation import (
      ACCESS_RENEW_EXTEND_SECONDS_MAX,
-@@ -47,5 +51,9 @@ __all__ = [
+@@ -47,5 +55,13 @@ __all__ = [
      "EXTENSIONS_ANNOTATION_PREFIX",
      "ANNOTATION_METADATA_PREFIX",
      "BOOTSTRAP_EXECD_ISOLATION_KEY",
-+    "CGROUP_PARENT_KEY",
-+    "CGROUP_PARENT_PATTERN",
++    "RESOURCE_POOL_CPU_MILLIS_KEY",
++    "RESOURCE_POOL_KEY",
++    "RESOURCE_POOL_LIMIT_PATTERNS",
++    "RESOURCE_POOL_MEMORY_MIB_KEY",
++    "RESOURCE_POOL_PATTERN",
++    "RESOURCE_POOL_PIDS_KEY",
 +    "SANDBOX_ID_KEY",
 +    "SANDBOX_ID_PATTERN",
      "ISOLATION_UPPER_MOUNT_PATH",
  ]
 diff --git a/server/opensandbox_server/extensions/keys.py b/server/opensandbox_server/extensions/keys.py
-index 579a062a..24e31d74 100644
+index 579a062a..21728482 100644
 --- a/server/opensandbox_server/extensions/keys.py
 +++ b/server/opensandbox_server/extensions/keys.py
-@@ -31,4 +31,12 @@ ISOLATION_UPPER_MOUNT_PATH = "/var/lib/execd/isolation"
+@@ -31,4 +31,21 @@ ISOLATION_UPPER_MOUNT_PATH = "/var/lib/execd/isolation"
  # User-specified extension keys starting with EXTENSIONS_ANNOTATION_PREFIX
  # are automatically propagated to Pod annotations with ANNOTATION_METADATA_PREFIX
  EXTENSIONS_ANNOTATION_PREFIX = "opensandbox.extensions."
@@ -41,10 +46,19 @@ index 579a062a..24e31d74 100644
 +# engine refuses a second one.
 +SANDBOX_ID_KEY = "opensandbox.extensions.sandbox-id"
 +SANDBOX_ID_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}"
-+# Docker runtime: the cgroup the container is created under, one level below the root: a systemd
-+# slice (name.slice) or a cgroupfs path (/name). A "-" in a slice's name nests it, so none is taken.
-+CGROUP_PARENT_KEY = "opensandbox.extensions.cgroup-parent"
-+CGROUP_PARENT_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_]{0,63}\.slice|/[A-Za-z0-9][A-Za-z0-9_]{0,63}"
++# Docker runtime: the resource pool the container is created in, a cgroup that caps its containers
++# together, and the pool's limits, which come all together or not at all. The kernel takes no CPU
++# quota under 1 ms in 100, 10 millis.
++RESOURCE_POOL_KEY = "opensandbox.extensions.resource-pool"
++RESOURCE_POOL_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_]{0,63}"
++RESOURCE_POOL_MEMORY_MIB_KEY = "opensandbox.extensions.resource-pool-memory-mib"
++RESOURCE_POOL_CPU_MILLIS_KEY = "opensandbox.extensions.resource-pool-cpu-millis"
++RESOURCE_POOL_PIDS_KEY = "opensandbox.extensions.resource-pool-pids"
++RESOURCE_POOL_LIMIT_PATTERNS = {
++    RESOURCE_POOL_MEMORY_MIB_KEY: r"[1-9][0-9]{0,8}",
++    RESOURCE_POOL_CPU_MILLIS_KEY: r"[1-9][0-9]{1,8}",
++    RESOURCE_POOL_PIDS_KEY: r"[1-9][0-9]{0,6}",
++}
 diff --git a/server/opensandbox_server/services/docker/container_ops.py b/server/opensandbox_server/services/docker/container_ops.py
 index a4ce4eb1..621318ca 100644
 --- a/server/opensandbox_server/services/docker/container_ops.py
@@ -76,7 +90,7 @@ index a4ce4eb1..621318ca 100644
                  status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                  detail={
 diff --git a/server/opensandbox_server/services/docker/docker_service.py b/server/opensandbox_server/services/docker/docker_service.py
-index d9c91e4e..a14e4fd5 100644
+index d9c91e4e..5510a3f7 100644
 --- a/server/opensandbox_server/services/docker/docker_service.py
 +++ b/server/opensandbox_server/services/docker/docker_service.py
 @@ -27,6 +27,7 @@ import json
@@ -87,19 +101,34 @@ index d9c91e4e..a14e4fd5 100644
  import time
  from contextlib import contextmanager
  from datetime import datetime, timedelta, timezone
-@@ -40,7 +41,11 @@ from fastapi import HTTPException, status
- from opensandbox_server.extensions import (
+@@ -41,6 +42,14 @@ from opensandbox_server.extensions import (
      ACCESS_RENEW_EXTEND_SECONDS_METADATA_KEY,
      BOOTSTRAP_EXECD_ISOLATION_KEY,
-+    CGROUP_PARENT_KEY,
-+    CGROUP_PARENT_PATTERN,
      ISOLATION_UPPER_MOUNT_PATH,
++    RESOURCE_POOL_CPU_MILLIS_KEY,
++    RESOURCE_POOL_KEY,
++    RESOURCE_POOL_LIMIT_PATTERNS,
++    RESOURCE_POOL_MEMORY_MIB_KEY,
++    RESOURCE_POOL_PATTERN,
++    RESOURCE_POOL_PIDS_KEY,
 +    SANDBOX_ID_KEY,
 +    SANDBOX_ID_PATTERN,
      extract_extensions_from_mapping,
  )
  from opensandbox_server.api.schema import (
-@@ -616,11 +621,26 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
+@@ -77,6 +86,11 @@ from opensandbox_server.services.docker.port_allocator import (
+     normalize_port_bindings,
+     release_port_bindings,
+ )
++from opensandbox_server.services.docker.resource_pool import (
++    ResourcePool,
++    ResourcePoolLimits,
++    establish_resource_pool,
++)
+ from opensandbox_server.services.windows_common import (
+     inject_windows_resource_limits_env,
+     inject_windows_user_ports,
+@@ -616,11 +630,54 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
              createdAt=created_at,
          )
  
@@ -117,6 +146,34 @@ index d9c91e4e..a14e4fd5 100644
 +            )
 +        return value
 +
++    def _requested_resource_pool(self, request: CreateSandboxRequest) -> Optional[ResourcePool]:
++        """The pool the request names, or None; 400 for limits without a pool or not all of them."""
++        name = self._docker_extension(request, RESOURCE_POOL_KEY, RESOURCE_POOL_PATTERN)
++        limits = {
++            key: self._docker_extension(request, key, pattern)
++            for key, pattern in RESOURCE_POOL_LIMIT_PATTERNS.items()
++        }
++        missing = [key for key, value in limits.items() if value is None]
++        if len(missing) == len(limits):
++            return ResourcePool(name, None) if name else None
++        if name is None or missing:
++            raise HTTPException(
++                status_code=status.HTTP_400_BAD_REQUEST,
++                detail={
++                    "code": SandboxErrorCodes.INVALID_PARAMETER,
++                    "message": "A resource pool's limits need its name and each other; missing: "
++                    + ", ".join(([] if name else [RESOURCE_POOL_KEY]) + missing),
++                },
++            )
++        return ResourcePool(
++            name,
++            ResourcePoolLimits(
++                memory_mib=int(limits[RESOURCE_POOL_MEMORY_MIB_KEY]),
++                cpu_millis=int(limits[RESOURCE_POOL_CPU_MILLIS_KEY]),
++                pids=int(limits[RESOURCE_POOL_PIDS_KEY]),
++            ),
++        )
++
      def _prepare_creation_context(
          self,
          request: CreateSandboxRequest,
@@ -127,7 +184,15 @@ index d9c91e4e..a14e4fd5 100644
          created_at = datetime.now(timezone.utc)
          expires_at = None
          if request.timeout is not None:
-@@ -797,7 +817,7 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
+@@ -736,6 +793,7 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
+     ) -> CreateSandboxResponse:
+         if sandbox_env is None and egress_env is None:
+             sandbox_env, egress_env = split_egress_env(request.env)
++        resource_pool = self._requested_resource_pool(request)
+         patched_request = request.model_copy(update={"env": sandbox_env or None})
+         labels, environment = self._build_labels_and_env(sandbox_id, patched_request, expires_at)
+         if auto_created_volumes:
+@@ -797,7 +855,7 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
              volume_binds = self._build_volume_binds(request.volumes, pvc_inspect_cache)
  
              host_config_kwargs: Dict[str, Any]
@@ -136,7 +201,7 @@ index d9c91e4e..a14e4fd5 100644
              if requested_windows_profile:
                  # dockur/windows exposes RDP and noVNC/web UI on these ports.
                  # https://github.com/dockur/windows/blob/master/Dockerfile
-@@ -829,7 +849,7 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
+@@ -829,7 +887,7 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
  
                  egress_token = generate_egress_token()
                  labels[SANDBOX_EGRESS_AUTH_TOKEN_METADATA_KEY] = egress_token
@@ -145,7 +210,7 @@ index d9c91e4e..a14e4fd5 100644
                  reserved_port_bindings = sidecar_port_bindings
                  host_execd_port = sidecar_port_bindings["44772"][1]
                  host_http_port = sidecar_port_bindings["8080"][1]
-@@ -876,13 +896,15 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
+@@ -876,13 +934,17 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
                      port_bindings = allocate_port_bindings(exposed_ports, min_port=self.app_config.docker.port_range_min, max_port=self.app_config.docker.port_range_max)
                      reserved_port_bindings = port_bindings
                      host_execd_port = port_bindings["44772"][1]
@@ -156,14 +221,16 @@ index d9c91e4e..a14e4fd5 100644
                  else:
                      exposed_ports = None
  
-+            cgroup_parent = self._docker_extension(request, CGROUP_PARENT_KEY, CGROUP_PARENT_PATTERN)
-+            if cgroup_parent:
-+                host_config_kwargs["cgroup_parent"] = cgroup_parent
++            if resource_pool is not None:
++                with self._docker_operation("establish resource pool", sandbox_id):
++                    host_config_kwargs["cgroup_parent"] = establish_resource_pool(
++                        self.docker_client, resource_pool
++                    )
 +
              # Inject volume bind mounts into Docker host config
              if runtime_volume_name:
                  runtime_mount_suffix = f":{OPENSANDBOX_RUNTIME_MOUNT_PATH}:"
-@@ -969,10 +991,8 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
+@@ -969,10 +1031,8 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
                              )
                              reserved_port_bindings = port_bindings
                              host_execd_port = port_bindings["44772"][1]
@@ -174,3 +241,132 @@ index d9c91e4e..a14e4fd5 100644
                              continue
                          raise
              else:
+diff --git a/server/opensandbox_server/services/docker/resource_pool.py b/server/opensandbox_server/services/docker/resource_pool.py
+new file mode 100644
+index 00000000..4ffd229c
+--- /dev/null
++++ b/server/opensandbox_server/services/docker/resource_pool.py
+@@ -0,0 +1,123 @@
++# Copyright 2026 Alibaba Group Holding Ltd.
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++"""Resource pools: a cgroup that caps the containers created under it together."""
++
++from __future__ import annotations
++
++import socket
++from typing import NamedTuple, Optional
++
++from docker import DockerClient
++from docker.errors import ContainerError, DockerException
++from fastapi import HTTPException, status
++
++
++class ResourcePoolLimits(NamedTuple):
++    memory_mib: int
++    cpu_millis: int
++    pids: int
++
++
++class ResourcePool(NamedTuple):
++    name: str
++    limits: Optional[ResourcePoolLimits]
++
++
++# How each of Docker's cgroup drivers spells a pool's cgroup. The prefix keeps a pool's name from
++# being one of the host's own groups, such as system.slice or /docker.
++_CGROUPS = {"cgroupfs": "/opensandbox_{}", "systemd": "opensandbox_{}.slice"}
++
++# Both take the cgroup's directory, the memory in bytes, the CPU in millis and the process count.
++# On a systemd host the slices are systemd's, so the host's systemctl sets their limits. A slice
++# needs no unit file, and once started it stays while empty.
++_ESTABLISH = {
++    "cgroupfs": """
++cd /sys/fs/cgroup
++echo "+cpu +memory +pids" > cgroup.subtree_control
++mkdir -p "$1"
++echo "$2" > "$1/memory.max"
++if [ -e "$1/memory.swap.max" ]; then echo 0 > "$1/memory.swap.max"; fi
++echo "$(($3 * 100)) 100000" > "$1/cpu.max"
++echo "$4" > "$1/pids.max"
++""",
++    "systemd": """
++nsenter -t 1 -m systemctl start "$1"
++nsenter -t 1 -m systemctl set-property --runtime "$1" \\
++  MemoryMax="$2" MemorySwapMax=0 CPUQuota="$(($3 / 10)).$(($3 % 10))%" TasksMax="$4"
++""",
++}
++
++# What the kernel reports, whichever driver set it. A host that does not account swap has no
++# memory.swap.max.
++_VERIFY = """
++verify() {
++  actual="$(cat "$1")"
++  if [ "$actual" != "$2" ]; then echo "$1 is $actual, not $2" >&2; exit 1; fi
++}
++cd "/sys/fs/cgroup/$1"
++verify memory.max "$2"
++if [ -e memory.swap.max ]; then verify memory.swap.max 0; fi
++verify cpu.max "$(($3 * 100)) 100000"
++verify pids.max "$4"
++"""
++
++
++def establish_resource_pool(docker_client: DockerClient, pool: ResourcePool) -> str:
++    """
++    Give the pool's cgroup its limits, when it names them, and return it as Docker's cgroup parent.
++
++    The cgroup is the host's, so a privileged container that sees the host's cgroups and processes
++    sets the limits and reads them back; it is removed when it ends. It runs this server's own
++    image, found by the hostname Docker gives a container, its id, so that no other image gets those
++    privileges. Concurrent calls need no lock: each writes the limits in one order and then reads
++    them all, so of two that ask for different limits, one whose limits are not in place fails.
++    """
++    try:
++        driver = docker_client.info().get("CgroupDriver")
++        if driver not in _CGROUPS:
++            raise _failure(pool, f"Docker's cgroup driver is {driver}")
++        cgroup_parent = _CGROUPS[driver].format(pool.name)
++        if pool.limits is not None:
++            server = docker_client.containers.get(socket.gethostname())
++            docker_client.containers.run(
++                server.attrs["Image"],
++                [
++                    cgroup_parent.lstrip("/"),
++                    str(pool.limits.memory_mib * 1024 * 1024),
++                    str(pool.limits.cpu_millis),
++                    str(pool.limits.pids),
++                ],
++                entrypoint=["sh", "-euc", _ESTABLISH[driver] + _VERIFY, "sh"],
++                privileged=True,
++                pid_mode="host",
++                cgroupns="host",
++                network_mode="none",
++                remove=True,
++            )
++    except ContainerError as exc:
++        raise _failure(pool, exc.stderr.decode(errors="replace").strip()) from exc
++    except DockerException as exc:
++        raise _failure(pool, str(exc)) from exc
++    return cgroup_parent
++
++
++def _failure(pool: ResourcePool, reason: str) -> HTTPException:
++    return HTTPException(
++        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
++        detail={
++            "code": "DOCKER::RESOURCE_POOL_FAILED",
++            "message": f"Failed to establish resource pool {pool.name}: {reason}",
++        },
++    )

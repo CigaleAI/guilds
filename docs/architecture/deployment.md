@@ -207,10 +207,8 @@ The patch adds to the server, on the Docker runtime:
   `_`, and `-`, 64 at most. The container is named `sandbox-<id>`. A
   create whose id is taken is a 409 with the code
   `DOCKER::SANDBOX_ALREADY_EXISTS`
-- `opensandbox.extensions.cgroup-parent`, which sets the cgroup the
-  container is created under: `<name>.slice` on a systemd engine or
-  `/<name>` on a cgroupfs one, its name of letters, digits, and `_`.
-  Any other value is a 400
+- `opensandbox.extensions.resource-pool` and its limits, which create
+  the container in a [resource pool](#resource-pools)
 - one published port per container: the command daemon's
 
 `docker-compose.yml` names the image by its tag, and
@@ -270,6 +268,52 @@ The sandbox profile is the `opensandbox-config` in
 - `pids_limit` 4096
 - CPU and memory limits per sandbox, set by the machine's tier or
   custom size
+
+### Resource pools
+
+A resource pool is a cgroup on the Docker host that caps the containers
+in it together. Each container keeps its own limits inside the pool's.
+When the pool reaches its memory limit, the kernel kills a process in
+one of its containers, and the containers stay up.
+
+A create request names the pool and its limits in its extensions:
+
+| Extension | Value |
+| --- | --- |
+| `opensandbox.extensions.resource-pool` | The pool's name: a letter or digit, then letters, digits, and `_`, 64 at most. A machine's id is one |
+| `opensandbox.extensions.resource-pool-memory-mib` | Memory in MiB. Swap is 0 where the host accounts for it |
+| `opensandbox.extensions.resource-pool-cpu-millis` | CPU in thousandths of one, 10 at least |
+| `opensandbox.extensions.resource-pool-pids` | Processes and threads |
+
+The limits come together, with the pool's name. A value of another form,
+or a limit without the others, is a 400. A name without limits puts the
+container in the pool and leaves the pool's limits as they are: none, on
+a pool nothing gave limits to.
+
+Before it creates the container, the server creates the pool or changes
+its limits to the request's, reads back what the kernel reports, and
+compares. The new limits hold at once for the containers already in the
+pool. When they are not in place, the create is a 500 with the code
+`DOCKER::RESOURCE_POOL_FAILED`, and no container is created. Of two
+creates at once that give one pool different limits, one may be refused
+this way.
+
+The server sets the limits from a privileged container of its own image,
+which it starts through the Docker socket with the host's processes and
+cgroups in view, and removes when it ends
+([SEC-114](security-register.md#sec-114--the-sandbox-server-runs-a-privileged-container-on-the-host-to-set-a-pools-limits)).
+It needs cgroup v2 on the host, and the server in a container whose
+hostname Docker set. What the container does depends on Docker's cgroup
+driver:
+
+| Driver | The pool | How its limits are set |
+| --- | --- | --- |
+| `systemd` | `opensandbox_<name>.slice` | The host's `systemctl` starts the slice, then `systemctl set-property --runtime` |
+| `cgroupfs` | `/opensandbox_<name>` | Writes to the cgroup's files under `/sys/fs/cgroup` |
+
+A pool stays after its last container, and a host restart removes it.
+An empty one holds about 0.1 MiB of kernel memory. The next create in
+the pool gives it its limits again.
 
 ### Development overlay
 

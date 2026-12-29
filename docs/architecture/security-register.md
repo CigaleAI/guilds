@@ -10,6 +10,7 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-114](#sec-114--the-sandbox-server-runs-a-privileged-container-on-the-host-to-set-a-pools-limits) | The sandbox server runs a privileged container on the host to set a pool's limits | Open, accepted |
 | [SEC-113](#sec-113--a-sandbox-can-drive-the-browsers-of-another-sandbox-on-its-bridge) | A sandbox can drive the browsers of another sandbox on its bridge | Fixed 2026-12-29 |
 | [SEC-112](#sec-112--a-sandbox-could-run-commands-in-another-sandbox-through-its-command-daemon) | A sandbox could run commands in another sandbox through its command daemon | Fixed 2026-12-29 |
 | [SEC-101](#sec-101--the-builders-workspace-search-returned-unredacted-connector-output-and-errors) | The Builder's workspace search returned unredacted connector output and errors | Fixed 2026-12-26 |
@@ -103,6 +104,37 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-114 — The sandbox server runs a privileged container on the host to set a pool's limits
+
+**Status:** open, accepted.
+
+**Found:** 2026-12-29, when the server gained resource pools
+([Resource pools](deployment.md#resource-pools)).
+
+**Where:** `resource_pool.py`, which `scripts/opensandbox-server.patch`
+adds to the OpenSandbox server.
+
+**Exposure:** a create request that gives a pool its limits makes the
+server start a container that is root on the host: privileged, in the
+host's process namespace, with the host's cgroups writable, and, on a
+systemd host, running the host's `systemctl`. A request whose values
+reached that container's script as code would run as root on the host. A
+caller of the server can also lower a pool's limits, which kills
+processes in every container of that pool, or raise them.
+
+**Control in place:** the request needs the server's API key, which no
+sandbox holds, and the server answers on the Compose network alone. The
+pool's name is letters, digits, and `_`, its limits are digits, and
+they reach a fixed script as arguments, not as text of it. Every
+pool's cgroup is named `opensandbox_<name>`, so a request does not name
+one of the host's own, such as `system.slice`. The container runs the
+server's own image, has no network, and is removed when it ends. The
+server holds the Docker socket, which is already root on the host: the
+container gives it no power it lacked.
+
+**Residual risk:** whoever takes over the server, or holds its API key,
+sets the limits of any pool on the host.
 
 ## SEC-113 — A sandbox can drive the browsers of another sandbox on its bridge
 
