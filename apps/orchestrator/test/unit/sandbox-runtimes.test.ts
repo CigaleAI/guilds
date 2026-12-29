@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { endedBeforeDaemon } from "../../src/sandbox/kill-order.js";
 import {
   imageFingerprint,
   machinePool,
@@ -67,6 +68,7 @@ test("two instances on one machine get a container each, in the machine's pool, 
     ]);
     assert.equal(existsSync(homeOf(sandboxes, "mach_1", instanceId)), true);
     assert.deepEqual(created?.resource, { cpu: "1", memory: "2048Mi" });
+    assert.deepEqual(created?.entrypoint, ["sh", "-c", "echo 150 > /proc/self/oom_score_adj; exec tail -f /dev/null"]);
     assert.equal(created?.extensions["opensandbox.extensions.resource-pool"], "mach_1");
     assert.deepEqual(Object.keys(created?.env ?? {}), ["EXECD_ACCESS_TOKEN"], "no other secret reaches the container's environment");
   }
@@ -124,7 +126,7 @@ test("a container goes once its browser was asked, once, to close, and goes when
     return { exitCode: 0, logs: { stdout: [] } };
   };
   const browsing = { ...runtimeOf("a_1"), browserLanguage: "en-US" };
-  const asked = ["/usr/local/bin/agent-browser-stop a_1 in a_1", "killed 0"];
+  const asked = [`${endedBeforeDaemon("/usr/local/bin/agent-browser-stop a_1")} in a_1`, "killed 0"];
   await sandboxes.ensure(browsing, "rt_1");
   engine.stuck.add("a_1");
   await assert.rejects(sandboxes.destroy(KEY), RuntimeOwnershipError);

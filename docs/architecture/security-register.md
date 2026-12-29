@@ -2874,7 +2874,12 @@ member's agent then had same-user access to those agents':
 Since 2026-12-29 agents on one machine run in containers of their own
 and reach none of these (SEC-24). They still share the machine's CPU and
 memory, so an agent can slow another there or, at the machine's memory
-limit, cost it a process.
+limit, cost it a process. The kernel ends an agent's processes in the
+order of their memory and score
+([Which process is ended](orchestrator.md#which-process-is-ended)). An
+agent can lower the score of its own processes to the command daemon's
+and no further, so that another agent's are ended before them.
+Containers have no `SYS_RESOURCE`, which going further takes.
 
 **Fix:** a placement is refused with 403 when the target machine
 hosts an agent of a guild the caller cannot see. The refusal covers

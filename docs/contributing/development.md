@@ -296,7 +296,7 @@ The orchestrator's tests run on Node's test runner through `tsx`
 | --- | --- |
 | `opensandbox.test.ts` | `RUN_OPENSANDBOX_CONTRACT=1`. It builds the stack's OpenSandbox server image when it is missing |
 | `coding.test.ts` | `RUN_OPENSANDBOX_CONTRACT=1`, and the runtime image exists: `CONTRACT_RUNTIME_IMAGE`, `agent-runtime:0.4` by default (`make runtime-image`) |
-| `memory.test.ts` | As for `coding.test.ts`. It fills a container's memory, then a pool's |
+| `memory.test.ts` | As for `coding.test.ts`. It fills a container's memory, then a pool's, and checks which process the kernel ends |
 | `model.test.ts` | `RUN_MODEL_CONTRACT=1`, `MODEL_CONTRACT_MODEL` (a `{provider}/{model}` id), and `MODEL_CONTRACT_API_KEY`. `MODEL_CONTRACT_BASE_URL` points it at a local endpoint |
 | `typesafe.test.ts` | `RUN_TYPESAFE_CONTRACT=1` or `RUN_MODEL_CONTRACT=1`, and `TYPESAFE_API_KEY` |
 | `harness.test.ts` | `RUN_OPENSANDBOX_CONTRACT=1` and the runtime image, as for `coding.test.ts`. A subscription agent's turns on each harness whose credential is set: `CLAUDE_CODE_OAUTH_TOKEN`, `CURSOR_API_KEY`, `CODEX_AUTH_JSON` (the path of a Codex `auth.json`), or `ANTIGRAVITY_OAUTH_TOKEN` (the path of the `antigravity-oauth-token` a sign-in with `agy` writes), calling a Guilds tool on the orchestrator's MCP server: on Claude Code and Codex under a system prompt of its own, on Cursor and Antigravity in a repository under the run's prompt as a rule |

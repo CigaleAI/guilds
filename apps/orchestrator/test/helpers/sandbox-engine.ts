@@ -30,6 +30,7 @@ export type EngineCreate = {
   metadata: SandboxLabels;
   resource: { cpu: string; memory: string };
   volumes: Array<{ name: string; host: { path: string }; mountPath: string; readOnly: boolean }>;
+  entrypoint: string[];
   extensions: Record<string, string>;
 };
 

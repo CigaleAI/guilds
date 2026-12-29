@@ -14,6 +14,7 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { orchestratorRoot } from "../lib/paths.js";
 import { errorMessage } from "../observability/log.js";
+import { endedBeforeDaemon } from "./kill-order.js";
 
 export class SandboxError extends Error {
   constructor(message: string) {
@@ -535,7 +536,7 @@ function printedLines(lines: readonly OutputLine[] = []): OutputLine[] {
 function wrapCommands(commands: RawSandboxCommands): SandboxCommands {
   const wrapped: SandboxCommands = {
     run: async (command, opts, handlers) => {
-      const result = await commands.run(command, commandOptions(opts), commandHandlers(opts, handlers));
+      const result = await commands.run(endedBeforeDaemon(command), commandOptions(opts), commandHandlers(opts, handlers));
       return { ...result, logs: { stdout: printedLines(result.logs?.stdout), stderr: printedLines(result.logs?.stderr) } };
     },
   };

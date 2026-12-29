@@ -274,9 +274,10 @@ The sandbox profile is the `opensandbox-config` in
 
 A resource pool is a cgroup on the Docker host that caps the containers
 in it together. Each container keeps its own limits inside the pool's.
-When the pool reaches its memory limit, the kernel kills a process in
-one of its containers, and the containers stay up
-([When memory runs out](../concepts/machines.md#when-memory-runs-out)).
+When the pool reaches its memory limit, the kernel kills an agent's
+process in one of its containers, and the containers stay up while there
+is one to kill
+([Which process is ended](orchestrator.md#which-process-is-ended)).
 
 A create request names the pool and its limits in its extensions:
 

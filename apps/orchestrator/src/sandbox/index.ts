@@ -14,6 +14,7 @@ import { SCRIPTS_DIR } from "../scripts/validation.js";
 import { materialiseScripts } from "../scripts/materialise.js";
 import type { RunScriptSnapshot } from "../db/schema/index.js";
 import { DAEMON_TOKEN_ENV, DAEMON_TOKEN_HEADER, daemonToken } from "./daemon-token.js";
+import { MAIN_COMMAND } from "./kill-order.js";
 import { INSTANCE_PORTS } from "./ports.js";
 import {
   containerOwner,
@@ -431,6 +432,7 @@ export class RunSandboxes {
         env: { [DAEMON_TOKEN_ENV]: daemonToken(this.config.apiKey, instanceId) },
         metadata: labels,
         resource: runtimeResource(spec),
+        entrypoint: MAIN_COMMAND,
         volumes: [{ name: "home", host: { path: home }, mountPath: agentHome(instanceId), readOnly: false }],
         extensions: { sandboxId: instanceId, pool: poolHolding(spec.machine, inPool) },
         connectionConfig: this.instanceConnection(instanceId),

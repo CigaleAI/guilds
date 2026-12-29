@@ -170,8 +170,16 @@ new one. A secret change replaces none.
 An instance has a ceiling of its own, and the instances of one machine
 share the machine's memory. When either is full, the kernel ends a
 process of the instance: a command, a browser page, or the coding
-harness. The container stays up, and one full machine can cost several
-instances a process.
+harness. It picks the one that holds the most memory, and a browser page
+before a command of about the same size. The container and its command
+daemon stay up, so the orchestrator still reaches the instance. One full
+machine can cost several instances a process.
+
+A command that writes files faster than the disk takes them also fills
+the memory, with what is not written yet, and can be ended for it. When
+memory is still full and the agent has no process left, the container
+stops, and the instance's next work starts a new one
+([Which process is ended](../architecture/orchestrator.md#which-process-is-ended)).
 
 The orchestrator looks for this in every running instance at the end of
 each generation and every minute. When it finds one:

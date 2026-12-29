@@ -247,6 +247,8 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
     },
   } as never);
   assert.equal(initId, "exec_1");
+  const runCall = calls.find((item) => Array.isArray(item) && item[0] === "run") as [string, string];
+  assert.equal(runCall[1], "echo 200 > /proc/self/oom_score_adj; echo ok", "the command is ended before the daemon");
   assert.equal(result.exitCode ?? result.exit_code, 0);
   assert.equal(await sandbox.commands.createSession!("/home/agent"), "sess_1");
   const endpoint = await sandbox.getEndpoint!(6080);

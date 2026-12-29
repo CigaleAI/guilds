@@ -123,7 +123,12 @@ or its machine reached its limit
 ([When memory runs out](docs/concepts/machines.md#when-memory-runs-out)).
 The run error is `memory.full`, or `harness.out_of_memory` when the
 process was the coding harness of a subscription agent. The instance's
-next work starts a new container. Migration `0044` adds
+next work starts a new container. The kernel ends an agent's processes
+before the container's command daemon, so the orchestrator still reaches
+the container and can tell why. A container with none of them left to end
+stops, and is replaced the same way
+([Which process is ended](docs/architecture/orchestrator.md#which-process-is-ended)).
+Migration `0044` adds
 `instance_runtimes.memory_kills`.
 
 **Fixed.** An empty line in a command's output reaches the agent as one

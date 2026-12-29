@@ -994,6 +994,37 @@ and as long again when its harness was killed. A look that does not go
 through fails no run: it is logged as `memory.check`, and the next one
 finds what it missed.
 
+### Which process is ended
+
+At a full limit the kernel ends the process with the highest score among
+those under that limit: the memory it holds, plus its `oom_score_adj` in
+thousandths of the limit. A process passes its `oom_score_adj` on to
+those it starts.
+
+| Processes | `oom_score_adj` |
+| --- | --- |
+| The command daemon, `execd`, and the container's first process, which starts it | 0 |
+| The container's main command, `tail`, which ends the container when it ends | 150 |
+| Every command the orchestrator runs in the container, for the agent or for itself, and all it starts: tools, scripts, git, the coding harness, the browser, the terminal | 200 |
+| Chrome's own, which it sets whatever it was started with | 0 for its main process, 200 for its helpers, 300 for its pages |
+
+`sandbox/kill-order.ts` holds the two scores the orchestrator gives. The
+shell of a command writes its score to `/proc/self/oom_score_adj` before
+anything else; every command passes there, in `sandbox/sdk.ts`. So:
+
+- Among an agent's processes, the kernel ends the one that holds the
+  most memory. `execd`, at about 25 MiB, is chosen before a command only
+  when it holds a fifth of the full limit more than that command does.
+- A command of the orchestrator's can be ended in place of `execd`. A
+  read of the memory that is ended is made again by the next look.
+- When only the container's own processes are left, and what fills the
+  memory belongs to none (files not yet written to the disk, shared
+  memory), the kernel ends the main command, and the container stops. The
+  next pass over the containers removes it, and the instance's next work
+  starts a new one. Its memory cannot be read any more, so the run shows
+  no `memory.full`. In a container of less than about 160 MiB, `execd`
+  can be ended first.
+
 ### The CDP bridge
 
 Each container runs `execd`, the command daemon, which runs its
