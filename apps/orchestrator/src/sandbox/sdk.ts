@@ -74,12 +74,15 @@ export type SandboxEndpoint = {
   buildRequestHeaders?: (config: ConnectionConfig) => Record<string, string>;
 };
 
+/** A line a command printed, without its line break. */
+export type OutputLine = { text?: string };
+
 /** A command's result as the SDK returns it, whose exit code comes under either spelling. */
 export type CommandResult = {
   id?: string;
   exit_code?: number | null;
   exitCode?: number | null;
-  logs?: { stdout?: Array<{ text?: string }>; stderr?: Array<{ text?: string }> };
+  logs?: { stdout?: OutputLine[]; stderr?: OutputLine[] };
 };
 
 /** What a command reports once it starts: its execution id, which interrupts it. */
@@ -524,10 +527,17 @@ function commandHandlers(
   return onInit === undefined ? undefined : { onInit };
 }
 
+/** The lines as printed: the command daemon sends a line without its break, and an empty one as the break itself. */
+function printedLines(lines: readonly OutputLine[] = []): OutputLine[] {
+  return lines.map((line) => (line.text === "\n" ? { ...line, text: "" } : line));
+}
+
 function wrapCommands(commands: RawSandboxCommands): SandboxCommands {
   const wrapped: SandboxCommands = {
-    run: async (command, opts, handlers) =>
-      commands.run(command, commandOptions(opts), commandHandlers(opts, handlers)),
+    run: async (command, opts, handlers) => {
+      const result = await commands.run(command, commandOptions(opts), commandHandlers(opts, handlers));
+      return { ...result, logs: { stdout: printedLines(result.logs?.stdout), stderr: printedLines(result.logs?.stderr) } };
+    },
   };
   if (commands.createSession) {
     const create = commands.createSession.bind(commands);

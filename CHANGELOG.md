@@ -126,6 +126,9 @@ process was the coding harness of a subscription agent. The instance's
 next work starts a new container. Migration `0044` adds
 `instance_runtimes.memory_kills`.
 
+**Fixed.** An empty line in a command's output reaches the agent as one
+line. It arrived as two.
+
 **Fixed.** The diff of a turn that ran on an agent's second instance is
 read from that instance's home, where the turn worked. It was looked up
 in the primary's home and not found. A run whose instance was removed

@@ -19,7 +19,8 @@ import {
   type AgentSeat,
 } from "../../src/sandbox/index.js";
 import { INSTANCE_PORTS } from "../../src/sandbox/ports.js";
-import { openSandboxSdk, SandboxError, wrapOpenSandbox } from "../../src/sandbox/sdk.js";
+import { openSandboxSdk, SandboxError, stdoutOf, wrapOpenSandbox } from "../../src/sandbox/sdk.js";
+import { formatExecution } from "../../src/toolbox/shell.js";
 
 const SEAT: AgentSeat = { agentId: asAgentId("a_1"), instanceId: primaryInstanceId("a_1"), machineId: "mach_1", browserLanguage: "fr-FR" };
 
@@ -268,6 +269,27 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
   assert.equal((managerCall[1].connectionConfig as { useServerProxy?: boolean }).useServerProxy, true);
   const connectCall = calls.find((item) => Array.isArray(item) && item[0] === "connect") as [string, Record<string, unknown>];
   assert.equal(connectCall[1].sandboxId, "sbx_1");
+});
+
+test("an empty line a command printed is one line of its output", async () => {
+  const wrapped = wrapOpenSandbox({
+    SandboxManager: { create: () => ({}) },
+    Sandbox: {
+      async create() {
+        const lines = [{ text: "title" }, { text: "\n" }, { text: "body" }];
+        return { id: "sbx_1", commands: { run: async () => ({ exitCode: 1, logs: { stdout: lines, stderr: lines } }) } };
+      },
+      async connect() {
+        return { id: "sbx_1", commands: { run: async () => ({ exitCode: 0 }) } };
+      },
+    },
+  });
+  const created = await wrapped.Sandbox.create("image", {});
+  const result = await created.commands.run("cat page");
+  assert.equal(stdoutOf(result), "title\n\nbody");
+  assert.equal(formatExecution(result), "title\n\nbody\ntitle\n\nbody\nexit_code: 1");
+  const connected = await wrapped.Sandbox.connect("sbx_1", {});
+  assert.equal(formatExecution(await connected.commands.run("true")), "");
 });
 
 test("wrapOpenSandbox refuses a manager or a sandbox the SDK returns in another shape", async () => {
