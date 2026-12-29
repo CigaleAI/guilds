@@ -81,7 +81,8 @@ What changes for operators:
   its **Usage** tab show that machine.
 - A home is measured when a **CLI** or **Browser** tab on it closes and
   before its instance stops, as well as after a generation, so space freed
-  in one agent's home counts at once for the others the machine stores.
+  in one agent's home counts at once for the others the machine stores. Of
+  measures that overlap, the one begun last counts.
 - Every instance has the same ports for its own servers, `20000` to
   `20099`, `PORT` being `20000`. A command that names a port of another
   block stops matching `PORT`; use the variable.

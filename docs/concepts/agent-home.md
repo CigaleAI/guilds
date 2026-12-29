@@ -215,8 +215,10 @@ home may grow, in MiB. It is a positive integer up to 2147483647. The stored def
 10240 (10 GiB).
 
 - The size of an instance's home is stored on the instance each time it is
-  measured ([The disk cap](#the-disk-cap)). A stop waits 30 seconds for it at
-  most. A machine's `workspace_mib` is the sum of
+  measured ([The disk cap](#the-disk-cap)). Measures of one home can
+  overlap, as when two tabs on it close: a measure that ends after one
+  begun later was stored is dropped. A stop waits 30 seconds for it at
+  most; one that ends later than that is stored by the same rule. A machine's `workspace_mib` is the sum of
   the homes it stores, and an agent's the sum of its own.
 - The effective cap is the agent's `max_workspace_mib`, and never
   above the host's `WORKSPACE_MAX_MIB` (default 10240).
