@@ -34,7 +34,8 @@ import { getRun } from "../db/runs.js";
 import type { GroupChatFailure, RecipientRouting } from "../db/schema/index.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
 import { newId } from "../lib/ids.js";
-import { positiveInteger } from "../lib/numbers.js";
+import { positiveIntegerUpTo } from "../lib/numbers.js";
+import { SETTING_LIMITS } from "../lib/setting-limits.js";
 
 const EVENT_QUEUE_LIMIT = 4096;
 
@@ -279,7 +280,9 @@ export class GroupChat {
     if (this._is_deleting(guildId)) {
       throw new GroupChatError(409, "guild is being deleted");
     }
-    const accepted = positiveInteger(limit, (reason) => new GroupChatError(422, `agent_message_limit ${reason}`));
+    const accepted = positiveIntegerUpTo(
+      SETTING_LIMITS.groupAgentMessageLimit, limit, (reason) => new GroupChatError(422, `agent_message_limit ${reason}`),
+    );
     const row = await this.db.updateGroupAgentMessageLimit(guildId, accepted, new Date());
     if (row === null) {
       throw new GroupChatError(404, "guild not found");

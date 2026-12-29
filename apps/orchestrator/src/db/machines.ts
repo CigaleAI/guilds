@@ -1,5 +1,6 @@
 import type { InferSelectModel } from "drizzle-orm";
 import { newId } from "../lib/ids.js";
+import { SETTING_LIMITS } from "../lib/setting-limits.js";
 import { pickColumns } from "./columns.js";
 import { RowMissing } from "./errors.js";
 import { type Queryable, stamp } from "./pg.js";
@@ -89,9 +90,13 @@ function machineTies(machine: "m.id" | "$1"): string {
             GROUP BY held.agent_id)`;
 }
 
+/**
+ * The machines with the agents tied to each. A home counts in `allocated_workspace_mib` for its
+ * agent's cap, and for the largest one a write takes when the stored cap is larger.
+ */
 const MACHINES_WITH_AGENTS = `
   SELECT ${pickColumns(machines, MACHINE_KEYS, "m")}, ${machineWorkspaceMib("m")} AS workspace_mib,
-         (SELECT COALESCE(SUM((a.config->>'max_workspace_mib')::bigint), 0)::bigint
+         (SELECT COALESCE(SUM(LEAST((a.config->>'max_workspace_mib')::numeric, ${SETTING_LIMITS.agentMaxWorkspaceMib})), 0)::bigint
             FROM agent_instances i JOIN agents a ON a.id = i.agent_id
            WHERE i.home_machine_id = m.id) AS allocated_workspace_mib,
          (SELECT COALESCE(

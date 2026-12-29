@@ -420,7 +420,7 @@ page.
   the sums of the agents' minimums, agents of hidden guilds included.
 - `allocated_workspace_mib` is the sum, over the homes the machine
   stores, of their agents' own `max_workspace_mib`, agents of hidden
-  guilds included. What it
+  guilds included. A stored cap above 2147483647 counts for that. What it
   leaves of the machine's `max_workspace_mib` is unreserved.
 - The Machines tab, the machine picker, and the apply preview warn
   past either capacity.

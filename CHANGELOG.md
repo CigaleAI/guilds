@@ -163,11 +163,12 @@ they took a string: `prepare`, `files`, `remove` and `copyBetween`. An extension
 text converts it with `asInstanceId`. A provider whose own methods take
 a string needs no change.
 
-**Changed.** Each positive integer in an agent's config, a machine's disk
-cap, and a guild's `max_agents` and agent message limit is at most
-2147483647. A larger one is a 422: it was stored, and the machine list or
-the save then failed. An agent that has one stored fails its generations
-with the same message until it is lowered.
+**Changed.** An agent's and a machine's `max_workspace_mib`, and a
+guild's `max_agents`, `keep_tool_result_generations` and agent message
+limit, are at most 2147483647. A larger one is a 422: the machine list or
+the save failed on it. An agent that has a larger `max_workspace_mib`
+stored runs as before, counts for 2147483647 in its machine's planned
+disk, and takes a new config once the cap is lowered.
 
 **Fixed.** The orchestrator reads every page of the sandbox server's
 list of containers. On a box with more than 100, the containers past the

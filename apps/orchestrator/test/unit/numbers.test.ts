@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LARGEST_SETTING, numberOrNull, positiveInteger } from "../../src/lib/numbers.js";
+import { numberOrNull, positiveInteger, positiveIntegerUpTo } from "../../src/lib/numbers.js";
 
-const parse = (value: number) => positiveInteger(value, (reason) => new RangeError(`size ${reason}`));
+const refuse = (reason: string) => new RangeError(`size ${reason}`);
 
-test("a positive integer is taken up to the largest the database stores, and refused with the caller's error past it", () => {
-  assert.deepEqual([parse(1), parse(LARGEST_SETTING)], [1, 2_147_483_647]);
-  assert.throws(() => parse(LARGEST_SETTING + 1), new RangeError("size must be at most 2147483647"));
+test("a positive integer is taken, up to a limit when there is one, and refused with the caller's error otherwise", () => {
+  assert.equal(positiveInteger(3_000_000_000, refuse), 3_000_000_000);
+  assert.deepEqual([positiveIntegerUpTo(10, 1, refuse), positiveIntegerUpTo(10, 10, refuse)], [1, 10]);
+  assert.throws(() => positiveIntegerUpTo(10, 11, refuse), new RangeError("size must be at most 10"));
   for (const value of [0, -1, 1.5, Number.NaN, Infinity]) {
-    assert.throws(() => parse(value), new RangeError("size must be a positive integer"));
+    assert.throws(() => positiveInteger(value, refuse), new RangeError("size must be a positive integer"));
+    assert.throws(() => positiveIntegerUpTo(10, value, refuse), new RangeError("size must be a positive integer"));
   }
 });
 

@@ -56,7 +56,7 @@ import {
   AgentValidationError,
   assertSubscriptionAgent,
   assertUsableRepositories,
-  validateAgentConfig,
+  validateAgentConfigToStore,
   validateAgentName,
   validateAvatarColor,
   validateAvatarShape,
@@ -334,7 +334,7 @@ export async function createAgent(
   const wakeTriggers = validateWakeTriggers(request.wakeTriggers);
   const avatarShape = validateAvatarShape(request.avatarShape);
   const avatarColor = validateAvatarColor(request.avatarColor);
-  const config = validateAgentConfig(request.config);
+  const config = validateAgentConfigToStore(request.config);
   assertSubscriptionAgent(config);
   if (config.keep_tool_result_generations !== null) {
     await requireAdministeredGuild(db, guild.id, operator.actorId);
@@ -490,7 +490,7 @@ export async function reconfigureAgent(
   userId: string,
   patch: AgentSettingsPatch,
 ): Promise<AgentRow> {
-  const config = validateAgentConfig(patch.config);
+  const config = validateAgentConfigToStore(patch.config);
   const previous = agent.config;
   assertSubscriptionAgent(config, previous);
   if (config.keep_tool_result_generations !== previous.keep_tool_result_generations) {

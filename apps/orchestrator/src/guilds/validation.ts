@@ -1,5 +1,6 @@
 import { NAME_RE } from "../lib/names.js";
-import { positiveInteger } from "../lib/numbers.js";
+import { positiveIntegerUpTo } from "../lib/numbers.js";
+import { SETTING_LIMITS } from "../lib/setting-limits.js";
 
 export const ABOUT_MAX = 200;
 export const DESCRIPTION_MAX = 8000;
@@ -104,11 +105,17 @@ export function validateGitAuthorEmail(raw: unknown): string {
 }
 
 export function validateMaxAgents(raw: unknown): number {
-  return positiveInteger(Number(raw), (reason) => new GuildValidationError(`max_agents ${reason}`));
+  return positiveIntegerUpTo(
+    SETTING_LIMITS.guildMaxAgents, Number(raw), (reason) => new GuildValidationError(`max_agents ${reason}`),
+  );
 }
 
 export function validateKeepToolResultGenerations(raw: unknown): number {
-  return positiveInteger(typeof raw === "number" ? raw : Number.NaN, (reason) => new GuildValidationError(`keep_tool_result_generations ${reason}`));
+  return positiveIntegerUpTo(
+    SETTING_LIMITS.guildKeepToolResultGenerations,
+    typeof raw === "number" ? raw : Number.NaN,
+    (reason) => new GuildValidationError(`keep_tool_result_generations ${reason}`),
+  );
 }
 
 export function validateRoutinesEnabled(raw: unknown): boolean {

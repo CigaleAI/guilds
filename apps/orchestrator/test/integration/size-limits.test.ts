@@ -14,19 +14,24 @@ import { agentScripts } from "../../src/scripts/catalog.js";
 import { connect } from "../../src/seed/connect.js";
 import { HEX_MASTER_KEY, tempDir } from "../helpers/env.js";
 import { templatesRoot } from "../helpers/fixtures.js";
+import { generationLive } from "../../src/generation/completion.js";
+import { sleep } from "../../src/lib/event.js";
+import { completionReply } from "../helpers/generation.js";
 import { generationLoop, type GenerationLoop } from "../../src/generation/index.js";
 import { ExportSandboxes } from "../helpers/live.js";
 import { mcpPool } from "../../src/mcp/pool.js";
 import { TEST_MODEL, connectModelProvider } from "../helpers/models.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
 
-// The largest number a setting takes is one the database stores and sums: a larger one is refused
-// where it is sent, and every list that reads the settings still answers with them at the largest.
+// A setting the database stores or sums in a type that has a largest value is refused above it
+// where it is sent. An agent that has a larger one stored runs as it did, and every list that reads
+// the settings still answers.
 
 const HEADERS = { "X-Guilds-User": "user_operator", "X-Guilds-Org": "org_home", "content-type": "application/json" };
 const MACHINES = "/api/orgs/org_home/machines";
 const LARGEST = 2_147_483_647;
 const dbName = uniqueDbName("size_limits");
+const previousStream = generationLive.streamCompletion;
 
 let database: Database;
 let app: FastifyInstance;
@@ -34,8 +39,13 @@ let loop: GenerationLoop;
 let guildId: string;
 let agentId: string;
 let machineId: string;
+let modelCalls = 0;
 
 before(async () => {
+  generationLive.streamCompletion = async function* stream() {
+    modelCalls += 1;
+    yield ["done", completionReply("done")];
+  };
   process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
   database = await connect(await createIsolatedDatabase(dbName));
   const db = database.pool;
@@ -55,6 +65,7 @@ before(async () => {
 });
 
 after(async () => {
+  generationLive.streamCompletion = previousStream;
   await loop.close();
   await app.close();
   await database.close();
@@ -65,16 +76,25 @@ function send(method: "GET" | "PATCH" | "POST" | "PUT", url: string, payload?: R
   return app.inject({ method, url, headers: HEADERS, ...(payload ? { payload } : {}) });
 }
 
+async function untilIdle(id: string): Promise<void> {
+  for (let attempt = 0; attempt < 400 && loop.isAgentBusy(id); attempt += 1) await sleep(10);
+  assert.equal(loop.isAgentBusy(id), false);
+}
+
 /** Each number a setting is given, as the request that sets it. */
 function settings(value: number) {
   return {
     max_workspace_mib: () => send("PUT", `/api/agents/${agentId}/config`, { config: { model: TEST_MODEL, max_workspace_mib: value } }),
-    max_steps: () => send("PUT", `/api/agents/${agentId}/config`, { config: { model: TEST_MODEL, max_steps: value } }),
     "a machine's max_workspace_mib": () => send("PATCH", `${MACHINES}/${machineId}`, { max_workspace_mib: value }),
     max_agents: () => send("PUT", `/api/guilds/${guildId}`, { max_agents: value }),
     keep_tool_result_generations: () => send("PUT", `/api/guilds/${guildId}`, { keep_tool_result_generations: value }),
     agent_message_limit: () => send("PUT", `/api/guilds/${guildId}/group-chat`, { agent_message_limit: value }),
   };
+}
+
+/** A new agent of the guild with `config`. */
+function createAgent(name: string, config: Record<string, unknown>) {
+  return send("POST", `/api/guilds/${guildId}/agents`, { name, config: { model: TEST_MODEL, ...config } });
 }
 
 test("a setting takes the largest number the database stores, and one more is refused where it is sent", async () => {
@@ -102,4 +122,38 @@ test("the machine list and the agent sum homes that are each the largest a home 
   const machine = (listed.json() as MachineItem[]).find((item) => item.id === machineId);
   assert.deepEqual([machine?.workspace_mib, machine?.allocated_workspace_mib], [2 * LARGEST, 2 * LARGEST]);
   assert.equal((await getAgent(db, agentId))?.workspace_mib, 2 * LARGEST);
+  // The machine has room again.
+  for (const id of [primaryInstanceId(agentId), second]) {
+    await setInstanceWorkspaceMib(db, id, 1);
+  }
+});
+
+test("a setting nothing stores in a bounded type takes any positive integer", async () => {
+  const config = { max_input_tokens: 3_000_000_000, max_steps: 3_000_000_000, keep_tool_result_generations: 3_000_000_000 };
+  const created = await createAgent("budget", config);
+  assert.equal(created.statusCode, 201, created.body);
+  assert.partialDeepStrictEqual(created.json().config, config);
+  assert.equal((await createAgent("disk", { max_workspace_mib: LARGEST + 1 })).statusCode, 422);
+});
+
+test("an agent whose stored settings are larger than a write takes generates, wakes and is listed", async () => {
+  const created = (await createAgent("stored", { browser: true })).json();
+  const stored = { ...created.config, max_input_tokens: 3_000_000_000, max_workspace_mib: 1e300, max_turn_minutes: 1e300 };
+  const id = String(created.id);
+  await database.pool.query("UPDATE agents SET config = $2 WHERE id = $1", [id, JSON.stringify(stored)]);
+
+  const listed = await send("GET", MACHINES);
+  assert.equal(listed.statusCode, 200, listed.body);
+  const allocated = (listed.json() as MachineItem[]).find((item) => item.id === created.machine_id)?.allocated_workspace_mib;
+  assert.ok(allocated !== undefined && allocated >= LARGEST);
+  assert.equal((await send("GET", `/api/agents/${id}/browser`)).statusCode, 200);
+  assert.equal((await send("POST", `/api/agents/${id}/cli`, {})).statusCode, 200);
+  // The check reaches the container, where these tests have no helper to answer it.
+  const checked = await send("POST", `/api/agents/${id}/harness/check`, { harness: "codex" });
+  assert.equal(checked.json().detail, "code helper failed");
+  const started = await send("POST", `/api/agents/${id}/runs`, { message: "go" });
+  assert.equal(started.statusCode, 202, started.body);
+  await untilIdle(id);
+  const run = await send("GET", `/api/runs/${started.json().id}`);
+  assert.deepEqual([run.json().errors, modelCalls], [[], 1]);
 });

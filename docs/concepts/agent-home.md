@@ -211,7 +211,7 @@ redaction. Commands run as root in the instance's container.
 ### `max_workspace_mib`
 
 `max_workspace_mib` is an agent config key: how large this agent's
-home may grow, in MiB. It is a positive integer. The stored default is
+home may grow, in MiB. It is a positive integer up to 2147483647. The stored default is
 10240 (10 GiB).
 
 - The size of an instance's home is stored on the instance each time it is
