@@ -660,6 +660,11 @@ an instance (`apps/orchestrator/src/generation/active-generations.ts`).
 - Each grant revokes only itself. A group interrupt cancels its
   deliveries by run id.
 - A tab reads the instance and its container under the lifecycle lock.
+  Since 2026-12-29 so does everything that starts an instance's
+  container, a harness check and a turn's diff included, and an agent
+  being deleted is refused. Until then those two took no lock, and could
+  start a container on a home a deletion was removing or a login copy was
+  reading.
   Each instance's terminal and browser have their own path, and close
   when the instance is removed or its agent deleted.
 - A tab excludes every instance it saw removed, and opens a replacement

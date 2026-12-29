@@ -111,6 +111,7 @@ export class InstanceRuntimes {
    * The instance's container, running: the one it has when it still fits the instance, in the pool
    * of the machine its agent left too, else a new one in its machine's pool. A start that does not
    * go through leaves the container `unknown`, for the next start or reconciliation to settle.
+   * The caller holds the agent's lifecycle lock, shared, and read `agent` under it.
    */
   async start(agent: AgentRow): Promise<SandboxHandle> {
     return this.locks.run(agent.instance_id, () => this.startLocked(agent));

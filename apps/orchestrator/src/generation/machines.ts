@@ -90,6 +90,9 @@ export function agentSeat(agent: AgentRow): AgentSeat {
   };
 }
 
+/** An instance, as the agent's row it was loaded as, and its running container. */
+export type WokenInstance = { agent: AgentRow; sandbox: SandboxHandle };
+
 /** An instance's seat, and the machine under whose directory its home is stored. */
 export type InstanceHome = AgentSeat & { homeMachineId: string };
 
@@ -152,11 +155,19 @@ export class AgentMachines {
     this.cleanup = new InstanceCleanup({ runtimes: this.runtimes, machines: this });
   }
 
-  /** The container a generation of the agent runs in, at its instance's current size. */
-  async sandboxForGeneration(agent: AgentRow): Promise<SandboxHandle> {
-    const sandbox = await this.runtimes.start(agent);
-    this.reportHarnesses(agent.machine_id);
-    return sandbox;
+  /**
+   * The container a generation of the instance `agent` was loaded as runs in, at the instance's
+   * current size. Like every start of a container, it takes the agent's lifecycle lock shared and
+   * reads the instance under it, so none starts on a home that a deletion, a removal or a login
+   * copy is at work on.
+   */
+  async sandboxForGeneration({ id: agentId, instance_id: instanceId }: AgentRow): Promise<SandboxHandle> {
+    return this.generations.withLifecycle(agentId, "shared", async () => {
+      const agent = await this.generations.runnableAgent(agentId, instanceId);
+      const sandbox = await this.runtimes.start(agent);
+      this.reportHarnesses(agent.machine_id);
+      return sandbox;
+    });
   }
 
   /** The container of the instance `agent` was loaded as, as it runs; null when it is stopped. */
@@ -267,9 +278,7 @@ export class AgentMachines {
   async ensureCli(agentId: string, instanceId?: string): Promise<unknown> {
     // A CLI start takes the agent's lifecycle lock shared, like a browser start: never in a home
     // that an add, a removal, a login copy, or a move replaces, and never on a seat read before it.
-    return this.generations.withLifecycle(agentId, "shared", async () => {
-      const agent = await this.generations.runnableAgent(agentId, instanceId);
-      const sandbox = await this.wakeAgent(agent);
+    return this.withInstance(agentId, instanceId, async ({ agent, sandbox }) => {
       await this.startCliOn(sandbox, agent);
       return sandbox;
     });
@@ -288,14 +297,26 @@ export class AgentMachines {
   }
 
   /**
-   * The container of one instance of the agent, its primary by default, running: as it is while
-   * the instance generates, and otherwise started, with its home ready and its idle stop armed.
+   * What `work` returns on one instance of the agent, its primary by default, and its container,
+   * woken. The agent's lifecycle lock is held shared from before the instance is read until
+   * `work` ends.
    */
-  async wakeSandbox(agentId: string, instanceId?: string): Promise<SandboxHandle> {
-    return this.wakeAgent(await this.generations.runnableAgent(agentId, instanceId));
+  async withInstance<T>(
+    agentId: string,
+    instanceId: string | undefined,
+    work: (instance: WokenInstance) => Promise<T>,
+  ): Promise<T> {
+    return this.generations.withLifecycle(agentId, "shared", async () => {
+      const agent = await this.generations.runnableAgent(agentId, instanceId);
+      return work({ agent, sandbox: await this.wakeAgent(agent) });
+    });
   }
 
-  /** The container of the instance `agent` was loaded as, as `wakeSandbox` gives it. */
+  /**
+   * The container of the instance `agent` was loaded as, running: as it is while the instance
+   * generates, and otherwise started, with its home ready and its idle stop armed. The caller
+   * holds the agent's lifecycle lock, and read `agent` under it.
+   */
   private async wakeAgent(agent: AgentRow): Promise<SandboxHandle> {
     const config = this.validConfig(agent);
     try {

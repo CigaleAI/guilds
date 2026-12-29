@@ -38,7 +38,7 @@ for (const remote of [false, true]) {
     await loop.machines.ensureCli("a_1");
     await loop.runtimes.idle.get("a_1")?.promise;
     assert.deepEqual(sandboxes.destroyed, ["a_1"]);
-    await loop.machines.wakeSandbox("a_1");
+    await loop.machines.withInstance("a_1", undefined, async () => undefined);
     loop.runtimes.cancelTimers();
     assert.equal(sandboxes.created.length, 2);
     assert.equal((await readAgentFile(files, "scripts/test.py", 6)).bytes.toString(), "sample");

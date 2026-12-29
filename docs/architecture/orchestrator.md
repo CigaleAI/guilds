@@ -457,11 +457,16 @@ tree.
 - Instances on one machine generate at the same time. Whatever starts,
   stops or settles one instance's container runs alone
   (`InstanceRuntimes`, `generation/runtimes.ts`). An instance's idle
-  timer starts when its generation ends. One whose machine's size or
-  whose agent's browser settings changed while it generated stops then
-  instead.
-- An idle stop runs under the agent's exclusive lifecycle lock; one
-  armed again while it waited, or whose instance generates, stops
+  timer starts when its generation ends. One whose container no longer
+  [fits it](../concepts/machines.md#the-container) stops then instead.
+- Whatever starts an instance's container holds the agent's lifecycle
+  lock shared and reads the instance under it: a generation, the Browser
+  and CLI tabs, a harness check and a turn's diff. An agent or instance
+  that is being deleted is refused with 404.
+- Adding, stopping and removing an instance, a login copy, a change of
+  machine, an agent's or guild's deletion and an idle stop hold the lock
+  exclusively, so no container starts on a home they work on. An idle
+  stop armed again while it waited, or whose instance generates, stops
   nothing.
 - A stop is complete once the sandbox provider lists no container for the
   instance. Agent deletion, guild deletion and instance removal stop the

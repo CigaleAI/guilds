@@ -47,12 +47,16 @@ function refusal(code: string, message: string): Error {
 export class SandboxEngine {
   containers: EngineContainer[] = [];
   created: EngineCreate[] = [];
+  /** Each kill asked for, in order, done or not. */
+  killing: string[] = [];
   killed: string[] = [];
   connected: string[] = [];
   /** Containers a kill leaves in place. */
   stuck = new Set<string>();
   /** Containers not listed the first time they would be, as one another caller is creating. */
   unlisted = new Set<string>();
+  /** What every kill waits for before it is done. */
+  killGate: Promise<void> | null = null;
   /** What the server refuses every create with, when it does. */
   createRefusal: Error | null = null;
   run: (command: string) => Promise<unknown> = async () => ({ exitCode: 0, logs: { stdout: [] } });
@@ -61,7 +65,11 @@ export class SandboxEngine {
     SandboxManager: {
       create: () => ({
         listSandboxInfos: async (filter: SandboxFilter) => this.page(filter),
-        killSandbox: async (id: string) => this.kill(id),
+        killSandbox: async (id: string) => {
+          this.killing.push(id);
+          await this.killGate;
+          this.kill(id);
+        },
       }),
     },
     Sandbox: {

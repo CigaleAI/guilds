@@ -385,13 +385,13 @@ export class ActiveGenerations {
     return [primary];
   }
 
-  /** The agent, refused while it is missing or its guild is being deleted. */
+  /** The agent, refused while it is missing or being deleted, or its guild is. */
   async runnableAgent(agentId: string, instanceId?: string): Promise<AgentRow> {
     if (instanceId !== undefined) {
       return this.runnableInstance(agentId, instanceId);
     }
     const agent = await this.db.getAgent(agentId);
-    if (agent === null) {
+    if (agent === null || agent.deleting_at) {
       throw new RunRequestError(404, "agent not found");
     }
     if (this.deletingGuilds.has(agent.guild_id)) {

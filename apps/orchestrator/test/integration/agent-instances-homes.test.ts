@@ -30,6 +30,7 @@ import { connect } from "../../src/seed/connect.js";
 import { HEX_MASTER_KEY, tempDir } from "../helpers/env.js";
 import { templatesRoot } from "../helpers/fixtures.js";
 import { helperAnswer } from "../helpers/code-sandbox.js";
+import type { RuntimeSpec } from "../../src/sandbox/runtime.js";
 import { completionCalling, completionReply, toolCall } from "../helpers/generation.js";
 import { ExportSandboxes } from "../helpers/live.js";
 import { TEST_MODEL, connectModelProvider } from "../helpers/models.js";
@@ -233,7 +234,7 @@ for (const kind of ["mounted", "remote"] as const) {
         workingDirectories.push(options.workingDirectory);
         return helperAnswer({ truncated: false }, `diff in ${options.envs?.GUILDS_AGENT_HOME}`);
       };
-      t.mock.method(loop.machines.sandboxes, "ensure", async () => ({ sandbox: { id: "sbx_diff", commands: { run } }, creation: "rt_diff" }));
+      t.mock.method(loop.machines.sandboxes, "ensure", async (spec: RuntimeSpec) => ({ sandbox: { id: "sbx_diff", commands: { run } }, creation: "rt_diff", machineId: spec.machine.id }));
       const diff = await app.inject({ method: "GET", url: `/api/runs/${runId}/turns/turn_1/changes/app/diff`, headers: OWNER });
       assert.equal(diff.statusCode, 200, diff.body);
       assert.deepEqual(diff.json(), { repository: "app", diff: `diff in /home/${second}`, truncated: false });
