@@ -407,6 +407,17 @@ export function machineFormErrors(form: MachineForm): MachineFormErrors {
   };
 }
 
+/** What saving a size for a machine does to its running instances; a smaller one stops them first. */
+export function machineResizeNote(machine: MachineSize, form: MachineForm): string {
+  const size =
+    form.box === "custom"
+      ? { cpu: Number(form.cpu), memory_mib: Number(form.memory_mib) }
+      : machineTiers[form.box];
+  return sizeMeets(size, machine)
+    ? "A new tier or size restarts each running instance on the machine once it is not generating."
+    : "This size is smaller: saving it stops the machine's running instances, and is refused while one is generating.";
+}
+
 /** The body to send: the size only on custom. */
 export function machineInputOf(form: MachineForm): MachineInput {
   return {

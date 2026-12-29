@@ -23,6 +23,7 @@ import {
   machineFormErrors,
   machineFormOf,
   machineInputOf,
+  machineResizeNote,
   machineSizeLabel,
   machineTiers,
   newMachineForm,
@@ -96,7 +97,7 @@ type MachineDialogProps = {
   onClose: () => void;
 };
 
-/** Adds a machine, or renames, resizes and re-caps one; a new tier or size restarts its instances once idle. */
+/** Adds a machine, or renames, resizes and re-caps one; the header says what a size does to its instances. */
 export function MachineDialog({ machine, onClose }: MachineDialogProps) {
   const { org } = useIdentity();
   const { form, set, errors, submit, pending, blocked, failure } = useMachineSubmit(
@@ -112,9 +113,7 @@ export function MachineDialog({ machine, onClose }: MachineDialogProps) {
           <DialogHeader
             title={machine ? `Edit ${machine.name}` : "Add a machine"}
             description={
-              machine
-                ? "A new tier or size restarts each running instance on the machine once it is not generating."
-                : `A new machine for ${org.name}'s agents.`
+              machine ? machineResizeNote(machine, form) : `A new machine for ${org.name}'s agents.`
             }
           />
           <DialogBody className="gap-5">

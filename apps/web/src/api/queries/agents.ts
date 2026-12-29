@@ -316,8 +316,9 @@ export function useCreateMachine(orgId: string) {
 }
 
 /**
- * Renames, resizes, or changes the disk cap of a machine; owners and admins only. A new tier or size
- * restarts each running instance on it once it is not generating.
+ * Renames, resizes, or changes the disk cap of a machine; owners and admins only. A larger size
+ * restarts each running instance on it once it is not generating; a smaller one stops them first, and
+ * is refused while one generates.
  */
 export function useUpdateMachine(orgId: string) {
   const client = useQueryClient();

@@ -251,7 +251,9 @@ A **Sizing** line above the machines states the agent minimums and
 the overcommit factors. Owners and admins create a machine (name,
 tier, on Custom the CPUs and memory, and the disk cap), resize one,
 and delete one no agent is [tied](#ties) to. A machine cannot shrink below
-the minimum of an agent on it, nor while an instance on it generates. Other members see the tab read-only.
+the minimum of an agent on it, nor while an instance on it generates. The
+form says when the size it holds is smaller, and that saving it stops the
+machine's running instances. Other members see the tab read-only.
 
 ### The machine picker
 

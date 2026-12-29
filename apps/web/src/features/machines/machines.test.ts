@@ -22,6 +22,7 @@ import {
   machineFormOf,
   machineInputOf,
   machineInstanceCount,
+  machineResizeNote,
   machineTieLabel,
   newMachineForm,
   overcommit,
@@ -284,6 +285,22 @@ test("a machine name and disk cap follow the server's rules", () => {
   }
   // A tier is never refused here: the server refuses a standard tier under a subscription agent.
   assert.equal(machineFormErrors({ ...form, box: "standard" }).box, undefined);
+});
+
+test("the form says when a size is smaller than the machine's, which stops its instances", () => {
+  const code = machine({ box: "code", cpu: 2, memory_mib: 4096 });
+  const form = machineFormOf(code);
+  const custom = { ...form, box: "custom" as const };
+  for (const kept of [form, custom, { ...custom, cpu: "3" }, { ...custom, memory_mib: "8192" }]) {
+    assert.match(machineResizeNote(code, kept), /once it is not generating/);
+  }
+  for (const smaller of [
+    { ...form, box: "standard" as const },
+    { ...custom, cpu: "1", memory_mib: "8192" },
+    { ...custom, cpu: "4", memory_mib: "2048" },
+  ]) {
+    assert.match(machineResizeNote(code, smaller), /stops the machine's running instances, and is refused/);
+  }
 });
 
 test("the body sends a size only for a custom machine", () => {
