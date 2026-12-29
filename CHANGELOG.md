@@ -8,6 +8,16 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Changed.** The OpenSandbox server is built from its pinned commit with
+`scripts/opensandbox-server.patch` applied, and its image tag names both.
+The update commands build it and recreate the server. A create request
+can set the sandbox's id, a second create with that id is a 409, and can
+set the cgroup the container is created under. Container port 8080 is no
+longer published. **Breaking for whoever builds or names the image
+outside `./setup.sh`**, an extending repository included: copy the patch
+beside `scripts/images.sh`, and take the name from
+`scripts/images.sh opensandbox-image`.
+
 **Changed.** The organisation policy's `maxAgents`, `maxBrowserAgents`
 and `maxSubscriptionAgents` now count instances: an agent with three
 instances counts three times. Adding an instance is refused with 409

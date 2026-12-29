@@ -55,7 +55,7 @@ services:
     restart: unless-stopped
 
   opensandbox:
-    image: guilds-opensandbox-server:473ff611
+    image: guilds-opensandbox-server:473ff611-99fa574b
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

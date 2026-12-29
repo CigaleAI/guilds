@@ -164,11 +164,28 @@ bridge.
 
 `./setup.sh` builds two images on the host (`scripts/images.sh`):
 
-- the OpenSandbox server from its pinned commit, tagged with the
-  commit's first eight characters
-  (`guilds-opensandbox-server:473ff611`), built once
+- the OpenSandbox server from its pinned commit with
+  `scripts/opensandbox-server.patch` applied
+  (`guilds-opensandbox-server`), tagged with the first eight characters
+  of the commit and of the patch's git hash, built once per tag
 - `agent-runtime:0.4`, which every machine runs, from `runtime/`,
   rebuilt from Docker's cache each time
+
+The patch adds to the server, on the Docker runtime:
+
+- `opensandbox.extensions.sandbox-id`, a create request's extension
+  that sets the sandbox's id: a letter or digit, then letters, digits,
+  `_`, and `-`, 64 at most. The container is named `sandbox-<id>`. A
+  create whose id is taken is a 409 with the code
+  `DOCKER::SANDBOX_ALREADY_EXISTS`
+- `opensandbox.extensions.cgroup-parent`, which sets the cgroup the
+  container is created under: `<name>.slice` on a systemd engine or
+  `/<name>` on a cgroupfs one, its name of letters, digits, and `_`.
+  Any other value is a 400
+- one published port per container: the command daemon's
+
+`docker-compose.yml` names the image by its tag, and
+`scripts/images.sh opensandbox-image` prints it.
 
 The runtime's build arguments choose what it carries. `BROWSER` is
 `chrome` by default: Google Chrome on amd64, and Debian's Chromium
@@ -189,7 +206,7 @@ builds `apps/web` and Storybook. The final stage copies `src`,
 `scripts`, `drizzle`, `drizzle.config.ts`, and that build, and runs
 `node` as PID 1 so a SIGTERM reaches the server.
 
-A version tag publishes the orchestrator, runtime, and OpenSandbox
+A version tag publishes the orchestrator, runtime, and patched OpenSandbox
 server images on ghcr.io (`.github/workflows/images.yml`), for amd64
 and arm64. That runtime is built with `BROWSER=chromium` and
 `HARNESSES` empty: it carries Chromium and none of the proprietary

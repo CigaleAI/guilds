@@ -27,7 +27,8 @@ lives is the [Code map](code-map.md).
   `@sentry/profiling-node`, and `@sentry/node-native` for event loop
   stall stacks
 - Tests: `node:test` through `tsx`
-- OpenSandbox server commit `473ff611d93670a149ce6600f27ed194b18cce89`,
+- OpenSandbox server commit `473ff611d93670a149ce6600f27ed194b18cce89`
+  with `scripts/opensandbox-server.patch`,
   `opensandbox/execd:v1.1.0`, runtime `agent-runtime:0.4` (every
   machine), TypeScript SDK from that same commit
   (`sdks/sandbox/javascript`)

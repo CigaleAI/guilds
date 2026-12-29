@@ -20,7 +20,7 @@ the work below, each under its own terms.
 
 | What | How | Licence |
 |---|---|---|
-| OpenSandbox, by the OpenSandbox authors | `scripts/images.sh` builds its server from a pinned commit; its JavaScript SDK is an npm dependency; the server pulls its `opensandbox/execd` image | Apache-2.0 |
+| OpenSandbox, by the OpenSandbox authors | `scripts/images.sh` builds its server from a pinned commit, changed by `scripts/opensandbox-server.patch`; its JavaScript SDK is an npm dependency; the server pulls its `opensandbox/execd` image | Apache-2.0 |
 | PostgreSQL | Pulled as `postgres:17` | PostgreSQL License |
 | Python | The runtime image starts from `python:3.12-slim` | PSF License |
 | Debian packages, Chromium among them | The runtime image's build installs them from Debian | Each package's own, as packaged by Debian |

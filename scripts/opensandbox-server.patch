@@ -1,0 +1,176 @@
+diff --git a/server/opensandbox_server/extensions/__init__.py b/server/opensandbox_server/extensions/__init__.py
+index ef0e75b7..602fc60d 100644
+--- a/server/opensandbox_server/extensions/__init__.py
++++ b/server/opensandbox_server/extensions/__init__.py
+@@ -25,9 +25,13 @@ from opensandbox_server.extensions.keys import (
+     ACCESS_RENEW_EXTEND_SECONDS_KEY,
+     ACCESS_RENEW_EXTEND_SECONDS_METADATA_KEY,
+     BOOTSTRAP_EXECD_ISOLATION_KEY,
++    CGROUP_PARENT_KEY,
++    CGROUP_PARENT_PATTERN,
+     EXTENSIONS_ANNOTATION_PREFIX,
+     ANNOTATION_METADATA_PREFIX,
+     ISOLATION_UPPER_MOUNT_PATH,
++    SANDBOX_ID_KEY,
++    SANDBOX_ID_PATTERN,
+ )
+ from opensandbox_server.extensions.validation import (
+     ACCESS_RENEW_EXTEND_SECONDS_MAX,
+@@ -47,5 +51,9 @@ __all__ = [
+     "EXTENSIONS_ANNOTATION_PREFIX",
+     "ANNOTATION_METADATA_PREFIX",
+     "BOOTSTRAP_EXECD_ISOLATION_KEY",
++    "CGROUP_PARENT_KEY",
++    "CGROUP_PARENT_PATTERN",
++    "SANDBOX_ID_KEY",
++    "SANDBOX_ID_PATTERN",
+     "ISOLATION_UPPER_MOUNT_PATH",
+ ]
+diff --git a/server/opensandbox_server/extensions/keys.py b/server/opensandbox_server/extensions/keys.py
+index 579a062a..24e31d74 100644
+--- a/server/opensandbox_server/extensions/keys.py
++++ b/server/opensandbox_server/extensions/keys.py
+@@ -31,4 +31,12 @@ ISOLATION_UPPER_MOUNT_PATH = "/var/lib/execd/isolation"
+ # User-specified extension keys starting with EXTENSIONS_ANNOTATION_PREFIX
+ # are automatically propagated to Pod annotations with ANNOTATION_METADATA_PREFIX
+ EXTENSIONS_ANNOTATION_PREFIX = "opensandbox.extensions."
+-ANNOTATION_METADATA_PREFIX = "opensandbox.io/extensions."
+\ No newline at end of file
++ANNOTATION_METADATA_PREFIX = "opensandbox.io/extensions."
++# Docker runtime: the sandbox id the caller chose. The container is named sandbox-<id>, so the
++# engine refuses a second one.
++SANDBOX_ID_KEY = "opensandbox.extensions.sandbox-id"
++SANDBOX_ID_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}"
++# Docker runtime: the cgroup the container is created under, one level below the root: a systemd
++# slice (name.slice) or a cgroupfs path (/name). A "-" in a slice's name nests it, so none is taken.
++CGROUP_PARENT_KEY = "opensandbox.extensions.cgroup-parent"
++CGROUP_PARENT_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_]{0,63}\.slice|/[A-Za-z0-9][A-Za-z0-9_]{0,63}"
+diff --git a/server/opensandbox_server/services/docker/container_ops.py b/server/opensandbox_server/services/docker/container_ops.py
+index a4ce4eb1..621318ca 100644
+--- a/server/opensandbox_server/services/docker/container_ops.py
++++ b/server/opensandbox_server/services/docker/container_ops.py
+@@ -25,7 +25,7 @@ import logging
+ from datetime import datetime
+ from typing import Any, Dict, Optional
+ 
+-from docker.errors import DockerException, ImageNotFound
++from docker.errors import APIError, DockerException, ImageNotFound
+ from docker.types import DeviceRequest
+ from fastapi import HTTPException, status
+ 
+@@ -534,6 +534,16 @@ class DockerContainerOpsMixin:
+                     },
+                 ) from exc
+ 
++            # No container id: the create call itself was refused, and 409 is the name in use.
++            if container_id is None and isinstance(exc, APIError) and exc.status_code == 409:
++                raise HTTPException(
++                    status_code=status.HTTP_409_CONFLICT,
++                    detail={
++                        "code": "DOCKER::SANDBOX_ALREADY_EXISTS",
++                        "message": f"Sandbox {sandbox_id} already exists.",
++                    },
++                ) from exc
++
+             raise HTTPException(
+                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                 detail={
+diff --git a/server/opensandbox_server/services/docker/docker_service.py b/server/opensandbox_server/services/docker/docker_service.py
+index d9c91e4e..a14e4fd5 100644
+--- a/server/opensandbox_server/services/docker/docker_service.py
++++ b/server/opensandbox_server/services/docker/docker_service.py
+@@ -27,6 +27,7 @@ import json
+ import logging
+ import math
+ import os
++import re
+ import time
+ from contextlib import contextmanager
+ from datetime import datetime, timedelta, timezone
+@@ -40,7 +41,11 @@ from fastapi import HTTPException, status
+ from opensandbox_server.extensions import (
+     ACCESS_RENEW_EXTEND_SECONDS_METADATA_KEY,
+     BOOTSTRAP_EXECD_ISOLATION_KEY,
++    CGROUP_PARENT_KEY,
++    CGROUP_PARENT_PATTERN,
+     ISOLATION_UPPER_MOUNT_PATH,
++    SANDBOX_ID_KEY,
++    SANDBOX_ID_PATTERN,
+     extract_extensions_from_mapping,
+ )
+ from opensandbox_server.api.schema import (
+@@ -616,11 +621,26 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
+             createdAt=created_at,
+         )
+ 
++    @staticmethod
++    def _docker_extension(request: CreateSandboxRequest, key: str, pattern: str) -> Optional[str]:
++        """The extension's value, or None when absent; 400 when it does not match the pattern."""
++        value = (request.extensions or {}).get(key)
++        if value is not None and not re.fullmatch(pattern, value):
++            raise HTTPException(
++                status_code=status.HTTP_400_BAD_REQUEST,
++                detail={
++                    "code": SandboxErrorCodes.INVALID_PARAMETER,
++                    "message": f'Invalid extensions["{key}"].',
++                },
++            )
++        return value
++
+     def _prepare_creation_context(
+         self,
+         request: CreateSandboxRequest,
+     ) -> tuple[str, datetime, Optional[datetime]]:
+-        sandbox_id = self.generate_sandbox_id()
++        requested_id = self._docker_extension(request, SANDBOX_ID_KEY, SANDBOX_ID_PATTERN)
++        sandbox_id = requested_id or self.generate_sandbox_id()
+         created_at = datetime.now(timezone.utc)
+         expires_at = None
+         if request.timeout is not None:
+@@ -797,7 +817,7 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
+             volume_binds = self._build_volume_binds(request.volumes, pvc_inspect_cache)
+ 
+             host_config_kwargs: Dict[str, Any]
+-            exposed_ports: Optional[list[str]] = ["44772", "8080"]
++            exposed_ports: Optional[list[str]] = ["44772"]
+             if requested_windows_profile:
+                 # dockur/windows exposes RDP and noVNC/web UI on these ports.
+                 # https://github.com/dockur/windows/blob/master/Dockerfile
+@@ -829,7 +849,7 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
+ 
+                 egress_token = generate_egress_token()
+                 labels[SANDBOX_EGRESS_AUTH_TOKEN_METADATA_KEY] = egress_token
+-                sidecar_port_bindings = allocate_port_bindings([*exposed_ports, "18080"], min_port=self.app_config.docker.port_range_min, max_port=self.app_config.docker.port_range_max)
++                sidecar_port_bindings = allocate_port_bindings([*exposed_ports, "8080", "18080"], min_port=self.app_config.docker.port_range_min, max_port=self.app_config.docker.port_range_max)
+                 reserved_port_bindings = sidecar_port_bindings
+                 host_execd_port = sidecar_port_bindings["44772"][1]
+                 host_http_port = sidecar_port_bindings["8080"][1]
+@@ -876,13 +896,15 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
+                     port_bindings = allocate_port_bindings(exposed_ports, min_port=self.app_config.docker.port_range_min, max_port=self.app_config.docker.port_range_max)
+                     reserved_port_bindings = port_bindings
+                     host_execd_port = port_bindings["44772"][1]
+-                    host_http_port = port_bindings["8080"][1]
+                     host_config_kwargs["port_bindings"] = normalize_port_bindings(port_bindings)
+                     labels[SANDBOX_EMBEDDING_PROXY_PORT_LABEL] = str(host_execd_port)
+-                    labels[SANDBOX_HTTP_PORT_LABEL] = str(host_http_port)
+                 else:
+                     exposed_ports = None
+ 
++            cgroup_parent = self._docker_extension(request, CGROUP_PARENT_KEY, CGROUP_PARENT_PATTERN)
++            if cgroup_parent:
++                host_config_kwargs["cgroup_parent"] = cgroup_parent
++
+             # Inject volume bind mounts into Docker host config
+             if runtime_volume_name:
+                 runtime_mount_suffix = f":{OPENSANDBOX_RUNTIME_MOUNT_PATH}:"
+@@ -969,10 +991,8 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
+                             )
+                             reserved_port_bindings = port_bindings
+                             host_execd_port = port_bindings["44772"][1]
+-                            host_http_port = port_bindings["8080"][1]
+                             host_config_kwargs["port_bindings"] = normalize_port_bindings(port_bindings)
+                             labels[SANDBOX_EMBEDDING_PROXY_PORT_LABEL] = str(host_execd_port)
+-                            labels[SANDBOX_HTTP_PORT_LABEL] = str(host_http_port)
+                             continue
+                         raise
+             else:

@@ -54,8 +54,9 @@ does not reach the container.
 | `ORCHESTRATOR_IMAGE` | `guilds-orchestrator:local` | The orchestrator image the stack runs. `docker compose up --build` builds it from the checkout under this tag |
 | `SANDBOX_IMAGE` | `agent-runtime:0.4` | The image every machine runs. `./setup.sh` builds `agent-runtime:0.4` from `runtime/` |
 
-The OpenSandbox server runs `guilds-opensandbox-server:473ff611`,
-which `./setup.sh` builds from the pinned commit.
+The OpenSandbox server runs the `guilds-opensandbox-server` image
+`docker-compose.yml` names, which `./setup.sh` builds from the pinned
+commit and this repository's patch.
 
 ## Integrations
 

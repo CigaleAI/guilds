@@ -54,7 +54,7 @@ as that user.
 | `make contract-opensandbox` | The OpenSandbox and coding contract tests with `RUN_OPENSANDBOX_CONTRACT=1` ([Tests](#tests)) |
 | `make contract-model` | The model contract test with `RUN_MODEL_CONTRACT=1`. Reads `MODEL_CONTRACT_MODEL` and `MODEL_CONTRACT_API_KEY` from `.env`, and fails when either is empty |
 | `make state` | Creates the `STATE_ROOT` trees (`.state/` in the checkout) |
-| `make opensandbox-image` | `scripts/images.sh opensandbox`: builds `guilds-opensandbox-server` from the pinned commit, once, tagged with the commit's first 8 characters |
+| `make opensandbox-image` | `scripts/images.sh opensandbox`: builds `guilds-opensandbox-server` from the pinned commit with `scripts/opensandbox-server.patch` applied, once per tag: the first 8 characters of the commit and of the patch's git hash. After a change to either, `scripts/images.sh opensandbox-image` prints the name `docker-compose.yml` takes |
 | `make runtime-image` | `scripts/images.sh runtime`: builds `agent-runtime:0.4` from `runtime/`, every time, from Docker's cache |
 | `make core-image` | Builds `guilds-orchestrator:local` from `apps/orchestrator/Dockerfile` |
 | `make build` | `state`, both images, then builds the development stack's images |
@@ -207,7 +207,7 @@ orchestrator and the runtime are tagged with the ref name and
 | --- | --- |
 | `guilds-orchestrator` | `apps/orchestrator/Dockerfile` |
 | `guilds-agent-runtime` | `runtime/`, with `BROWSER=chromium` and `HARNESSES=` empty: Chromium and Codex only |
-| `guilds-opensandbox-server` | The pinned OpenSandbox commit, tagged with its first 8 characters only |
+| `guilds-opensandbox-server` | The pinned OpenSandbox commit with `scripts/opensandbox-server.patch` applied, tagged as `scripts/images.sh` tags it only |
 
 The release tag is the version in the
 [changelog](../../CHANGELOG.md).
@@ -294,7 +294,7 @@ The orchestrator's tests run on Node's test runner through `tsx`
 
 | Contract test | Runs when |
 | --- | --- |
-| `opensandbox.test.ts` | `RUN_OPENSANDBOX_CONTRACT=1`. It builds the pinned OpenSandbox server image when it is missing |
+| `opensandbox.test.ts` | `RUN_OPENSANDBOX_CONTRACT=1`. It builds the stack's OpenSandbox server image when it is missing |
 | `coding.test.ts` | `RUN_OPENSANDBOX_CONTRACT=1`, and the runtime image exists: `CONTRACT_RUNTIME_IMAGE`, `agent-runtime:0.4` by default (`make runtime-image`) |
 | `model.test.ts` | `RUN_MODEL_CONTRACT=1`, `MODEL_CONTRACT_MODEL` (a `{provider}/{model}` id), and `MODEL_CONTRACT_API_KEY`. `MODEL_CONTRACT_BASE_URL` points it at a local endpoint |
 | `typesafe.test.ts` | `RUN_TYPESAFE_CONTRACT=1` or `RUN_MODEL_CONTRACT=1`, and `TYPESAFE_API_KEY` |
