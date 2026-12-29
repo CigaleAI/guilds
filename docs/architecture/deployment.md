@@ -50,8 +50,8 @@ reading back a written file from a container, and refuses a path
 where one fails. It holds the host-side trees:
 
 - `workspaces/`: the **sandbox** tree: one directory per machine id,
-  with the homes made on it (`workspaces/<machine id>/<agent id>`), each
-  bind-mounted alone at `/home/<agent id>` in its instance's container. A home holds packages and
+  with the homes made on it (`workspaces/<machine id>/<instance id>`), each
+  bind-mounted alone at `/home/<instance id>` in its instance's container. A home holds packages and
   scratch, materialised `scripts/` (canonical source is the agent's
   `script` artifact rows), and `.browser/` for the
   Chromium profile. OpenSandbox may mount only this prefix
@@ -311,8 +311,9 @@ The server sets the limits from a privileged container of its own image,
 which it starts through the Docker socket with the host's processes and
 cgroups in view, and removes when it ends
 ([SEC-114](security-register.md#sec-114--the-sandbox-server-runs-a-privileged-container-on-the-host-to-set-a-pools-limits)).
-It needs cgroup v2 on the host, and the server in a container whose
-hostname Docker set. What the container does depends on Docker's cgroup
+It needs the server in a container whose hostname Docker set, and cgroup
+v2 on the host: without it every create is that 500, so no instance
+starts, and `./setup.sh` refuses such a host. What the container does depends on Docker's cgroup
 driver:
 
 | Driver | The pool | How its limits are set |
@@ -427,7 +428,7 @@ model key never reaches it. The sandbox helpers run inside the
 container and never open a path in its home from the orchestrator
 ([Process](../concepts/coding/harnesses.md#process)).
 
-A subscription agent's repository tokens sit in `/run/guilds/<agent id>/`,
+A subscription agent's repository tokens sit in `/run/guilds/<instance id>/`,
 outside every home: GitHub installation tokens, and the values of the
 secrets that hold its repositories' access tokens. They are readable
 by any process in its instance's container, whichever command started it: a GitHub

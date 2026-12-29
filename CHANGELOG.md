@@ -16,6 +16,44 @@ and planned load. The agents of one machine shared one container, where
 each could read the others' files, tokens and browser sessions
 ([SEC-24](docs/architecture/security-register.md#sec-24--agents-on-one-machine-can-read-each-others-homes-tokens-and-sessions)).
 
+**Upgrade.** Before it:
+
+1. Check that the host has cgroup v2: `docker info --format
+   '{{.CgroupVersion}}'` prints `2`. Every container is created in a
+   resource pool, which needs it. On another host `./setup.sh` refuses to
+   go on, and no instance starts.
+2. Let every change of an agent's machine finish. A migration refuses to
+   run while one is under way, and changes nothing.
+3. When the box's firewall rules name `docker0`, set
+   `SANDBOX_NETWORK=bridge` in `.env`, or change the rules: the paragraph on
+   the sandboxes' network below says how.
+4. When a guild's agents rely on the platform's branch and pull request
+   convention, write it into their Tasks: the paragraph on the platform
+   Guidelines below says how.
+5. Stop every orchestrator on the host. This version and the one before
+   are not run against one host at the same time.
+6. [Back up](docs/operations/maintain.md#back-up). Migrations `0042` to
+   `0045` cannot be undone, and the version before does not run on the
+   database they leave.
+
+Then run the [update commands](docs/operations/maintain.md#update).
+`./setup.sh` builds both images this version needs, the sandbox server's
+and the agents'. A box whose `SANDBOX_IMAGE` names another image rebuilds
+that one from this version's `runtime/`.
+
+The first start migrates the database. Migrations `0042` and `0043`
+record the machine each home is stored under, and drop `agent_moves`,
+`agent_instances.machine_slot` and `machines.workspace_mib`; no home is
+moved. Migration `0045` adds the `install` table, which names this
+install: every container carries the name, and an orchestrator acts on its
+own install's alone, in resource pools of its own, so several installs can
+share a Docker engine. The orchestrator then removes every container of
+the version before, which ends what still runs in them, and does not start
+while one stays. Each instance's next work starts its own.
+
+A copy of the database started on the same engine needs a name of its own
+([The install](docs/concepts/machines.md#the-install)).
+
 What changes for operators:
 
 - An instance's container stops 5 minutes after its own last work, its
@@ -46,27 +84,6 @@ What changes for operators:
   block stops matching `PORT`; use the variable.
 - A machine holds as many instances as the plan allows; the cap of 32 is
   gone.
-
-**Upgrade:**
-
-1. Let every change of an agent's machine finish. A migration refuses to
-   run while one is under way, and changes nothing.
-2. Stop every orchestrator on the host. This version and the one before
-   are not run against one host at the same time.
-3. Run the [update commands](docs/operations/maintain.md#update).
-   `./setup.sh` rebuilds the agent image, which this version needs; a box
-   whose `SANDBOX_IMAGE` names another image rebuilds that one.
-
-Migrations `0042` and `0043` record the machine each home is stored
-under, and drop `agent_moves`, `agent_instances.machine_slot` and
-`machines.workspace_mib`. They cannot be undone. No home is moved. At its
-first start the orchestrator removes the containers of the version
-before, which ends what still runs in them, and each instance's next work
-starts its own. Migration `0045` adds the `install` table, which names
-this install: every container carries the name, and an orchestrator acts
-on its own install's alone, in resource pools of its own, so several installs
-can share a Docker engine. A copy of the database started on the same engine needs a name
-of its own ([The install](docs/concepts/machines.md#the-install)).
 
 **Breaking for API clients:**
 
@@ -122,9 +139,10 @@ sandbox: before upgrading, set `SANDBOX_NETWORK=bridge` in `.env`, which
 keeps sandboxes on the default bridge, and remove it once the rules
 match the new network too. On a Linux box whose firewall accepts the
 MCP port from `docker0` alone, accept it from the subnet
-`docker network inspect guilds_sandboxes` shows. A container already
-running stays on the default bridge until it stops, 5 minutes after its
-last work. To move them all after the upgrade, remove them
+`docker network inspect guilds_sandboxes` shows. The upgrade leaves no
+sandbox on the default bridge, since its first start removes them all. A
+later change of `SANDBOX_NETWORK` moves an instance when its container is
+next created
 ([Maintain](docs/operations/maintain.md#move-running-instances-to-another-network)).
 
 **Added.** A process of an agent that the kernel stopped for memory is
@@ -179,7 +197,8 @@ removal moves to a page already read is listed too.
 its command daemon
 ([SEC-112](docs/architecture/security-register.md#sec-112--a-sandbox-could-run-commands-in-another-sandbox-through-its-command-daemon)).
 Each container's daemon requires a token of its own, which the
-orchestrator derives from `OPENSANDBOX_API_KEY` and the instance's id.
+orchestrator derives from `OPENSANDBOX_API_KEY`, the install's id and the
+instance's id.
 After `OPENSANDBOX_API_KEY` changes, an instance's container is replaced
 when its next work starts; its home stays. **Breaking for extensions** whose
 sandbox provider calls a container's daemon or ports itself: send the
@@ -192,7 +211,7 @@ can set the sandbox's id, and a second create with that id is a 409. A
 delete request can name the labels of the container it means, and is a
 412 when another has the id. A create request can also name a resource
 pool with its memory, CPU, and process limits, which cap the pool's
-containers together
+containers together, and is a 500 on a host without cgroup v2
 ([Resource pools](docs/architecture/deployment.md#resource-pools)). To
 set them, the server runs a privileged container on the host
 ([SEC-114](docs/architecture/security-register.md#sec-114--the-sandbox-server-runs-a-privileged-container-on-the-host-to-set-a-pools-limits)).
@@ -492,12 +511,6 @@ login gives its status alone
 [SEC-99](docs/architecture/security-register.md#sec-99--a-failed-connector-calls-raw-exception-was-logged),
 [SEC-100](docs/architecture/security-register.md#sec-100--a-state-hooks-failure-text-entered-state-and-the-logs-and-its-value-kept-a-renewed-credential),
 [SEC-101](docs/architecture/security-register.md#sec-101--the-builders-workspace-search-returned-unredacted-connector-output-and-errors)).
-
-**Breaking for extensions.** A sandbox provider's `purgeAgent` resolves
-to `"verified"` when the runtime proved the stop and `"unverified"`
-when it did not, and rejects when the stop failed. An extension's
-provider returns `"verified"` only when no process of the seat's
-instance is left.
 
 **Fixed.** An agent's page opens faster when a login with many tools
 lists them again: the listing, and the Off switches of the tools that

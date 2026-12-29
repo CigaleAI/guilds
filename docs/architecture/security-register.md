@@ -210,9 +210,10 @@ addresses could do the same.
 
 **Fix:** a container is created with a token its daemon requires on
 every request, proxied ports included, and answers 401 without. The
-token is an HMAC of the id of the instance the container runs, under the
-sandbox server's API key, which no container holds, so one container's
-token opens no other. The orchestrator replaces a container without its
+token is an HMAC of the install's id and the id of the instance the
+container runs, under the sandbox server's API key, which no container
+holds, so one container's token opens no other, a copy of the install's
+included. The orchestrator replaces a container without its
 token at the next ensure ([The command
 daemon](orchestrator.md#the-command-daemon)). Container port 8080, which
 nothing used, is no longer published. A container runs one instance

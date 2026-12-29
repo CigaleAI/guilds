@@ -5,8 +5,8 @@
 # absolute path the stack keeps its state under, the master key that encrypts stored credentials,
 # the PostgreSQL password, the OpenSandbox key, and where this Docker engine publishes the port
 # agent sandboxes reach the orchestrator's MCP server on. It refuses a state path on a filesystem the
-# stack cannot run on, creates the state directories, and builds the two images the stack runs
-# under local tags: the OpenSandbox server and the agent runtime.
+# stack cannot run on, and a host without cgroup v2, creates the state directories, and builds the
+# two images the stack runs under local tags: the OpenSandbox server and the agent runtime.
 #
 #   ./setup.sh               everything
 #   ./setup.sh --env-only    .env and the state directories; no image is built
@@ -122,6 +122,14 @@ fi
 if [[ $probe_status -ne 0 ]]; then
   echo "could not check the filesystem under STATE_ROOT ($state_root) from a container:" >&2
   echo "$probe_output" >&2
+  exit 1
+fi
+
+# Every agent's container is created in a resource pool, a cgroup v2 of the host.
+cgroup_version="$(docker info --format '{{.CgroupVersion}}')"
+if [[ "$cgroup_version" != 2 ]]; then
+  echo "this Docker host has cgroup v${cgroup_version:-?}, and the stack needs cgroup v2: without it no agent's container starts." >&2
+  echo "Boot the host with the unified cgroup hierarchy (systemd.unified_cgroup_hierarchy=1 on its kernel command line), then run ./setup.sh again." >&2
   exit 1
 fi
 

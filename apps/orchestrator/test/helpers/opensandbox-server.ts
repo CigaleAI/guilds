@@ -9,7 +9,7 @@ import { connectionConfig } from "../../src/sandbox/index.js";
 import { openSandboxSdk, type ConnectionConfig } from "../../src/sandbox/sdk.js";
 
 export const EXECD_IMAGE = "opensandbox/execd:v1.1.0";
-const IMAGES_SCRIPT = path.join(repoRoot(import.meta.url), "scripts/images.sh");
+export const IMAGES_SCRIPT = path.join(repoRoot(import.meta.url), "scripts/images.sh");
 
 export const gated =
   process.env.RUN_OPENSANDBOX_CONTRACT !== "1"

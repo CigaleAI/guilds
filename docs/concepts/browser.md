@@ -196,7 +196,7 @@ Core sets no cap.
 ### Starting Chrome
 
 The orchestrator runs
-`agent-browser-start <agent id> <display> <vnc port> <devtools port> <cdp relay port> <novnc port> <language>`
+`agent-browser-start <instance id> <display> <vnc port> <devtools port> <cdp relay port> <novnc port> <language>`
 in the container. The helper starts, when they are not already
 answering:
 
@@ -204,7 +204,7 @@ answering:
   server on loopback port `5910`, without TigerVNC's blacklist
 - Google Chrome, or Chromium in an image built with
   `BROWSER=chromium`, with `--no-sandbox`,
-  `--user-data-dir=/home/<agent id>/.browser`, and CDP on
+  `--user-data-dir=/home/<instance id>/.browser`, and CDP on
   `127.0.0.1:9300`
 - websockify serving noVNC on port `6100`
 - gost relaying port `9400` on every interface to Chrome's

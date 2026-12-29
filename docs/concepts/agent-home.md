@@ -29,7 +29,7 @@ others.
 A machine has one folder on the host. Inside it, each instance made on
 the machine has its own home, named after the instance's id, which is
 the agent's id for its first instance. The instance's container mounts
-that home alone, at `/home/<agent id>`. A home stays in the folder it
+that home alone, at `/home/<instance id>`. A home stays in the folder it
 was made in when its agent changes machine.
 
 The home holds:
@@ -183,9 +183,9 @@ agent's Settings, Machine section ([Machines](machines.md#the-machine-picker)):
 | What | Path |
 | --- | --- |
 | The machine's folder on the host | `WORKSPACE_ROOT/<machine id>` |
-| The agent's home on the host | `WORKSPACE_ROOT/<machine id>/<agent id>`, under the machine it was made on (`home_machine_id` of its instance) |
-| The agent's home in the container | `/home/<agent id>` |
-| Runtime files (git tokens, the terminal's token, logs) | `/run/guilds/<agent id>/`, which goes with the container |
+| An instance's home on the host | `WORKSPACE_ROOT/<machine id>/<instance id>`, under the machine it was made on (`home_machine_id` of its instance) |
+| An instance's home in its container | `/home/<instance id>` |
+| Runtime files (git tokens, the terminal's token, logs) | `/run/guilds/<instance id>/`, which goes with the container |
 
 A home belongs to an agent's instance. Every agent has a primary
 instance whose id is the agent id, so the paths above hold for it
@@ -240,11 +240,11 @@ home may grow, in MiB. It is a positive integer up to 2147483647. The stored def
 | `/api/agents/:id/cli/tty` and `/api/agents/:id/cli/tty/*` | proxies ttyd's page and WebSocket, every HTTP method |
 
 The orchestrator runs
-`agent-cli-start <agent id> <terminal port> <first port> <last port>`
+`agent-cli-start <instance id> <terminal port> <first port> <last port>`
 in the container. The helper starts ttyd on port `7700` with bash in the
 agent's home, or finds it already answering, and prints the secret
 path segment it serves under. The segment is random per container and kept
-under `/run/guilds/<agent id>/`.
+under `/run/guilds/<instance id>/`.
 
 ttyd answers only under `/t/<secret>` and returns 404 elsewhere, for
 the WebSocket too.

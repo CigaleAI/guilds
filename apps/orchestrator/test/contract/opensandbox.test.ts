@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { requestHeaders } from "../../src/sandbox/index.js";
 import { connectionExpecting, killSandbox, type ExpectedLabels, type SandboxPool } from "../../src/sandbox/sdk.js";
 import { poolCgroup, removePool } from "../helpers/contract-runtimes.js";
-import { EXECD_IMAGE, gated, run, runOnDockerHost, startOpenSandboxServer, stdoutOf } from "../helpers/opensandbox-server.js";
+import { EXECD_IMAGE, gated, IMAGES_SCRIPT, run, runOnDockerHost, startOpenSandboxServer, stdoutOf } from "../helpers/opensandbox-server.js";
 
 test("run sandbox lifecycle against the pinned OpenSandbox server", { skip: gated }, async () => {
   const server = await startOpenSandboxServer();
@@ -174,6 +174,25 @@ test("the server gives a pool its limits before it creates a sandbox in it", { s
     await server.stop();
     removePool(name);
   }
+});
+
+/** Asks the server's own code for a pool on a Docker engine that says its host has cgroup v1. */
+const POOL_ON_CGROUP_V1 = `
+from types import SimpleNamespace
+from fastapi import HTTPException
+from opensandbox_server.services.docker.resource_pool import establish_resource_pool
+engine = SimpleNamespace(info=lambda: {"CgroupVersion": "1", "CgroupDriver": "cgroupfs"})
+try:
+    establish_resource_pool(engine, SimpleNamespace(name="contract", limits=None))
+except HTTPException as refused:
+    print(refused.status_code, refused.detail["code"], refused.detail["message"])
+`;
+
+test("the server refuses a pool on a host without cgroup v2", { skip: gated }, () => {
+  run(IMAGES_SCRIPT, ["opensandbox"]);
+  const image = run(IMAGES_SCRIPT, ["opensandbox-image"]).stdout.trim();
+  const { stdout } = run("docker", ["run", "--rm", "--network", "none", "--entrypoint", "python", image, "-c", POOL_ON_CGROUP_V1]);
+  assert.match(stdout, /^500 DOCKER::RESOURCE_POOL_FAILED .*the host has cgroup v1, and a pool needs cgroup v2$/m);
 });
 
 test("a delete that names labels removes the container that carries them, and no other with its sandbox id", { skip: gated }, async () => {

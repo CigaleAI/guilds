@@ -326,7 +326,7 @@ new file mode 100644
 index 00000000..4ffd229c
 --- /dev/null
 +++ b/server/opensandbox_server/services/docker/resource_pool.py
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,127 @@
 +# Copyright 2026 Alibaba Group Holding Ltd.
 +#
 +# Licensed under the Apache License, Version 2.0 (the "License");
@@ -414,7 +414,11 @@ index 00000000..4ffd229c
 +    them all, so of two that ask for different limits, one whose limits are not in place fails.
 +    """
 +    try:
-+        driver = docker_client.info().get("CgroupDriver")
++        host = docker_client.info()
++        # Without cgroup v2 the files written below are plain ones, which limit nothing and read back.
++        if host.get("CgroupVersion") != "2":
++            raise _failure(pool, f"the host has cgroup v{host.get('CgroupVersion')}, and a pool needs cgroup v2")
++        driver = host.get("CgroupDriver")
 +        if driver not in _CGROUPS:
 +            raise _failure(pool, f"Docker's cgroup driver is {driver}")
 +        cgroup_parent = _CGROUPS[driver].format(pool.name)

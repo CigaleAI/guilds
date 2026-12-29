@@ -60,7 +60,7 @@ and the machines need ownership, permissions, and links under it.
 |---|---|
 | `postgres/` | The PostgreSQL data directory: every table |
 | `opensandbox/` | The sandbox server's SQLite lifecycle store |
-| `workspaces/` | One directory per machine, with the homes made on it: `workspaces/<machine id>/<agent id>`, each mounted alone at `/home/<agent id>` in its instance's container. Scripts, the browser profile, and a subscription agent's repositories live there |
+| `workspaces/` | One directory per machine, with the homes made on it: `workspaces/<machine id>/<instance id>`, each mounted alone at `/home/<instance id>` in its instance's container. Scripts, the browser profile, and a subscription agent's repositories live there |
 | `notes/` | The file tree of the notes store (`NOTES_ROOT`). The server requires it at boot. Notes themselves are rows in PostgreSQL |
 | `attachments/` | Chat images, one file per attachment |
 | `connectors/` | The adapter code of registry connectors installed under the code tier (`CONNECTORS_ROOT`) ([Connector registry](../tools-and-connectors/connector-registry.md#code-tier)) |
@@ -80,7 +80,7 @@ breaking and gives its upgrade steps
 | Version | Do |
 | --- | --- |
 | Not breaking | The commands below |
-| Breaking | [Back up](#back-up), then follow the **Upgrade** steps of that version's entry |
+| Breaking | [Back up](#back-up), then follow the **Upgrade** steps of that version's entry, which say what to do before and after the commands below |
 
 The update commands:
 
@@ -354,6 +354,7 @@ monitor outside the box can poll it.
 | `STATE_ROOT must be an absolute path` | `./setup.sh` found a relative path in `.env`. The sandbox server mounts machine directories by the absolute one |
 | `STATE_ROOT is on a filesystem the stack cannot run on` | `./setup.sh` tried, from a container, what PostgreSQL and the machines do under `STATE_ROOT`, and the message names the one that failed. Point `STATE_ROOT` at a directory on a Unix filesystem, such as APFS or ext4 |
 | `could not check the filesystem under STATE_ROOT` | `./setup.sh` could not start the container that tries the filesystem. Docker's own message follows: Docker is not running, cannot pull `postgres:17`, or cannot mount the path |
+| `this Docker host has cgroup v…, and the stack needs cgroup v2` | `./setup.sh` read the version from `docker info`. Boot the host with the unified cgroup hierarchy, the default of current distributions |
 | `… already holds a database, and .env has no …` | `./setup.sh` would generate a secret over a database created with another one. Put that database's values into `.env`, or point `STATE_ROOT` at an empty directory |
 | `Network guilds_sandboxes Resource is still in use` | `docker compose down` ran while an instance's container was up. The network stays, and the next start uses it. Nothing to do |
 | `Docker network '…' does not exist` | An instance's container could not start: `SANDBOX_NETWORK` names a network this Docker engine does not have, or one whose name has capital letters |
