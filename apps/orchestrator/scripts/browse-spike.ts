@@ -122,10 +122,11 @@ try {
     throw new Error(`agent ${agentId} has no browser`);
   }
   await sandboxes.start();
-  const sandbox = await sandboxes.connectRunning({ instanceId: agent.instance_id, machineId: agent.machine_id });
-  if (sandbox === null) {
+  const running = await sandboxes.connectRunning({ instanceId: agent.instance_id, machineId: agent.machine_id });
+  if (running === null) {
     throw new Error(`agent ${agentId} is stopped: open its Browser tab first`);
   }
+  const { sandbox } = running;
   await sandboxes.startBrowser(sandbox, agentSeat(agent));
   const target = await sandboxes.cdpTarget(sandbox);
   print(`relay: ${target[0]}`);

@@ -72,8 +72,11 @@ export abstract class FakeContainers {
     return { sandbox: this.handle(spec.instanceId), creation, machineId: spec.machine.id };
   }
 
-  async connectRunning({ instanceId }: RuntimeKey): Promise<SandboxHandle | null> {
-    return this.running.includes(instanceId) ? this.handle(instanceId) : null;
+  async connectRunning({ instanceId }: RuntimeKey): Promise<StartedRuntime | null> {
+    const held = this.containers.find((item) => item.instanceId === instanceId && item.running);
+    return held === undefined || held.creation === null
+      ? null
+      : { sandbox: this.handle(instanceId), creation: held.creation, machineId: held.machineId };
   }
 
   async destroy({ instanceId }: RuntimeKey): Promise<void> {
@@ -133,7 +136,7 @@ export class FakeRuntimeRows {
 
   async recordMemoryKills(container: Pick<RuntimeRow, "instance_id" | "creation">, kills: number): Promise<string | null> {
     const row = this.runtimes.get(container.instance_id);
-    if (row?.creation !== container.creation || row.memory_kills >= kills) {
+    if (row?.creation !== container.creation || row.state !== "running" || row.memory_kills >= kills) {
       return null;
     }
     this.runtimes.set(row.instance_id, { ...row, memory_kills: kills });

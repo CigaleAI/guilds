@@ -42,8 +42,9 @@ export async function saveRuntime(db: Queryable, runtime: RecordedRuntime): Prom
 }
 
 /**
- * Records that `kills` processes were ended for memory in a container so far. Returns the name of
- * the machine whose pool it is in; null when as many were recorded already, or the container is gone.
+ * Records that `kills` processes were ended for memory in a running container so far. Returns the
+ * name of the machine whose pool it is in; null when as many were recorded already, or when the
+ * instance's row no longer says that container runs.
  */
 export async function recordMemoryKills(
   db: Queryable,
@@ -52,7 +53,8 @@ export async function recordMemoryKills(
 ): Promise<InferSelectModel<typeof machines>["name"] | null> {
   const result = await db.query<Pick<InferSelectModel<typeof machines>, "name">>(
     `UPDATE instance_runtimes r SET memory_kills = $3 FROM machines m
-      WHERE r.instance_id = $1 AND r.creation = $2 AND r.memory_kills < $3 AND m.id = r.machine_id
+      WHERE r.instance_id = $1 AND r.creation = $2 AND r.state = 'running'
+        AND r.memory_kills < $3 AND m.id = r.machine_id
       RETURNING m.name`,
     [container.instance_id, container.creation, kills],
   );

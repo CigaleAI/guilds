@@ -218,8 +218,9 @@ test("an instance's command daemon refuses its neighbour on the same machine and
       );
       assert.equal(stdoutOf(posted).trim(), "401", daemon);
     }
-    const connected = await runtimes.sandboxes.connectRunning(agent);
-    assert.ok(connected);
+    const running = await runtimes.sandboxes.connectRunning(agent);
+    assert.ok(running);
+    const connected = running.sandbox;
     const listed = await connected.commands.run("test -e /tmp/intruder && echo there || echo absent", { timeoutSeconds: 20 });
     assert.equal(stdoutOf(listed).trim(), "absent");
     const [base, headers] = await runtimes.sandboxes.cliTarget(connected, agent, await runtimes.sandboxes.startCli(connected, agent));

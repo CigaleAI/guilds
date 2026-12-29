@@ -88,7 +88,8 @@ generates, and 503 when its container stays, for a repeat to finish.
 
 - `ensure(spec, creation)` takes a `RuntimeSpec` and returns
   `{ sandbox, creation, machineId }`. `connectRunning` and `destroy` take a
-  `RuntimeKey`, and `destroy` returns once the container is gone.
+  `RuntimeKey`. `connectRunning` returns the same three, or null, and
+  `destroy` returns once the container is gone.
   `fits`, `listContainers`, `listInstanceContainers` and
   `removeContainer` are new. A provider says which
   machines it could not read (`unreadMachines`), and answers for an

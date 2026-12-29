@@ -9,7 +9,7 @@ import type { Database } from "../../src/db/client.js";
 import { installId } from "../../src/db/install.js";
 import { insertInstance, newInstanceId } from "../../src/db/instances.js";
 import { listActiveRuns } from "../../src/db/runs.js";
-import { getRuntime, saveRuntime } from "../../src/db/runtimes.js";
+import { getRuntime, recordMemoryKills, saveRuntime } from "../../src/db/runtimes.js";
 import { generationLive } from "../../src/generation/completion.js";
 import { generationLoop, type GenerationLoop } from "../../src/generation/index.js";
 import { sleep } from "../../src/lib/event.js";
@@ -320,6 +320,7 @@ test("a process ended while a turn waits shows on its run at the next look, nami
   assert.equal(row.memory_kills, 1);
   await saveRuntime(database.pool, { ...row, state: "unknown" });
   assert.equal((await getRuntime(database.pool, second))?.memory_kills, 1, "the same container keeps its count");
+  assert.equal(await recordMemoryKills(database.pool, row, 2), null, "a container not known to run counts none");
   await saveRuntime(database.pool, { ...row, creation: "rt_next" });
   assert.equal((await getRuntime(database.pool, second))?.memory_kills, 0, "another starts from none");
   await saveRuntime(database.pool, row);

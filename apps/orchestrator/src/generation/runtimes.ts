@@ -165,9 +165,10 @@ export class InstanceRuntimes {
   /** The instance's container as it runs; null for a stopped instance. */
   async connect(agent: Pick<AgentRow, "instance_id">): Promise<SandboxHandle | null> {
     const row = await this.db.getRuntime(agent.instance_id);
-    return row === null
+    const running = row === null
       ? null
-      : this.sandboxes.connectRunning({ instanceId: row.instance_id, machineId: row.machine_id });
+      : await this.sandboxes.connectRunning({ instanceId: row.instance_id, machineId: row.machine_id });
+    return running?.sandbox ?? null;
   }
 
   /**

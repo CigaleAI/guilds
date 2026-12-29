@@ -71,7 +71,7 @@ test("commands and file calls carry the token on a new container and on one foun
   const running = await restarted.connectRunning({ instanceId: INSTANCE, machineId: "mach_1" });
   assert.ok(running);
   assert.equal(server.containers.length, 1);
-  for (const sandbox of [created, kept, running]) {
+  for (const sandbox of [created, kept, running.sandbox]) {
     server.served.length = 0;
     const result = await sandbox.commands.run("true");
     assert.equal(exitCodeOf(result), 0);

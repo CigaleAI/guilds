@@ -10,7 +10,7 @@ import { asInstanceId, type InstanceId } from "../../src/lib/instance-ids.js";
 import { OPEN_POLICY } from "../../src/policy/index.js";
 import { SandboxError } from "../../src/sandbox/sdk.js";
 import { FakeRuntimeRows, QUIET_HOMES } from "../helpers/containers.js";
-import { agentRow, QUIET_LIFECYCLE } from "../helpers/generation.js";
+import { agentRow, deferred, QUIET_LIFECYCLE } from "../helpers/generation.js";
 import { SandboxEngine } from "../helpers/sandbox-engine.js";
 
 const AGENT = agentRow();
@@ -60,6 +60,38 @@ test("a process ended for memory is shown once, on the turn its container last r
   engine.endProcess("a_1", "ceiling");
   await memory.checkRunning();
   assert.equal(shown.length, 2, "one ended after that is shown too");
+});
+
+test("processes ended in a container a start is replacing are not counted in the new one", async () => {
+  const engine = new SandboxEngine();
+  const { db, generations, runtimes, memory, shown } = await pressureOn(engine);
+  generations.claim([CLAIM], "r_1");
+  await runtimes.start(AGENT);
+  engine.endProcess("a_1", "ceiling");
+  const [entered, gate] = [deferred<void>(), deferred<void>()];
+  engine.killGate = gate.promise;
+  engine.killAsked = entered.resolve;
+  const starting = runtimes.start(agentRow({ machine_box: "code" }));
+  await entered.promise;
+  await memory.followTurn(INSTANCE, TURN);
+  assert.deepEqual([await memory.check(INSTANCE), await memory.claimKill(INSTANCE)], [null, null]);
+  const replacing = db.runtimes.get("a_1");
+  assert.deepEqual([replacing?.state, replacing?.memory_kills, shown], ["starting", 0, []]);
+  gate.resolve();
+  await starting;
+  engine.endProcess("a_1", "ceiling");
+  await memory.check(INSTANCE);
+  assert.equal(shown.length, 1, "the new container's own first one is shown");
+});
+
+test("a container of another creation than the one on record counts for none", async () => {
+  const engine = new SandboxEngine();
+  const { db, runtimes, memory, shown } = await pressureOn(engine);
+  await runtimes.start(AGENT);
+  engine.endProcess("a_1", "ceiling");
+  await db.saveRuntime({ instance_id: INSTANCE, machine_id: "mach_1", state: "running", creation: "rt_next" });
+  await memory.check(INSTANCE);
+  assert.deepEqual([db.runtimes.get("a_1")?.memory_kills, shown], [0, []]);
 });
 
 test("a container that did not reach its own ceiling names the machine whose limit was reached", async () => {

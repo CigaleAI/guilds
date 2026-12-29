@@ -1005,7 +1005,10 @@ nothing of the host:
 | `memory.max`, `memory.peak` | the ceiling and the most memory held, for the message. Files the container cached count in the peak, so a peak at the ceiling does not say the ceiling was the cause |
 
 `instance_runtimes.memory_kills` holds the count last noticed. The count
-is raised in one statement, for the row's `creation` alone, and only the
+is raised in one statement, only while the row says a container runs and
+only from the container whose `creation` label is the row's, so what
+ended in a container that a start replaces is not counted in the new one.
+Only the
 caller that raises it reports: two looks at once report once, and a
 restarted orchestrator reports what is new. The container is then
 replaced as one a change no longer fits. A look connects to a running

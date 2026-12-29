@@ -46,8 +46,11 @@ export type GenerationSandboxes = {
    * the pool of another machine. False when it has none.
    */
   fits(spec: RuntimeSpec): Promise<boolean>;
-  /** The instance's running container; null when it has none, its host gone for good included. */
-  connectRunning(key: RuntimeKey): Promise<SandboxHandle | null>;
+  /**
+   * The instance's running container, with the creation and the machine it is labelled with; null
+   * when it has none, its host gone for good included.
+   */
+  connectRunning(key: RuntimeKey): Promise<StartedRuntime | null>;
   /**
    * Removes the instance's container and returns once it is gone, which one on a host that is gone
    * for good already is. Throws when one stays, or when its host cannot be reached now.

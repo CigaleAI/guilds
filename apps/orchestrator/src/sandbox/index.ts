@@ -572,10 +572,14 @@ export class RunSandboxes {
     return this.carried.get(machineId) ?? null;
   }
 
-  /** The instance's running container; null when it has none. */
-  async connectRunning({ instanceId }: RuntimeKey): Promise<SandboxHandle | null> {
-    const running = (await this.containersOf(instanceId)).find(isRunning);
-    return running === undefined ? null : this.connect(running.id, instanceId);
+  /** The instance's running container, with the creation and the machine its labels name; null when it has none. */
+  async connectRunning(key: RuntimeKey): Promise<StartedRuntime | null> {
+    const running = (await this.listInstanceContainers(key)).find((container) => container.running);
+    if (running === undefined || running.creation === null) {
+      return null;
+    }
+    const sandbox = await this.connect(running.sandboxId, key.instanceId);
+    return { sandbox, creation: running.creation, machineId: running.machineId };
   }
 
   /**

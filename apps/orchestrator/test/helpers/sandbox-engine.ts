@@ -65,6 +65,8 @@ export class SandboxEngine {
   paged: (filter: SandboxFilter) => void = () => undefined;
   /** What every kill waits for before it is done. */
   killGate: Promise<void> | null = null;
+  /** Called as a kill is asked for, before it waits. */
+  killAsked: () => void = () => undefined;
   /** Called as a connection to a container is made. */
   connecting: (id: string) => void = () => undefined;
   /** What the server refuses every create with, when it does. */
@@ -78,6 +80,7 @@ export class SandboxEngine {
         listSandboxInfos: async (filter: SandboxFilter) => this.page(filter),
         killSandbox: async (id: string) => {
           this.killing.push(id);
+          this.killAsked();
           await this.killGate;
           this.refuseOtherLabels(id, connectionConfig.headers?.["X-Sandbox-If-Labels"]);
           this.kill(id);

@@ -11,7 +11,6 @@ import { within } from "../lib/within.js";
 import { memoryLabel } from "../machines/index.js";
 import { errorName, writeLog } from "../observability/log.js";
 import { reachedOwnCeiling, readContainerMemory, type ContainerMemory } from "../sandbox/memory.js";
-import type { RuntimeKey } from "../sandbox/runtime.js";
 import { logOperationFailure, MemoryKillError, type OperationFailure } from "./errors.js";
 import type { RunEventBus, RunGeneration } from "./events.js";
 import type { GenerationSandboxes } from "./machines.js";
@@ -90,16 +89,20 @@ export class MemoryPressure {
     return row === null ? null : this.claimKillIn(row);
   }
 
-  /** The memory of the instance's running container; null for a stopped instance. */
-  private async readMemory(key: RuntimeKey): Promise<ContainerMemory | null> {
-    const sandbox = await this.services.sandboxes.connectRunning(key);
-    return sandbox === null ? null : readContainerMemory(sandbox);
+  /**
+   * The memory of the running container a row records; null when it records none, or when the
+   * container that runs is of another creation, as one a start is replacing.
+   */
+  private async readMemory(row: RuntimeRow): Promise<ContainerMemory | null> {
+    const key = { instanceId: row.instance_id, machineId: row.machine_id };
+    const running = row.state === "running" ? await this.services.sandboxes.connectRunning(key) : null;
+    return running?.creation === row.creation ? readContainerMemory(running.sandbox) : null;
   }
 
   private async claimKillIn(row: RuntimeRow): Promise<MemoryKill | null> {
     const { db, runtimes } = this.services;
-    const { instance_id: instanceId, machine_id: machineId, creation } = row;
-    const memory = await within(this.readMemory({ instanceId, machineId }), this.lookMs, "the read of a container's memory");
+    const { instance_id: instanceId, creation } = row;
+    const memory = await within(this.readMemory(row), this.lookMs, "the read of a container's memory");
     if (memory === null) {
       return null;
     }
