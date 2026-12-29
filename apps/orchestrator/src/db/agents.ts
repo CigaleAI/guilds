@@ -54,8 +54,12 @@ export type GuildAgentRow = AgentSummaryRow &
 export type AgentRow = GuildAgentRow & {
     instance_id: InstanceId;
     instance_ordinal: AgentInstance["ordinal"];
-    /** The machine under whose directory the instance's home is stored. */
+    /** The machine that stores the instance's home, which its agent may have left. */
     home_machine_id: AgentInstance["home_machine_id"];
+    home_machine_name: Machine["name"];
+    home_machine_max_workspace_mib: Machine["max_workspace_mib"];
+    /** The disk of every home that machine stores, as last measured. */
+    home_machine_workspace_mib: MachineQueryRow["workspace_mib"];
     /** The lifecycle state of the instance the row was read for. */
     instance_state: AgentInstance["state"];
     /** When a deletion of the agent started; it takes no work from then on. Null for a live agent. */
@@ -68,9 +72,6 @@ export type AgentRow = GuildAgentRow & {
     harness_logins: AgentInstance["harness_logins"];
     machine_cpu: Machine["cpu"];
     machine_memory_mib: Machine["memory_mib"];
-    machine_max_workspace_mib: Machine["max_workspace_mib"];
-    /** The disk the instances on its machine use, as last measured. */
-    machine_workspace_mib: MachineQueryRow["workspace_mib"];
     machine_harnesses: Machine["harnesses"];
     guild_name: Guild["name"];
     guild_about: Guild["about"];
@@ -334,7 +335,8 @@ export async function getAgent(
        i.state AS instance_state, i.workspace_mib AS instance_workspace_mib, a.deleting_at,
        a.machine_id, i.home_machine_id, m.name AS machine_name, m.box AS machine_box,
        m.cpu AS machine_cpu, m.memory_mib AS machine_memory_mib,
-       m.max_workspace_mib AS machine_max_workspace_mib, ${machineWorkspaceMib("m")} AS machine_workspace_mib,
+       h.name AS home_machine_name, h.max_workspace_mib AS home_machine_max_workspace_mib,
+       ${machineWorkspaceMib("h")} AS home_machine_workspace_mib,
        m.harnesses AS machine_harnesses,
        p.name AS guild_name, p.about AS guild_about, p.description AS guild_description,
        p.keep_tool_result_generations AS guild_keep_tool_result_generations,
@@ -345,6 +347,7 @@ export async function getAgent(
      JOIN orgs o ON o.id = p.org_id
      JOIN machines m ON m.id = a.machine_id
      JOIN agent_instances i ON i.agent_id = a.id AND i.id = COALESCE($2, a.id)
+     JOIN machines h ON h.id = i.home_machine_id
      WHERE a.id = $1`,
     [agentId, instanceId ?? null],
   );

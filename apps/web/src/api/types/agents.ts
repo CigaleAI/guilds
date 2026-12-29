@@ -57,11 +57,11 @@ export type MachineAgent = {
 export type Machine = MachineRef & {
   cpu: number;
   memory_mib: number;
-  /** The disk cap in MiB, over every agent home on the machine. */
+  /** The disk cap in MiB, over every home the machine stores. */
   max_workspace_mib: number;
-  /** Every agent home on it, measured after a generation; null before one. */
+  /** Every home it stores, as last measured; null before a measure. */
   workspace_mib: number | null;
-  /** The disk its agents' own caps reserve, those in guilds the viewer cannot see included. */
+  /** The disk the homes it stores reserve, each its agent's cap, those in guilds the viewer cannot see included. */
   allocated_workspace_mib: number;
   /** Its planned load: the sum of its agents' minimum CPUs, and of their minimum memory. */
   planned_cpu: number;
@@ -228,6 +228,8 @@ export type AgentDetail = Agent & {
   config: AgentConfig;
   /** The agent's home, measured after its last generation; null before one. */
   workspace_mib: number | null;
+  /** The machine that stores its homes, which it may have left for `machine_id`. */
+  home_machine_id: string;
   access: AgentAccess & { secrets: SecretRef[] };
 };
 
@@ -272,7 +274,7 @@ export type AgentUsage = {
   workspace_mib: number | null;
   /** The agent's home cap in MiB. */
   max_workspace_mib: number;
-  /** The agent's machine: every agent home on it against the machine's disk cap. */
+  /** The machine that stores the agent's homes: every home on it against its disk cap. */
   machine: { id: string; name: string; workspace_mib: number | null; max_workspace_mib: number };
 };
 

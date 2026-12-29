@@ -9,6 +9,7 @@ import {
   canManageMachines,
   chosenMachine,
   customSizeErrors,
+  diskAdvice,
   diskBudget,
   formatMib,
   loadShares,
@@ -350,6 +351,13 @@ test("an agent with several instances reserves its disk cap once per instance ho
   assert.equal(moved.addsMib, 3 * 10240);
   assert.equal(moved.safeCapMib, Math.floor(20480 / 3));
   assert.equal(moved.over, true);
+});
+
+test("a new agent is told of other machines, and one with homes only of the machine that stores them", () => {
+  assert.match(diskAdvice(4096, null), /set Max disk to 4 GiB or less, or pick another machine, or raise this machine's/);
+  assert.match(diskAdvice(0, null), /its own cap; pick another machine/);
+  assert.match(diskAdvice(4096, "first"), /set Max disk to 4 GiB or less, or raise the disk cap of first/);
+  assert.doesNotMatch(diskAdvice(0, "first"), /another machine|Max disk/);
 });
 
 test("a new agent's disk cap starts within the machine's unreserved disk when it fits", () => {

@@ -375,7 +375,7 @@ monitor outside the box can poll it.
 | Model keys answers `<Provider> rejected the key` or `did not accept the key` | The provider refused `GET /models` with that key. Nothing was saved ([Model keys](../concepts/model-keys.md#the-key-check)) |
 | The picker lists a model under `Not offered` | The agent's stored model is not among the organisation's chosen models. It still runs while the provider's key is connected ([Model keys](../concepts/model-keys.md#choose-models)) |
 | Model keys cannot browse a provider's catalog, or lists stale models | The box could not fetch models.dev. It serves its last catalog or the snapshot it ships with ([Configure](configure.md#model-catalog)) |
-| A run fails at start with `workspace.full` | The agent's home is over its `max_workspace_mib` (or `WORKSPACE_MAX_MIB`), or its machine's directory is over the machine's cap. The message names which. Free space from the CLI tab, or raise the cap in the agent's Settings or under **Settings**, **Machines** |
+| A run fails at start with `workspace.full` | The agent's home is over its `max_workspace_mib` (or `WORKSPACE_MAX_MIB`), or the machine that stores the home is over its cap. The message names which. Free space from the CLI tab, or raise the cap in the agent's Settings or under **Settings**, **Machines** |
 | `machine_id is required: the organisation has more than one machine` | An agent create named no machine while the organisation has several |
 | `machine … is full` | The machine already holds 32 agents, or the policy's agents-per-machine cap |
 | Stored credentials fail to decrypt after a restore | The restore runs under a different `SECRETS_MASTER_KEY` than the one the data was written with |

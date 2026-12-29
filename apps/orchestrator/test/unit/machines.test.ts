@@ -14,7 +14,6 @@ import {
   agentNeedsOf,
   agentsByInstance,
   agentsMinimum,
-  allocatedWorkspaceMib,
   belowMinimumMessage,
   carriesHarness,
   harnessMissingMessage,
@@ -168,23 +167,19 @@ function machineAgent(id: string, instances: number, overrides: Partial<MachineA
     browser: false,
     model: null,
     harness: null,
-    max_workspace_mib: 10240,
     ...overrides,
   };
 }
 
-test("a machine's reserved disk and planned load count each agent once per instance it has", () => {
+test("a machine's planned load counts each agent once per instance it has", () => {
   const twoByTwo = [machineAgent("a_1", 2), machineAgent("a_2", 2, { browser: true })];
-  assert.equal(allocatedWorkspaceMib(twoByTwo), 4 * 10240);
-  assert.equal(allocatedWorkspaceMib([machineAgent("a_1", 1), machineAgent("a_2", 1, { max_workspace_mib: 2048 })]), 10240 + 2048);
-  assert.equal(allocatedWorkspaceMib([]), 0);
   assert.deepEqual(plannedLoad(agentsByInstance(twoByTwo)), { cpu: 2 * 0.5 + 2 * 1, memory_mib: 2 * 256 + 2 * 2048 });
-  const item = machineItem({ ...CUSTOM, agents: twoByTwo }, new Set(["g_1"]));
-  assert.equal(item.allocated_workspace_mib, 4 * 10240);
+  const item = machineItem({ ...CUSTOM, allocated_workspace_mib: 40960, agents: twoByTwo }, new Set(["g_1"]));
+  assert.equal(item.allocated_workspace_mib, 40960);
   assert.equal(item.planned_cpu, 3);
   assert.equal(item.planned_mib, 2 * 256 + 2 * 2048);
-  const hidden = machineItem({ ...CUSTOM, agents: twoByTwo }, new Set());
-  assert.equal(hidden.allocated_workspace_mib, 4 * 10240, "hidden agents' instances reserve their disk too");
+  const hidden = machineItem({ ...CUSTOM, allocated_workspace_mib: 40960, agents: twoByTwo }, new Set());
+  assert.equal(hidden.allocated_workspace_mib, 40960, "hidden agents' instances reserve their disk too");
   assert.equal(hidden.hidden_instances, 4);
 });
 

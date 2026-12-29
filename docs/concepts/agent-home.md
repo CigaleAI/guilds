@@ -86,7 +86,7 @@ When either is over, the next generation fails at start with
 the cap. A size that was over is measured again before the check, so
 space freed from the CLI tab counts at once.
 
-On a machine, the agents' own caps reserve disk out of the machine's
+The caps of the homes a machine stores reserve disk out of the machine's
 cap ([Machine sizing](machines.md#machine-sizing)).
 
 ### The CLI tab
@@ -128,15 +128,16 @@ start it. **Restart the terminal**, next to the status, starts it and
 opens a fresh session.
 
 **Usage** tab: the disk the agent's home uses against its cap, as
-measured after the last generation, and the disk its machine uses
-against the machine's cap ([Usage](usage.md)).
+measured after the last generation, and the disk of the machine that
+stores it against that machine's cap ([Usage](usage.md)).
 
 **Disk**, under the machine picker in the create dialog and in the
 agent's Settings, Machine section ([Machines](machines.md#the-machine-picker)):
 
-- **Max disk** sets the agent's disk cap. It sits over the machine's
-  reserved-disk bar: what the other agents' caps reserve of the
-  machine's disk cap, and what this agent's cap adds.
+- **Max disk** sets the agent's disk cap. It sits over the reserved-disk
+  bar of the machine that stores the agent's homes, the chosen one for a
+  new agent: what the other agents' caps reserve of that machine's disk
+  cap, and what this agent's cap adds.
 - A line under the bar gives the total and its share. It names the
   room the other agents' caps leave unreserved as the safe amount, and
   the disk free now as last measured, or says that disk is measured
@@ -146,12 +147,12 @@ agent's Settings, Machine section ([Machines](machines.md#the-machine-picker)):
   follows the chosen machine until the operator types a value.
 - Past the unreserved room the app still saves. It warns that the
   machine's disk may fill before this agent reaches its own cap, and
-  says to lower Max disk to the unreserved room or pick another
-  machine. With nothing unreserved, it says to pick another machine
-  or raise this machine's disk cap.
+  says to lower Max disk to the unreserved room, when there is any, to
+  pick another machine for a new agent, or to raise the machine's disk
+  cap.
 - In Settings, the agent's own saved cap is left out of what the
-  other agents reserve on its current machine, and Max disk keeps the
-  saved value.
+  other agents reserve, and Max disk keeps the saved value. Choosing
+  another machine changes nothing here: the homes stay.
 
 ## Rules and limits
 
@@ -206,7 +207,7 @@ home may grow, in MiB. It is a positive integer. The stored default is
 
 - After each generation the orchestrator measures the instance's home and
   stores it on the instance. A machine's `workspace_mib` is the sum of
-  its instances' sizes, and an agent's the sum of its own.
+  the homes it stores, and an agent's the sum of its own.
 - The effective cap is the agent's `max_workspace_mib`, and never
   above the host's `WORKSPACE_MAX_MIB` (default 10240).
 - At generation start, when the home's or the machine's stored size is
@@ -216,7 +217,8 @@ home may grow, in MiB. It is a positive integer. The stored default is
   tab") until the operator frees space or raises the cap. A failed
   measurement fails the generation with `workspace.measure`.
 - `GET /api/agents/:id/usage` returns `workspace_mib` and
-  `max_workspace_mib` for the agent, and `machine` with its `id`,
+  `max_workspace_mib` for the agent, and `machine`, the one that
+  stores its homes, with its `id`,
   `name`, `workspace_mib`, and `max_workspace_mib`. A size is null
   before the first measurement.
 

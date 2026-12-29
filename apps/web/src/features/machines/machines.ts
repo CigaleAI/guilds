@@ -259,13 +259,13 @@ export type DiskBudget = {
 
 /**
  * An agent's disk cap as a machine weighs it: the cap each instance's home gets, the cap it has
- * saved when it is already on the machine (else 0), and how many instances it has.
+ * saved when the machine stores its homes (else 0), and how many instances it has.
  */
 export type AgentDiskCap = { capMib: number; ownMib: number; instances: number };
 
 /**
- * The disk budget of an agent's cap on a machine. An agent already on the machine gives its saved
- * cap as `ownMib`, which the reserve then leaves out once per instance.
+ * The disk budget of an agent's cap on a machine. An agent whose homes the machine stores
+ * gives its saved cap as `ownMib`, which the reserve then leaves out once per instance.
  */
 export function diskBudget(
   machine: Pick<Machine, "max_workspace_mib" | "workspace_mib" | "allocated_workspace_mib">,
@@ -286,6 +286,19 @@ export function diskBudget(
     machineMib,
     over: addsMib > unreservedMib,
   };
+}
+
+/**
+ * How to make room for an agent whose homes reserve more than their machine has unreserved.
+ * `homeMachine` names the machine that already stores them; null for an agent with none yet.
+ */
+export function diskAdvice(safeCapMib: number, homeMachine: string | null): string {
+  const roomier =
+    homeMachine === null
+      ? "pick another machine, or raise this machine's disk cap"
+      : `raise the disk cap of ${homeMachine}, which stores its homes`;
+  const lower = safeCapMib > 0 ? `set Max disk to ${formatMib(safeCapMib)} or less, or ` : "";
+  return `The machine's disk may fill before this agent reaches its own cap; ${lower}${roomier}.`;
 }
 
 /**

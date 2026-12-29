@@ -335,7 +335,7 @@ export function AgentSettings() {
         machines={machines}
         placed={{
           id: agent.data.id,
-          machineId: agent.data.machine_id,
+          homeMachineId: agent.data.home_machine_id,
           diskMib: agent.data.config.max_workspace_mib,
         }}
         hint={machineHint(moveTo, kind)}

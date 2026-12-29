@@ -111,7 +111,7 @@ export async function usageForGuild(db: Queryable, guild: GuildRow): Promise<Gui
   };
 }
 
-/** An agent's usage, with its workspace's size and its machine's. */
+/** An agent's usage, with its homes' size and the disk of the machine that stores them. */
 export async function usageForAgent(db: Queryable, agent: AgentRow): Promise<AgentUsage> {
   return {
     id: agent.id,
@@ -121,10 +121,10 @@ export async function usageForAgent(db: Queryable, agent: AgentRow): Promise<Age
     workspace_mib: agent.workspace_mib,
     max_workspace_mib: agent.config.max_workspace_mib,
     machine: {
-      id: agent.machine_id,
-      name: agent.machine_name,
-      workspace_mib: agent.machine_workspace_mib,
-      max_workspace_mib: agent.machine_max_workspace_mib,
+      id: agent.home_machine_id,
+      name: agent.home_machine_name,
+      workspace_mib: agent.home_machine_workspace_mib,
+      max_workspace_mib: agent.home_machine_max_workspace_mib,
     },
     ...usageFields(await getUsage(db, "agent", agent.id)),
   };

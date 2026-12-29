@@ -268,8 +268,9 @@ export const AGENT_MACHINE = {
   machine_box: "standard",
   machine_cpu: null,
   machine_memory_mib: null,
-  machine_max_workspace_mib: 10240,
-  machine_workspace_mib: null,
+  home_machine_name: "default",
+  home_machine_max_workspace_mib: 10240,
+  home_machine_workspace_mib: null,
 };
 
 /** A sandbox provider that records what generation asks of it, and runs nothing. */

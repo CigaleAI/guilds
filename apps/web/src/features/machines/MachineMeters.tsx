@@ -1,5 +1,6 @@
 import { Banner, cn } from "@guildsrun/ui";
 import {
+  diskAdvice,
   formatMib,
   loadShares,
   overcommit,
@@ -184,10 +185,12 @@ type DiskBudgetProps = {
   machineMib: number;
   /** The machine's cap less its homes as last measured; null before a measure. */
   freeMib: number | null;
+  /** The machine the agent's homes are already stored on; null for an agent with none yet. */
+  homeMachine: string | null;
 };
 
 /**
- * A machine's disk as its agents' own caps reserve it, plus the cap of the agent being placed once
+ * A machine's disk as the caps of the agents it stores reserve it, plus the cap of the agent being placed once
  * per instance: the room left unreserved, and the disk free as last measured. Past the unreserved
  * room it warns.
  */
@@ -198,6 +201,7 @@ export function DiskBudget({
   safeCapMib,
   machineMib,
   freeMib,
+  homeMachine,
 }: DiskBudgetProps) {
   const total = othersMib + addsMib;
   return (
@@ -217,11 +221,7 @@ export function DiskBudget({
       {total > machineMib ? (
         <Banner
           tone="warning"
-          title={
-            safeCapMib > 0
-              ? `The machine's disk may fill before this agent reaches its own cap; set Max disk to ${formatMib(safeCapMib)} or less, or pick another machine.`
-              : "The machine's disk may fill before this agent reaches its own cap; pick another machine, or raise this machine's disk cap."
-          }
+          title={diskAdvice(safeCapMib, homeMachine)}
         />
       ) : null}
     </div>

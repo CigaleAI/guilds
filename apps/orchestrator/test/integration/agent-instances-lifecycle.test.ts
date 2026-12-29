@@ -13,10 +13,15 @@ import {
   setInstanceState,
   setInstanceWorkspaceMib,
 } from "../../src/db/instances.js";
-import { countMachineInstances, deleteMachine, getMachine, insertMachine, machineHoldsInstances } from "../../src/db/machines.js";
+import { countMachineInstances, deleteMachine, getMachine, getMachineWithAgents, insertMachine, machineHoldsInstances } from "../../src/db/machines.js";
+import { AdmissionCoordinator } from "../../src/admission/coordinator.js";
+import { ActiveGenerations } from "../../src/generation/active-generations.js";
+import { WorkspaceLimits, workspaceLimitsDatabase } from "../../src/generation/workspace.js";
+import { usageForAgent } from "../../src/usage/view.js";
 import type { MachineInput } from "../../src/machines/index.js";
 import { assignMachine } from "../../src/machines/placement.js";
 import { connect } from "../../src/seed/connect.js";
+import { helperAnswer } from "../helpers/code-sandbox.js";
 import { addTestAgent } from "../helpers/agents.js";
 import { agentConfig } from "../helpers/generation.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
@@ -83,14 +88,35 @@ test("a change of machine takes every instance, in any state, and leaves each ho
   await database.pool.query("DELETE FROM agent_instances WHERE id = $1", [third]);
 });
 
-test("a machine uses the disk its instances were measured at, and none before the first measure", async () => {
-  assert.equal((await getMachine(database.pool, "org_home", target))?.workspace_mib, null);
+test("a machine counts and reserves the disk of the homes it stores, not of the agents on it", async () => {
+  await database.pool.query("UPDATE machines SET max_workspace_mib = 100 WHERE id = $1", [source]);
+  assert.equal((await getMachine(database.pool, "org_home", source))?.workspace_mib, null, "nothing is measured yet");
   const [primary, sibling] = await listInstances(database.pool, AGENT);
   assert.ok(primary && sibling);
   await setInstanceWorkspaceMib(database.pool, primary.id, 120);
   await setInstanceWorkspaceMib(database.pool, sibling.id, 30);
-  assert.equal((await getMachine(database.pool, "org_home", target))?.workspace_mib, 150);
-  assert.equal((await getAgent(database.pool, AGENT))?.machine_workspace_mib, 150);
+  const stores = await getMachineWithAgents(database.pool, "org_home", source);
+  const runs = await getMachineWithAgents(database.pool, "org_home", target);
+  assert.equal(stores?.workspace_mib, 150);
+  assert.equal(stores?.allocated_workspace_mib, 2 * 10240);
+  assert.deepEqual(stores?.agents, []);
+  assert.equal(runs?.workspace_mib, null);
+  assert.equal(runs?.allocated_workspace_mib, 0);
+  assert.deepEqual(runs?.agents?.map((agent) => agent.id), [AGENT]);
+
+  // The agent is held to the cap of the machine its home is on.
+  const agent = await getAgent(database.pool, AGENT);
+  assert.ok(agent);
+  assert.equal(agent.machine_id, target);
+  assert.equal(agent.home_machine_workspace_mib, 150);
+  const errors: string[] = [];
+  const events = { recordError: async (_turn: unknown, _operation: string, error: Error) => { errors.push(error.message); } };
+  const generations = new ActiveGenerations({} as never, new AdmissionCoordinator(), {} as never);
+  const limits = new WorkspaceLimits(workspaceLimitsDatabase(database.pool), events as never, generations);
+  const sandbox = { commands: { run: async () => helperAnswer({ mib: 120 }) } };
+  assert.equal(await limits.hasRoom({ runId: "r_1" } as never, agent, sandbox as never), false);
+  assert.match(errors[0] ?? "", /^machine \S+ holds 150 MiB, above the 100 MiB limit/);
+  assert.equal((await usageForAgent(database.pool, agent)).machine.id, source);
 });
 
 test("a change of machine onto one its instances would overfill leaves every row where it was", async () => {

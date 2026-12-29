@@ -102,7 +102,7 @@ export function AgentUsage() {
               </div>
               <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-semibold">
-                  Its machine, <span className="font-mono">{usage.data.machine.name}</span>
+                  The machine that stores it, <span className="font-mono">{usage.data.machine.name}</span>
                 </span>
                 <DiskMeter
                   usedMib={usage.data.machine.workspace_mib}

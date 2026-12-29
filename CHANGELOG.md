@@ -33,6 +33,9 @@ What changes for operators:
   ([Resizing](docs/concepts/machines.md#resizing)).
 - A machine that stores the home of an agent that changed machine cannot
   be deleted before that agent.
+- A home counts against the disk cap of the machine that stores it, also
+  once its agent runs on another machine. An agent's **Disk** settings and
+  its **Usage** tab show that machine.
 - Every instance has the same ports for its own servers, `20000` to
   `20099`, `PORT` being `20000`. A command that names a port of another
   block stops matching `PORT`; use the variable.

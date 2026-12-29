@@ -61,13 +61,13 @@ export function workspaceLimitsDatabase(db: Queryable): WorkspaceLimitsDatabase 
   };
 }
 
-/** A size held to its limit: the agent's home, or the homes of every instance on its machine. */
+/** A size held to its limit: the agent's home, or every home on the machine that stores it. */
 type WorkspaceCheck = { limit: number; mib: number | null; what: string };
 
 /**
  * The disk limits of a generation: the agent's home under its `max_workspace_mib` (and the host
- * `WORKSPACE_MAX_MIB`), and the homes on its machine, as last measured,
- * under the machine's `max_workspace_mib`.
+ * `WORKSPACE_MAX_MIB`), and every home on the machine that
+ * stores it, as last measured, under that machine's `max_workspace_mib`.
  */
 export class WorkspaceLimits {
   constructor(
@@ -101,12 +101,12 @@ export class WorkspaceLimits {
     return over === undefined;
   }
 
-  /** The agent with its home measured and stored, and its machine's disk with it. */
+  /** The agent with its home measured and stored, and the disk of the machine that stores it. */
   private async measureAgain(runId: string, agent: AgentRow, sandbox: SandboxHandle): Promise<AgentRow> {
     const mib = await measureWorkspace(maintenanceRun(runId, agent, sandbox), createToolHooks());
     await this.db.setInstanceWorkspaceMib(agent.instance_id, mib);
-    const machine = await this.db.getMachine(agent.org_id, agent.machine_id);
-    return { ...agent, instance_workspace_mib: mib, machine_workspace_mib: machine?.workspace_mib ?? null };
+    const machine = await this.db.getMachine(agent.org_id, agent.home_machine_id);
+    return { ...agent, instance_workspace_mib: mib, home_machine_workspace_mib: machine?.workspace_mib ?? null };
   }
 
   /**
@@ -135,9 +135,9 @@ function overLimit(agent: AgentRow): WorkspaceCheck | undefined {
   const checks: WorkspaceCheck[] = [
     { limit: agentWorkspaceMaxMib(agent.config), mib: agent.instance_workspace_mib, what: "the agent's home" },
     {
-      limit: agent.machine_max_workspace_mib ?? DEFAULT_MACHINE_MAX_WORKSPACE_MIB,
-      mib: agent.machine_workspace_mib,
-      what: `machine ${agent.machine_name ?? agent.machine_id}`,
+      limit: agent.home_machine_max_workspace_mib ?? DEFAULT_MACHINE_MAX_WORKSPACE_MIB,
+      mib: agent.home_machine_workspace_mib,
+      what: `machine ${agent.home_machine_name}`,
     },
   ];
   return checks.find((check) => check.mib !== null && check.mib > check.limit);

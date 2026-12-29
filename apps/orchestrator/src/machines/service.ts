@@ -25,7 +25,6 @@ import { visibleGuildIds } from "./access.js";
 import {
   agentNeedsOf,
   agentsMinimum,
-  allocatedWorkspaceMib,
   MachineError,
   machineFromRow,
   machineSize,
@@ -62,9 +61,9 @@ export type MachineItemAgent = Pick<MachineAgent, "id" | "name" | "guild_id" | "
 
 /**
  * A machine as the operator app shows it: its size, the agents on it, their planned load (the sum
- * of their minimums), and its disk with what its agents' own caps reserve of it. Agents of guilds
- * the viewer cannot see count toward the planned load, the reserved disk, and `hidden_agents`,
- * with no name or guild.
+ * of their minimums), and its disk with what the homes it stores use and reserve of it, each its
+ * agent's disk cap. Agents of guilds the viewer cannot see count toward the planned load, the disk,
+ * and `hidden_agents`, with no name or guild.
  */
 export type MachineItem = Pick<MachineRow, "id" | "name" | "box" | "max_workspace_mib" | "workspace_mib" | "harnesses"> &
   MachineSize & {
@@ -93,7 +92,7 @@ export function machineItem(
     memory_mib: size.memory_mib,
     max_workspace_mib: machine.max_workspace_mib,
     workspace_mib: machine.workspace_mib,
-    allocated_workspace_mib: allocatedWorkspaceMib(machine.agents),
+    allocated_workspace_mib: machine.allocated_workspace_mib,
     harnesses: machine.harnesses,
     planned_cpu: planned.cpu,
     planned_mib: planned.memory_mib,

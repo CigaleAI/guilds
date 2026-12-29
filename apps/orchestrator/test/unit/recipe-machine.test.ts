@@ -16,6 +16,7 @@ function machineWith(box: MachineBox, agents: number, harnesses: Harness[] | nul
     memory_mib: box === "custom" ? 3072 : null,
     max_workspace_mib: 10240,
     workspace_mib: null,
+    allocated_workspace_mib: agents * 10240,
     harnesses,
     agents: Array.from(
       { length: agents },
@@ -28,7 +29,6 @@ function machineWith(box: MachineBox, agents: number, harnesses: Harness[] | nul
         browser: false,
         model: "deepinfra/zai-org/GLM-5.3-Flash",
         harness: null,
-        max_workspace_mib: 10240,
       }),
     ),
   };

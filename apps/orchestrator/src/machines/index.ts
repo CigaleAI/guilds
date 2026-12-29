@@ -91,10 +91,12 @@ export type MachineRow = Omit<MachineQueryRow, "cpu" | "harnesses"> & {
   harnesses: Harness[] | null;
 };
 
-/** An agent on a machine, as the machine listing carries it, with its own disk cap in MiB. */
+/** An agent on a machine, as the machine listing carries it. */
 export type MachineAgent = MachineAgentQueryRow;
 
-export type MachineWithAgents = MachineRow & { agents: MachineAgent[] };
+/** A machine with the agents on it, and the disk the homes it stores reserve. */
+export type MachineWithAgents = MachineRow &
+  Pick<MachineWithAgentsQueryRow, "allocated_workspace_mib"> & { agents: MachineAgent[] };
 
 export function isMachineBox(value: string): value is MachineBox {
   return MACHINE_BOXES.some((box) => box === value);
@@ -192,11 +194,6 @@ export function plannedLoad(agents: readonly AgentNeeds[]): MachineSize {
 /** The planned load a machine takes before placement warns: its size times `OVERCOMMIT`. */
 export function machineCapacity(size: MachineSize): MachineSize {
   return { cpu: size.cpu * OVERCOMMIT.cpu, memory_mib: size.memory_mib * OVERCOMMIT.memory };
-}
-
-/** The disk a machine's agents reserve: their own disk cap once per instance, each home having one. */
-export function allocatedWorkspaceMib(agents: readonly Pick<MachineAgent, "max_workspace_mib" | "instances">[]): number {
-  return agentsByInstance(agents).reduce((sum, agent) => sum + agent.max_workspace_mib, 0);
 }
 
 export function validateMachineName(value: string): string {
@@ -346,10 +343,11 @@ export function machineFromRow(row: MachineQueryRow): MachineRow {
   };
 }
 
-/** A machine row with the agents on it, each with its own disk cap from its config. */
+/** A machine row with the agents on it and the disk the homes it stores reserve. */
 export function machineWithAgentsFromRow(row: MachineWithAgentsQueryRow): MachineWithAgents {
   return {
     ...machineFromRow(row),
+    allocated_workspace_mib: row.allocated_workspace_mib,
     agents: row.agents ?? [],
   };
 }

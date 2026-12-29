@@ -27,7 +27,7 @@ const MACHINE_KEYS = [
 
 /**
  * A machine as stored: its numeric `cpu` is the text the driver reads it as. `workspace_mib` is
- * the disk its instances use, the sum of their homes as last measured; null until one was.
+ * the disk of the homes it stores, summed as last measured; null until one was.
  */
 export type MachineQueryRow = Pick<Machine, (typeof MACHINE_KEYS)[number]> & { workspace_mib: number | null };
 
@@ -39,10 +39,11 @@ export type MachineAgentQueryRow = HostedAgentConfig & {
   guild_name: string;
   /** How many instances the agent has on the machine, its primary included. */
   instances: number;
-  max_workspace_mib: AgentConfig["max_workspace_mib"];
 };
 
+/** A machine with the agents on it, and the disk the homes it stores reserve: each its agent's disk cap. */
 export type MachineWithAgentsQueryRow = MachineQueryRow & {
+  allocated_workspace_mib: number;
   agents: MachineAgentQueryRow[] | null;
 };
 
@@ -65,22 +66,24 @@ export type AgentPlacementRow = Pick<
   (typeof AGENT_PLACEMENT_KEYS)[number]
 >;
 
-/** The disk the instances of the machine `machine` names use, as last measured. */
-export function machineWorkspaceMib(machine: "m" | "machines"): string {
-  return `(SELECT SUM(used.workspace_mib)::integer FROM agent_instances used WHERE used.machine_id = ${machine}.id)`;
+/** The disk of the homes the machine `machine` names stores, wherever their agents are, as last measured. */
+export function machineWorkspaceMib(machine: "h" | "m" | "machines"): string {
+  return `(SELECT SUM(used.workspace_mib)::integer FROM agent_instances used WHERE used.home_machine_id = ${machine}.id)`;
 }
 
 const MACHINE_COLUMNS = `${pickColumns(machines, MACHINE_KEYS)}, ${machineWorkspaceMib("machines")} AS workspace_mib`;
 
 const MACHINES_WITH_AGENTS = `
   SELECT ${pickColumns(machines, MACHINE_KEYS, "m")}, ${machineWorkspaceMib("m")} AS workspace_mib,
+         (SELECT COALESCE(SUM((a.config->>'max_workspace_mib')::integer), 0)::integer
+            FROM agent_instances i JOIN agents a ON a.id = i.agent_id
+           WHERE i.home_machine_id = m.id) AS allocated_workspace_mib,
          (SELECT COALESCE(
                    jsonb_agg(jsonb_build_object(
                                'id', a.id, 'name', a.name, 'guild_id', a.guild_id, 'guild_name', g.name,
                                'instances', (SELECT COUNT(*) FROM agent_instances i WHERE i.agent_id = a.id),
                                'browser', COALESCE((a.config->>'browser')::boolean, FALSE),
-                               'model', a.config->'model', 'harness', a.config->'harness',
-                               'max_workspace_mib', a.config->'max_workspace_mib')
+                               'model', a.config->'model', 'harness', a.config->'harness')
                              ORDER BY a.created_at, a.id),
                    '[]'::jsonb)
             FROM agents a JOIN guilds g ON g.id = a.guild_id

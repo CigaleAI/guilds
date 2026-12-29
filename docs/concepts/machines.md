@@ -99,8 +99,9 @@ work at once. Agents of guilds the viewer cannot see still count
 toward the planned load.
 
 **Disk.** Disk is reserved the same way. Each agent has its own disk
-cap. The sum of the caps of the agents on a machine is what they
-reserve of the machine's disk cap. What the sum leaves is unreserved.
+cap, which each of its homes may reach. The caps of the homes a machine
+stores are what is reserved of its disk cap, wherever their agents run.
+What the sum leaves is unreserved.
 An agent whose cap is no larger than the unreserved room can fill its
 own cap before the machine reaches its cap. A placement past it still
 saves, and the app warns.
@@ -197,7 +198,7 @@ every machine of the organisation with:
 - the agents on it, each with its guild and its Browser and
   Subscription flags; an agent's name opens its Settings on the Machine section
 - the planned load bars, CPU and memory, against its capacity
-- the disk it uses against its disk cap
+- the disk the homes it stores use against its disk cap
 
 A **Sizing** line above the machines states the agent minimums and
 the overcommit factors. Owners and admins create a machine (name,
@@ -226,7 +227,9 @@ A subscription agent's Settings hint "Subscription agents need a Code
 machine."
 
 **Disk** shows under the picker. It sets the agent's own disk cap
-([Agent home](agent-home.md#in-the-app)).
+([Agent home](agent-home.md#in-the-app)), weighed against the machine
+that stores the agent's homes: the picked one for a new agent, and the
+one they were made on for an agent that has homes.
 
 In the agent's **Settings**, the **Machine** section holds the picker
 with its planned load bars and **Disk** under it, as in the create
@@ -287,8 +290,9 @@ the same initial machine unless a creation hook defers it. Placing an
 agent requires a machine.
 
 The disk a machine uses, `workspace_mib` in its payload, is the sum of
-its instances' homes as each was last measured, null before the first
-measure.
+the homes it stores as each was last measured, null before the first
+measure. A home counts where it is stored, also once its agent runs on
+another machine.
 
 Its size is its tier's: CPU `1` and `2048` MiB for `standard`, CPU `2`
 and `4096` MiB for `code`, and the machine's `cpu` and `memory_mib` for
@@ -346,8 +350,9 @@ page.
 
 - `planned_cpu` and `planned_mib` in `GET /api/orgs/:id/machines` are
   the sums of the agents' minimums, agents of hidden guilds included.
-- `allocated_workspace_mib` is the sum of the agents' own
-  `max_workspace_mib`, agents of hidden guilds included. What it
+- `allocated_workspace_mib` is the sum, over the homes the machine
+  stores, of their agents' own `max_workspace_mib`, agents of hidden
+  guilds included. What it
   leaves of the machine's `max_workspace_mib` is unreserved.
 - The Machines tab, the machine picker, and the apply preview warn
   past either capacity.
