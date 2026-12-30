@@ -11,7 +11,7 @@ flowchart LR
   Orch --> Place["sandbox provider"]
   Place --> OS[OpenSandbox]
   Orch --> LLM[model providers<br/>on the organisation's keys]
-  OS --> Docker["one agent-runtime container per machine<br/>Chromium + coding harnesses, sized by tier, shared by its agents"]
+  OS --> Docker["one agent-runtime container per agent instance<br/>Chromium + coding harnesses, in its machine's resource pool"]
 ```
 
 ## Repository
@@ -21,13 +21,13 @@ flowchart LR
 | `apps/orchestrator/` | The Node control plane ([Orchestrator](orchestrator.md)) |
 | `apps/web/` | The React operator app, served at the site root ([Web app](web-app.md)) |
 | `packages/ui/` | `@guildsrun/ui`, the design system ([Design system](design-system.md)) |
-| `runtime/` | The `agent-runtime:0.4` image every machine runs, and the helpers baked into it |
+| `runtime/` | The `agent-runtime:0.4` image every agent instance runs, and the helpers baked into it |
 | `fixtures/compat/` | The frozen contracts `compat-verify` checks the code against, one folder per area (HTTP, SSE, WebSocket, codecs, crypto, adapters, and more), indexed in `manifest.json` |
 | `docs/` | This documentation |
 | `docker-compose.yml`, `docker-compose.watch.yml`, `docker-compose.dev.yml` | The shipped stack, the development overlay, and the two merged ([Deployment](deployment.md#compose-stacks-and-images)) |
 | `setup.sh` | Writes `.env` (state path and generated secrets) and builds the OpenSandbox and runtime images |
 | `.env.example` | Core's settings, by integration ([Configure](../operations/configure.md)) |
-| `scripts/` | `check.sh` (the whole check; with `CHECK_ROOT` it checks an extending repository), `check-suppressions.sh` (refuses a commit that grows a package's lint suppressions outside a rule commit), `lint.mjs` (runs Oxlint on a package and subtracts its `lint-suppressions.json`), `images.sh` (the OpenSandbox and runtime images), `update-harnesses.mjs` (moves the runtime image's coding harnesses to their latest releases), and `smoke-core-stack.sh` (the shipped stack, end to end) ([Development](../contributing/development.md)) |
+| `scripts/` | `check.sh` (the whole check; with `CHECK_ROOT` it checks an extending repository), `check-suppressions.sh` (refuses a commit that grows a package's lint suppressions outside a rule commit), `lint.mjs` (runs Oxlint on a package and subtracts its `lint-suppressions.json`), `images.sh` (the OpenSandbox and runtime images), `opensandbox-server.patch` (what the OpenSandbox image changes in its pinned commit), `update-harnesses.mjs` (moves the runtime image's coding harnesses to their latest releases), and `smoke-core-stack.sh` (the shipped stack, end to end) ([Development](../contributing/development.md)) |
 | `Makefile` | `state`, `opensandbox-image`, `runtime-image`, `core-image`, `build`, `up`, `up-dev`, `dev`, `down`, `reset`, `migrate`, `verify`, `check`, `contract` (`contract-opensandbox` and `contract-model`), `compat-verify`, `soak`; an extending repository's Makefile includes it, with `CORE` naming core's path ([Make targets](../contributing/development.md#make-targets)) |
 | `lint/` | The Oxlint plugins every package loads: `boundary.js` holds core code inside core ([Extension points](extension-points.md#how-an-extending-repository-holds-core)) and refuses a module that re-exports another module's exports; `limits.js` carries the function and file limits and the syntax the [code guidelines](../contributing/code-guidelines.md) refuse ([Lint](../contributing/development.md#lint-and-format)) |
 | `.github/workflows/` | `verify` (every push: `scripts/check.sh`), `images` (a version tag publishes the orchestrator, runtime, and OpenSandbox server images on ghcr.io) |
@@ -60,7 +60,7 @@ A repository that extends core holds this one as a submodule
 | Directory | What it holds |
 | --- | --- |
 | `http/` | One `*-routes.ts` file per domain, registered in `routes.ts`, and what the routes share: who a request is from under each `AUTH_MODE` (`identity.ts`), the host and origin check (`origin.ts`), domain errors as HTTP answers (`errors.ts`, `error-handler.ts`), SSE (`sse.ts`), the sandbox proxies (`sandbox-proxy.ts`), the web build (`web-app.ts`), and the MCP listener's routes (`harness-mcp-routes.ts`) |
-| `generation/` | `GenerationLoop` (`index.ts`) and everything a run goes through: its config snapshot, the preparation of its prompts and State, the model calls, its tool calls, a subscription agent's harness turns and their rows (`harness-loop.ts`, `harness-prompt.ts`, `harness-ending.ts`, `parse-claude-code.ts`, `parse-codex.ts`, `parse-cursor.ts`, `parse-antigravity.ts`, `harness-rows.ts`), the MCP server their harnesses call their Guilds tools on (`harness-mcp.ts`), its event stream, the machines' containers, a generation's repositories, a subscription turn's checkpoints in them, and their review (`coding.ts`, `run-review.ts`), idle stops, the runs an operator opens (`operator.ts`), the claims each instance generates under (`active-generations.ts`), which instance new work goes to (`dispatch.ts`), and adding and removing instances (`instance-lifecycle.ts`) ([Generation](orchestrator.md#generation)) |
+| `generation/` | `GenerationLoop` (`index.ts`) and everything a run goes through: its config snapshot, the preparation of its prompts and State, the model calls, its tool calls, a subscription agent's harness turns and their rows (`harness-loop.ts`, `harness-prompt.ts`, `harness-ending.ts`, `parse-claude-code.ts`, `parse-codex.ts`, `parse-cursor.ts`, `parse-antigravity.ts`, `harness-rows.ts`), the MCP server their harnesses call their Guilds tools on (`harness-mcp.ts`), its event stream, the machines' homes and views (`machines.ts`), the container each instance runs in (`runtimes.ts`), the processes ended in it for memory (`memory-pressure.ts`), the size of its home (`home-sizes.ts`), a generation's repositories, a subscription turn's checkpoints in them, and their review (`coding.ts`, `run-review.ts`), idle stops, the runs an operator opens (`operator.ts`), the claims each instance generates under (`active-generations.ts`), which instance new work goes to (`dispatch.ts`), and adding, stopping and removing instances (`instance-lifecycle.ts`) ([Generation](orchestrator.md#generation)) |
 | `toolbox/` | The native tools, one module per family, the tools a run offers (`offered.ts`), the sandbox command runner (`shell.ts`), the output pipeline (`output.ts`), the sandbox helper transport (`code.ts`), and the `guilds-harness` ops a subscription agent's turns run (`harness-ops.ts`, `harness-setup.ts`, `harness-result.ts`) ([Native tools](../tools-and-connectors/native.md)) |
 | `connectors/` | One folder per connector core ships, the manifest schema (`manifest.ts`), the adapter contract (`types.ts`), the installed connectors (`registry.ts`), the servers configured from them (`servers.ts`), and the platform integrations they bring (`instance.ts`, `instance-keys.ts`) ([Connectors](../tools-and-connectors/connectors.md)) |
 | `registry/` | Installing connectors from a registry, the code tier, and the instance admin's registry view and changes (`admin.ts`), each applied without a restart ([Connector registry](../tools-and-connectors/connector-registry.md)) |
@@ -68,7 +68,7 @@ A repository that extends core holds this one as a submodule
 | `oauth/` | The OAuth mechanics of a manifest's `auth.oauth` (`index.ts`), and the callback and installation-picker pages (`html.ts`) |
 | `github/` | The GitHub App, its manifest flow, and the installation tokens minted for a login's repositories ([GitHub](../tools-and-connectors/github.md)) |
 | `coding/` | Guild repositories and the GitHub logins they use (`guild-repositories.ts`), the repositories an agent can use (`agent-repositories.ts`), an agent's git side and its git providers (`git.ts`, `github-provider.ts`, `access-token-provider.ts`), the harnesses (`harnesses.ts`), and each harness's models and efforts (`harness-models.ts`) ([Code work](../concepts/coding/index.md)) |
-| `machines/` | Tiers, sizes, slots, placement and who may place on a machine, an organisation's machines as its members manage them (`service.ts`), and the boot layout of agent homes ([Machines](../concepts/machines.md)) |
+| `machines/` | Tiers, sizes, placement and who may place on a machine, an organisation's machines as its members manage them (`service.ts`), and the boot layout of agent homes ([Machines](../concepts/machines.md)) |
 | `access/` | Binding resolution and its change log, a run's tools, MCP, and secrets (`runtime.ts`), the access view a scope's page shows (`view.ts`), an agent's page (`agent-page.ts`), and the bindings an operator sets (`operator.ts`) ([Access](../concepts/access.md)) |
 | `credentials/` | AES-GCM and environment fingerprints (`crypto.ts`), owner and secret validation, and the scopes a credential is visible at |
 | `secrets/` | Who reaches and manages a secret, `secret_store`, redaction, and an organisation's secrets as its members manage them (`service.ts`) ([Secrets](../concepts/secrets.md)) |
@@ -85,7 +85,7 @@ A repository that extends core holds this one as a submodule
 | `typesafe/` | The System One client, which group routing asks, and the replay that `typesafe-replay` runs |
 | `schedules/` | Routine timing, the `Schedules` service, and the routine writes an operator makes, each announced to the agent's guild (`operator.ts`) ([Routines](../concepts/routines.md)) |
 | `scripts/` | The agent `script` catalog, its materialisation, and the listing and script writes an operator makes, each write announced to the agent's guild (`operator.ts`) ([Scripts](../concepts/scripts.md)) |
-| `sandbox/` | `RunSandboxes`, core's sandbox provider (`index.ts`), the OpenSandbox SDK adapter (`sdk.ts`), and the orphan sweep (`sweep.ts`) |
+| `sandbox/` | `RunSandboxes`, core's sandbox provider (`index.ts`), what an instance's container and its machine's pool are (`runtime.ts`), the ports in it (`ports.ts`), its memory (`memory.ts`), which process the kernel ends first (`kill-order.ts`), the homes on the host (`workspace.ts`), the OpenSandbox SDK adapter (`sdk.ts`), the listing of its sandboxes over pages (`listing.ts`), the token a container's command daemon requires (`daemon-token.ts`), and the orphan sweep (`sweep.ts`) |
 | `browse/` | The agent-optimized browser behind `browse`: the call's service (`service.ts`), the fastbrowse run and its environment, the result text, browser usage from fastbrowse's cost lines, and the loopback CDP bridge to an agent's DevTools relay (`bridge.ts`) |
 | `images/` | The service behind `image_generate`: the agent's image model, its provider's credentials, and the usage callback (`service.ts`) |
 | `videos/` | Starting the jobs `video_generate` asks for (`service.ts`), and their limits and the Video message (`rules.ts`); the scheduler follows them in `generation/videos.ts` |
@@ -107,7 +107,7 @@ A repository that extends core holds this one as a submodule
 | `cli/` | `seed:system`, `seed:operator`, `migrate`, and `pnpm connector` |
 | `observability/` | Logs, request ids, client-error intake, Sentry, and runtime metrics ([Observability](orchestrator.md#observability)) |
 | `net/` | Outbound HTTP and endpoint validation |
-| `lib/` | Shared helpers with no domain of their own: ids, the branded agent and instance ids (`instance-ids.ts`, [exported to extensions](extension-points.md#how-an-extending-repository-holds-core)), paths, locks, the clock, JSON and schema decoding, names, emails, numbers, the event queue and the stream event, change actors, an agent's home files, the blob store under attachments and shared files (`blob-store.ts`), and what a forwarding proxy sends upstream (`forwarding.ts`) |
+| `lib/` | Shared helpers with no domain of their own: ids, the branded agent and instance ids (`instance-ids.ts`, [exported to extensions](extension-points.md#how-an-extending-repository-holds-core)), paths, locks, the clock, JSON and schema decoding, names, emails, numbers, the largest value of each stored setting that needs one (`setting-limits.ts`), the event queue and the stream event, change actors, an agent's home files, the blob store under attachments and shared files (`blob-store.ts`), and what a forwarding proxy sends upstream (`forwarding.ts`) |
 
 ## `apps/web/`
 
@@ -168,7 +168,7 @@ One directory per area. The screens are in the
 
 ## `runtime/`
 
-Runs **inside** a machine's Docker sandbox, not in Node. Every
+Runs **inside** an instance's container, not in Node. Every
 helper that acts for one agent takes its id, or reads its home from
 `GUILDS_AGENT_HOME`.
 
@@ -182,9 +182,9 @@ helper that acts for one agent takes its id, or reads its home from
 | `guilds-git-credential` | The git credential helper for every HTTPS host: the token and username of the guild repository git talks to, for its host and path only |
 | `git-hooks/` | The platform's git hooks, at `/usr/local/share/guilds/git-hooks`: every hook name a link to `guilds-hook`, which runs the repository's own hook of that name, and for `prepare-commit-msg` then adds the `Guild-Run` and `Guild-Agent` trailers ([Commit trailers](../concepts/coding/reviewing-changes.md#commit-trailers)) |
 | `guilds-script-run` | Runs a named Python script with `GUILDS_SCRIPT_ARGS` on stdin |
-| `agent-browser-start <agent id> <display> <vnc port> <devtools port> <cdp relay port> <novnc port> <language>` | One agent's Xtigervnc display, Chrome, noVNC, and gost DevTools relay, which sets each request's Host to Chrome's, on the display and ports its slot sets |
-| `agent-cli-start <agent id> <terminal port> <first port> <last port>` | One agent's ttyd with bash in its home and its port block; prints the secret path segment it serves under |
-| `agent-stop <agent id> browser\|all\|purge` | Stops one agent's browser, or with `all` its terminal and background commands too; `purge` also removes its `/run/guilds/<agent id>/` files |
+| `agent-browser-start <instance id> <display> <vnc port> <devtools port> <cdp relay port> <novnc port> <language>` | One agent's Xtigervnc display, Chrome, noVNC, and gost DevTools relay, which sets each request's Host to Chrome's, on the display and ports given |
+| `agent-browser-stop <instance id>` | Ends what `agent-browser-start` started, Chrome first and with its display still up, so it saves its profile |
+| `agent-cli-start <instance id> <terminal port> <first port> <last port>` | One agent's ttyd with bash in its home and its port block; prints the secret path segment it serves under |
 | `agent-lib.sh` | Shell helpers the `agent-*` scripts share |
 | `guilds-browser` | Playwright over the agent's CDP port for the browser tools ([Browser](../concepts/browser.md)) |
 | `guilds-locale` | Timezone from the egress IP; Chrome language from `GUILDS_BROWSER_LANGUAGE` (default en-US) |

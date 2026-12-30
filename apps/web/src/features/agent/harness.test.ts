@@ -38,7 +38,7 @@ test("every harness is offered as an option under its label", () => {
   assert.equal(harnessOptions[0]?.label, "Claude Code");
 });
 
-test("a harness the machine's image lacks is unavailable; before the machine starts, none is", () => {
+test("a harness the runtime image lacks is unavailable; before the machine starts, none is", () => {
   assert.equal(harnessCarried(["codex"], "codex"), true);
   assert.equal(harnessCarried(["codex"], "cursor"), false);
   assert.equal(harnessCarried(null, "cursor"), null);
@@ -130,7 +130,7 @@ test("a missing credential and a harness the image lacks are each named", () => 
   );
   assert.equal(
     harnessProblemsSentence(problems),
-    "This machine's image doesn't carry Claude Code; Claude Code has no credential.",
+    "The runtime image doesn't carry Claude Code; Claude Code has no credential.",
   );
 });
 

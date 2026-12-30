@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import { asAgentId, primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { test } from "node:test";
-import { slotPorts } from "../../src/machines/index.js";
 import { CLI_ENTRYPOINT, RunSandboxes, type AgentSeat } from "../../src/sandbox/index.js";
+import { INSTANCE_PORTS } from "../../src/sandbox/ports.js";
 import { SandboxError } from "../../src/sandbox/sdk.js";
 import { tempDir } from "../helpers/env.js";
 
 const TOKEN = "0123456789abcdef".repeat(3);
-const SEAT: AgentSeat = { agentId: asAgentId("a_1"), instanceId: primaryInstanceId("a_1"), machineId: "mach_1", slot: 3, browserLanguage: "en-US" };
+const SEAT: AgentSeat = { agentId: asAgentId("a_1"), instanceId: primaryInstanceId("a_1"), machineId: "mach_1", browserLanguage: "en-US" };
 
 function manager(): RunSandboxes {
   return new RunSandboxes({
     url: "http://sandbox:8080",
     apiKey: "host-key",
     image: "agent-runtime:0.4",
+    installId: "install_1",
     workspaceRoot: tempDir("guilds-sbx-"),
   });
 }
@@ -29,14 +30,14 @@ function handle(
   };
 }
 
-test("startCli runs the helper with the ports of the agent's slot and returns the secret it prints", async () => {
+test("startCli runs the helper with the ports every instance has and returns the secret it prints", async () => {
   const commands: string[] = [];
   const sandbox = handle(async (command) => {
     commands.push(command);
     return { exit_code: 0, logs: { stdout: [{ text: "starting" }, { text: `${TOKEN}\n` }] } };
   });
   assert.equal(await manager().startCli(sandbox, SEAT), TOKEN);
-  const ports = slotPorts(3);
+  const ports = INSTANCE_PORTS;
   assert.deepEqual(commands, [`${CLI_ENTRYPOINT} a_1 ${ports.ttyd} ${ports.portsFrom} ${ports.portsTo}`]);
 });
 
@@ -63,7 +64,7 @@ test("cliTarget resolves the agent's terminal port under the daemon's secret pat
     }),
   );
   const [base, headers] = await manager().cliTarget(sandbox, SEAT, TOKEN);
-  assert.equal(base, `http://sandbox:8080/route/${slotPorts(3).ttyd}/t/${TOKEN}`);
+  assert.equal(base, `http://sandbox:8080/route/${INSTANCE_PORTS.ttyd}/t/${TOKEN}`);
   assert.deepEqual(headers, { "OPEN-SANDBOX-API-KEY": "host-key" });
   await assert.rejects(
     () =>

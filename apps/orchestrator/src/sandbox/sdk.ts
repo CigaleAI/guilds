@@ -10,12 +10,32 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { Type } from "typebox";
+import { Value } from "typebox/value";
 import { orchestratorRoot } from "../lib/paths.js";
+import { errorMessage, writeLog } from "../observability/log.js";
+import { endedBeforeDaemon } from "./kill-order.js";
 
 export class SandboxError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "SandboxError";
+  }
+}
+
+/** The server already holds a container with the identity a create named. */
+export class SandboxTakenError extends SandboxError {
+  constructor(sandboxId: string) {
+    super(`a container already holds the identity ${sandboxId}`);
+    this.name = "SandboxTakenError";
+  }
+}
+
+/** The server could not give a machine's resource pool its limits, so it created no container in it. */
+export class SandboxPoolError extends SandboxError {
+  constructor(machineId: string, reason: string) {
+    super(`the instance cannot start: the resource pool of machine ${machineId} is not in place: ${reason}`);
+    this.name = "SandboxPoolError";
   }
 }
 
@@ -26,6 +46,8 @@ export type ConnectionConfig = {
   requestTimeoutSeconds: number;
   useServerProxy: boolean;
   disableMetrics: boolean;
+  /** What every request adds, those the sandbox server passes on to the servers in a sandbox included. */
+  headers?: Record<string, string>;
 };
 
 /** A moment as the SDK reports it: a date, its text, or milliseconds since the epoch. */
@@ -34,9 +56,11 @@ export type SandboxTime = Date | string | number;
 /** The labels a container carries, by name. */
 export type SandboxLabels = Record<string, string>;
 
-/** A sandbox as its manager lists or describes it: its id, its creation and expiry, and its labels. */
+/** A sandbox as its manager lists or describes it: its id, its state, its creation and expiry, and its labels. */
 export type SandboxInfo = {
   id: string;
+  /** `Running`, `Pending` for one created and not started yet, or a state it does not run in. */
+  status?: { state: string };
   created_at?: SandboxTime;
   createdAt?: SandboxTime;
   expires_at?: SandboxTime | null;
@@ -51,12 +75,15 @@ export type SandboxEndpoint = {
   buildRequestHeaders?: (config: ConnectionConfig) => Record<string, string>;
 };
 
+/** A line a command printed, without its line break. */
+export type OutputLine = { text?: string };
+
 /** A command's result as the SDK returns it, whose exit code comes under either spelling. */
 export type CommandResult = {
   id?: string;
   exit_code?: number | null;
   exitCode?: number | null;
-  logs?: { stdout?: Array<{ text?: string }>; stderr?: Array<{ text?: string }> };
+  logs?: { stdout?: OutputLine[]; stderr?: OutputLine[] };
 };
 
 /** What a command reports once it starts: its execution id, which interrupts it. */
@@ -139,16 +166,23 @@ export type SandboxFiles = {
   delete_files?(paths: string[]): Promise<void>;
 };
 
-type ListMatches = {
+/** Where a listed page stands among those that match, under either spelling: whether another follows it, and how many match. */
+type ListPagination = { hasNextPage?: boolean; has_next_page?: boolean; totalItems?: number; total_items?: number };
+
+/** One page of the sandboxes a manager lists; without `pagination` it is the only one. */
+export type ListMatches = {
   sandbox_infos?: SandboxInfo[];
   sandboxInfos?: SandboxInfo[];
   items?: SandboxInfo[];
+  pagination?: ListPagination;
 };
 
 /** What a manager is asked to list: the sandboxes in these states that carry these labels, a page at a time. */
 export type SandboxFilter = {
   states?: string[];
   metadata?: SandboxLabels;
+  /** Which page, counted from 1; the first when absent. */
+  page?: number;
   pageSize?: number;
   page_size?: number;
 };
@@ -181,7 +215,21 @@ export type SandboxConnectOptions = {
   connection_config?: ConnectionConfig;
 };
 
-/** What a sandbox is created with: its lifetime, environment, labels, size, mounts, entrypoint, and connection. */
+/**
+ * What this project's OpenSandbox server (`scripts/opensandbox-server.patch`) takes beside the
+ * SDK's own options: the sandbox's id, which a second sandbox is refused, and the pool its
+ * container is created in.
+ */
+export type SandboxExtensions = { sandboxId?: string; pool?: SandboxPool };
+
+/**
+ * A resource pool: what its containers may use together, each still under its own size. Its name
+ * is a letter or digit, then letters, digits, and `_`, 64 at most. The server gives the pool these limits
+ * before it creates a container in it.
+ */
+export type SandboxPool = { name: string; cpu: number; memoryMib: number; maxProcesses: number };
+
+/** What a sandbox is created with: its lifetime, environment, labels, size, mounts, entrypoint, extensions, and connection. */
 export type SandboxCreateOptions = SandboxConnectOptions & {
   timeoutSeconds?: number | null;
   timeout?: number | null;
@@ -190,6 +238,7 @@ export type SandboxCreateOptions = SandboxConnectOptions & {
   resource?: SandboxResource;
   volumes?: SandboxVolume[];
   entrypoint?: string[];
+  extensions?: SandboxExtensions;
 };
 
 export type OpenSandboxModule = {
@@ -208,7 +257,16 @@ export type RawManagerOptions = { connectionConfig: ConnectionConfig };
 /** A mount as the SDK takes it: the host directory, where it is mounted, and whether read-only. */
 export type RawVolume = { name: string; host: { path: string }; mountPath: string; readOnly: boolean };
 
-/** What the SDK creates a sandbox from: its image, lifetime, labels, size, mounts, and connection. */
+/** The server's extensions under the keys it reads them by. */
+export type RawExtensions = {
+  "opensandbox.extensions.sandbox-id"?: string;
+  "opensandbox.extensions.resource-pool"?: string;
+  "opensandbox.extensions.resource-pool-cpu-millis"?: string;
+  "opensandbox.extensions.resource-pool-memory-mib"?: string;
+  "opensandbox.extensions.resource-pool-pids"?: string;
+};
+
+/** What the SDK creates a sandbox from: its image, lifetime, labels, size, mounts, extensions, and connection. */
 export type RawCreateOptions = {
   image: string;
   timeoutSeconds: number | null | undefined;
@@ -217,6 +275,9 @@ export type RawCreateOptions = {
   resource: SandboxResource | undefined;
   volumes: RawVolume[] | undefined;
   entrypoint: string[] | undefined;
+  extensions: RawExtensions | undefined;
+  /** The SDK does not wait for the sandbox to answer: `connectCreated` does. */
+  skipHealthCheck: true;
   connectionConfig: ConnectionConfig | undefined;
 };
 
@@ -361,34 +422,19 @@ export function stderrOf(result: CommandResult | null | undefined): string {
   return messages.map((item) => item.text ?? "").join("\n").trim();
 }
 
-/** When a listed sandbox was created, in milliseconds since the epoch; 0 when it does not say. */
-export function createdAtOf(info: SandboxInfo): number {
-  const raw = info.created_at ?? info.createdAt;
-  if (raw === undefined) {
-    return 0;
-  }
-  const time = new Date(raw).getTime();
-  return Number.isNaN(time) ? 0 : time;
-}
-
 /** The headers a request to the endpoint carries, from whichever builder it has, else its own. */
 export function endpointHeaders(endpoint: SandboxEndpoint, config: ConnectionConfig): Record<string, string> {
   const build = endpoint.build_request_headers ?? endpoint.buildRequestHeaders;
   return build ? build(config) : (endpoint.headers ?? {});
 }
 
-function listerOf(manager: SandboxManagerHandle): (filter: SandboxFilter) => Promise<ListMatches> {
+/** The manager's listing of one page, under whichever spelling its method uses. */
+export function listerOf(manager: SandboxManagerHandle): (filter: SandboxFilter) => Promise<ListMatches> {
   const list = manager.listSandboxInfos ?? manager.list_sandbox_infos;
   if (!list) {
     throw new SandboxError("sandbox manager cannot list sandboxes");
   }
   return (filter) => list.call(manager, filter);
-}
-
-/** The sandboxes the manager lists for the filter, under whichever spelling its answer uses. */
-export async function listSandboxes(manager: SandboxManagerHandle, filter: SandboxFilter): Promise<SandboxInfo[]> {
-  const matches = await listerOf(manager)(filter);
-  return matches.sandbox_infos ?? matches.sandboxInfos ?? matches.items ?? [];
 }
 
 /** Kills one sandbox through the manager, under whichever spelling its method uses. */
@@ -398,6 +444,17 @@ export async function killSandbox(manager: SandboxManagerHandle, id: string): Pr
     throw new SandboxError("sandbox manager cannot kill sandboxes");
   }
   await kill.call(manager, id);
+}
+
+/** The header a delete names, as JSON, the labels the sandbox must carry in. */
+const IF_LABELS_HEADER = "X-Sandbox-If-Labels";
+
+/** The labels a delete expects of a sandbox, null for one it must not carry. */
+export type ExpectedLabels = Record<string, string | null>;
+
+/** The connection through which a delete removes a sandbox only while its container carries `labels`: the server compares and removes one same container. */
+export function connectionExpecting(config: ConnectionConfig, labels: ExpectedLabels): ConnectionConfig {
+  return { ...config, headers: { ...config.headers, [IF_LABELS_HEADER]: JSON.stringify(labels) } };
 }
 
 function connectionOf(options: SandboxConnectOptions): ConnectionConfig | undefined {
@@ -413,6 +470,72 @@ function rawVolume(volume: SandboxVolume): RawVolume {
   return { name: volume.name, host: volume.host, mountPath, readOnly: volume.readOnly ?? volume.read_only ?? false };
 }
 
+/** The extensions as the server takes them, each one the caller gave under its key. */
+function rawExtensions(extensions: SandboxExtensions): RawExtensions {
+  const raw: RawExtensions = {};
+  if (extensions.sandboxId !== undefined) {
+    raw["opensandbox.extensions.sandbox-id"] = extensions.sandboxId;
+  }
+  if (extensions.pool !== undefined) {
+    raw["opensandbox.extensions.resource-pool"] = extensions.pool.name;
+    raw["opensandbox.extensions.resource-pool-cpu-millis"] = String(Math.round(extensions.pool.cpu * 1000));
+    raw["opensandbox.extensions.resource-pool-memory-mib"] = String(extensions.pool.memoryMib);
+    raw["opensandbox.extensions.resource-pool-pids"] = String(extensions.pool.maxProcesses);
+  }
+  return raw;
+}
+
+/** An error the SDK throws for a call the server refused, with the server's code. */
+const ServerRefusal = Type.Object({ error: Type.Object({ code: Type.String() }) });
+
+/**
+ * Creates a sandbox. A refusal of the identity it names throws `SandboxTakenError`, one of its
+ * pool `SandboxPoolError`; no container is created then.
+ */
+async function createRaw(raw: SandboxSdk, options: RawCreateOptions): Promise<unknown> {
+  try {
+    return await raw.Sandbox.create(options);
+  } catch (error) {
+    const extensions = options.extensions;
+    const code = Value.Check(ServerRefusal, error) ? error.error.code : null;
+    if (code === "DOCKER::SANDBOX_ALREADY_EXISTS") {
+      throw new SandboxTakenError(extensions?.["opensandbox.extensions.sandbox-id"] ?? "");
+    }
+    if (code === "DOCKER::RESOURCE_POOL_FAILED") {
+      throw new SandboxPoolError(options.metadata?.machine_id ?? "", errorMessage(error));
+    }
+    throw error;
+  }
+}
+
+/** Deletes the sandbox; why the server did not, empty when it did. */
+async function deleteRefusal(sandbox: RawSandboxHandle): Promise<string> {
+  try {
+    await (sandbox.destroy ?? sandbox.kill)?.call(sandbox);
+    return "";
+  } catch (error) {
+    return errorMessage(error);
+  }
+}
+
+/**
+ * The sandbox just created, reached through `connection`. One that does not answer is deleted
+ * through the connection it was created with, and the failure thrown.
+ */
+async function connectCreated(raw: SandboxSdk, created: RawSandboxHandle, connection: ConnectionConfig | undefined): Promise<unknown> {
+  try {
+    return await raw.Sandbox.connect({ sandboxId: created.id, connectionConfig: connection });
+  } catch (error) {
+    const kept = await deleteRefusal(created);
+    if (kept) {
+      writeLog("warn", `sandbox ${created.id} did not answer and was not deleted: ${kept}`, { operation: "sandbox.delete" });
+    }
+    throw error;
+  } finally {
+    await created.close?.();
+  }
+}
+
 /** The hooks the SDK calls as a command runs: the start hook the handlers or the options name. */
 function commandHandlers(
   opts: CommandRunOptions | undefined,
@@ -422,10 +545,17 @@ function commandHandlers(
   return onInit === undefined ? undefined : { onInit };
 }
 
+/** The lines as printed: the command daemon sends a line without its break, and an empty one as the break itself. */
+function printedLines(lines: readonly OutputLine[] = []): OutputLine[] {
+  return lines.map((line) => (line.text === "\n" ? { ...line, text: "" } : line));
+}
+
 function wrapCommands(commands: RawSandboxCommands): SandboxCommands {
   const wrapped: SandboxCommands = {
-    run: async (command, opts, handlers) =>
-      commands.run(command, commandOptions(opts), commandHandlers(opts, handlers)),
+    run: async (command, opts, handlers) => {
+      const result = await commands.run(endedBeforeDaemon(command), commandOptions(opts), commandHandlers(opts, handlers));
+      return { ...result, logs: { stdout: printedLines(result.logs?.stdout), stderr: printedLines(result.logs?.stderr) } };
+    },
   };
   if (commands.createSession) {
     const create = commands.createSession.bind(commands);
@@ -484,7 +614,8 @@ function wrapFiles(files: SandboxFiles): SandboxFiles {
   return wrapped;
 }
 
-function wrapHandle(sandbox: RawSandboxHandle): SandboxHandle {
+/** The SDK's sandbox as the application holds it; a request to its endpoints carries its connection's headers. */
+function wrapHandle(sandbox: RawSandboxHandle, connection: ConnectionConfig | undefined): SandboxHandle {
   const handle: SandboxHandle = {
     id: sandbox.id,
     commands: wrapCommands(sandbox.commands),
@@ -495,7 +626,7 @@ function wrapHandle(sandbox: RawSandboxHandle): SandboxHandle {
   if (sandbox.getEndpoint) {
     handle.getEndpoint = async (port: number) => {
       const endpoint = await sandbox.getEndpoint!(port);
-      const headers = () => ({ ...(endpoint.headers ?? {}) });
+      const headers = () => ({ ...connection?.headers, ...endpoint.headers });
       return {
         ...endpoint,
         build_request_headers: headers,
@@ -554,7 +685,11 @@ export function wrapOpenSandbox(raw: SandboxSdk): OpenSandboxModule {
     },
     Sandbox: {
       async create(image: string, options: SandboxCreateOptions) {
-        const created = await raw.Sandbox.create({
+        const connection = connectionOf(options);
+        // What deletes the sandbox names its labels. No request to a server in it does: they go
+        // through the connection it is reached with once created.
+        const deleting = connection && connectionExpecting(connection, options.metadata ?? {});
+        const created = await createRaw(raw, {
           image,
           timeoutSeconds: options.timeoutSeconds === undefined ? options.timeout : options.timeoutSeconds,
           env: options.env,
@@ -562,10 +697,14 @@ export function wrapOpenSandbox(raw: SandboxSdk): OpenSandboxModule {
           resource: options.resource,
           volumes: options.volumes?.map(rawVolume),
           entrypoint: options.entrypoint,
-          connectionConfig: connectionOf(options),
+          extensions: options.extensions && rawExtensions(options.extensions),
+          skipHealthCheck: true,
+          connectionConfig: deleting,
         });
         assertSandbox(created);
-        return wrapHandle(created);
+        const connected = await connectCreated(raw, created, connection);
+        assertSandbox(connected);
+        return wrapHandle(connected, connection);
       },
       async connect(id: string, options: SandboxConnectOptions) {
         const connected = await raw.Sandbox.connect({
@@ -573,7 +712,7 @@ export function wrapOpenSandbox(raw: SandboxSdk): OpenSandboxModule {
           connectionConfig: connectionOf(options),
         });
         assertSandbox(connected);
-        return wrapHandle(connected);
+        return wrapHandle(connected, connectionOf(options));
       },
     },
   };

@@ -101,7 +101,7 @@ function BrowserFailed({ detail, onRetry }: BrowserFailedProps) {
 }
 
 /**
- * The agent's Chromium, live: starting its machine can take up to a minute. Keyboard and mouse go
+ * The agent's Chromium, live: starting its instance can take up to a minute. Keyboard and mouse go
  * straight to the desktop; the clipboard strip moves text in and out.
  */
 export function AgentBrowser() {
@@ -133,7 +133,7 @@ export function AgentBrowser() {
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-7 py-5">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm text-fg-2">
-          Chromium on the agent's machine. Its signed-in profile stays in{" "}
+          Chromium in the instance's own container. Its signed-in profile stays in{" "}
           {`/home/${session.instanceId}/.browser`}.
         </span>
         <span className="flex-1" />
@@ -165,7 +165,7 @@ export function AgentBrowser() {
         <div className="grid flex-1 place-items-center">
           <div role="status" className="flex flex-col items-center gap-2 text-sm text-muted">
             <StatusBadge status="running">Starting the browser</StatusBadge>
-            It can take up to a minute when the machine is asleep.
+            It can take up to a minute when the instance is stopped.
           </div>
         </div>
       )}

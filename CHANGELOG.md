@@ -8,6 +8,239 @@ upgrade runs are in [Maintain](docs/operations/maintain.md#update).
 
 ## Unreleased
 
+**Breaking.** Each [instance](docs/concepts/agents.md#instances) of an
+agent runs in a container of its own. A
+[machine](docs/concepts/machines.md) is the pool of CPU and memory its
+instances' containers share, and keeps its name, size, tier, plan caps
+and planned load. The agents of one machine shared one container, where
+each could read the others' files, tokens and browser sessions
+([SEC-24](docs/architecture/security-register.md#sec-24--agents-on-one-machine-can-read-each-others-homes-tokens-and-sessions)).
+
+**Upgrade.** Before it:
+
+1. Check that the host has cgroup v2: `docker info --format
+   '{{.CgroupVersion}}'` prints `2`. Every container is created in a
+   resource pool, which needs it. On another host `./setup.sh` refuses to
+   go on, and no instance starts.
+2. Let every change of an agent's machine finish. A migration refuses to
+   run while one is under way, and changes nothing.
+3. When the box's firewall rules name `docker0`, set
+   `SANDBOX_NETWORK=bridge` in `.env`, or change the rules: the paragraph on
+   the sandboxes' network below says how.
+4. When a guild's agents rely on the platform's branch and pull request
+   convention, write it into their Tasks: the paragraph on the platform
+   Guidelines below says how.
+5. Stop every orchestrator on the host. This version and the one before
+   are not run against one host at the same time.
+6. [Back up](docs/operations/maintain.md#back-up). Migrations `0042` to
+   `0046` cannot be undone, and the version before does not run on the
+   database they leave.
+
+Then run the [update commands](docs/operations/maintain.md#update).
+`./setup.sh` builds both images this version needs, the sandbox server's
+and the agents'. A box whose `SANDBOX_IMAGE` names another image rebuilds
+that one from this version's `runtime/`.
+
+The first start migrates the database. Migrations `0042` and `0043`
+record the machine each home is stored under, and drop `agent_moves`,
+`agent_instances.machine_slot` and `machines.workspace_mib`; no home is
+moved. Migration `0045` adds the `install` table, which names this
+install: every container carries the name, and an orchestrator acts on its
+own install's alone, in resource pools of its own, so several installs can
+share a Docker engine. The orchestrator then removes every container of
+the version before, which ends what still runs in them, and does not start
+while one stays. Each instance's next work starts its own.
+
+A copy of the database started on the same engine needs a name of its own
+([The install](docs/concepts/machines.md#the-install)).
+
+What changes for operators:
+
+- An instance's container stops 5 minutes after its own last work, its
+  browser and terminal with it, whatever other agents on the machine
+  do. **Stop**, beside each running instance in **Settings › Machine**,
+  stops it at once; its home stays. Chrome is closed before a container
+  goes, so it saves its logins.
+- An instance has a ceiling of 1 CPU and 2 GiB, 2 CPUs and 4 GiB on a
+  subscription, never above its machine's size.
+- An agent can change machine while it works. Each instance moves at its
+  next start, and no home is copied or renamed.
+- A change of an agent's browser, its language or its subscription, of
+  the machine's size, or of `SANDBOX_IMAGE` replaces a container once its
+  instance is idle, its open terminal with it.
+- A machine is made smaller only with nothing running on it: saving fewer
+  CPUs or less memory stops its idle instances first, and is refused while
+  one generates. A change refused for its name, size or placement stops
+  none
+  ([Resizing](docs/concepts/machines.md#resizing)).
+- A machine that stores the home of an agent that changed machine cannot
+  be deleted before that agent. It takes no agent from a user who cannot
+  see that agent's guild, as when the agent was on it.
+- A home counts against the disk cap of the machine that stores it, also
+  once its agent runs on another machine. An agent's **Disk** settings and
+  its **Usage** tab show that machine.
+- A home is measured when a **CLI** or **Browser** tab on it closes and
+  before its instance stops, as well as after a generation, so space freed
+  in one agent's home counts at once for the others the machine stores. Of
+  measures that overlap, the one begun last counts.
+- Every instance has the same ports for its own servers, `20000` to
+  `20099`, `PORT` being `20000`. A command that names a port of another
+  block stops matching `PORT`; use the variable.
+- A machine holds as many instances as the plan allows; the cap of 32 is
+  gone.
+
+**Breaking for API clients:**
+
+| Before | Now |
+| --- | --- |
+| `slots` of an agent in `GET /api/orgs/:id/machines` | `instances`, their number |
+| `hidden_slots` there | `hidden_instances` |
+| `machine` in `GET /api/agents/:id/usage`, the machine the agent is on | the machine that stores its home, `home_machine_id` of the agent |
+| An instance's state `moving` | gone; an instance has `runtime`, what is known of its container: `stopped`, `starting`, `running`, `stopping` or `unknown` |
+| `agents` and `hidden_agents` of a machine count the agents on it | those with a home or a container left on it too; `tie` says which, and `instances` is 0 for them |
+| 409 when an agent that changes machine generates | the change is accepted |
+| `PATCH /api/orgs/:id/machines/:machine_id` with a smaller size is accepted while an instance generates | 409 while one does, and 503 when a container on the machine does not stop or its host cannot be read |
+
+`POST /api/agents/:agent_id/instances/:instance_id/stop` stops an
+instance: 204, 404 for one the agent does not have, 409 while it
+generates, and 503 when its container stays, for a repeat to finish.
+
+**Breaking for extensions** that supply a sandbox provider
+([Extension points](docs/architecture/extension-points.md)):
+
+- `ensure(spec, creation)` takes a `RuntimeSpec` and returns
+  `{ sandbox, creation, machineId }`. Its `creation` is one no container
+  had, and it makes one container of it at most. A start that uses the
+  instance's running container again calls `fits` and `connectRunning`,
+  and not `ensure`. `connectRunning` and `destroy` take a `RuntimeKey`.
+  `connectRunning` returns the same three, those of the container it is
+  connected to, or null, and `destroy` returns once the container is gone.
+  `fits`, `listContainers`, `listInstanceContainers` and
+  `removeContainer` are new. A provider says which
+  machines it could not read (`unreadMachines`), and answers for an
+  instance whose host is gone for good as for a stopped one. Core lists
+  every container once a pass, and neither a pass nor startup waits on a
+  machine that was not read. That listing may miss a container: core
+  takes one for gone only on `listInstanceContainers`.
+  `removeContainer` returns `removed`, or `replaced` when another
+  container has the listed one's sandbox id by then, which it leaves
+  alone.
+- `sandboxes()` is given `installId`, which every `RunSandboxes` takes.
+- `stopBrowser`, `purgeAgent`, `listRunningMachineIds` and
+  `destroyAgentSandboxes` are gone, and so is an `AgentSeat`'s `slot`.
+- `MachineWorkspace` loses `move` and `hasHome`.
+- `MachineSpec` and `machineSpec` are exported from
+  `@guildsrun/orchestrator/sandbox/runtime.js`.
+- Core creates every container in a resource pool, so the sandbox server
+  is the one this project builds.
+
+**Breaking for a box whose firewall rules name `docker0`, and for
+extensions with such rules.** Agents' containers run on a Docker
+network of their own, `guilds_sandboxes`, where they cannot connect to
+each other's addresses. They ran on Docker's default bridge, `docker0`,
+where they could
+([SEC-113](docs/architecture/security-register.md#sec-113--a-sandbox-can-drive-the-browsers-of-another-sandbox-on-its-bridge)).
+The MCP listener's address does not change, and neither does stored
+data. `docker compose up` creates the network and starts the sandbox
+server on it. A rule that matches `docker0` no longer matches a
+sandbox: before upgrading, set `SANDBOX_NETWORK=bridge` in `.env`, which
+keeps sandboxes on the default bridge, and remove it once the rules
+match the new network too. On a Linux box whose firewall accepts the
+MCP port from `docker0` alone, accept it from the subnet
+`docker network inspect guilds_sandboxes` shows. The upgrade leaves no
+sandbox on the default bridge, since its first start removes them all. A
+later change of `SANDBOX_NETWORK` moves an instance when its container is
+next created
+([Maintain](docs/operations/maintain.md#move-running-instances-to-another-network)).
+
+**Added.** A process of an agent that the kernel stopped for memory is
+shown on its run, which says whether the instance reached its own ceiling
+or its machine reached its limit
+([When memory runs out](docs/concepts/machines.md#when-memory-runs-out)).
+The run error is `memory.full`, or `harness.out_of_memory` when the
+process was the coding harness of a subscription agent. The instance's
+next work starts a new container. The kernel ends an agent's processes
+before the container's command daemon, so the orchestrator still reaches
+the container and can tell why. A container with none of them left to end
+stops, and is replaced the same way
+([Which process is ended](docs/architecture/orchestrator.md#which-process-is-ended)).
+Migration `0044` adds
+`instance_runtimes.memory_kills`, and `0046` adds
+`instance_runtimes.retired`, which marks a container that is not used
+again.
+
+**Fixed.** A subscription agent's harness that was not seen to stop, as
+one a restart cut off on a host that does not answer, shares its home
+with no later turn: its container is replaced before the instance's next
+one. A turn whose start fails has its harness stopped too, since it may
+have started all the same ([The container](docs/concepts/machines.md#the-container)).
+
+**Fixed.** An agent is not placed on a machine beside an agent of a guild
+the caller cannot see when the two are placed at the same time
+([SEC-26](docs/architecture/security-register.md#sec-26--a-member-could-place-an-agent-beside-a-private-guilds-agents)).
+The request is a 403, as when the other was there before.
+
+**Fixed.** An empty line in a command's output reaches the agent as one
+line. It arrived as two.
+
+**Fixed.** The diff of a turn that ran on an agent's second instance is
+read from that instance's home, where the turn worked. It was looked up
+in the primary's home and not found. A run whose instance was removed
+answers 409 `this run's instance was removed`.
+
+**Fixed.** A generation on a second instance makes that instance's home
+when it is missing, not the primary's, and the platform's own commands
+for the run start in that home.
+
+**Fixed.** At startup, a subscription turn a restart cut off on an agent's
+second instance is read, and its harness stopped, in that instance's
+container. The primary's was looked at, where the turn never ran.
+
+**Breaking for extensions.** The calls of a `MachineWorkspace`, and of
+the `MountedWorkspace` that implements it, take an `InstanceId` where
+they took a string: `prepare`, `files`, `remove` and `copyBetween`. An extension that calls them with an id it received as
+text converts it with `asInstanceId`. A provider whose own methods take
+a string needs no change.
+
+**Changed.** An agent's and a machine's `max_workspace_mib`, and a
+guild's `max_agents`, `keep_tool_result_generations` and agent message
+limit, are at most 2147483647. A larger one is a 422: the machine list or
+the save failed on it. An agent that has a larger `max_workspace_mib`
+stored runs as before, counts for 2147483647 in its machine's planned
+disk, and takes a new config once the cap is lowered.
+
+**Fixed.** The orchestrator reads every page of the sandbox server's
+list of containers. On a box with more than 100, the containers past the
+first page were missed when it looked for the ones it runs. One that a
+removal moves to a page already read is listed too.
+
+**Fixed.** A sandbox can no longer run commands in another one through
+its command daemon
+([SEC-112](docs/architecture/security-register.md#sec-112--a-sandbox-could-run-commands-in-another-sandbox-through-its-command-daemon)).
+Each container's daemon requires a token of its own, which the
+orchestrator derives from `OPENSANDBOX_API_KEY`, the install's id and the
+instance's id.
+After `OPENSANDBOX_API_KEY` changes, an instance's container is replaced
+when its next work starts; its home stays. **Breaking for extensions** whose
+sandbox provider calls a container's daemon or ports itself: send the
+headers `novncTarget`, `cdpTarget` and `cliTarget` return.
+
+**Changed.** The OpenSandbox server is built from its pinned commit with
+`scripts/opensandbox-server.patch` applied, and its image tag names both.
+The update commands build it and recreate the server. A create request
+can set the sandbox's id, and a second create with that id is a 409. A
+delete request can name the labels of the container it means, and is a
+412 when another has the id. A create request can also name a resource
+pool with its memory, CPU, and process limits, which cap the pool's
+containers together, and is a 500 on a host without cgroup v2
+([Resource pools](docs/architecture/deployment.md#resource-pools)). To
+set them, the server runs a privileged container on the host
+([SEC-114](docs/architecture/security-register.md#sec-114--the-sandbox-server-runs-a-privileged-container-on-the-host-to-set-a-pools-limits)).
+Container port 8080 is no longer published. **Breaking for whoever builds or names the image
+outside `./setup.sh`**, an extending repository included: copy the patch
+beside `scripts/images.sh`, and take the name from
+`scripts/images.sh opensandbox-image`.
+
 **Changed.** The organisation policy's `maxAgents`, `maxBrowserAgents`
 and `maxSubscriptionAgents` now count instances: an agent with three
 instances counts three times. Adding an instance is refused with 409
@@ -23,8 +256,7 @@ ceiling.
 Nothing changes for a box that has one instance per agent.
 
 **Fixed.** Adding an instance whose home can't be made no longer leaves
-an instance that holds its ordinal and machine slot until the next
-start. The failed add is discarded, and a repeat at the same ordinal
+an instance that holds its ordinal until the next start. The failed add is discarded, and a repeat at the same ordinal
 adds it. An instance left `provisioning` can be removed.
 
 **Fixed.** An agent's **Chat** shows the final reply, or the failed tool
@@ -34,7 +266,7 @@ and stops showing it as running, without reloading the page.
 **Changed.** Each agent now runs from an instance: migration 0040
 adds an `agent_instances` table and makes every existing agent its own
 primary instance, whose id is the agent id. That instance keeps the
-agent's slot, home, harness logins and disk size, and every run points
+agent's home, harness logins and disk size, and every run points
 at it. Homes, runtime folders, git tokens and seats are keyed by
 instance, and a run is refused if its instance isn't ready. Lists,
 usage and the group cursor still show one agent. Nothing changes for
@@ -49,7 +281,7 @@ instance while the agent's others generate, and waits only when none is
 free. One refused because the plan's concurrent runs or the server's
 generation limit are taken waits until a generation ends and gives its
 slot back. `sweep:workspaces --apply` rechecks each folder's
-owners under a database lock that new instances and moves also take,
+owners under a database lock that new instances also take,
 and keeps a folder that gained an owner after the plan. A run's
 `memory_write` is refused over a Memory that changed since the run read
 it, with the live text to merge, and takes an optional `base_version`;
@@ -62,11 +294,9 @@ wake-up due, and **Trigger now** is 409 `the routine is already
 running`. The ticker's run records the occurrence it is for
 (`scheduled_for`) and advances the routine in the same transaction,
 so a restart or a second process cannot run one occurrence twice.
-Moving or deleting an agent now stops the processes and removes the
-homes of every one of its instances. A move updates the database
-first, recording itself in `agent_moves` with its instances `moving`,
-and then moves the homes. Deleting an agent sets `deleting_at` before
-any home goes, so the agent takes no work. Boot finishes a move or a
+Deleting an agent removes the homes of every one of its instances.
+Deleting an agent sets `deleting_at` before
+any home goes, so the agent takes no work. Boot finishes a
 deletion that a restart cut off. `POST /api/agents/:agent_id/instances`
 with `{ ordinal }` adds an instance at that ordinal, and returns 409 if
 the ordinal is taken. `DELETE /api/agents/:agent_id/instances/:instance_id`
@@ -140,7 +370,7 @@ instance's browser logins by default) and **Remove**. **CLI** and
 **Browser** offer an instance picker, a new **Chat** session goes to the
 first eligible free instance when its message is sent, a session's title
 names its instance after the first, and the inspector header reads `2 of 3
-running`. A recipe role may set `instances` (1 to 8): capture writes it,
+generating`. A recipe role may set `instances` (1 to 8): capture writes it,
 validation refuses more than the plan allows, and apply creates the
 instances. Log lines about one instance carry `instance_id`.
 A routine can be pinned to one instance: routine create and update take
@@ -167,14 +397,13 @@ on its machine or moves, and the safe **Max disk** is the unreserved room
 shared among them.
 
 **Fixed.** Removing an instance, deleting an agent or deleting a guild
-no longer removes homes or rows when the processes on the machine fail
-to stop. The request returns 503 and the failure is logged. An instance
-stays `removing` and an agent stays deleting, with their homes and
-machine slots kept. Repeating the request, or the next startup, retries
+no longer removes homes or rows when an instance fails to stop. The request returns 503 and the failure is logged. An instance
+stays `removing` and an agent stays deleting, with their homes
+kept. Repeating the request, or the next startup, retries
 the stop, and only a stop that succeeds removes the homes and rows.
-Deleting a guild stops every agent's processes before it removes any
+Deleting a guild stops every agent's instances before it removes any
 home, so when one agent fails to stop, every agent of the guild keeps
-its home, row and slots. No guild deletion is recorded: the next startup
+its homes and rows. No guild deletion is recorded: the next startup
 does not retry it, and the request must be repeated to delete the guild.
 
 **Fixed.** [Maintain › Restore](docs/operations/maintain.md#restore)
@@ -208,17 +437,14 @@ file or a link, even to a folder, instead of replacing the destination's
 cookies with it, and a link ending in `/` or `/.` is kept only where it
 ends on a folder in the destination's home, as it does in the source's.
 
-**Fixed.** The Browser and CLI tabs read the instance they open, its
-machine and its slot after any removal or move in progress ends, not
-before: a tab that waited on a removal no longer starts the removed
-instance's terminal, and one that waited on a move starts on the new
-machine and slot, not the one the instance left.
+**Fixed.** The Browser and CLI tabs read the instance they open after any
+removal in progress ends, not before: a tab that waited on a removal no
+longer starts the removed instance's terminal.
 
 **Fixed.** A run on a second instance reads and writes its own home: its
 file tools, `secret_store` and the files its connection tools save used
 the primary's home, and a made video landed there too. A video is now
-written to its run's instance on the machine the agent is on once the
-download ends, so a move during the download no longer loses it.
+written to its run's instance once the download ends.
 
 **Fixed.** A link a copied browser profile keeps is checked where it lands
 once the copy is in place, not through the profile it replaces: a link out
@@ -231,13 +457,6 @@ longer loses the destination's own profile. Preparing that instance's home
 for its next run now puts the profile left aside back before the browser
 uses it, instead of making an empty one that the next copy, even a failing
 one, kept while dropping the original.
-
-**Fixed.** Moving an agent to another machine is refused with 409 while
-one of its instances is still being added or removed (`provisioning` or
-`removing`), before any process stops and again under the placement lock.
-A move after a removal that returned 503 no longer turns the removed
-instance back to ready; retry the removal, or restart to finish an
-interrupted add, then move.
 
 **Fixed.** Runs started at the same time on an agent with several
 instances take the next free instance instead of returning 409 `agent is
@@ -281,36 +500,9 @@ active count, instead of staying running until the page is reloaded.
 It re-reads only the agent and the guild's agents, joining a slow read
 rather than restarting it.
 
-**Fixed.** A removed instance's Chrome can no longer survive into the
-next instance placed in its slot
-([SEC-84](docs/architecture/security-register.md#sec-84--a-removed-instances-browser-could-survive-into-the-next-instances-slot)).
-Removing an instance, deleting an agent or moving it frees a slot or a
-home only once `agent-stop` proves no process of the instance is left.
-It signals only processes it can tie to the instance: one whose
-environment it cannot read counts as the instance's through its parent,
-process group or session, and is otherwise left alone. A stop that
-reports no exit code is a failed stop: 503. A machine whose runtime image
-cannot prove its stops has its container recycled: at once when nothing
-on it generates, and the operation completes in the same call; else when
-its last generation ends, and the call is 503 `machine runtime cannot
-prove cleanup; its container is recycled once nothing on it generates`.
-After a 503, an instance removal or an agent deletion stays recorded, and
-a repeat or the next startup retries it. A move or a guild deletion
-records nothing and must be retried, once the container is gone when the
-runtime could not prove the stop. A machine runs the proving `agent-stop`
-once `./setup.sh` has rebuilt the agent image and its container is
-recreated. A stop may take up to 75 seconds.
-
 **Fixed.** A home that cannot be removed, such as one a process still
 writes to, makes removing an instance, deleting an agent or deleting a
-guild return 503 with its row and slot kept, and a retry finishes it.
-
-**Fixed.** Input on an instance's **Browser** or **CLI** view keeps that
-instance's Chrome up; it renewed the primary's, so a second instance's
-Chrome stopped after 5 minutes while in use. A Chrome's idle stop and
-the stop after a change of browser settings wait for any start, removal
-or move of the agent in progress, and an idle stop does nothing when
-the instance was used in the meantime or is generating.
+guild return 503 with its row kept, and a retry finishes it.
 
 **Fixed.** A **Browser** or **CLI** view whose machine closes its
 connection is closed with the machine's code when a server may send it,
@@ -340,12 +532,6 @@ login gives its status alone
 [SEC-99](docs/architecture/security-register.md#sec-99--a-failed-connector-calls-raw-exception-was-logged),
 [SEC-100](docs/architecture/security-register.md#sec-100--a-state-hooks-failure-text-entered-state-and-the-logs-and-its-value-kept-a-renewed-credential),
 [SEC-101](docs/architecture/security-register.md#sec-101--the-builders-workspace-search-returned-unredacted-connector-output-and-errors)).
-
-**Breaking for extensions.** A sandbox provider's `purgeAgent` resolves
-to `"verified"` when the runtime proved the stop and `"unverified"`
-when it did not, and rejects when the stop failed. An extension's
-provider returns `"verified"` only when no process of the seat's
-instance is left.
 
 **Fixed.** An agent's page opens faster when a login with many tools
 lists them again: the listing, and the Off switches of the tools that
@@ -900,8 +1086,8 @@ New register entries:
 [SEC-61](docs/architecture/security-register.md#sec-61--a-repositorys-access-token-is-long-lived-and-written-to-its-agents-machine),
 [SEC-62](docs/architecture/security-register.md#sec-62--a-subscription-agents-harness-holds-its-whole-prompt-beside-its-secrets-and-the-network),
 [SEC-63](docs/architecture/security-register.md#sec-63--on-docker-desktop-every-sandbox-reaches-the-operator-app),
-[SEC-64](docs/architecture/security-register.md#sec-64--a-subscription-agents-mcp-token-lets-any-process-on-its-machine-call-its-guilds-tools),
-[SEC-65](docs/architecture/security-register.md#sec-65--an-image-attached-to-a-subscription-agents-message-is-a-file-every-process-on-its-machine-reads),
+[SEC-64](docs/architecture/security-register.md#sec-64--a-subscription-agents-mcp-token-lets-any-process-in-its-container-call-its-guilds-tools),
+[SEC-65](docs/architecture/security-register.md#sec-65--an-image-attached-to-an-agents-message-is-a-file-every-process-in-its-container-reads),
 [SEC-66](docs/architecture/security-register.md#sec-66--a-subscription-agents-harness-pushes-to-its-repositories-and-what-it-reads-can-steer-the-push),
 [SEC-67](docs/architecture/security-register.md#sec-67--cursor-and-antigravity-run-a-subscription-agents-turn-under-their-vendors-own-system-prompt).
 On Docker Desktop every sandbox reaches the operator app's port

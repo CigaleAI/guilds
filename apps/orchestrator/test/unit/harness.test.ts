@@ -26,6 +26,7 @@ import { HostCodeSandbox } from "../helpers/code-sandbox.js";
 import { tempDir } from "../helpers/env.js";
 import { HANG, type StubCall } from "../helpers/harness-cli.js";
 import { fakeToolboxDatabase, toolFixture, type ToolFixture, type ToolFixtureFields } from "../helpers/toolbox.js";
+import { until } from "../helpers/until.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STUB = path.join(HERE, "../helpers/harness/stub-cli");
@@ -323,7 +324,7 @@ describe("a turn with the Claude Code driver", () => {
     const sandbox = new HostCodeSandbox("a_1", { PATH: tempDir("harness-empty-bin-") + ":/usr/bin:/bin" });
     mkdirSync(path.join(sandbox.home, "repos", "app"), { recursive: true });
     const { ctx } = context(sandbox);
-    await assert.rejects(assertHarnessReady(ctx.services, ctx.run), /^HarnessSetupError: Claude Code is not installed in this machine's image|Claude Code is not installed in this machine's image/);
+    await assert.rejects(assertHarnessReady(ctx.services, ctx.run), /^HarnessSetupError: Claude Code is not installed in the runtime image|Claude Code is not installed in the runtime image/);
   });
 
   test("output the driver does not parse fails with that reason", async () => {
@@ -621,11 +622,13 @@ test("a supervisor outlives the call that started it, and stop ends the harness'
     runCodeHelper(ctx.run, createToolHooks(), { op: name, call_id: "call_detached", harness: "claude-code", ...args }, { helper: HARNESS_HELPER });
   const started = await op("start", { repository: "app", prompt: "Anything." });
   assert.equal(typeof started.meta.pid, "number");
-  await new Promise((resolve) => setTimeout(resolve, 400));
-  const polled = await op("poll", { offset: 0 });
-  assert.equal(polled.meta.exited, false, "still running with nobody polling it");
+  let polled = await op("poll", { offset: 0 });
+  await until("the CLI's first reply", async () => {
+    polled = await op("poll", { offset: 0 });
+    return (polled.meta.lines as string[]).includes("I'll look at the greeting first.");
+  });
+  assert.equal(polled.meta.exited, false, "still running once the call that started it is over");
   assert.equal(polled.meta.session_id, SESSION);
-  assert.ok((polled.meta.lines as string[]).includes("I'll look at the greeting first."));
   const stopped = await op("stop");
   assert.equal(stopped.meta.exited, true);
   assert.equal(stopped.meta.session_id, SESSION);
@@ -648,9 +651,7 @@ describe("a harness started for a run's own turn", () => {
     const op = turnOps(sandbox, "call_turn");
     await op("start", { prompt: "hello", system_prompt: "You are the guild's agent.", model: "opus" });
     const systemFile = path.join(sandbox.home, ".runs", "r_turn", "call_turn.system.md");
-    for (let attempt = 0; attempt < 100 && !calls().length; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    await until("the CLI started", () => calls().length > 0);
     const [call] = calls();
     assert.ok(call);
     const at = call.argv.indexOf("--system-prompt-file");
@@ -673,9 +674,7 @@ describe("a harness started for a run's own turn", () => {
     const op = turnOps(sandbox, "call_codex_turn");
     await op("start", { harness: "codex", prompt: "hello", system_prompt: "You are the guild's agent." });
     const systemFile = path.join(sandbox.home, ".runs", "r_turn", "call_codex_turn.system.md");
-    for (let attempt = 0; attempt < 100 && !calls().length; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    await until("the CLI started", () => calls().length > 0);
     const [call] = calls();
     assert.ok(call);
     const at = call.argv.indexOf(`model_instructions_file=${JSON.stringify(systemFile)}`);
@@ -695,9 +694,7 @@ describe("a harness started for a run's own turn", () => {
     ]);
     const op = turnOps(sandbox, "call_limited");
     await op("start", { prompt: "hello", model: "opus", effort: "high", max_turns: 5 });
-    for (let attempt = 0; attempt < 100 && !calls().length; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    await until("the CLI started", () => calls().length > 0);
     const [call] = calls();
     assert.ok(call);
     assert.deepEqual(call.argv.slice(call.argv.indexOf("--model")), ["--model", "opus", "--effort", "high", "--max-turns", "5"]);
@@ -722,9 +719,7 @@ describe("a harness started for a run's own turn", () => {
 
   /** Waits until the stand-in CLI of `calls` recorded its first start. */
   async function firstCall(calls: () => Recorded[]): Promise<Recorded> {
-    for (let attempt = 0; attempt < 100 && !calls().length; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    await until("the CLI started", () => calls().length > 0);
     const [call] = calls();
     assert.ok(call);
     return call;
@@ -834,9 +829,7 @@ describe("a harness started for a run's own turn", () => {
     });
     await startTurn(sandbox, "call_mcp", MCP);
     const configFile = path.join(sandbox.home, ".runs", "r_turn", "call_mcp.mcp.json");
-    for (let attempt = 0; attempt < 100 && !calls().length; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    await until("the CLI started", () => calls().length > 0);
     const [call] = calls();
     assert.ok(call);
     const at = call.argv.indexOf("--mcp-config");
@@ -864,9 +857,7 @@ describe("a harness started for a run's own turn", () => {
     });
     await startTurn(sandbox, "call_codex_mcp", MCP, "codex");
     const configFile = path.join(sandbox.home, ".runs", "r_turn", "call_codex_mcp.mcp.json");
-    for (let attempt = 0; attempt < 100 && !calls().length; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    await until("the CLI started", () => calls().length > 0);
     const [call] = calls();
     assert.ok(call);
     const overrides = call.argv.flatMap((arg, at) => (call.argv[at - 1] === "-c" ? [arg] : []));
@@ -966,9 +957,7 @@ describe("a harness started for a run's own turn", () => {
   test("a turn given no MCP server starts Claude Code with none", async () => {
     const { sandbox, calls } = harnessSandbox("claude", () => [JSON.stringify({ stub: "hang" })]);
     await startTurn(sandbox, "call_no_mcp", null);
-    for (let attempt = 0; attempt < 100 && !calls().length; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    await until("the CLI started", () => calls().length > 0);
     const [call] = calls();
     assert.ok(call);
     assert.ok(!call.argv.includes("--mcp-config"));
@@ -1025,12 +1014,13 @@ test("a failed turn names the most telling reason it has", () => {
 });
 
 test("stop kills a harness that ignores SIGTERM once the grace period is over", async () => {
-  const { sandbox } = hangingSandbox({ stub: "hang", ignore_term: true });
+  const ignoring = path.join(tempDir("harness-ignoring-"), "ignoring");
+  const { sandbox } = hangingSandbox({ stub: "hang", ignore_term: ignoring });
   const ctx = toolFixture({ run_id: "r_term", agent_id: "a_1", guild_id: "g_1", sandbox, secrets: {} });
   const op = (name: string, args: Record<string, unknown> = {}) =>
     runCodeHelper(ctx.run, createToolHooks(), { op: name, call_id: "call_term", harness: "claude-code", ...args }, { helper: HARNESS_HELPER });
   await op("start", { repository: "app", prompt: "Anything." });
-  await new Promise((resolve) => setTimeout(resolve, 400));
+  await until("the CLI ignores SIGTERM", () => existsSync(ignoring));
   const began = Date.now();
   const stopped = await op("stop");
   assert.equal(stopped.meta.exited, true);
@@ -1063,9 +1053,7 @@ describe("the processes a turn starts, whatever session they move to", {
 
   /** The pid in `file` once it is written. */
   async function pidIn(file: string): Promise<number> {
-    for (let attempt = 0; attempt < 100 && !existsSync(file); attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    await until(`a pid in ${file}`, () => existsSync(file) && readFileSync(file, "utf8") !== "");
     return Number(readFileSync(file, "utf8"));
   }
 

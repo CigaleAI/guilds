@@ -22,8 +22,11 @@ export type AgentItem = Pick<
     generating: boolean;
   };
 
-/** An agent as its page shows it: its list item with its wake triggers, its config, and its home's size. */
-export type AgentDetail = AgentItem & Pick<AgentRow, "wake_triggers" | "config" | "workspace_mib">;
+/**
+ * An agent as its page shows it: its list item with its wake triggers, its config, its homes' size,
+ * and the machine that stores them.
+ */
+export type AgentDetail = AgentItem & Pick<AgentRow, "wake_triggers" | "config" | "workspace_mib" | "home_machine_id">;
 
 export function agentItem(row: GuildAgentRow, generating = false): AgentItem {
   return {
@@ -47,5 +50,6 @@ export function agentDetail(row: AgentRow, generating = false): AgentDetail {
     wake_triggers: row.wake_triggers,
     config: row.config,
     workspace_mib: row.workspace_mib,
+    home_machine_id: row.home_machine_id,
   };
 }

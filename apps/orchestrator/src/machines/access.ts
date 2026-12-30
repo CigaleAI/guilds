@@ -8,18 +8,21 @@ export async function visibleGuildIds(db: Queryable, orgId: string, userId: stri
   return new Set((await listGuildsForUser(db, orgId, userId)).map((guild) => String(guild.id)));
 }
 
-/** Whether every agent on the machine belongs to a guild the user can see. */
+/** Whether every agent tied to the machine belongs to a guild the user can see. */
 export function hostsOnlyVisible(machine: MachineWithAgents, visible: ReadonlySet<string>): boolean {
   return machine.agents.every((agent) => visible.has(agent.guild_id));
 }
 
 /**
- * Refuses placing an agent on a machine that hosts an agent of a guild the user cannot see: agents
- * on one machine can read each other's homes and sessions (SEC-24).
+ * Refuses placing an agent on a machine an agent of a guild the user cannot see is tied to: the
+ * containers in one machine's pool share its CPU and memory, and the homes it stores share its
+ * disk, so one agent can slow or stop another's work (SEC-26). It decides a placement in the
+ * transaction that writes it, once the organisation's machines are locked (`placementMachine`):
+ * every placement takes that lock, so none lands between the check and the write.
  */
 export async function assertCanPlaceOn(db: Queryable, orgId: string, machineId: string, userId: string): Promise<void> {
   const row = await getMachineWithAgents(db, orgId, machineId);
   if (row !== null && !hostsOnlyVisible(machineWithAgentsFromRow(row), await visibleGuildIds(db, orgId, userId))) {
-    throw new MachineError(403, "the machine hosts agents of a guild you cannot see");
+    throw new MachineError(403, "the machine hosts agents of a guild you cannot see, their homes or their containers");
   }
 }

@@ -101,11 +101,11 @@ subscription agent of the guild that picks it, through the agent's tokens file, 
 secret is granted to; only a member who manages the secret may name
 it there ([Access tokens](coding/repositories.md#access-tokens)).
 
-The machine's container itself holds no secret. Secrets travel with
+An instance's container itself holds no secret. Secrets travel with
 each command. So adding, changing, or removing a secret never
 replaces a container.
 
-Two processes on the machine get no secret: the operator's terminal
+Two processes in the container get no secret: the operator's terminal
 in the CLI tab, and the harness check that the agent's Settings runs
 outside a run.
 
@@ -176,17 +176,14 @@ them.
   alias grants nothing.
 - A value leaves the orchestrator only into the commands of the
   agents it reaches.
-- While a command runs, any process on its machine can read that
-  command's environment and send its secrets out, whichever agent
-  the command belongs to. Agents on one machine trust each other, so
-  grant narrowly
-  ([SEC-24](../architecture/security-register.md#sec-24--agents-on-one-machine-can-read-each-others-homes-tokens-and-sessions)).
-  An agent whose secrets must stay apart goes on a machine of its own
-  ([Machines](machines.md)).
-- The CLI tab is a root shell on the agent's machine. Any member who
-  can see the agent's guild can open it. It carries no secret values,
-  and it reaches the files and processes of every agent on that
-  machine, so it can read the environment of a running command
+- While a command runs, any process in its instance's container can read
+  that command's environment and send its secrets out, so grant
+  narrowly. A container serves one instance of one agent
+  ([Machines](machines.md#trust-between-agents)).
+- The CLI tab is a root shell in the instance's container. Any member
+  who can see the agent's guild can open it. It carries no secret
+  values, and it reaches every process there, so it can read the
+  environment of a running command
   ([Agent home](agent-home.md#the-cli-tab)).
 - Connection credentials never enter a sandbox.
 - Redaction catches exact values only.

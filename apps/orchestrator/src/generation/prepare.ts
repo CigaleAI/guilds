@@ -316,9 +316,9 @@ export class RunPreparation {
     return [system, task.expanded.text, task.memoryText, task.memory?.version ?? 0];
   }
 
-  /** The agent's home on its machine, created when it is missing. */
+  /** The home of the instance `agent` was loaded as, created when it is missing. */
   private async prepareHome(agent: AgentRow): Promise<void> {
-    const workspace = await this.services.machines.workspace(agent.machine_id);
+    const workspace = await this.services.machines.workspace(agent.home_machine_id);
     await workspace.prepare(agent.instance_id, agent.config.browser);
   }
 

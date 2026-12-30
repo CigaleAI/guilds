@@ -265,8 +265,8 @@ test("the generation's secret store removes the value file and resyncs the agent
   const file = path.join(root, "mach_1", "a_1", "key.txt");
   writeFileSync(file, "sk-live-777\n");
   const sandboxes = new FakeSandboxes();
-  sandboxes.running.add("mach_1");
   const loop = makeLoop(db, {}, root, sandboxes);
+  await loop.runtimes.start(agentRow());
   const store = loop.secrets.secretStore(agentRow());
   const stored = await store.store({ name: "ACME_KEY", description: "Calls Acme", file: "/home/a_1/key.txt" });
   assert.deepEqual(stored, { name: "ACME_KEY", rotated: false, value: "sk-live-777" });

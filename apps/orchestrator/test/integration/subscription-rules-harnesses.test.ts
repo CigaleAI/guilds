@@ -13,7 +13,6 @@ import { type GenerationSandboxes } from "../../src/generation/machines.js";
 import { sleep } from "../../src/lib/event.js";
 import { mcpPool } from "../../src/mcp/pool.js";
 import { NotesStore } from "../../src/notes/store.js";
-import type { MachineSpec } from "../../src/sandbox/index.js";
 import { agentSchedules } from "../../src/schedules/service.js";
 import { agentScripts } from "../../src/scripts/catalog.js";
 import { connect } from "../../src/seed/connect.js";
@@ -89,6 +88,7 @@ let guildId = "";
 let mcpUrl = "";
 let machineId = "";
 // The agent's machine, made once the agent has its id, which names its home.
+const sandboxes = new FakeSandboxes();
 let stub: ReturnType<typeof stubCliSandbox> | null = null;
 
 before(async () => {
@@ -102,11 +102,6 @@ before(async () => {
   const notes = new NotesStore(tempDir("guilds-subscription-rules-notes-"), templatesRoot());
   await notes.ensureSystemPrompt();
   const artifacts = artifactStore(db, notes.templates);
-  const sandboxes = new FakeSandboxes();
-  sandboxes.ensure = (async (machine: MachineSpec) => {
-    sandboxes.running.add(machine.id);
-    return stub?.sandbox;
-  }) as unknown as FakeSandboxes["ensure"];
   const port = await freePort();
   mcpUrl = `http://127.0.0.1:${port}`;
   loop = generationLoop(
@@ -181,6 +176,7 @@ async function workingAgent(name: string, harness: (typeof HARNESSES)[number], l
   assert.equal(created.statusCode, 201, created.body);
   const agentId = String(created.json().id);
   stub = stubCliSandbox(harness.binary, lines, { GIT_SSL_CAINFO: server.caFile }, agentId);
+  sandboxes.container = stub.sandbox;
   answerOps(stub.sandbox, { check: { installed: true, version: "9.9.9 (stub)", credential: "login" } });
   return agentId;
 }
@@ -207,6 +203,7 @@ for (const harness of HARNESSES) {
     assert.equal(created.statusCode, 201, created.body);
     const agentId = String(created.json().id);
     stub = stubCliSandbox(harness.binary, recorded, {}, agentId);
+    sandboxes.container = stub.sandbox;
     answerOps(stub.sandbox, { check: { installed: true, version: "9.9.9 (stub)", credential: "login" } });
     const started = await app.inject({ method: "POST", url: `/api/agents/${agentId}/runs`, headers: HEADERS, payload: { message: "Summarise the guild's notes." } });
     assert.equal(started.statusCode, 202, started.body);

@@ -44,7 +44,6 @@ import { integrationForConnector } from "../instance/integrations.js";
 import { parseModelId } from "../llm/providers.js";
 import { hostsOnlyVisible, visibleGuildIds } from "../machines/access.js";
 import {
-  MAX_AGENTS_PER_MACHINE,
   agentMinimum,
   agentsMinimum,
   belowMinimumMessage,
@@ -52,7 +51,7 @@ import {
   harnessMissingMessage,
   machineSize,
   machineWithAgentsFromRow,
-  agentsBySlot,
+  agentsByInstance,
   plannedLoad,
   sizeMeets,
   type AgentNeeds,
@@ -92,14 +91,14 @@ function previewActor(org: OrgMembershipRow, user: UserRow): ArtifactActor {
   return operatorActor({ orgId: org.id, actorId: user.id, actorName: user.name ?? "operator" });
 }
 
-/** The slots a machine's agents take: one per instance, not one per agent. */
-function occupiedSlots(machine: Pick<MachineWithAgents, "agents">): number {
-  return agentsBySlot(machine.agents).length;
+/** The instances placed on a machine. */
+function machineInstances(machine: Pick<MachineWithAgents, "agents">): number {
+  return agentsByInstance(machine.agents).length;
 }
 
 function machineChoice(machine: MachineWithAgents, minimum: MachineSize): MachineChoice {
   const size = machineSize(machine);
-  const planned = plannedLoad(agentsBySlot(machine.agents));
+  const planned = plannedLoad(agentsByInstance(machine.agents));
   return {
     id: machine.id,
     name: machine.name,
@@ -108,8 +107,8 @@ function machineChoice(machine: MachineWithAgents, minimum: MachineSize): Machin
     memory_mib: size.memory_mib,
     planned_cpu: planned.cpu,
     planned_mib: planned.memory_mib,
-    agents: machine.agents.length,
-    slots: occupiedSlots(machine),
+    agents: machine.agents.filter((agent) => agent.tie === "placed").length,
+    instances: machineInstances(machine),
     fits: sizeMeets(size, minimum),
   };
 }
@@ -129,13 +128,13 @@ function rolesNeeds(recipe: RecipeDocument): Array<AgentNeeds & { role: string }
 
 /**
  * What blocks the roles on a machine: a role whose minimum the machine is below, a role whose
- * harness the machine's image lacks, more roles than the machine has room for under `maxAgents`,
- * or agents of a guild the operator cannot see on it.
+ * harness the runtime image lacks, more roles than the machine has room for under `maxAgents`, null for no cap,
+ * or agents of a guild the operator cannot see tied to it.
  */
 export function machineFindings(
   recipe: RecipeDocument,
   machine: MachineWithAgents,
-  rules: { maxAgents: number; private: boolean },
+  rules: { maxAgents: number | null; private: boolean },
 ): RecipeFinding[] {
   const findings: RecipeFinding[] = [];
   const size = machineSize(machine);
@@ -158,14 +157,14 @@ export function machineFindings(
       });
     }
   }
-  const room = Math.max(0, rules.maxAgents - occupiedSlots(machine));
+  const room = rules.maxAgents === null ? Infinity : Math.max(0, rules.maxAgents - machineInstances(machine));
   const seats = recipe.roles.reduce((total, role) => total + roleInstances(role), 0);
   if (seats > room) {
     findings.push({
       code: "machine.full",
       severity: "error",
       path: "machine_id",
-      message: `${machine.name} has ${room} free ${room === 1 ? "slot" : "slots"}; the recipe needs ${seats}`,
+      message: `${machine.name} has room for ${room} more ${room === 1 ? "instance" : "instances"}; the recipe needs ${seats}`,
     });
   }
   if (rules.private) {
@@ -173,7 +172,7 @@ export function machineFindings(
       code: "machine.private",
       severity: "error",
       path: "machine_id",
-      message: `${machine.name} hosts agents of a guild you cannot see; choose another machine`,
+      message: `${machine.name} hosts agents of a guild you cannot see, their homes or their containers; choose another machine`,
     });
   }
   return findings;
@@ -215,7 +214,7 @@ async function planMachine(
   const { limits } = await apply.policy.standing(target.orgId);
   const visible = target.user ? await visibleGuildIds(apply.db, target.orgId, target.user.id) : null;
   const findings = machineFindings(recipe, machine, {
-    maxAgents: Math.min(limits.maxAgentsPerMachine ?? MAX_AGENTS_PER_MACHINE, MAX_AGENTS_PER_MACHINE),
+    maxAgents: limits.maxAgentsPerMachine,
     private: visible !== null && !hostsOnlyVisible(machine, visible),
   });
   return { machines, machineId, minimum, adds, findings };

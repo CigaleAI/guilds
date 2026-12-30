@@ -31,7 +31,7 @@ const OWNER = {
   "X-Guilds-Org": "org_home",
   "content-type": "application/json",
 };
-const CAPS = { maxInstancesPerAgent: 3, maxPerMachine: undefined };
+const CAPS = { maxInstancesPerAgent: 3, maxPerMachine: null };
 const WEEKLY = { cron: "0 9 * * 1" };
 
 const dbName = uniqueDbName("agent_platform_instance_routines");
@@ -114,19 +114,14 @@ async function newAgent(name: string): Promise<string> {
   return String(agent.json().id);
 }
 
-/** An instance of the agent at `ordinal`, `ready` beside its primary on the same machine, in a free slot. */
+/** An instance of the agent at `ordinal`, `ready` beside its primary on the same machine. */
 async function addInstanceRow(owner: string, ordinal: number): Promise<InstanceId> {
   const primary = await getAgent(database.pool, owner);
   assert.ok(primary);
-  const slots = await database.pool.query<{ free: number }>(
-    "SELECT COALESCE(MAX(machine_slot), 0) + 1 AS free FROM agent_instances WHERE machine_id = $1",
-    [primary.machine_id],
-  );
   const id = newInstanceId();
-  const machineSlot = Number(slots.rows[0]?.free);
   await insertInstance(
     database.pool,
-    { id, agentId: owner, ordinal, machineId: primary.machine_id, machineSlot, state: "ready" },
+    { id, agentId: owner, ordinal, machineId: primary.machine_id, state: "ready" },
     new Date(),
   );
   return id;

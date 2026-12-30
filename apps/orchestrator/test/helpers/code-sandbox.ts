@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { repoRoot } from "../../src/lib/paths.js";
+import { SandboxError } from "../../src/sandbox/sdk.js";
 import { CODE_HELPER, HARNESS_HELPER } from "../../src/toolbox/code.js";
 import { tempDir } from "./env.js";
 
@@ -158,4 +159,22 @@ export function answerOps(
     return helperAnswer(meta);
   };
   return answered;
+}
+
+/**
+ * Runs the next op `op` of the sandbox's helper and loses its answer once `done` resolves, as a
+ * connection that ends meanwhile does.
+ */
+export function loseAnswer(sandbox: HostCodeSandbox, op: string, done: () => Promise<void>): void {
+  const run = sandbox.commands.run;
+  let isLost = false;
+  sandbox.commands.run = async (command, opts) => {
+    if (sandboxHelperRequest(sandbox, command)?.op !== op || isLost) {
+      return run(command, opts);
+    }
+    isLost = true;
+    await run(command, opts);
+    await done();
+    throw new SandboxError("the connection ended before the answer");
+  };
 }

@@ -1,35 +1,28 @@
 import assert from "node:assert/strict";
 import { asAgentId, primaryInstanceId } from "../../src/lib/instance-ids.js";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { repoRoot } from "../../src/lib/paths.js";
-import { agentDirectory, slotPorts } from "../../src/machines/index.js";
+import { agentDirectory } from "../../src/machines/index.js";
 import {
   RunSandboxes,
   agentSandbox,
   applyRunScripts,
   connectionConfig,
   endpointUrl,
-  imageFingerprint,
-  machineMatches,
-  machineMetadata,
-  machineResource,
-  machineSpec,
-  prepareBrowserWorkspace,
   prepareWorkspace,
   seatEnvironment,
-  splitRunning,
   browserNeedsBlankReset,
   type AgentSeat,
-  type MachineSpec,
 } from "../../src/sandbox/index.js";
-import { openSandboxSdk, SandboxError, wrapOpenSandbox } from "../../src/sandbox/sdk.js";
+import { INSTANCE_PORTS } from "../../src/sandbox/ports.js";
+import { openSandboxSdk, SandboxError, stdoutOf, wrapOpenSandbox } from "../../src/sandbox/sdk.js";
+import { formatExecution } from "../../src/toolbox/shell.js";
 
-const STANDARD: MachineSpec = { id: "mach_1", orgId: "org_1", box: "standard", cpu: 1, memoryMib: 2048 };
-const SEAT: AgentSeat = { agentId: asAgentId("a_1"), instanceId: primaryInstanceId("a_1"), machineId: "mach_1", slot: 2, browserLanguage: "fr-FR" };
+const SEAT: AgentSeat = { agentId: asAgentId("a_1"), instanceId: primaryInstanceId("a_1"), machineId: "mach_1", browserLanguage: "fr-FR" };
 
 test("connectionConfig parses a compose URL", () => {
   const config = connectionConfig("http://opensandbox:8080", "guilds-dev");
@@ -39,76 +32,6 @@ test("connectionConfig parses a compose URL", () => {
   assert.equal(config.useServerProxy, true);
   assert.equal(config.requestTimeoutSeconds, 180);
   assert.equal(config.disableMetrics, true);
-});
-
-test("splitRunning keeps the earliest sandbox", () => {
-  const later = { id: "late", created_at: new Date("2026-09-10T12:00:00Z") };
-  const earlier = { id: "early", created_at: new Date("2026-09-10T11:00:00Z") };
-  const [keeper, extras] = splitRunning([later, earlier]);
-  assert.equal(keeper?.id, "early");
-  assert.deepEqual(extras.map((item) => item.id), ["late"]);
-});
-
-test("splitRunning empty", () => {
-  const [keeper, extras] = splitRunning([]);
-  assert.equal(keeper, null);
-  assert.deepEqual(extras, []);
-});
-
-test("machine metadata is label-safe and names the machine, its tier, and its size", () => {
-  const metadata = machineMetadata(STANDARD, { hostId: "host_shared", image: "agent-runtime:0.4" });
-  assert.deepEqual(metadata, {
-    machine_id: "mach_1",
-    kind: "standard",
-    cpu: "1",
-    memory: "2048Mi",
-    host_id: "host_shared",
-    image: imageFingerprint("agent-runtime:0.4"),
-  });
-  for (const value of Object.values(metadata)) {
-    assert.ok(value.length <= 63);
-    assert.ok(/^[A-Za-z0-9_.-]+$/.test(value));
-  }
-  assert.equal(machineMetadata(STANDARD).host_id, undefined);
-  assert.equal("agent_id" in metadata, false, "no agent, secret, or flag labels");
-});
-
-test("a machine row runs at its tier's size, a custom one at its own", () => {
-  assert.deepEqual(machineSpec({ id: "m", org_id: "o", box: "code", cpu: null, memory_mib: null }), {
-    id: "m",
-    orgId: "o",
-    box: "code",
-    cpu: 2,
-    memoryMib: 4096,
-  });
-  const custom = machineSpec({ id: "m", org_id: "o", box: "custom", cpu: 1.5, memory_mib: 3072 });
-  assert.deepEqual(machineResource(custom), { cpu: "1.5", memory: "3072Mi" });
-  assert.deepEqual(machineResource(STANDARD), { cpu: "1", memory: "2048Mi" });
-});
-
-test("a container of another tier, size, or image is not the machine's", () => {
-  const pinned = "registry.example/project/agent-runtime@sha256:" + "ab".repeat(32);
-  const metadata = machineMetadata(STANDARD, { image: pinned });
-  assert.match(String(metadata.image), /^[0-9a-f]{16}$/, "a label value, whatever the reference holds");
-  assert.equal(machineMatches(metadata, STANDARD, pinned), true);
-  assert.equal(machineMatches(metadata, STANDARD), true, "no image asked for, none compared");
-  assert.equal(machineMatches(metadata, STANDARD, "agent-runtime:next"), false);
-  assert.equal(machineMatches(metadata, { ...STANDARD, box: "code", cpu: 2, memoryMib: 4096 }, pinned), false);
-  // A standard machine and a custom one of the same size are different tiers.
-  assert.equal(machineMatches(metadata, { ...STANDARD, box: "custom" }, pinned), false);
-  assert.equal(machineMatches(metadata, { ...STANDARD, memoryMib: 4096 }, pinned), false);
-  assert.equal(machineMatches({ kind: "standard" }, STANDARD), false);
-  assert.equal(machineMatches(undefined, STANDARD), false);
-});
-
-test("prepareBrowserWorkspace lays the agent's home out in its machine's directory and keeps its profile", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "guilds-sandbox-"));
-  const home = prepareBrowserWorkspace(root, "mach_1", primaryInstanceId("a_1"));
-  assert.equal(home, path.join(root, "mach_1", "a_1"));
-  assert.equal(home, agentDirectory(root, "mach_1", primaryInstanceId("a_1")));
-  writeFileSync(path.join(home, ".browser", "cookies"), "keep");
-  assert.equal(prepareBrowserWorkspace(root, "mach_1", primaryInstanceId("a_1")), home);
-  assert.equal(readFileSync(path.join(home, ".browser", "cookies"), "utf8"), "keep");
 });
 
 test("prepareWorkspace lays the agent's home out without a browser profile", () => {
@@ -123,8 +46,8 @@ test("an agent's commands carry its home, its port block, and what the call adds
   assert.deepEqual(seatEnvironment(SEAT), {
     HOME: "/home/a_1",
     GUILDS_AGENT_HOME: "/home/a_1",
-    PORT: String(slotPorts(2).portsFrom),
-    GUILDS_PORTS: `${slotPorts(2).portsFrom}-${slotPorts(2).portsTo}`,
+    PORT: String(INSTANCE_PORTS.portsFrom),
+    GUILDS_PORTS: `${INSTANCE_PORTS.portsFrom}-${INSTANCE_PORTS.portsTo}`,
   });
   const calls: Array<[string, Record<string, unknown>]> = [];
   const machine = {
@@ -167,6 +90,7 @@ test("waitForBrowser includes the start log", async () => {
     url: "http://opensandbox:8080",
     apiKey: "test",
     image: "agent-runtime:0.4",
+    installId: "install_1",
     workspaceRoot: root,
     readySeconds: 1,
   }, { sleep: async () => undefined });
@@ -180,13 +104,13 @@ test("waitForBrowser includes the start log", async () => {
             logs: { stdout: [{ text: "clearing stale chromium SingletonLock -> old-host-59" }] },
           };
         }
-        if (command.includes("-w") && command.includes(String(slotPorts(2).novnc))) {
+        if (command.includes("-w") && command.includes(String(INSTANCE_PORTS.novnc))) {
           return { exit_code: 0, logs: { stdout: [{ text: "200" }] } };
         }
-        if (command.includes("-w") && command.includes(String(slotPorts(2).cdp))) {
+        if (command.includes("-w") && command.includes(String(INSTANCE_PORTS.cdp))) {
           return { exit_code: 0, logs: { stdout: [{ text: "down" }] } };
         }
-        if (command.includes("-w") && command.includes(String(slotPorts(2).cdpRelay))) {
+        if (command.includes("-w") && command.includes(String(INSTANCE_PORTS.cdpRelay))) {
           return { exit_code: 0, logs: { stdout: [{ text: "502" }] } };
         }
         return { exit_code: 1, logs: { stdout: [] } };
@@ -213,6 +137,7 @@ test("waitForBrowser navigates off guilds.run onto about:blank", async () => {
     url: "http://opensandbox:8080",
     apiKey: "test",
     image: "agent-runtime:0.4",
+    installId: "install_1",
     workspaceRoot: root,
     readySeconds: 1,
   }, { sleep: async () => undefined });
@@ -233,7 +158,7 @@ test("waitForBrowser navigates off guilds.run onto about:blank", async () => {
     },
   };
   await sandboxes.waitForBrowser(fake, SEAT);
-  const ports = slotPorts(2);
+  const ports = INSTANCE_PORTS;
   assert.ok(
     commands.some((command) =>
       command.includes(`${ports.novnc}/vnc.html`)
@@ -274,6 +199,10 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
     Sandbox: {
       async create(opts: unknown) {
         calls.push(["create", opts]);
+        return { id: "sbx_1", commands: { async run() { throw new Error("only a delete goes through this one"); } } };
+      },
+      async connect(opts: unknown) {
+        calls.push(["connect", opts]);
         return {
           id: "sbx_1",
           commands: {
@@ -295,10 +224,6 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
           },
         };
       },
-      async connect(opts: unknown) {
-        calls.push(["connect", opts]);
-        return { id: "sbx_1", commands: { async run() { return { exitCode: 0, logs: { stdout: [] } }; } } };
-      },
     },
   });
   const config = connectionConfig("http://opensandbox:8080", "guilds-dev");
@@ -311,6 +236,7 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
     metadata: { run_id: "r_1" },
     resource: { cpu: "1", memory: "512Mi" },
     volumes: [{ name: "workspace", host: { path: "/tmp/ws" }, mount_path: "/home/agent", read_only: false }],
+    extensions: { sandboxId: "mach_1", pool: { name: "mach_1", cpu: 1.1, memoryMib: 2048, maxProcesses: 4096 } },
     connection_config: config,
   });
   let initId = "";
@@ -321,21 +247,85 @@ test("wrapOpenSandbox maps JS SDK signatures onto the Python-used surface", asyn
     },
   } as never);
   assert.equal(initId, "exec_1");
+  const runCall = calls.find((item) => Array.isArray(item) && item[0] === "run") as [string, string];
+  assert.equal(runCall[1], "echo 200 > /proc/self/oom_score_adj; echo ok", "the command is ended before the daemon");
   assert.equal(result.exitCode ?? result.exit_code, 0);
   assert.equal(await sandbox.commands.createSession!("/home/agent"), "sess_1");
   const endpoint = await sandbox.getEndpoint!(6080);
   assert.equal(endpoint.endpoint, "opensandbox:8080/proxy/1/6080");
   assert.deepEqual(endpoint.build_request_headers?.(config), { "x-test": "1" });
   await sandbox.destroy?.();
-  await wrapped.Sandbox.connect("sbx_1", { connection_config: config });
   const createCall = calls.find((item) => Array.isArray(item) && item[0] === "create") as [string, Record<string, unknown>];
   assert.equal(createCall[1].image, "python:3.12-slim");
   assert.equal(createCall[1].timeoutSeconds, null);
+  assert.deepEqual(createCall[1].extensions, {
+    "opensandbox.extensions.sandbox-id": "mach_1",
+    "opensandbox.extensions.resource-pool": "mach_1",
+    "opensandbox.extensions.resource-pool-cpu-millis": "1100",
+    "opensandbox.extensions.resource-pool-memory-mib": "2048",
+    "opensandbox.extensions.resource-pool-pids": "4096",
+  });
   assert.deepEqual((createCall[1].volumes as Array<Record<string, unknown>>)[0]?.mountPath, "/home/agent");
   const managerCall = calls.find((item) => Array.isArray(item) && item[0] === "manager") as [string, Record<string, unknown>];
   assert.equal((managerCall[1].connectionConfig as { useServerProxy?: boolean }).useServerProxy, true);
   const connectCall = calls.find((item) => Array.isArray(item) && item[0] === "connect") as [string, Record<string, unknown>];
-  assert.equal(connectCall[1].sandboxId, "sbx_1");
+  assert.deepEqual(connectCall[1], { sandboxId: "sbx_1", connectionConfig: config });
+  assert.deepEqual(createCall[1].connectionConfig, { ...config, headers: { "X-Sandbox-If-Labels": '{"run_id":"r_1"}' } });
+});
+
+test("an empty line a command printed is one line of its output", async () => {
+  const wrapped = wrapOpenSandbox({
+    SandboxManager: { create: () => ({}) },
+    Sandbox: {
+      async create() {
+        return { id: "sbx_1", commands: { run: async () => ({ exitCode: 0 }) } };
+      },
+      async connect() {
+        const lines = [{ text: "title" }, { text: "\n" }, { text: "body" }];
+        return {
+          id: "sbx_1",
+          commands: {
+            run: async (command: string) =>
+              command.endsWith("true") ? { exitCode: 0 } : { exitCode: 1, logs: { stdout: lines, stderr: lines } },
+          },
+        };
+      },
+    },
+  });
+  const created = await wrapped.Sandbox.create("image", {});
+  const result = await created.commands.run("cat page");
+  assert.equal(stdoutOf(result), "title\n\nbody");
+  assert.equal(formatExecution(result), "title\n\nbody\ntitle\n\nbody\nexit_code: 1");
+  assert.equal(formatExecution(await created.commands.run("true")), "");
+});
+
+test("a sandbox that does not answer once created is deleted, and the create fails for that, whatever the delete does", async () => {
+  for (const refused of [false, true]) {
+    let [deletes, closes] = [0, 0];
+    const wrapped = wrapOpenSandbox({
+      SandboxManager: { create: () => ({}) },
+      Sandbox: {
+        create: async () => ({
+          id: "sbx_1",
+          commands: { run: async () => ({ exitCode: 0 }) },
+          kill: async () => {
+            deletes += 1;
+            if (refused) {
+              throw new Error("the labels differ");
+            }
+          },
+          close: async () => {
+            closes += 1;
+          },
+        }),
+        connect: async () => {
+          throw new Error("not ready");
+        },
+      },
+    });
+    await assert.rejects(wrapped.Sandbox.create("image", {}), /not ready/);
+    assert.deepEqual([deletes, closes], [1, 1]);
+  }
 });
 
 test("wrapOpenSandbox refuses a manager or a sandbox the SDK returns in another shape", async () => {
@@ -411,131 +401,13 @@ test("runtime launches desktop Chrome with PC-like flags", () => {
   assert.doesNotMatch(text, /--test-type/);
 });
 
-test("ensure runs one container per machine, at its size, with its directory at /home", async () => {
-  const root = mkdtempSync(path.join(tmpdir(), "guilds-sandbox-images-"));
-  const created: Array<Record<string, unknown>> = [];
-  const killed: string[] = [];
-  let listed: Array<Record<string, unknown>> = [];
-  const wrapped = wrapOpenSandbox({
-    SandboxManager: {
-      create() {
-        return {
-          async listSandboxInfos() {
-            return { items: listed };
-          },
-          async killSandbox(id: string) {
-            killed.push(id);
-          },
-        };
-      },
-    },
-    Sandbox: {
-      async create(opts: unknown) {
-        created.push(opts as Record<string, unknown>);
-        return { id: `sbx_${created.length}`, commands: { async run() { return { exitCode: 0, logs: { stdout: [] } }; } } };
-      },
-      async connect(opts: unknown) {
-        return { id: String((opts as { sandboxId: string }).sandboxId), commands: { async run() { return { exitCode: 0 }; } } };
-      },
-    },
-  });
-  const sandboxes = new RunSandboxes({
-    url: "http://opensandbox:8080",
-    apiKey: "test",
-    image: "agent-runtime:0.4",
-    workspaceRoot: root,
-  }, { sdk: wrapped });
-  await sandboxes.start();
-  const custom: MachineSpec = { id: "mach_2", orgId: "org_1", box: "custom", cpu: 3, memoryMib: 6144 };
-  await sandboxes.ensure(STANDARD);
-  await sandboxes.ensure(custom);
-  assert.equal(created[0]?.image, "agent-runtime:0.4");
-  assert.deepEqual(created[0]?.resource, { cpu: "1", memory: "2048Mi" });
-  assert.equal((created[0]?.metadata as Record<string, string>).machine_id, "mach_1");
-  assert.equal(created[0]?.env, undefined, "no secret reaches the container's environment");
-  assert.equal(created[0]?.entrypoint, undefined);
-  const volume = (created[0]?.volumes as Array<Record<string, unknown>>)[0];
-  assert.equal(volume?.mountPath, "/home");
-  assert.deepEqual(volume?.host, { path: path.join(root, "mach_1") });
-  assert.equal(existsSync(path.join(root, "mach_1")), true);
-  assert.deepEqual(created[1]?.resource, { cpu: "3", memory: "6144Mi" });
-  // A running container of the machine's size is kept; one of another size is replaced.
-  listed = [{ id: "sbx_live", metadata: machineMetadata(STANDARD, { image: "agent-runtime:0.4" }) }];
-  const kept = await sandboxes.ensure(STANDARD);
-  assert.equal(kept.id, "sbx_live");
-  assert.equal(created.length, 2);
-  await sandboxes.ensure({ ...STANDARD, box: "code", cpu: 2, memoryMib: 4096 });
-  assert.deepEqual(killed, ["sbx_live"]);
-  assert.equal(created.length, 3);
-  const remoteRoot = path.join(root, "unmounted");
-  const worker = new RunSandboxes({
-    url: "https://10.0.0.4", apiKey: "worker", image: "agent-runtime:0.4",
-    workspaceRoot: remoteRoot, generation: "g2", hostId: "west",
-  }, { sdk: wrapped });
-  await worker.start();
-  listed = [];
-  await worker.ensure(STANDARD);
-  assert.equal(existsSync(remoteRoot), false);
-  const labels = created.at(-1)?.metadata as Record<string, string>;
-  assert.equal(labels.worker_generation, "g2");
-  assert.equal(labels.host_id, "west");
-  listed = [{ id: "other", metadata: { ...labels, worker_generation: "g1" } }];
-  await assert.rejects(worker.ensure(STANDARD), /stale worker/);
-  await assert.rejects(worker.connectRunning(STANDARD.id), /stale worker/);
-  await assert.rejects(worker.destroy(STANDARD.id), /stale worker/);
-  assert.deepEqual(killed, ["sbx_live"]);
-  assert.deepEqual(await worker.listRunningMachineIds(), new Set());
-  await worker.close();
-  await sandboxes.close();
-});
-
-test("destroyAgentSandboxes kills the sandboxes that ran one agent, and no machine", async () => {
-  const killed: string[] = [];
-  const wrapped = wrapOpenSandbox({
-    SandboxManager: {
-      create() {
-        return {
-          async listSandboxInfos() {
-            return {
-              items: [
-                { id: "sbx_agent", metadata: { agent_id: "a_1", kind: "lite" } },
-                { id: "sbx_machine", metadata: { machine_id: "mach_1" } },
-              ],
-            };
-          },
-          async killSandbox(id: string) {
-            killed.push(id);
-          },
-        };
-      },
-    },
-    Sandbox: {
-      async create() {
-        throw new Error("no create");
-      },
-      async connect() {
-        throw new Error("no connect");
-      },
-    },
-  });
-  const sandboxes = new RunSandboxes({
-    url: "http://opensandbox:8080",
-    apiKey: "test",
-    image: "agent-runtime:0.4",
-    workspaceRoot: mkdtempSync(path.join(tmpdir(), "guilds-sandbox-")),
-  }, { sdk: wrapped });
-  await sandboxes.start();
-  assert.equal(await sandboxes.destroyAgentSandboxes(), 1);
-  assert.deepEqual(killed, ["sbx_agent"]);
-  assert.deepEqual([...(await sandboxes.listRunningMachineIds())], ["mach_1"]);
-});
-
-test("each agent's browser starts and stops on its own slot", async () => {
+test("an instance's browser starts on the ports every instance has", async () => {
   const commands: string[] = [];
   const sandboxes = new RunSandboxes({
     url: "http://opensandbox:8080",
     apiKey: "test",
     image: "agent-runtime:0.4",
+    installId: "install_1",
     workspaceRoot: mkdtempSync(path.join(tmpdir(), "guilds-sandbox-")),
     readySeconds: 1,
   }, { sleep: async () => undefined });
@@ -549,20 +421,15 @@ test("each agent's browser starts and stops on its own slot", async () => {
     },
   };
   await sandboxes.startBrowser(fake, SEAT);
-  await sandboxes.stopBrowser(fake, SEAT);
-  await sandboxes.purgeAgent(fake, SEAT);
-  const ports = slotPorts(2);
+  const ports = INSTANCE_PORTS;
   assert.equal(
     commands[0],
     `/usr/local/bin/agent-browser-start a_1 ${ports.display} ${ports.vnc} ${ports.cdp} ${ports.cdpRelay} ${ports.novnc} fr-FR`,
   );
-  assert.ok(commands.includes("/usr/local/bin/agent-stop a_1 browser"));
-  assert.ok(commands.includes("/usr/local/bin/agent-stop a_1 purge"));
   const [base] = await sandboxes.novncTarget(
     { ...fake, getEndpoint: async (port: number) => ({ endpoint: `host/route/${port}` }) },
-    SEAT,
   );
-  assert.equal(base, `http://host/route/${slotPorts(2).novnc}`);
+  assert.equal(base, `http://host/route/${INSTANCE_PORTS.novnc}`);
 });
 
 test("an agent's CDP target is its DevTools relay endpoint with the host's headers", async () => {
@@ -570,6 +437,7 @@ test("an agent's CDP target is its DevTools relay endpoint with the host's heade
     url: "http://opensandbox:8080",
     apiKey: "test",
     image: "agent-runtime:0.4",
+    installId: "install_1",
     workspaceRoot: mkdtempSync(path.join(tmpdir(), "guilds-sandbox-")),
   });
   const commands = { async run() { return { exit_code: 0, logs: { stdout: [] } }; } };
@@ -579,30 +447,10 @@ test("an agent's CDP target is its DevTools relay endpoint with the host's heade
       commands,
       getEndpoint: async (port: number) => ({ endpoint: `host/route/${port}/`, headers: { "X-Route": "r" } }),
     },
-    SEAT,
   );
-  assert.equal(base, `http://host/route/${slotPorts(2).cdpRelay}`);
+  assert.equal(base, `http://host/route/${INSTANCE_PORTS.cdpRelay}`);
   assert.equal(headers["X-Route"], "r");
-  await assert.rejects(() => sandboxes.cdpTarget({ id: "sbx_fake", commands }, SEAT), SandboxError);
-});
-
-test("stopping an agent whose processes outlive the stop fails", async () => {
-  const sandboxes = new RunSandboxes({
-    url: "http://opensandbox:8080",
-    apiKey: "test",
-    image: "agent-runtime:0.4",
-    workspaceRoot: mkdtempSync(path.join(tmpdir(), "guilds-sandbox-")),
-  });
-  const stuck = {
-    id: "sbx_stuck",
-    commands: {
-      async run() {
-        return { exit_code: 1, logs: { stdout: [] } };
-      },
-    },
-  };
-  await assert.rejects(() => sandboxes.purgeAgent(stuck, SEAT), SandboxError);
-  await assert.rejects(() => sandboxes.stopBrowser(stuck, SEAT), SandboxError);
+  await assert.rejects(() => sandboxes.cdpTarget({ id: "sbx_fake", commands }), SandboxError);
 });
 
 /** The runtime's agent scripts laid out as in the image: helpers in bin, their library in lib/guilds. */
@@ -611,7 +459,7 @@ function runtimeScripts(): string {
   const runtime = path.join(repoRoot(import.meta.url), "runtime");
   mkdirSync(path.join(root, "bin"));
   mkdirSync(path.join(root, "lib", "guilds"), { recursive: true });
-  for (const name of ["agent-browser-start", "agent-cli-start", "agent-stop"]) {
+  for (const name of ["agent-browser-start", "agent-browser-stop", "agent-cli-start"]) {
     copyFileSync(path.join(runtime, name), path.join(root, "bin", name));
   }
   copyFileSync(path.join(runtime, "agent-lib.sh"), path.join(root, "lib", "guilds", "agent-lib.sh"));
@@ -623,10 +471,10 @@ function bash(args: string[]): { status: number | null; stderr: string } {
   return { status: result.status, stderr: result.stderr };
 }
 
-test("the agent helpers refuse a malformed agent id, port, display, or mode before touching anything", () => {
+test("the agent helpers refuse a malformed agent id, port, or display before touching anything", () => {
   const root = runtimeScripts();
   const bin = (name: string) => path.join(root, "bin", name);
-  const ports = slotPorts(2);
+  const ports = INSTANCE_PORTS;
   const browser = [String(ports.display), String(ports.vnc), String(ports.cdp), String(ports.cdpRelay), String(ports.novnc)];
   const relayed = [String(ports.cdpRelay), String(ports.novnc)];
   const refused = [
@@ -636,12 +484,12 @@ test("the agent helpers refuse a malformed agent id, port, display, or mode befo
     [bin("agent-browser-start"), "a_1", String(ports.display), String(ports.vnc), String(ports.cdp), "80", String(ports.novnc), "fr-FR"],
     [bin("agent-browser-start"), "a_1", ...browser, "fr FR"],
     [bin("agent-browser-start"), "a_1", "2", "fr-FR"],
+    [bin("agent-browser-stop"), "../a_1"],
+    [bin("agent-browser-stop")],
     [bin("agent-cli-start"), "a 1", String(ports.ttyd), String(ports.portsFrom), String(ports.portsTo)],
     [bin("agent-cli-start"), "a_1", "70000", String(ports.portsFrom), String(ports.portsTo)],
     [bin("agent-cli-start"), "a_1", String(ports.ttyd), String(ports.portsTo), String(ports.portsFrom)],
     [bin("agent-cli-start"), "a_1", "2"],
-    [bin("agent-stop"), "a/1", "all"],
-    [bin("agent-stop"), "a_1", "everything"],
   ];
   for (const args of refused) {
     const result = bash(args);
@@ -664,34 +512,6 @@ test("the agent library validates ports and displays and waits a bounded time", 
   assert.equal(check("wait_until 2 false"), 1);
 });
 
-/** Runs the body with the agent library, `$home`, and `$leader`: a process group started with the `env` arguments, not a descendant of the script. */
-function withDetachedGroup(envArgs: string, body: string): { status: number | null; stderr: string } {
-  const root = runtimeScripts();
-  const script =
-    `source "$0"; pid_file="$1"; home="$2"; `
-    + `( setsid env ${envArgs} bash -c 'echo $$ > "$0"; sleep 60 & sleep 60' "$pid_file" > /dev/null 2>&1 & ); `
-    + `wait_until 20 test -s "$pid_file" || exit 3; leader="$(cat "$pid_file")"; `
-    + `trap 'kill -KILL -- "-$leader" 2>/dev/null' EXIT; group_alive "$leader" || exit 3; ${body}`;
-  return bash(["-c", script, path.join(root, "lib", "guilds", "agent-lib.sh"), path.join(root, "leader.pid"), path.join(root, "home", "a_1")]);
-}
-
-test("the agent library ends a whole process group of the agent and reports one that is gone", { skip: process.platform !== "linux" }, () => {
-  const result = withDetachedGroup(
-    'GUILDS_AGENT_HOME="$home"',
-    'stop_group "$leader" "$home" || exit 4; group_alive "$leader" && exit 5; stop_group "$leader" "$home"',
-  );
-  assert.equal(result.status, 0, result.stderr);
-});
-
-test("the agent library leaves a process group that is not the agent's alive", { skip: process.platform !== "linux" }, () => {
-  const result = withDetachedGroup(
-    "-u GUILDS_AGENT_HOME",
-    'stop_group "$leader" "$home" || exit 4; group_alive "$leader" || exit 5',
-  );
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stderr, /^process group \d+ is not .+\/home\/a_1's$/m);
-});
-
 test("runtime hides the --no-sandbox infobar and ships Chromium language packs", () => {
   const image = readFileSync(path.join(repoRoot(import.meta.url), "runtime/Dockerfile"), "utf8");
   assert.match(image, /chromium-l10n/);
@@ -704,7 +524,7 @@ test("runtime hides the --no-sandbox infobar and ships Chromium language packs",
 
 test("runtime relays the DevTools port from every interface with gost, Host set to Chrome's, and waits for the relay", () => {
   const text = readFileSync(path.join(repoRoot(import.meta.url), "runtime/agent-browser-start"), "utf8");
-  assert.match(text, /^\s+gost -C "\$relay_config" &$/m);
+  assert.match(text, /^\s+run_component gost -C "\$relay_config" &$/m);
   const config = /printf -v relay_config '([^']+)' \\\n\s+"\$RELAY_PORT" "\$CDP_PORT" "\$CDP_PORT"/.exec(text);
   assert.ok(config, "the relay config is printed from the relay and DevTools ports");
   const [, template = ""] = config;

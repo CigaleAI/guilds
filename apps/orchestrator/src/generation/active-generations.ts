@@ -2,7 +2,7 @@ import { writeLog } from "../observability/log.js";
 import { AdmissionCapacityError, AdmissionConflictError, type AdmissionCoordinator } from "../admission/coordinator.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import { getOpenBlockingIssue } from "../db/blocking-issues.js";
-import { listInstances, type InstanceRow } from "../db/instances.js";
+import { listInstances } from "../db/instances.js";
 import { countActiveRunsByInstance } from "../db/runs.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { AsyncEvent } from "../lib/event.js";
@@ -37,16 +37,12 @@ export function activeGenerationsDatabase(db: Queryable): ActiveGenerationsDatab
 /** The instance a busy check names, with its guild when known. */
 export type InstanceSeat = Pick<InstanceRef, "agentId" | "instanceId"> & { guildId?: string };
 
-/** A seat a generation may claim: one instance of an agent, on its machine, in its guild. */
+/** A seat a generation may claim: one instance of an agent, in its guild. */
 export type InstanceRef = {
   agentId: string;
   instanceId: string;
   guildId: string;
-  machineId: string | null;
 };
-
-/** An instance as dispatch reads it, with the machine a claim on it names. */
-type SeatInstance = DispatchInstance & Pick<InstanceRow, "machine_id">;
 
 /**
  * An instance claimed for one run: unavailable to every other caller from `claim` until its
@@ -128,28 +124,23 @@ export class ActiveGenerations {
     return this.heldAgents.has(agentId) || instanceIds.some((id) => this.heldInstances.has(id));
   }
 
-  /** Whether the instance is claimed, or held by its own, its agent's, or its guild's hold. */
   /** Whether a run of the schedule holds its reservation, from its claim to the end of its generation. */
   isScheduleReserved(scheduleId: string): boolean {
     return this.schedules.has(scheduleId);
   }
 
+  /** Whether a run holds the instance, from its claim to the end of its generation. */
+  isInstanceClaimed(instanceId: string): boolean {
+    return this.claims.has(instanceId);
+  }
+
+  /** Whether the instance is claimed, or held by its own, its agent's, or its guild's hold. */
   isInstanceBusy(seat: InstanceSeat): boolean {
-    return !this.isAvailable({ guildId: "", machineId: null, ...seat });
+    return !this.isAvailable({ guildId: "", ...seat });
   }
 
   isDeletingGuild(guildId: string): boolean {
     return this.deletingGuilds.has(guildId);
-  }
-
-  /** Whether an instance on this machine is claimed or generates, the instance `except` aside. */
-  isMachineBusy(machineId: string, except?: string): boolean {
-    for (const claim of this.claims.values()) {
-      if (claim.machineId === machineId && claim.instanceId !== except) {
-        return true;
-      }
-    }
-    return false;
   }
 
   /** Whether a claim on the seat would succeed now. */
@@ -192,7 +183,7 @@ export class ActiveGenerations {
   }
 
   /**
-   * Revalidates a claim outside the protocol: the instance is still `ready` on the same machine,
+   * Revalidates a claim outside the protocol: the instance is still `ready`,
    * the agent has no open blocking issue, and its organisation's concurrent-generation limit
    * admits it, keyed by instance id. Any refusal releases the claim and throws: `ConflictError`
    * when the instance changed or was removed, `CapacityConflictError` when the plan or the box is
@@ -214,7 +205,7 @@ export class ActiveGenerations {
       if (agent.deleting_at) {
         throw new RunRequestError(404, "agent is being deleted");
       }
-      if (agent.instance_state !== "ready" || agent.machine_id !== claim.machineId) {
+      if (agent.instance_state !== "ready") {
         throw new ConflictError("instance is not ready");
       }
       this.assertClaimed(claim);
@@ -268,14 +259,14 @@ export class ActiveGenerations {
   /**
    * Admits a generation of the run on the agent's instance (its primary by default): claims it,
    * revalidates, and begins. A claimed or held instance is refused with `ConflictError`, an agent
-   * with an open blocking issue with `AgentDisabledError`. Returns the machine it generates on.
+   * with an open blocking issue with `AgentDisabledError`.
    */
   async start(
     runId: string,
     agentId: string,
     instanceId: string = agentId,
     scheduleId: string | null = null,
-  ): Promise<string | null> {
+  ): Promise<void> {
     if (this.runs.has(runId)) {
       throw new ConflictError("generation already in progress");
     }
@@ -289,7 +280,6 @@ export class ActiveGenerations {
           agentId,
           instanceId: agent.instance_id,
           guildId: agent.guild_id,
-          machineId: agent.machine_id,
         },
       ],
       runId,
@@ -300,7 +290,6 @@ export class ActiveGenerations {
     }
     await this.revalidate(claim);
     this.begin(claim);
-    return claim.machineId;
   }
 
   private assertClaimed(claim: Claim): void {
@@ -344,7 +333,6 @@ export class ActiveGenerations {
       agentId,
       instanceId: instance.id,
       guildId: agent.guild_id,
-      machineId: instance.machine_id,
     }));
     return this.claim(candidates, runId, scheduleId);
   }
@@ -361,12 +349,12 @@ export class ActiveGenerations {
   private async dispatchOn(agent: AgentRow, pinnedInstanceId: string | null): Promise<string | null> {
     const agentId = agent.id;
     return firstEligible(await this.dispatchable(agent, pinnedInstanceId), agent.config, (instanceId) =>
-      this.isAvailable({ agentId, instanceId, guildId: agent.guild_id, machineId: null }),
+      this.isAvailable({ agentId, instanceId, guildId: agent.guild_id }),
     );
   }
 
   /** The instances new work of the agent may go to: `pinnedInstanceId` alone when given. */
-  private async dispatchable(agent: AgentRow, pinnedInstanceId: string | null): Promise<SeatInstance[]> {
+  private async dispatchable(agent: AgentRow, pinnedInstanceId: string | null): Promise<DispatchInstance[]> {
     const listed = await this.listedOrPrimary(agent);
     return pinnedInstanceId === null ? listed : listed.filter((instance) => instance.id === pinnedInstanceId);
   }
@@ -383,7 +371,7 @@ export class ActiveGenerations {
   }
 
   /** The agent's instances; its primary, as its row carries it, when none is listed. */
-  private async listedOrPrimary(agent: AgentRow): Promise<SeatInstance[]> {
+  private async listedOrPrimary(agent: AgentRow): Promise<DispatchInstance[]> {
     const instances = await this.db.listInstances(agent.id);
     if (instances.length) {
       return instances;
@@ -393,18 +381,17 @@ export class ActiveGenerations {
       ordinal: agent.instance_ordinal,
       state: agent.instance_state,
       harness_logins: agent.harness_logins,
-      machine_id: agent.machine_id,
     };
     return [primary];
   }
 
-  /** The agent, refused while it is missing or its guild is being deleted. */
+  /** The agent, refused while it is missing or being deleted, or its guild is. */
   async runnableAgent(agentId: string, instanceId?: string): Promise<AgentRow> {
     if (instanceId !== undefined) {
       return this.runnableInstance(agentId, instanceId);
     }
     const agent = await this.db.getAgent(agentId);
-    if (agent === null) {
+    if (agent === null || agent.deleting_at) {
       throw new RunRequestError(404, "agent not found");
     }
     if (this.deletingGuilds.has(agent.guild_id)) {
@@ -522,8 +509,8 @@ export class ActiveGenerations {
     claim.admittedOrg = orgId;
   }
 
-  /** Ends the run's generation and frees its instance. Returns the machine it generated on. */
-  end(runId: string): string | null {
+  /** Ends the run's generation and frees its instance. Returns the claim it generated on; null for a run that did not generate. */
+  end(runId: string): Claim | null {
     const run = this.runs.get(runId);
     this.runs.delete(runId);
     if (!run) {
@@ -531,7 +518,7 @@ export class ActiveGenerations {
       return null;
     }
     this.free(run.claim);
-    return run.claim.machineId;
+    return run.claim;
   }
 
   /** Holds one idle instance while maintenance works on it; refused while it is claimed. */
@@ -551,7 +538,7 @@ export class ActiveGenerations {
   }
 
   /**
-   * Holds an idle agent while it is deleted, renamed, or moved: no instance of it, those added
+   * Holds an idle agent while it is deleted or renamed: no instance of it, those added
    * later included, is claimed until the hold goes. Refused while any of its instances is claimed.
    */
   holdAgent(agentId: string): void {

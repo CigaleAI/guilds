@@ -189,7 +189,6 @@ export const machines = pgTable(
     cpu: numeric("cpu"),
     memory_mib: integer("memory_mib"),
     max_workspace_mib: integer("max_workspace_mib").notNull().default(DEFAULT_MACHINE_MAX_WORKSPACE_MIB),
-    workspace_mib: integer("workspace_mib"),
     harnesses: text("harnesses").array(),
     created_at: timestamptz("created_at").notNull(),
     updated_at: timestamptz("updated_at").notNull(),
@@ -222,3 +221,9 @@ export const machineCleanup = pgTable("machine_cleanup", {
   retry_at: timestamptz("retry_at").notNull().defaultNow(),
   created_at: timestamptz("created_at").notNull().defaultNow(),
 }, (table) => [index("machine_cleanup_due").on(table.retry_at)]);
+
+/** The one row that names this install, written by its first start and read by every later one. */
+export const install = pgTable("install", {
+  singleton: boolean("singleton").primaryKey().default(true),
+  id: text("id").notNull(),
+}, (table) => [check("install_singleton_check", sql`${table.singleton}`)]);

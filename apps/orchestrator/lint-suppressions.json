@@ -130,7 +130,7 @@
   },
   "src/extension.ts": {
     "limits/inline-parameter-type": {
-      "count": 5
+      "count": 4
     }
   },
   "src/generation/coding.ts": {
@@ -247,9 +247,6 @@
     }
   },
   "src/machines/layout.ts": {
-    "limits/bumpy-road": {
-      "count": 1
-    },
     "limits/inline-parameter-type": {
       "count": 1
     }

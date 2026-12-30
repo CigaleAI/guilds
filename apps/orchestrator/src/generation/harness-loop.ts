@@ -10,6 +10,7 @@ import {
   type ActiveRunRow,
   type RunRow,
 } from "../db/runs.js";
+import { retireRuntime } from "../db/runtimes.js";
 import {
   modelSourceOf,
   type AssistantMessage,
@@ -19,6 +20,7 @@ import {
   type RunHarnessTurn,
   type ToolCall,
 } from "../db/schema/index.js";
+import type { InstanceId } from "../lib/instance-ids.js";
 import { errorMessage, errorName, writeLog } from "../observability/log.js";
 import { callSegment } from "../toolbox/code.js";
 import {
@@ -33,8 +35,10 @@ import {
   stringOrNull,
   type HarnessMcpAccess,
   type HarnessPollResult,
+  type HarnessStart,
   type Settled,
 } from "../toolbox/harness-ops.js";
+import { HelperRefusedError } from "../toolbox/errors.js";
 import type { ToolRun } from "../toolbox/index.js";
 import {
   GenerationBlocked,
@@ -61,11 +65,18 @@ import {
   type HarnessUsageRecord,
   type HarnessUsageStep,
 } from "./harness-rows.js";
-import { harnessTurnFailure, unconnectedTurnFailure, type HarnessTurnEnding } from "./harness-ending.js";
+import {
+  harnessTurnFailure,
+  isCliKilled,
+  outOfMemoryTurnFailure,
+  unconnectedTurnFailure,
+  type HarnessTurnEnding,
+} from "./harness-ending.js";
 import { harnessNeverConnected, type HarnessGrant, type HarnessMcpServer } from "./harness-mcp.js";
 import { harnessTurnPrompt, placeAttachments, runAttachments } from "./harness-prompt.js";
+import { memoryKillCause, type MemoryKill, type MemoryPressure } from "./memory-pressure.js";
 import { pendingToolCalls, toolCallsOf, type GenerationTools } from "./tool-calls.js";
-import { maintenanceRun } from "./workspace.js";
+import { maintenanceRun } from "./maintenance.js";
 
 /** How often a subscription agent's turn is polled, and how long its minutes are; tests shorten both. */
 export const harnessTurnTiming = { pollMs: 1000, minuteMs: 60_000 };
@@ -124,22 +135,26 @@ type HarnessRunTurn = {
   tokens: "not_started" | "unreported" | "recorded";
 };
 
-/** What stopping a lost turn's harness found: the session its result names, and the steps of its log, each null when unread. */
-type LostHarness = { session: string | null; log: HarnessTurnStep[] | null };
+/**
+ * What stopping a lost turn's harness found: whether nothing of the turn runs any more, the session
+ * its result names, and the steps of its log, the last two null when unread.
+ */
+type LostHarness = { stopped: boolean; session: string | null; log: HarnessTurnStep[] | null };
 
 /** How a subscription agent's turn's poll loop ends: as a harness's does, or stopped because the run's tool calls asked. */
 type TurnSettled = Settled | "stopped";
 
-/** The db/ functions a subscription agent's turns read the run, keep its session, and complete it through. */
+/** The db/ functions a subscription agent's turns read the run, keep its session, complete it, and retire a container through. */
 export type HarnessLoopDatabase = {
   getAgent: BoundQuery<typeof getAgent>;
   getRun: BoundQuery<typeof getRun>;
   completeRun: BoundQuery<typeof completeRun>;
   listMessages: BoundQuery<typeof listMessages>;
   mergeRunMetadata: BoundQuery<typeof mergeRunMetadata>;
+  retireRuntime: BoundQuery<typeof retireRuntime>;
 };
 
-/** The db/ functions a subscription agent's turns read the run, keep its session, and complete it through, on `db`. */
+/** The db/ functions a subscription agent's turns read the run, keep its session, complete it, and retire a container through, on `db`. */
 export function harnessLoopDatabase(db: Queryable): HarnessLoopDatabase {
   return {
     getAgent: bindQuery(db, getAgent),
@@ -147,19 +162,22 @@ export function harnessLoopDatabase(db: Queryable): HarnessLoopDatabase {
     completeRun: bindQuery(db, completeRun),
     listMessages: bindQuery(db, listMessages),
     mergeRunMetadata: bindQuery(db, mergeRunMetadata),
+    retireRuntime: bindQuery(db, retireRuntime),
   };
 }
 
 /**
  * What subscription agents' turns are run with, built once by the loop: the machines a lost turn
- * is stopped on, the MCP server each turn's harness calls its Guilds tools on, and the store the
- * images attached to a turn's messages are read from; none on a box that keeps no images.
+ * is stopped on, the MCP server each turn's harness calls its Guilds tools on, what tells a CLI
+ * ended for memory, and the store the images attached to a turn's messages are read from; none on a
+ * box that keeps no images.
  */
 export type HarnessLoopServices = {
   db: HarnessLoopDatabase;
   events: RunEventBus;
   machines: AgentMachines;
   mcp: HarnessMcpServer;
+  memory: Pick<MemoryPressure, "claimKill">;
   attachments: AttachmentService | null;
 };
 
@@ -235,30 +253,53 @@ export class HarnessLoop {
       await events.recordError(gen, "generation.max_steps", new RunLimitError("generation.max_steps", STEP_LIMIT_MESSAGE));
       return;
     }
-    const failure = harnessTurnFailure(gen, ending, turn.log_path);
+    const failure = await this.turnFailure(gen, turn, ending);
     if (failure !== null) {
       await events.recordError(gen, failure.code, failure);
     }
   }
 
+  /** The run error of a turn that did not exit cleanly, naming memory when the kernel ended its CLI for it; null for one that did. */
+  private async turnFailure(
+    gen: SubscriptionGeneration,
+    turn: HarnessRunTurn,
+    ending: HarnessTurnEnding,
+  ): Promise<HarnessTurnError | null> {
+    const kill = isCliKilled(ending) ? await this.cliMemoryKill(gen.agent) : null;
+    return kill === null
+      ? harnessTurnFailure(gen, ending, turn.log_path)
+      : outOfMemoryTurnFailure(gen, memoryKillCause(kill));
+  }
+
+  /** What ended the agent's CLI for memory; null when nothing did, or the container does not tell, which the check after the turn reports. */
+  private async cliMemoryKill(agent: AgentRow): Promise<MemoryKill | null> {
+    try {
+      return await this.services.memory.claimKill(agent.instance_id);
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Ends the turn a subscription agent's run lost when the orchestrator restarted: its harness is
-   * stopped on the agent's machine while that runs, once its log is read, the session its result
-   * names is kept for the run's next turn, each call of the harness's own tools left without a
-   * result gets the interrupted one, and a reply records the tokens the log reported, unless the
-   * turn's reply recorded them before the restart. A run of no subscription agent, or with no
-   * turn, is left as it is.
+   * stopped on the agent's machine while that runs, once its log is read, and its container is
+   * retired unless the stop is confirmed. The session its result names is kept for the run's next
+   * turn, each call of the harness's own tools left without a result gets the interrupted one, and
+   * a reply records the tokens the log reported, unless the turn's reply recorded them before the
+   * restart. A run of no subscription agent, or with no turn, is left as it is.
    */
   async endLostTurn(run: ActiveRunRow): Promise<void> {
     const turn = run.metadata.harness_turn;
     if (turn === undefined || modelSourceOf(run.config_snapshot).kind !== "subscription") {
       return;
     }
-    const { session, log } = await this.stopLostHarness(run, turn);
-    if (session !== null && session !== turn.session_id) {
+    const { stopped, session, log } = await this.stopLostHarness(run, turn);
+    await this.retireUnstopped(run.instance_id, stopped);
+    const { launching, ...launched } = turn;
+    if (launching === true || (session !== null && session !== turn.session_id)) {
       await this.services.db.mergeRunMetadata(
         run.id,
-        { harness_turn: { ...turn, session_id: session } },
+        { harness_turn: { ...launched, session_id: session ?? turn.session_id } },
         new Date(),
       );
     }
@@ -271,21 +312,23 @@ export class HarnessLoop {
   /**
    * Stops a lost turn's harness on its agent's machine once its whole log is read: the session
    * its result names, null when it names none; and the steps of the log, null when the turn's call
-   * has no state left there. Both are null when the machine is not running, or the read or the
-   * stop did not go through, which is logged.
+   * has no state left there. Both are null, and nothing is known to have stopped, when the
+   * container cannot be reached, as on a host the boot could not read, or when the read or the stop
+   * did not go through, which is logged. A turn whose call has no state left ended, its result read,
+   * unless it was launching: its CLI may start yet.
    */
   private async stopLostHarness(run: ActiveRunRow, turn: RunHarnessTurn): Promise<LostHarness> {
     const { db, machines } = this.services;
     try {
       const agent = await db.getAgent(run.agent_id, run.instance_id);
-      const sandbox = agent ? await machines.sandboxes.connectRunning(agent.machine_id) : null;
+      const sandbox = agent ? await machines.runningSandbox(agent) : null;
       if (agent === null || sandbox === null) {
-        return { session: null, log: null };
+        return { stopped: false, session: null, log: null };
       }
       const ops = maintenanceRun(run.id, agent, sandbox);
       const log = await readTurnLog(ops, turn);
-      const { result } = await stopHarness(ops, turn.call_id, turn.harness);
-      return { session: stringOrNull(result?.session_id), log };
+      const { stopped, missing, result } = await stopHarness(ops, turn.call_id, turn.harness);
+      return { stopped: stopped || (missing && turn.launching !== true), session: stringOrNull(result?.session_id), log };
     } catch (error) {
       writeLog("warn", errorMessage(error), {
         run_id: run.id,
@@ -293,7 +336,18 @@ export class HarnessLoop {
         operation: "harness.stop",
         error_type: errorName(error),
       });
-      return { session: null, log: null };
+      return { stopped: false, session: null, log: null };
+    }
+  }
+
+  /**
+   * Retires the instance's container unless its turn's harness `stopped`, which is null when it was
+   * not asked to: one that may still run shares the home with the next turn's. The container is
+   * replaced before the instance's next start; a stopped instance has none.
+   */
+  private async retireUnstopped(instanceId: InstanceId | null, stopped: boolean | null): Promise<void> {
+    if (stopped === false && instanceId !== null) {
+      await this.services.db.retireRuntime(instanceId);
     }
   }
 
@@ -373,7 +427,7 @@ export class HarnessLoop {
         { orgId: gen.agent.org_id, runId: gen.runId, workspaceDir: turn.ops.workspace_dir },
         runAttachments(rows),
       );
-      await launchHarness(turn.ops, turn.call_id, {
+      await this.launchTurn(gen, turn, {
         harness: turn.harness,
         prompt,
         repository: turn.repository,
@@ -399,8 +453,26 @@ export class HarnessLoop {
   }
 
   /**
-   * Records the started turn on the run and polls it to the end; any way out but a clean exit or
-   * lost state stops the harness.
+   * Launches the turn's CLI as `start` says, the turn on the run's record from before. A launch that
+   * fails may have started it: the harness is stopped, and its container retired unless the harness
+   * was seen to exit, or the launch was refused and left nothing.
+   */
+  private async launchTurn(gen: SubscriptionGeneration, turn: HarnessRunTurn, start: HarnessStart): Promise<void> {
+    await this.recordTurn(gen.runId, { ...turnRecord(turn), launching: true });
+    try {
+      await launchHarness(turn.ops, turn.call_id, start);
+    } catch (error) {
+      const { stopped, missing } = await stopHarness(turn.ops, turn.call_id, turn.harness);
+      await this.retireUnstopped(gen.agent.instance_id, stopped || (missing && error instanceof HelperRefusedError));
+      await this.recordTurn(gen.runId, turnRecord(turn));
+      throw error;
+    }
+  }
+
+  /**
+   * Records on the run that the turn's CLI started and polls it to the end; any way out but its exit
+   * stops the harness, and retires its container when the stop is not confirmed. A turn whose state
+   * is gone has nothing to stop it by, so its container is retired.
    */
   private async pollToEnd(
     gen: SubscriptionGeneration,
@@ -409,16 +481,18 @@ export class HarnessLoop {
   ): Promise<HarnessTurnEnding> {
     let settled: TurnSettled;
     try {
-      await this.rememberTurn(gen.runId, turn);
+      await this.recordTurn(gen.runId, turnRecord(turn));
       settled = await this.pollUntilSettled(gen, tools, turn);
     } catch (error) {
-      await stopHarness(turn.ops, turn.call_id, turn.harness);
+      const { stopped } = await stopHarness(turn.ops, turn.call_id, turn.harness);
+      await this.retireUnstopped(gen.agent.instance_id, stopped);
       throw error;
     }
-    if (settled === "stopped") {
-      return { settled, ...(await stopHarness(turn.ops, turn.call_id, turn.harness)) };
-    }
-    return endHarnessTurn(turn.ops, turn.call_id, turn.harness, settled);
+    const ending = settled === "stopped"
+      ? { settled, ...(await stopHarness(turn.ops, turn.call_id, turn.harness)) }
+      : await endHarnessTurn(turn.ops, turn.call_id, turn.harness, settled);
+    await this.retireUnstopped(gen.agent.instance_id, settled === "missing" ? false : ending.stopped);
+    return ending;
   }
 
   /** Polls the harness, keeping its rows, until it exits, is lost, or must be stopped. */
@@ -587,19 +661,23 @@ export class HarnessLoop {
       return;
     }
     turn.session = seen;
-    await this.rememberTurn(runId, turn);
+    await this.recordTurn(runId, turnRecord(turn));
   }
 
-  private async rememberTurn(runId: string, turn: HarnessRunTurn): Promise<void> {
-    const record: RunHarnessTurn = {
-      call_id: turn.call_id,
-      generation: turn.generation,
-      harness: turn.harness,
-      session_id: turn.session,
-      log_path: turn.log_path,
-    };
+  private async recordTurn(runId: string, record: RunHarnessTurn): Promise<void> {
     await this.services.db.mergeRunMetadata(runId, { harness_turn: record }, new Date());
   }
+}
+
+/** The turn as its run records it once its CLI was launched. */
+function turnRecord(turn: HarnessRunTurn): RunHarnessTurn {
+  return {
+    call_id: turn.call_id,
+    generation: turn.generation,
+    harness: turn.harness,
+    session_id: turn.session,
+    log_path: turn.log_path,
+  };
 }
 
 /**

@@ -35,9 +35,10 @@ flowchart TD
 - An **agent** has a role, a model, and tools. It belongs to one
   guild and sits on one machine of its organisation. Many agents
   share one machine.
-- A **machine** is one sandbox container, sized by a tier. Each
-  agent has its own home directory on it, and its own browser and
-  terminal there when it needs them.
+- A **machine** is a share of the host's CPU, memory and disk, sized by
+  a tier. Each agent on it runs in a sandbox container of its own, with
+  its own home directory, and its own browser and terminal when it needs
+  them.
 
 ### People
 

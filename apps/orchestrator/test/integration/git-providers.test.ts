@@ -52,10 +52,6 @@ test("a private repository on another host clones and pushes a branch with its s
   // The agent's machine, made once the agent has its id, which names its home.
   let stub: ReturnType<typeof stubCliSandbox> | null = null;
   const sandboxes = new FakeSandboxes();
-  sandboxes.ensure = (async (machine: { id: string }) => {
-    sandboxes.running.add(machine.id);
-    return stub?.sandbox;
-  }) as unknown as FakeSandboxes["ensure"];
   const port = await freePort();
   const loop = generationLoop(
     db,
@@ -138,6 +134,7 @@ test("a private repository on another host clones and pushes a branch with its s
     /** Runs one turn of `agentId`, its stand-in CLI replaying `lines` in its repository; the run as it ended. */
     const runTurn = async (agentId: string, lines: string[]) => {
       stub = stubCliSandbox("claude", [INIT!, ...lines, ...REPLY], { GIT_SSL_CAINFO: server.caFile }, agentId);
+      sandboxes.container = stub.sandbox;
       answerOps(stub.sandbox, { check: { installed: true, version: "9.9.9 (stub)", credential: "secret" } });
       const runId = String((await loop.runs.createRun(agentId, null)).id);
       await loop.addMessage(runId, "add a note on a branch and push it");

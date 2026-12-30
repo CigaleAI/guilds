@@ -106,6 +106,20 @@ echo "\${compose[*]} | \${logged[*]}"`,
   assert.ok(existsSync(path.join(repoRoot(import.meta.url), "docker-compose.preview-runs-history.yml")));
 });
 
+test("a preview whose agent may have two instances goes on, and one whose agent may not is refused", () => {
+  const check = (instances: string) =>
+    runBash(
+      `state=/nonexistent; base=http://127.0.0.1:1
+curl() { case "$2" in */api/guilds/guild_1/agents) echo '[{"id":"a_1"}]' ;; */api/agents/a_1/instances) echo "$INSTANCES" ;; *) return 22 ;; esac; }
+${["fail", "id_of", "check_instance_limit"].map(readStackFunction).join("\n")}
+(check_instance_limit guild_1 && echo room) 2>&1 || true`,
+      { INSTANCES: instances },
+    );
+  assert.equal(check('{"max_instances": 2, "instances": []}'), "room");
+  assert.equal(check('{"max_instances": 1, "instances": []}'), "preview: the preview agent may have 1 instances, not 2");
+  assert.match(check("{}"), /preview: the preview agent's instances could not be read$/);
+});
+
 test("the rotating connector is seeded first, the held instances before the run history, and the stale connector after every other seed", () => {
   const seeds = readStackFunction("up").match(/^.*\bseed_\w+.*$/gm)?.map((line) => line.trim()) ?? [];
   assert.deepEqual(seeds, [

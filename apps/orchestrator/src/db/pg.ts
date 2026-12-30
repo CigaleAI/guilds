@@ -68,6 +68,22 @@ export async function withTransaction<T>(
   }
 }
 
+/**
+ * What `fn` returns, run in a transaction on `db` of which nothing is kept: a write in it is refused
+ * for whatever the database refuses it for, and leaves nothing.
+ */
+export async function tryInTransaction<T>(
+  db: Queryable,
+  fn: (client: pg.PoolClient) => Promise<T>,
+): Promise<T> {
+  return withTransaction(db, async (client) => {
+    await client.query("SAVEPOINT trial");
+    const result = await fn(client);
+    await client.query("ROLLBACK TO SAVEPOINT trial");
+    return result;
+  });
+}
+
 async function withSavepoint<T>(
   client: pg.PoolClient,
   fn: (client: pg.PoolClient) => Promise<T>,

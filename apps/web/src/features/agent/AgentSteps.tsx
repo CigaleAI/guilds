@@ -46,8 +46,8 @@ export function useSeededDisk() {
   };
 }
 
-/** An existing agent as its machine sees it: its id, and the machine and disk cap it has saved. */
-export type PlacedAgent = { id: string; machineId: string; diskMib: number };
+/** An existing agent: its id, the machine that stores its homes, and the disk cap it has saved. */
+export type PlacedAgent = { id: string; homeMachineId: string; diskMib: number };
 
 type MachineGroupProps = StepProps & {
   machines: ReturnType<typeof useOrgMachines>;
@@ -58,8 +58,9 @@ type MachineGroupProps = StepProps & {
 
 /**
  * The machine the agent goes on, with what its instances add to that machine's memory, then its disk
- * cap, once per instance, against the disk the machine's other agents reserve. An existing agent's
- * own saved cap is not counted among the others on its current machine.
+ * cap, once per instance, against what other agents reserve of the disk its homes are stored on: the
+ * picked machine's for a new agent, and for an existing one, whose homes stay where they are, its
+ * home machine's, less its own saved cap.
  */
 export function MachineGroup({
   form,
@@ -72,9 +73,15 @@ export function MachineGroup({
   onDiskTyped,
 }: MachineGroupProps) {
   const instances = agentInstanceCount(machines.data ?? [], placed?.id);
-  const ownMib = placed && machine?.id === placed.machineId ? placed.diskMib : 0;
-  const disk = machine
-    ? diskBudget(machine, { capMib: Number(form.max_workspace_mib) || 0, ownMib, instances })
+  const storage = placed
+    ? machines.data?.find((candidate) => candidate.id === placed.homeMachineId)
+    : machine;
+  const disk = storage
+    ? diskBudget(storage, {
+        capMib: Number(form.max_workspace_mib) || 0,
+        ownMib: placed?.diskMib ?? 0,
+        instances,
+      })
     : null;
   return (
     <>
@@ -107,7 +114,7 @@ export function MachineGroup({
             }}
             errors={errors}
           />
-          <DiskBudget {...disk} />
+          <DiskBudget {...disk} homeMachine={placed ? (storage?.name ?? null) : null} />
         </Group>
       ) : null}
     </>

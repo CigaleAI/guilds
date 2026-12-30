@@ -118,7 +118,7 @@ async function addSecondInstance(owner: string, ordinal = 2): Promise<InstanceId
   const id = newInstanceId();
   await insertInstance(
     database.pool,
-    { id, agentId: owner, ordinal, machineId: primary.machine_id, machineSlot: primary.machine_slot + (ordinal === 2 ? 5 : 20 + ordinal), state: "ready" },
+    { id, agentId: owner, ordinal, machineId: primary.machine_id, state: "ready" },
     new Date(),
   );
   return id;
@@ -148,7 +148,7 @@ async function runCount(): Promise<number> {
 /** Puts `instead` in place of the next preparation of an instance's home; `prepare` runs the real one. */
 function interceptNextPreparation(instead: (prepare: () => Promise<void>) => Promise<void>): void {
   const original = MountedWorkspace.prototype.prepare;
-  MountedWorkspace.prototype.prepare = function intercepted(this: MountedWorkspace, instanceId: string, browser: boolean) {
+  MountedWorkspace.prototype.prepare = function intercepted(this: MountedWorkspace, instanceId: InstanceId, browser: boolean) {
     MountedWorkspace.prototype.prepare = original;
     return instead(() => original.call(this, instanceId, browser));
   };
@@ -286,7 +286,7 @@ test("a subscription agent's instance whose login check failed is passed over, w
   assert.equal(await claimed(), other, "the primary's failed check passes it over");
   assert.equal(await getOpenBlockingIssue(database.pool, owner), null);
 
-  const claim = generations.claim([{ agentId: owner, instanceId: other, guildId: "guild_logins", machineId: null }], "r_held");
+  const claim = generations.claim([{ agentId: owner, instanceId: other, guildId: "guild_logins" }], "r_held");
   assert.ok(claim);
   assert.equal(await claimed(), owner, "with the eligible one claimed, the first available takes it");
   generations.release(claim);
@@ -488,7 +488,7 @@ test("a candidate removed after the listing is a lost seat, not a missing agent:
 
 test("a claim on an agent that is gone is still 404", { timeout: 60_000 }, async () => {
   const generations = new ActiveGenerations(activeGenerationsDatabase(database.pool), new AdmissionCoordinator(), OPEN_POLICY);
-  const claim = generations.claim([{ agentId: "a_missing", instanceId: "a_missing", guildId: "p_none", machineId: null }], "r_missing");
+  const claim = generations.claim([{ agentId: "a_missing", instanceId: "a_missing", guildId: "p_none" }], "r_missing");
   assert.ok(claim);
   await assert.rejects(generations.revalidate(claim), (error) => error instanceof RunRequestError && error.status === 404);
   assert.equal(claim.state, "released");

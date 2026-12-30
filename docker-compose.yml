@@ -3,7 +3,7 @@
 # builds the OpenSandbox server and agent runtime images; then `docker compose up --detach` builds
 # the orchestrator image and starts it. Only the orchestrator is published: the operator app on
 # loopback, and the MCP server subscription agents' harnesses call their tools on where a sandbox
-# on the Docker bridge reaches it and nothing wider (docs/architecture/deployment.md).
+# reaches it and nothing wider (docs/architecture/deployment.md).
 name: guilds
 
 configs:
@@ -28,7 +28,7 @@ configs:
       path = "/var/lib/opensandbox/opensandbox.db"
 
       [docker]
-      network_mode = "bridge"
+      network_mode = "${SANDBOX_NETWORK:-${COMPOSE_PROJECT_NAME}_sandboxes}"
       host_ip = "host.docker.internal"
       drop_capabilities = ["AUDIT_WRITE", "MKNOD", "NET_ADMIN", "NET_RAW", "SYS_ADMIN", "SYS_MODULE", "SYS_PTRACE", "SYS_TIME", "SYS_TTY_CONFIG"]
       no_new_privileges = true
@@ -55,7 +55,7 @@ services:
     restart: unless-stopped
 
   opensandbox:
-    image: guilds-opensandbox-server:473ff611
+    image: guilds-opensandbox-server:473ff611-4ee635d4
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -65,7 +65,15 @@ services:
     configs:
       - source: opensandbox-config
         target: /etc/opensandbox/config.toml
+    # It uses the sandboxes' network for nothing: a network a service is on is created before the
+    # service starts, and is not pruned while no sandbox runs.
+    networks:
+      - default
+      - sandboxes
     environment:
+      # Compose recreates a service when its environment changes, not when the content of its
+      # config does, so the server starts again on another SANDBOX_NETWORK.
+      SANDBOX_NETWORK: "${SANDBOX_NETWORK:-${COMPOSE_PROJECT_NAME}_sandboxes}"
       OPENSANDBOX_SERVER_API_KEY: "${OPENSANDBOX_API_KEY:?run ./setup.sh first, which writes it into .env}"
       SANDBOX_CONFIG_PATH: /etc/opensandbox/config.toml
     healthcheck:
@@ -135,3 +143,11 @@ services:
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+networks:
+  # The network OpenSandbox starts sandboxes on, `<project>_sandboxes`: containers on it cannot
+  # connect to each other's addresses.
+  sandboxes:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
-import { agentKeys, removeInstanceMutation } from "./agents";
+import { agentKeys, removeInstanceMutation, stopInstanceMutation } from "./agents";
 import { guildKeys } from "./guildKeys";
 import { scheduleKeys } from "./scheduleKeys";
 
@@ -61,5 +61,18 @@ test("a_failed_removal_refreshes_the_same_reads", async () => {
   );
   await assert.rejects(removal.mutate("i_2"));
   assertRemovalRefreshed(client);
+  client.clear();
+});
+
+test("a_stop_posts_to_the_instance_and_reads_the_instances_again", async () => {
+  const sent: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    sent.push(`${init?.method} ${String(input)}`);
+    return new Response(null, { status: 204 });
+  };
+  const client = warmClient();
+  await new MutationObserver(client, stopInstanceMutation(client, "a_1")).mutate("i_2");
+  assert.deepEqual(sent, ["POST /api/agents/a_1/instances/i_2/stop"]);
+  assert.equal(client.getQueryState(agentKeys.agentInstances("a_1"))?.isInvalidated, true);
   client.clear();
 });

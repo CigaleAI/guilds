@@ -101,7 +101,7 @@ export function useAgentHarness(agentId: string) {
   });
 }
 
-/** Checks the agent's machine for a harness's login, waking the machine; the credentials then re-read. */
+/** Checks the agent's home for a harness's login, starting its instance; the credentials then re-read. */
 export function useCheckHarness(agentId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -183,6 +183,21 @@ export function useAddInstance(agentId: string) {
   });
 }
 
+/** Stops one instance: its container goes, its home stays, and its next work starts it again. */
+export function stopInstanceMutation(client: QueryClient, agentId: string) {
+  return {
+    mutationFn: (instanceId: string) =>
+      api<void>(`${instancesPath(agentId)}/${encodeURIComponent(instanceId)}/stop`, { method: "POST" }),
+    onSettled: () =>
+      void client.invalidateQueries({ queryKey: agentKeys.agentInstances(agentId) }),
+  };
+}
+
+export function useStopInstance(agentId: string) {
+  const client = useQueryClient();
+  return useMutation(stopInstanceMutation(client, agentId));
+}
+
 /** Refreshes what an instance's removal changes: the agent's instances, its and its guild's routines, and machines. */
 export function refreshAfterInstanceRemoved(
   client: QueryClient,
@@ -204,7 +219,7 @@ export function removeInstanceMutation(client: QueryClient, ids: AgentActivityId
 }
 
 /**
- * Removes one instance, never the first: its runs stay, its home and slot go. Routines pinned to it
+ * Removes one instance, never the first: its runs stay, its home goes. Routines pinned to it
  * are paused, and the agent's and guild's routines are read again to show it.
  */
 export function useRemoveInstance(agentId: string, guildId: string) {
@@ -301,8 +316,9 @@ export function useCreateMachine(orgId: string) {
 }
 
 /**
- * Renames, resizes, or changes the disk cap of a machine; owners and admins only. A new tier or size
- * restarts the machine once none of its agents is generating.
+ * Renames, resizes, or changes the disk cap of a machine; owners and admins only. A larger size
+ * restarts each running instance on it once it is not generating; a smaller one stops them first, and
+ * is refused while one generates.
  */
 export function useUpdateMachine(orgId: string) {
   const client = useQueryClient();

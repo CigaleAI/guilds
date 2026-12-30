@@ -71,7 +71,7 @@ test("the first extension that supplies a policy or an identity is the one used"
 test("an extension's sandbox provider replaces core's, built from the services it is given", () => {
   const config = { sandboxImage: "agent-runtime:0.4" } as AppConfig;
   const masterKey = Buffer.alloc(32);
-  assert.equal(extensionSandboxes([{ name: "a" }], { db, config, masterKey }), undefined);
+  assert.equal(extensionSandboxes([{ name: "a" }], { db, config, masterKey, installId: "install_1" }), undefined);
   const provider = {} as SandboxProvider;
   const seen: unknown[] = [];
   const supplied = extensionSandboxes(
@@ -80,15 +80,15 @@ test("an extension's sandbox provider replaces core's, built from the services i
       {
         name: "b",
         sandboxes: (services) => {
-          seen.push(services.db, services.config.sandboxImage, services.masterKey);
+          seen.push(services.db, services.config.sandboxImage, services.masterKey, services.installId);
           return provider;
         },
       },
     ],
-    { db, config, masterKey },
+    { db, config, masterKey, installId: "install_1" },
   );
   assert.equal(supplied, provider);
-  assert.deepEqual(seen, [db, "agent-runtime:0.4", masterKey]);
+  assert.deepEqual(seen, [db, "agent-runtime:0.4", masterKey, "install_1"]);
 });
 
 test("the first extension that names a build of the operator app is the one served", () => {

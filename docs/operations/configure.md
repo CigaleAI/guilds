@@ -29,8 +29,8 @@ Compose file names itself:
   `OPENSANDBOX_API_KEY`, `ORCHESTRATOR_PORT`, `ORCHESTRATOR_IMAGE`,
   `SANDBOX_IMAGE`, `AUTH_MODE`, `SENTRY_ENVIRONMENT`,
   `HARNESS_MCP_PORT`, `HARNESS_MCP_PUBLISH`,
-  `HARNESS_MCP_SANDBOX_HOST`, and `HARNESS_MCP_URL`. A value exported
-  in the shell wins over `.env`.
+  `HARNESS_MCP_SANDBOX_HOST`, `HARNESS_MCP_URL`, and
+  `SANDBOX_NETWORK`. A value exported in the shell wins over `.env`.
 
 A variable exported in the shell and not named in the Compose file
 does not reach the container.
@@ -42,20 +42,21 @@ does not reach the container.
 
 | Variable | Value |
 |---|---|
-| `STATE_ROOT` | An absolute path on this host. The stack keeps its state under it. A relative path is refused, because the sandbox server mounts each machine's directory by this path. The path is on a Unix filesystem: PostgreSQL and the machines need ownership, permissions, and links under it. `./setup.sh` tries them from a container and refuses a path where one fails |
+| `STATE_ROOT` | An absolute path on this host. The stack keeps its state under it. A relative path is refused, because the sandbox server mounts each home by this path. The path is on a Unix filesystem: PostgreSQL and the machines need ownership, permissions, and links under it. `./setup.sh` tries them from a container and refuses a path where one fails |
 | `SECRETS_MASTER_KEY` | 32 random bytes, as hex, base64, or base64url (`./setup.sh` writes hex). It encrypts every stored credential: connector logins, model keys, platform keys, and secrets. `.env` holds its only copy. A lost key loses them all. The server refuses to start without it, and refuses the all-zero key unless `ALLOW_ZERO_MASTER_KEY=1` ([Development](#development)) |
 | `POSTGRES_PASSWORD` | The database password. Generated |
-| `OPENSANDBOX_API_KEY` | The key the server and the sandbox server share. Generated |
+| `OPENSANDBOX_API_KEY` | The key the server and the sandbox server share. Each instance's command daemon token is derived from it, so after it changes, an instance's container is replaced when its next work starts. Generated |
 
 ## Images
 
 | Variable | Default | Role |
 |---|---|---|
 | `ORCHESTRATOR_IMAGE` | `guilds-orchestrator:local` | The orchestrator image the stack runs. `docker compose up --build` builds it from the checkout under this tag |
-| `SANDBOX_IMAGE` | `agent-runtime:0.4` | The image every machine runs. `./setup.sh` builds `agent-runtime:0.4` from `runtime/` |
+| `SANDBOX_IMAGE` | `agent-runtime:0.4` | The image every agent instance runs. `./setup.sh` builds `agent-runtime:0.4` from `runtime/` |
 
-The OpenSandbox server runs `guilds-opensandbox-server:473ff611`,
-which `./setup.sh` builds from the pinned commit.
+The OpenSandbox server runs the `guilds-opensandbox-server` image
+`docker-compose.yml` names, which `./setup.sh` builds from the pinned
+commit and this repository's patch.
 
 ## Integrations
 
@@ -109,6 +110,17 @@ its own keys under **Settings**, **Model keys**
 | `OPERATOR_EMAIL` | | Your own email. Boot gives it to the box's first user. Required by `trusted-header` |
 | `ADAPTER_PROXY_URL` | empty | A forward proxy for the HTTP calls of connector adapters, remote MCP servers, and the GitHub App. Empty, they go direct |
 
+## The sandboxes' network
+
+| Variable | Default | Role |
+|---|---|---|
+| `SANDBOX_NETWORK` | `<Compose project>_sandboxes`, `guilds_sandboxes` on a box | The Docker network OpenSandbox starts agents' containers on. On the default one, which the Compose file defines, they cannot connect to each other's addresses ([Deployment](../architecture/deployment.md#the-sandboxes-network)). Another value names a network that exists, in lowercase: `bridge` is Docker's default bridge, where they can |
+
+A change takes effect at the next `docker compose up`, which starts the
+sandbox server again. An instance's running container stays on the
+network it was created on until it stops
+([Maintain](maintain.md#move-running-instances-to-another-network)).
+
 ## Reaching the MCP server from a sandbox
 
 A subscription agent's harness calls its Guilds tools on the
@@ -120,7 +132,7 @@ operator app ([Deployment](../architecture/deployment.md#the-mcp-listener)).
 | `HARNESS_MCP_PORT` | `8090` | The port the listener listens on, and the Compose file publishes it on |
 | `HARNESS_MCP_HOST` | `127.0.0.1` | The address the listener binds. The Compose file sets `0.0.0.0` inside the container, and `HARNESS_MCP_PUBLISH` bounds who reaches it |
 | `HARNESS_MCP_PUBLISH` | `127.0.0.1` | The host address the Compose file publishes the port on. `./setup.sh` writes it for the Docker engine it finds: `127.0.0.1` on Docker Desktop, the default bridge's gateway (`172.17.0.1` unless the daemon sets another) on a Linux engine |
-| `HARNESS_MCP_SANDBOX_HOST` | `host.docker.internal` | The host a sandbox reaches the published port by. `./setup.sh` writes `host.docker.internal` on Docker Desktop and the bridge's gateway on a Linux engine |
+| `HARNESS_MCP_SANDBOX_HOST` | `host.docker.internal` | The host a sandbox reaches the published port by. `./setup.sh` writes `host.docker.internal` on Docker Desktop and the default bridge's gateway on a Linux engine |
 | `HARNESS_MCP_URL` | `http://<HARNESS_MCP_SANDBOX_HOST>:<HARNESS_MCP_PORT>` | The URL a sandbox is given, without a trailing slash; each agent's path, `/mcp/<agent id>`, follows it. An `http` or `https` URL with no credentials, query, or fragment, or the box does not start. Set it where a sandbox reaches the listener another way, such as through a network of the deployment's own. Outside Compose its default is `http://host.docker.internal:<HARNESS_MCP_PORT>` |
 
 `./setup.sh` writes `HARNESS_MCP_PUBLISH` and `HARNESS_MCP_SANDBOX_HOST`
@@ -140,7 +152,7 @@ box from another computer, and where that callback is registered.
 | Variable | Default | Role |
 |---|---|---|
 | `MAX_CONCURRENT_GENERATIONS` | `0` | Generations running at once across the whole box. `0` is no ceiling. Each organisation's own cap applies under it |
-| `MAX_INSTANCES_PER_AGENT` | `1` | Instances one agent may have, from 1 to 8. Each instance has its own home and machine slot and generates one run at a time. An extension's policy sets its own cap instead |
+| `MAX_INSTANCES_PER_AGENT` | `1` | Instances one agent may have, from 1 to 8. Each instance has its own container and home and generates one run at a time. An extension's policy sets its own cap instead |
 | `HARNESSES_OFF` | empty | Coding harnesses the box turns off, separated by commas or spaces: `claude-code`, `codex`, `cursor`, `antigravity`. They stay in the runtime image, but Settings does not offer them, the API refuses them as a new pick, and a run of an agent still on one fails at start. An unknown name stops the box from starting ([Harnesses](../concepts/coding/harnesses.md#turning-a-harness-off)) |
 | `WORKSPACE_MAX_MIB` | `10240` | The host-wide cap on one agent's home, in MiB. An agent's own `max_workspace_mib` takes effect only below it ([Agent home](../concepts/agent-home.md)) |
 | `CODE_RESULT_MAX_BYTES` | `8192` | The cap on what the code helper returns from the agent's machine, in bytes. A value under `1024` falls back to the default |

@@ -2,7 +2,7 @@ import { writeBinding } from "../access/bindings.js";
 import { addAgent } from "../agents/service.js";
 import { addInstance, setInstanceState } from "../db/instances.js";
 import { writeAgentTask } from "../artifacts/task.js";
-import { validateAgentConfig } from "../agents/validation.js";
+import { validateAgentConfig, validateAgentConfigToStore } from "../agents/validation.js";
 import { operatorActor } from "../artifacts/actors.js";
 import { createCollection } from "../artifacts/collections.js";
 import { ArtifactError } from "../artifacts/errors.js";
@@ -198,7 +198,7 @@ async function createAgent(skeleton: Skeleton, role: RecipeRole, recipe: RecipeD
     guildId: skeleton.guildId,
     name: skeleton.names.get(role.role) ?? role.name_suggestion,
     // The guild has none of the role's repositories yet: each reaches the agent when its checklist step passes.
-    config: validateAgentConfig({ ...role.config, repositories: [], read_only_repositories: [] }),
+    config: validateAgentConfigToStore({ ...role.config, repositories: [], read_only_repositories: [] }),
     focus: role.focus,
     wakeTriggers: role.wake_triggers,
     avatarShape: role.avatar_shape,
@@ -210,6 +210,7 @@ async function createAgent(skeleton: Skeleton, role: RecipeRole, recipe: RecipeD
       agent,
       task: withTrailingNewline(rewriteRolesToNames(roleTaskText(role, recipe), skeleton.names)),
       placement: {
+        placedBy: skeleton.source.user.id,
         machineId: skeleton.machineId,
         executionTarget: skeleton.executionTarget,
         maxAgentsPerMachine: skeleton.maxAgentsPerMachine,
@@ -224,7 +225,7 @@ async function createAgent(skeleton: Skeleton, role: RecipeRole, recipe: RecipeD
 }
 
 /**
- * Gives a new agent the instances its role asks for beyond the first, each `ready` in a slot of
+ * Gives a new agent the instances its role asks for beyond the first, each `ready` on
  * the agent's machine. A new agent has no runs: each home is made when its first run starts.
  * Undoing the apply deletes the agent, and its instances with it.
  */
@@ -235,7 +236,7 @@ async function addRoleInstances(skeleton: Skeleton, agentId: string, count: numb
   const { limits } = await skeleton.apply.policy.standing(skeleton.orgId);
   const caps = {
     maxInstancesPerAgent: instancesPerAgent(limits),
-    maxPerMachine: skeleton.maxAgentsPerMachine ?? undefined,
+    maxPerMachine: skeleton.maxAgentsPerMachine,
   };
   for (let ordinal = 2; ordinal <= count; ordinal += 1) {
     const result = await addInstance(skeleton.apply.db, { agentId, ordinal, caps }, skeleton.now);

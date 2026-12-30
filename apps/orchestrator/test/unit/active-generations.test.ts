@@ -15,20 +15,18 @@ import { endsNow } from "../helpers/event.js";
 import { agentRow } from "../helpers/generation.js";
 
 // Phase 2 of agent instances: the claim protocol, holds, and the lifecycle lock that generations
-// and maintenance share. Two instances of agent a_1 sit on mach_1.
+// and maintenance share. Agent a_1 has two instances.
 
 const PRIMARY: InstanceRef = {
   agentId: "a_1",
   instanceId: "a_1",
   guildId: "guild_1",
-  machineId: "mach_1",
 };
 const SECOND: InstanceRef = { ...PRIMARY, instanceId: "ai_2" };
 const OTHER: InstanceRef = {
   agentId: "a_2",
   instanceId: "a_2",
   guildId: "guild_1",
-  machineId: "mach_2",
 };
 
 type Pause = (step: string) => Promise<void>;
@@ -49,7 +47,6 @@ function database(
         id: seat.agentId,
         instance_id: asInstanceId(seat.instanceId),
         instance_state: (options.state ?? "ready") as AgentRow["instance_state"],
-        machine_id: seat.machineId!,
         guild_id: seat.guildId,
         org_id: "org_1",
       });
@@ -102,8 +99,8 @@ test("two instances of one agent generate at once and end in either order with e
     ["r_2", "r_1"],
   ] as const) {
     const { active, admission } = generations({ max: 2 });
-    assert.equal(await active.start("r_1", "a_1", "a_1"), "mach_1");
-    assert.equal(await active.start("r_2", "a_1", "ai_2"), "mach_1");
+    await active.start("r_1", "a_1", "a_1");
+    await active.start("r_2", "a_1", "ai_2");
     assert.equal(admission.orgCount("org_1"), 2);
     assert.deepEqual([active.instanceOf("r_1"), active.instanceOf("r_2")], ["a_1", "ai_2"]);
     assert.deepEqual([active.orgOf("r_1"), active.orgOf("r_2")], ["org_1", "org_1"]);
@@ -114,10 +111,10 @@ test("two instances of one agent generate at once and end in either order with e
     );
     active.end(order[0]);
     assert.equal(admission.orgCount("org_1"), 1);
-    assert.ok(active.isMachineBusy("mach_1"), "the other instance keeps the machine busy");
+    assert.ok(active.isInstanceClaimed(order[1] === "r_1" ? "a_1" : "ai_2"), "the other instance stays claimed");
     active.end(order[1]);
     assert.equal(admission.orgCount("org_1"), 0);
-    assert.ok(!active.isMachineBusy("mach_1"));
+    assert.ok(!active.isInstanceClaimed("a_1") && !active.isInstanceClaimed("ai_2"));
     assert.ok(!active.isAgentBusy("a_1"));
   }
 });

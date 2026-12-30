@@ -1,26 +1,20 @@
-import { asAgentId, isInstanceId, type InstanceId } from "../lib/instance-ids.js";
+import { asAgentId, isInstanceId } from "../lib/instance-ids.js";
 import type { CleanupTarget } from "../db/machine-cleanup.js";
 import type { WorkspaceDir } from "../lib/agent-file.js";
 import { MountedWorkspace, sameWorker, type WorkerCleanup, type MachineWorkspace } from "../sandbox/workspace.js";
 import path from "node:path";
 import { AgentValidationError, validateAgentConfig } from "../agents/validation.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
-import { setMachineHarnesses } from "../db/machines.js";
-import { finishAgentMove, listAgentMoves, listInstances } from "../db/instances.js";
+import { listMachineInstances, setMachineHarnesses } from "../db/machines.js";
+import { listInstances, type InstanceRow } from "../db/instances.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import type { AgentConfig } from "../db/schema/index.js";
-import { moveAgent, type AgentMoveLimits } from "../machines/placement.js";
+import { assignMachine, type MachineAssignmentLimits } from "../machines/placement.js";
 import { errorMessage, errorName, writeLog } from "../observability/log.js";
-import {
-  BROWSER_PROFILE,
-  machineSpec,
-  type AgentSeat,
-  type MachineSpec,
-  type StopProof,
-} from "../sandbox/index.js";
+import { BROWSER_PROFILE, type AgentSeat } from "../sandbox/index.js";
+import type { ContainerListing, ContainerRemoval, RuntimeContainer, RuntimeKey, RuntimeSpec, StartedRuntime } from "../sandbox/runtime.js";
 import { SandboxError, type SandboxHandle } from "../sandbox/sdk.js";
-import type { ActiveGenerations } from "./active-generations.js";
-import { AgentMoves } from "./agent-moves.js";
+import type { ActiveGenerations, InstanceRef } from "./active-generations.js";
 import {
   AgentGoneError,
   logOperationFailure,
@@ -28,35 +22,67 @@ import {
   SandboxStoppedError,
   type OperationFailure,
 } from "./errors.js";
-import { IdleTimers } from "./idle.js";
 import { InstanceCleanup } from "./instance-cleanup.js";
+import { MachinePools, type PoolMachine } from "./machine-pools.js";
+import type { InstanceRuntimes } from "./runtimes.js";
 
 /**
- * The machines agents run on: one container per machine, every agent's commands in its own home
- * there, and each agent's browser and terminal on the ports of its slot.
+ * The containers agents run in: one per running instance, in the pool of its machine, with its
+ * home alone mounted and its browser and terminal inside.
  */
 export type GenerationSandboxes = {
   /** Remote workers own their filesystem. A missing workspace is a refusal. */
   workspace?(machineId: string): Promise<MachineWorkspace>;
   cleanup?: WorkerCleanup;
-  /** The machine's running container, created when there is none or replaced when its size changed. */
-  ensure(machine: MachineSpec): Promise<SandboxHandle>;
-  connectRunning(machineId: string): Promise<SandboxHandle | null>;
-  /** The harness CLIs the machine's container carries, read when the provider created it. */
+  /**
+   * The instance's running container, with the creation and the machine it is labelled with: the
+   * one that holds the instance's identity when it fits `spec`, else a new one labelled
+   * `creation`, made once the other is gone. No container had `creation` before the call, and a
+   * call makes one container of it at most. Never a second container of the instance: it throws
+   * when what holds the identity is unknown.
+   */
+  ensure(spec: RuntimeSpec, creation: string): Promise<StartedRuntime>;
+  /**
+   * Whether the instance's running container is the one `spec` would create: its size, its
+   * browser, the image and the provider's own settings, and its pool's size unless it was left in
+   * the pool of another machine. False when it has none.
+   */
+  fits(spec: RuntimeSpec): Promise<boolean>;
+  /**
+   * The instance's running container, with the creation and the machine it is labelled with; null
+   * when it has none, its host gone for good included. The container connected to is the one of
+   * that creation: one that took its place meanwhile is not answered with. A start uses the
+   * container again through this call alone.
+   */
+  connectRunning(key: RuntimeKey): Promise<StartedRuntime | null>;
+  /**
+   * Removes the instance's container and returns once it is gone, which one on a host that is gone
+   * for good already is. Throws when one stays, or when its host cannot be reached now.
+   */
+  destroy(key: RuntimeKey): Promise<void>;
+  /**
+   * This install's containers and those that name no install, in any state, and the machines whose
+   * host could not be read. Another install's containers are never listed. One may be missing: that
+   * a container is gone is read from `listInstanceContainers` alone.
+   */
+  listContainers(): Promise<ContainerListing>;
+  /**
+   * The instance's containers, in any state, as its host has them now; none when the host is gone
+   * for good. Throws when the host cannot be reached now, or when one is another install's.
+   */
+  listInstanceContainers(key: RuntimeKey): Promise<RuntimeContainer[]>;
+  /**
+   * Removes one listed container and returns once it is no longer listed; throws when it stays. A
+   * container that took its sandbox id since is another one: it stays, and `replaced` says so.
+   */
+  removeContainer(container: RuntimeContainer): Promise<ContainerRemoval>;
+  /** The harness CLIs the machine's containers carry, read when the provider last created one. */
   harnessesOf?(machineId: string): string[] | null;
-  destroy(machineId: string): Promise<void>;
-  listRunningMachineIds(): Promise<Iterable<string>>;
   /**
    * Starts the agent's display, Chrome, noVNC, and DevTools relay when they are not up, and waits
    * until they answer.
    */
   startBrowser(sandbox: SandboxHandle, seat: AgentSeat): Promise<void>;
-  stopBrowser(sandbox: SandboxHandle, seat: AgentSeat): Promise<void>;
-  /**
-   * Stops the agent's browser and terminal and removes its runtime files; throws when the stop
-   * did not go through, and returns whether the runtime proved that no process of it survives.
-   */
-  purgeAgent(sandbox: SandboxHandle, seat: AgentSeat): Promise<StopProof>;
   novncTarget(sandbox: SandboxHandle, seat: AgentSeat): Promise<[string, Record<string, string>]>;
   /** The upstream base and headers of the agent's DevTools relay, which forwards to its Chrome. */
   cdpTarget(sandbox: SandboxHandle, seat: AgentSeat): Promise<[string, Record<string, string>]>;
@@ -70,40 +96,32 @@ export type GenerationSandboxes = {
   } | null>;
 };
 
-/** The machine an agent row sits on, as its container runs it. */
-export function agentMachine(agent: AgentRow): MachineSpec {
-  return machineSpec({
-    id: agent.machine_id,
-    org_id: agent.org_id,
-    box: agent.machine_box,
-    // A numeric column reads as text.
-    cpu: agent.machine_cpu === null ? null : Number(agent.machine_cpu),
-    memory_mib: agent.machine_memory_mib,
-  });
-}
-
-/** One instance's place on its agent's machine. */
-export type InstanceSeat = Pick<AgentSeat, "instanceId" | "slot">;
-
-/** An agent row's seat on its machine. */
+/** The seat of the instance `agent` was loaded as. */
 export function agentSeat(agent: AgentRow): AgentSeat {
   return {
     agentId: asAgentId(agent.id),
     instanceId: agent.instance_id,
     machineId: agent.machine_id,
-    slot: agent.machine_slot,
     browserLanguage: agent.config.browser_language,
   };
 }
+
+/** An instance, as the agent's row it was loaded as, and its running container. */
+export type WokenInstance = { agent: AgentRow; sandbox: SandboxHandle };
+
+/** An instance's seat, and the machine under whose directory its home is stored. */
+export type InstanceHome = AgentSeat & { homeMachineId: string };
+
+/** An instance as its home is found by. */
+export type StoredHome = Pick<InstanceRow, "id" | "home_machine_id">;
 
 /** The db/ functions the machines read agents and keep their state through. */
 export type AgentMachinesDatabase = {
   getAgent: BoundQuery<typeof getAgent>;
   setMachineHarnesses: BoundQuery<typeof setMachineHarnesses>;
-  moveAgent: BoundQuery<typeof moveAgent>;
+  assignMachine: BoundQuery<typeof assignMachine>;
   listInstances: BoundQuery<typeof listInstances>;
-  listAgentMoves: BoundQuery<typeof listAgentMoves>;
-  finishAgentMove: BoundQuery<typeof finishAgentMove>;
+  listMachineInstances: BoundQuery<typeof listMachineInstances>;
 };
 
 /** The db/ functions the machines read agents and keep their state through, on `db`. */
@@ -111,10 +129,9 @@ export function agentMachinesDatabase(db: Queryable): AgentMachinesDatabase {
   return {
     getAgent: bindQuery(db, getAgent),
     setMachineHarnesses: bindQuery(db, setMachineHarnesses),
-    moveAgent: bindQuery(db, moveAgent),
+    assignMachine: bindQuery(db, assignMachine),
     listInstances: bindQuery(db, listInstances),
-    listAgentMoves: bindQuery(db, listAgentMoves),
-    finishAgentMove: bindQuery(db, finishAgentMove),
+    listMachineInstances: bindQuery(db, listMachineInstances),
   };
 }
 
@@ -125,214 +142,87 @@ export type AgentMachinesServices = {
   /** Where machine directories are kept when the provider names no host for a machine. */
   workspaceRoot: string;
   generations: ActiveGenerations;
+  /** The containers the instances run in. */
+  runtimes: InstanceRuntimes;
 };
 
 /**
- * The machines the agents of one loop run on: each machine's container, woken for work and
- * stopped after an idle timeout, and each agent's Chrome and terminal on it.
+ * The machines the agents of one loop run on: the homes stored on them, each instance's container
+ * woken for work or a view, and the Chrome and terminal in it.
  */
 export class AgentMachines {
   readonly db: AgentMachinesDatabase;
   readonly sandboxes: GenerationSandboxes;
   readonly workspaceRoot: string;
   private readonly generations: ActiveGenerations;
-  /** Each running machine's idle stop, by machine id. */
-  readonly idle: IdleTimers;
-  /** Each running Chrome's idle stop, by instance id (a primary's is its agent's id). */
-  readonly browserIdle: IdleTimers;
-  /** The agent of each instance whose Chrome idle stop is armed. */
-  private readonly browserAgents = new Map<string, string>();
-  /** The machine of each agent whose Browser or CLI view started or had input, until it moves or goes. */
-  private readonly touched = new Map<string, string>();
+  private readonly runtimes: InstanceRuntimes;
+  /** Instances whose Chrome started for the generation under way. */
+  private readonly browsing = new Set<string>();
   /** Operators' open terminal and browser connections, by instance, closed when it goes. */
   private readonly connections = new Map<string, Set<() => void>>();
-  /** Machines whose tier or size changed while an agent on them generated. */
-  readonly stale = new Set<string>();
   /** The harness list each machine's row was last given. */
   private readonly harnessReports = new Map<string, string>();
-  private readonly moves: AgentMoves;
   private readonly cleanup: InstanceCleanup;
+  private readonly pools: MachinePools;
 
-  constructor(services: AgentMachinesServices, idleTimeoutMs: number) {
+  constructor(services: AgentMachinesServices) {
     this.db = services.db;
     this.sandboxes = services.sandboxes;
     this.workspaceRoot = services.workspaceRoot;
     this.generations = services.generations;
-    this.idle = new IdleTimers(idleTimeoutMs);
-    this.browserIdle = new IdleTimers(idleTimeoutMs);
-    this.cleanup = new InstanceCleanup({ sandboxes: this.sandboxes, machines: this });
-    this.moves = new AgentMoves({ db: this.db, machines: this, cleanup: this.cleanup, generations: this.generations });
-  }
-
-  /** Cancels every idle stop, as the loop closes. */
-  cancelTimers(): void {
-    for (const machineId of this.idle.keys()) {
-      this.cancelIdle(machineId);
-    }
-    for (const instanceId of this.browserIdle.keys()) {
-      this.cancelBrowserIdle(instanceId);
-    }
-  }
-
-  /** Arms the idle stop of every running machine no agent generates on, as the loop starts. */
-  async armIdleForRunning(): Promise<void> {
-    for (const machineId of await this.sandboxes.listRunningMachineIds()) {
-      if (!this.generations.isMachineBusy(machineId)) {
-        this.armIdle(machineId);
-      }
-    }
+    this.runtimes = services.runtimes;
+    this.cleanup = new InstanceCleanup({ runtimes: this.runtimes, machines: this });
+    this.pools = new MachinePools(services);
   }
 
   /**
-   * A machine no agent generates on any more: it goes when it changed meanwhile, and otherwise
-   * counts down to its idle stop.
+   * The container a generation of the instance `agent` was loaded as runs in, at the instance's
+   * current size. Like every start of a container, it takes the agent's lifecycle lock shared and
+   * reads the instance under it, so none starts on a home that a deletion, a removal or a login
+   * copy is at work on.
    */
-  releaseMachine(machineId: string): void {
-    if (this.stale.has(machineId)) {
-      void this.machineChanged(machineId);
-    } else {
-      this.armIdle(machineId);
-    }
+  async sandboxForGeneration({ id: agentId, instance_id: instanceId }: AgentRow): Promise<SandboxHandle> {
+    return this.generations.withLifecycle(agentId, "shared", async () => {
+      const agent = await this.generations.runnableAgent(agentId, instanceId);
+      const sandbox = await this.runtimes.start(agent);
+      this.reportHarnesses(agent.machine_id);
+      return sandbox;
+    });
   }
 
   /**
-   * The container a generation of the agent runs in: the machine's running one while another
-   * agent there generates, even when the machine was resized, and otherwise one ensured at the
-   * machine's current size.
+   * The container of the instance `agent` was loaded as, as the last reconciliation left it; null
+   * when it is stopped, or on a host that pass could not read.
    */
-  async sandboxForGeneration(agent: AgentRow): Promise<SandboxHandle> {
-    const machine = agentMachine(agent);
-    const shared = this.generations.isMachineBusy(machine.id, agent.instance_id)
-      ? await this.sandboxes.connectRunning(machine.id)
-      : null;
-    let sandbox = shared;
-    if (sandbox === null) {
-      sandbox = await this.sandboxes.ensure(machine);
-      this.stale.delete(machine.id);
-    }
-    this.reportHarnesses(machine.id);
-    return sandbox;
+  async runningSandbox(agent: AgentRow): Promise<SandboxHandle | null> {
+    return this.runtimes.isUnread(agent.home_machine_id) ? null : this.runtimes.connect(agent);
   }
 
-  /** Keeps the agent's Chrome up for a browser call: its idle stop restarts, or it starts. */
+  /** Starts the agent's Chrome for a browser call, once a generation. */
   async ensureRunBrowser(agent: AgentRow, sandbox: SandboxHandle): Promise<void> {
-    if (this.browserIdle.has(agent.instance_id)) {
-      this.armBrowserIdle(agent.instance_id, agent.id);
-      return;
+    if (!this.browsing.has(agent.instance_id)) {
+      await this.startAgentBrowser(agent, sandbox);
+      this.browsing.add(agent.instance_id);
     }
-    await this.startAgentBrowser(agent, sandbox);
   }
 
-  cancelIdle(machineId: string): void {
-    this.idle.cancel(machineId);
-  }
-
-  /** Arms a machine's idle stop: its container goes after the idle timeout without work or input. */
-  armIdle(machineId: string): void {
-    this.idle.arm(machineId, async () =>
-      this.generations.isMachineBusy(machineId) ? null : this.destroyContainer(machineId, "sandbox.idle.stop"),
-    );
+  /** An instance whose generation ended, as `InstanceRuntimes.release` takes it. */
+  releaseInstance(seat: Pick<InstanceRef, "agentId" | "instanceId">): void {
+    this.browsing.delete(seat.instanceId);
+    this.runtimes.release(seat.agentId, seat.instanceId);
   }
 
   /**
-   * Destroys the machine's container, which then no longer runs at a stale size; returns the
-   * failure of a destroy that did not go through, logged as `operation`.
-   */
-  private async destroyContainer(machineId: string, operation: string): Promise<OperationFailure | null> {
-    try {
-      await this.sandboxes.destroy(machineId);
-    } catch (error) {
-      return { message: "sandbox destroy failed", fields: { machine_id: machineId, operation }, error };
-    }
-    this.stale.delete(machineId);
-    return null;
-  }
-
-  /** Cancels the Chrome idle stop of one instance; a primary's instance id is its agent's id. */
-  cancelBrowserIdle(instanceId: string): void {
-    this.browserIdle.cancel(instanceId);
-    this.browserAgents.delete(instanceId);
-  }
-
-  /** Cancels the Chrome idle stop of every instance of the agent. */
-  cancelAgentBrowserIdles(agentId: string): void {
-    for (const instanceId of this.agentBrowserInstances(agentId)) {
-      this.cancelBrowserIdle(instanceId);
-    }
-  }
-
-  /** The agent's primary and every instance of it whose Chrome idle stop is armed. */
-  private agentBrowserInstances(agentId: string): string[] {
-    const armed = [...this.browserAgents].filter(([, owner]) => owner === agentId).map(([instanceId]) => instanceId);
-    return [...new Set([agentId, ...armed])];
-  }
-
-  /**
-   * Arms an instance's Chrome idle stop: it stops after the idle timeout without a browser call
-   * or input. Each instance has its own timer and its own Chrome. The stop takes the agent's
-   * exclusive lifecycle lock, so it never runs across a start, an add, a removal or a move.
-   */
-  armBrowserIdle(instanceId: string, agentId: string = instanceId): void {
-    this.browserAgents.set(instanceId, agentId);
-    this.browserIdle.arm(instanceId, (armed) =>
-      this.generations.withLifecycle(agentId, "exclusive", () => this.stopIdleBrowserLocked(agentId, instanceId, armed)),
-    );
-  }
-
-  /**
-   * The idle stop of one instance's Chrome, under the agent's lifecycle lock. An arming that went
-   * stale while the stop waited for the lock, by input or a browser call, stops nothing. An
-   * instance that generates keeps its Chrome, its idle stop armed again.
-   */
-  private async stopIdleBrowserLocked(agentId: string, instanceId: string, armed: AbortSignal): Promise<OperationFailure | null> {
-    if (armed.aborted) {
-      return null;
-    }
-    if (this.generations.isInstanceBusy({ agentId, instanceId })) {
-      this.armBrowserIdle(instanceId, agentId);
-      return null;
-    }
-    return this.stopBrowserLocked(agentId, instanceId);
-  }
-
-  /**
-   * Stops the Chrome of one `ready` instance of the agent when its machine runs; the caller holds
-   * the agent's lifecycle lock. Its profile and logins stay in its home. Returns the failure of a
-   * stop that did not go through.
-   */
-  private async stopBrowserLocked(agentId: string, instanceId: string): Promise<OperationFailure | null> {
-    this.cancelBrowserIdle(instanceId);
-    const agent = isInstanceId(instanceId) ? await this.db.getAgent(agentId, instanceId) : null;
-    if (agent === null || agent.instance_state !== "ready") {
-      return null;
-    }
-    try {
-      const sandbox = await this.sandboxes.connectRunning(agent.machine_id);
-      if (sandbox !== null) {
-        await this.sandboxes.stopBrowser(sandbox, agentSeat(agent));
-      }
-      return null;
-    } catch (error) {
-      return {
-        message: "browser stop failed",
-        fields: { agent_id: agentId, instance_id: instanceId, operation: "browser.stop" },
-        error,
-      };
-    }
-  }
-
-  /**
-   * A machine's tier or size changed: an idle container goes now, a busy one once the last
-   * generation on it ends. The next work on the machine starts a container of the new size. A
-   * container that fails to go is logged and replaced when the machine is next ensured.
+   * A machine's size changed: its idle instances whose container no longer fits stop now, a busy
+   * one once its generation ends. Each starts again in the pool of the new size.
    */
   async machineChanged(machineId: string): Promise<void> {
-    this.stale.add(machineId);
-    if (this.generations.isMachineBusy(machineId)) {
-      return;
-    }
-    this.cancelIdle(machineId);
-    logOperationFailure(await this.destroyContainer(machineId, "sandbox.refresh"));
+    await this.runtimes.replace({ machineId });
+  }
+
+  /** Runs `work` with the machine's pool empty and starts in it waiting, as `MachinePools.withEmptyPool` does. */
+  async withEmptyPool<T>(machine: PoolMachine, work: (heldAgents: ReadonlySet<string>) => Promise<T>): Promise<T> {
+    return this.pools.withEmptyPool(machine, work);
   }
 
   /** Capture the worker before a machine or its placement disappears. */
@@ -349,52 +239,43 @@ export class AgentMachines {
   /** Never resolve a deleted machine by its former organisation's current placement. */
   async deleteMachine(target: CleanupTarget): Promise<void> {
     const { machineId } = target;
-    this.cancelIdle(machineId);
-    this.stale.delete(machineId);
     if (this.sandboxes.cleanup) return this.sandboxes.cleanup.destroy(target);
     const workspace = new MountedWorkspace(this.workspaceRoot, machineId);
     if (this.sandboxes.workspace || this.sandboxes.machineHost || !sameWorker(workspace.identity, target)) {
       throw new SandboxError("cleanup target changed");
     }
-    await this.sandboxes.destroy(machineId);
     await workspace.removeMachine();
   }
 
   /**
-   * The agent's browser settings changed: its Chrome stops, and the next browser call or Browser
-   * tab starts it again with them. Other agents on the machine keep theirs. The stops take the
-   * agent's exclusive lifecycle lock, as an idle stop does.
+   * The agent's config changed: its idle instances whose container no longer fits it stop now, a
+   * busy one once its generation ends. Each starts again as the config describes.
    */
-  async agentBrowserChanged(agentId: string): Promise<void> {
-    await this.generations.withLifecycle(agentId, "exclusive", async () => {
-      for (const instanceId of this.agentBrowserInstances(agentId)) {
-        logOperationFailure(await this.stopBrowserLocked(agentId, instanceId));
-      }
-    });
+  async agentChanged(agentId: string): Promise<void> {
+    await this.runtimes.replace({ agentId });
   }
 
   /**
    * The Chrome of one instance of the agent, its primary by default, for the Browser tab: its
-   * machine woken, its display and noVNC up. A named instance must be the agent's and `ready`.
+   * container running, its display and noVNC up. A named instance must be the agent's and `ready`.
    */
   async ensureBrowser(agentId: string, instanceId?: string): Promise<unknown> {
     // A browser start takes the agent's lifecycle lock shared, so it never starts on a profile
     // that an add, a removal, a login copy, or a move replaces. The seat is read under the lock
-    // too: one read before it could name an instance removed, or a slot moved, while it waited.
+    // too: one read before it could name an instance removed while it waited.
     return this.generations.withLifecycle(agentId, "shared", async () => {
       const agent = await this.generations.runnableAgent(agentId, instanceId);
       if (!this.validConfig(agent).browser) {
         throw new RunRequestError(409, "browser is not enabled");
       }
       const sandbox = await this.wakeAgent(agent);
-      this.touched.set(agentId, agent.machine_id);
       await this.startAgentBrowser(agent, sandbox);
       return sandbox;
     });
   }
 
-  /** Starts the agent's Chrome on its machine and arms its idle stop. */
-  async startAgentBrowser(agent: AgentRow, sandbox: SandboxHandle): Promise<void> {
+  /** Starts the agent's Chrome in its container. */
+  private async startAgentBrowser(agent: AgentRow, sandbox: SandboxHandle): Promise<void> {
     try {
       await this.sandboxes.startBrowser(sandbox, agentSeat(agent));
     } catch (error) {
@@ -403,14 +284,13 @@ export class AgentMachines {
       }
       throw error;
     }
-    this.armBrowserIdle(agent.instance_id, agent.id);
   }
 
   /** The noVNC target of the instance's Chrome, its seat and container read under the shared lifecycle lock. */
   async browserProxyTarget(agentId: string, instanceId?: string): Promise<ProxyTarget> {
     return this.generations.withLifecycle(agentId, "shared", async () => {
       const agent = await this.generations.runnableAgent(agentId, instanceId);
-      const sandbox = await this.sandboxes.connectRunning(agent.machine_id);
+      const sandbox = await this.runtimes.connect(agent);
       if (sandbox === null) {
         throw new RunRequestError(503, "sandbox is not running");
       }
@@ -422,14 +302,11 @@ export class AgentMachines {
     });
   }
 
-  /** Wakes the agent's machine and starts the terminal of one instance, its primary by default, in its home. */
+  /** Starts one instance of the agent, its primary by default, and the terminal in its home. */
   async ensureCli(agentId: string, instanceId?: string): Promise<unknown> {
     // A CLI start takes the agent's lifecycle lock shared, like a browser start: never in a home
     // that an add, a removal, a login copy, or a move replaces, and never on a seat read before it.
-    return this.generations.withLifecycle(agentId, "shared", async () => {
-      const agent = await this.generations.runnableAgent(agentId, instanceId);
-      const sandbox = await this.wakeAgent(agent);
-      this.touched.set(agentId, agent.machine_id);
+    return this.withInstance(agentId, instanceId, async ({ agent, sandbox }) => {
       await this.startCliOn(sandbox, agent);
       return sandbox;
     });
@@ -448,24 +325,35 @@ export class AgentMachines {
   }
 
   /**
-   * The agent's machine, running: the container as is while an agent on it generates, otherwise
-   * ensured, with the agent's home ready and the machine's idle timer armed.
+   * What `work` returns on one instance of the agent, its primary by default, and its container,
+   * woken. The agent's lifecycle lock is held shared from before the instance is read until
+   * `work` ends.
    */
-  async wakeSandbox(agentId: string, instanceId?: string): Promise<SandboxHandle> {
-    return this.wakeAgent(await this.generations.runnableAgent(agentId, instanceId));
+  async withInstance<T>(
+    agentId: string,
+    instanceId: string | undefined,
+    work: (instance: WokenInstance) => Promise<T>,
+  ): Promise<T> {
+    return this.generations.withLifecycle(agentId, "shared", async () => {
+      const agent = await this.generations.runnableAgent(agentId, instanceId);
+      return work({ agent, sandbox: await this.wakeAgent(agent) });
+    });
   }
 
-  /** The machine of this seat of the agent, running, with the seat's home ready. */
+  /**
+   * The container of the instance `agent` was loaded as, running: as it is while the instance
+   * generates, and otherwise started, with its home ready and its idle stop armed. The caller
+   * holds the agent's lifecycle lock, and read `agent` under it.
+   */
   private async wakeAgent(agent: AgentRow): Promise<SandboxHandle> {
     const config = this.validConfig(agent);
-    const machine = agentMachine(agent);
     try {
-      await (await this.workspace(machine.id)).prepare(agent.instance_id, config.browser);
+      await (await this.workspace(agent.home_machine_id)).prepare(agent.instance_id, config.browser);
     } catch (error) {
       throw new RunRequestError(503, errorMessage(error));
     }
-    if (this.generations.isMachineBusy(machine.id)) {
-      const sandbox = await this.sandboxes.connectRunning(machine.id);
+    if (this.generations.isInstanceClaimed(agent.instance_id)) {
+      const sandbox = await this.runtimes.connect(agent);
       if (sandbox === null) {
         throw new RunRequestError(503, "sandbox is not running");
       }
@@ -473,22 +361,23 @@ export class AgentMachines {
     }
     let sandbox: SandboxHandle;
     try {
-      sandbox = await this.sandboxes.ensure(machine);
+      sandbox = await this.runtimes.start(agent);
     } catch (error) {
       if (error instanceof SandboxError) {
         throw new RunRequestError(503, error.message);
       }
       throw error;
     }
-    this.stale.delete(machine.id);
-    this.armIdle(machine.id);
-    this.reportHarnesses(machine.id);
+    if (!this.generations.isInstanceClaimed(agent.instance_id)) {
+      this.runtimes.armIdle(agent.id, agent.instance_id);
+    }
+    this.reportHarnesses(agent.machine_id);
     return sandbox;
   }
 
   /**
-   * Keeps on the machine's row the harness CLIs its container carries, as the provider read
-   * them when it created the container.
+   * Keeps on the machine's row the harness CLIs its containers carry, as the provider read them
+   * when it last created one.
    */
   reportHarnesses(machineId: string): void {
     const listed = this.sandboxes.harnessesOf?.(machineId) ?? null;
@@ -504,12 +393,12 @@ export class AgentMachines {
   /**
    * The terminal target of one instance: its seat, its running container, the CLI start and the
    * target all under the shared lifecycle lock, so a removal or a move that finishes while this
-   * waits is never answered with the deleted seat or the slot it left.
+   * waits is never answered with the deleted seat.
    */
   async cliProxyTarget(agentId: string, instanceId?: string): Promise<ProxyTarget> {
     return this.generations.withLifecycle(agentId, "shared", async () => {
       const agent = await this.generations.runnableAgent(agentId, instanceId);
-      const sandbox = await this.sandboxes.connectRunning(agent.machine_id);
+      const sandbox = await this.runtimes.connect(agent);
       if (sandbox === null) {
         throw new SandboxStoppedError();
       }
@@ -533,50 +422,29 @@ export class AgentMachines {
     }
   }
 
-  /**
-   * Operator input on a proxied Browser or CLI view of one instance counts as activity: the armed
-   * idle timers of the agent's machine, which its instances share, and of that instance's Chrome restart.
-   */
+  /** Operator input on a proxied Browser or CLI view counts as activity of the instance it shows. */
   touchSandbox(agentId: string, instanceId: string = agentId): void {
-    if (this.browserIdle.has(instanceId)) {
-      this.armBrowserIdle(instanceId, agentId);
-    }
-    const known = this.touched.get(agentId);
-    if (known !== undefined) {
-      this.touchMachine(known);
-      return;
-    }
-    void this.db.getAgent(agentId).then(
-      (agent) => {
-        if (agent !== null) {
-          this.touched.set(agentId, agent.machine_id);
-          this.touchMachine(agent.machine_id);
-        }
-      },
-      () => undefined,
-    );
+    this.runtimes.touch(agentId, instanceId);
   }
 
-  /** Input on a running machine's views arms its idle stop again. */
-  private touchMachine(machineId: string): void {
-    if (!this.generations.isMachineBusy(machineId) && this.idle.has(machineId)) {
-      this.armIdle(machineId);
+  /**
+   * An operator's connection to an instance's terminal or browser ended: its home, which they may
+   * have changed, is measured under the agent's shared lifecycle lock. An instance that is gone or
+   * stopped has nothing to measure.
+   */
+  async sessionEnded(agentId: string, instanceId: string): Promise<void> {
+    if (isInstanceId(instanceId)) {
+      const measured = this.generations.withLifecycle(agentId, "shared", () => this.runtimes.measureHome(instanceId));
+      logOperationFailure(await measured, "warn");
     }
   }
 
-  /** Forgets the machine the agent's Browser or CLI view was last touched on, as the agent leaves it. */
-  forgetTouched(agentId: string): void {
-    this.touched.delete(agentId);
-  }
-
-  /** A seat for each instance of the agent, in any state, on the agent's machine. */
-  async agentSeats(agent: AgentRow): Promise<AgentSeat[]> {
+  /** Each instance of the agent, in any state, with where its home is stored. */
+  async instanceHomes(agent: AgentRow): Promise<InstanceHome[]> {
     const seat = agentSeat(agent);
-    const instances = await this.db.listInstances(agent.id);
-    if (instances.length === 0) {
-      return [seat];
-    }
-    return instances.map((instance) => ({ ...seat, instanceId: instance.id, slot: instance.machine_slot }));
+    return (await this.db.listInstances(agent.id)).map((instance) => ({
+      ...seat, instanceId: instance.id, homeMachineId: instance.home_machine_id,
+    }));
   }
 
   /** Stops every instance of the agent and removes their homes, as `InstanceCleanup.removeAgent` does. */
@@ -589,7 +457,7 @@ export class AgentMachines {
     return this.cleanup.stopAgent(agent);
   }
 
-  /** Removes the homes of an agent whose processes stopped, as `InstanceCleanup.removeAgentHomes` does. */
+  /** Removes the homes of an agent whose instances stopped, as `InstanceCleanup.removeAgentHomes` does. */
   async removeAgentHomes(agent: AgentRow): Promise<OperationFailure | null> {
     return this.cleanup.removeAgentHomes(agent);
   }
@@ -618,48 +486,58 @@ export class AgentMachines {
     for (const close of open ?? []) close();
   }
 
-  /** Makes an added instance's home on the agent's machine, empty, as a new agent's is. */
-  async prepareInstanceHome(agent: AgentRow, instanceId: InstanceId): Promise<void> {
-    await (await this.workspace(agent.machine_id)).prepare(instanceId, agent.config.browser === true);
+  /** Makes an added instance's home, empty, as a new agent's is. */
+  async prepareInstanceHome(agent: AgentRow, instance: StoredHome): Promise<void> {
+    await (await this.workspace(instance.home_machine_id)).prepare(instance.id, agent.config.browser === true);
   }
 
   /**
    * Replaces the destination instance's browser profile with a copy of the source's, both
-   * browsers stopped first. Refused before anything changes on a provider that cannot copy
+   * instances stopped first. Refused before anything changes on a provider that cannot copy
    * between homes; a failed copy leaves the destination's profile as it was.
    */
-  async copyBrowserProfile(agent: AgentRow, source: InstanceSeat, destination: InstanceSeat): Promise<void> {
-    const workspace = await this.workspace(agent.machine_id);
+  async copyBrowserProfile(agent: AgentRow, source: StoredHome, destination: StoredHome): Promise<void> {
+    const workspace = await this.workspace(destination.home_machine_id);
     if (!workspace.copyBetween) {
       throw new RunRequestError(409, "this machine's provider cannot copy logins between instances");
     }
-    const sandbox = await this.sandboxes.connectRunning(agent.machine_id);
-    for (const seat of [source, destination]) {
-      this.cancelBrowserIdle(seat.instanceId);
-      if (sandbox !== null) {
-        await this.sandboxes.stopBrowser(sandbox, { ...agentSeat(agent), ...seat });
+    for (const { id: instanceId } of [source, destination]) {
+      const failure = await this.runtimes.stop({ ...agentSeat(agent), instanceId });
+      if (failure !== null) {
+        logOperationFailure(failure);
+        throw new RunRequestError(503, "could not stop the instances to copy the browser profile; nothing was copied");
       }
     }
-    await workspace.copyBetween(source.instanceId, destination.instanceId, [BROWSER_PROFILE]);
+    await workspace.copyBetween(source.id, destination.id, [BROWSER_PROFILE]);
   }
 
-  /** Stops one instance at `slot` and removes its home, as `InstanceCleanup.removeInstanceHome` does. */
-  async removeInstanceHome(agent: AgentRow, instanceId: InstanceId, slot: number): Promise<OperationFailure | null> {
-    return this.cleanup.removeInstanceHome(agent, { ...agentSeat(agent), instanceId, slot });
+  /** Stops one instance and removes its home, as `InstanceCleanup.removeInstanceHome` does. */
+  async removeInstanceHome(agent: AgentRow, instance: StoredHome): Promise<OperationFailure | null> {
+    return this.cleanup.removeInstanceHome({
+      ...agentSeat(agent), instanceId: instance.id, homeMachineId: instance.home_machine_id,
+    });
   }
 
-  /** Moves an agent, every instance with it, to another machine of its organisation, as `AgentMoves` does. */
-  async moveAgent(
-    agentId: string,
-    machineId: string,
-    limits: AgentMoveLimits = {},
-  ): Promise<void> {
-    await this.moves.moveAgent(agentId, machineId, limits);
-  }
-
-  /** At boot, resumes every move the database records, as `AgentMoves` does. */
-  async resumeMoves(): Promise<void> {
-    await this.moves.resumeMoves();
+  /**
+   * Assigns the agent, every instance with it, to another machine of its organisation, whatever it
+   * does: a running instance keeps its container, and its next start is in the new machine's pool.
+   * Its homes stay where they are, so both machines must be on one worker.
+   */
+  async assignMachine(agentId: string, machineId: string, limits: MachineAssignmentLimits = {}): Promise<void> {
+    await this.generations.withLifecycle(agentId, "exclusive", async () => {
+      const agent = await this.db.getAgent(agentId);
+      if (agent === null) {
+        throw new RunRequestError(404, "agent not found");
+      }
+      const homes = await this.workspace(agent.home_machine_id);
+      const target = await this.workspace(machineId);
+      if (!sameWorker(homes.identity, target.identity)) {
+        throw new RunRequestError(409, "that machine is on another host than the agent's home");
+      }
+      if (!(await this.db.assignMachine(agentId, machineId, limits))) {
+        throw new RunRequestError(404, "agent not found");
+      }
+    });
   }
 
   /** A provider with its own storage never falls back to this process's filesystem. */
@@ -674,12 +552,12 @@ export class AgentMachines {
   }
 
   /**
-   * The home of the instance `agent` was loaded as, on the host: its folder in its machine's
-   * directory; refused for an agent that is gone.
+   * The home of the instance `agent` was loaded as, on the host: its folder in the directory of
+   * the machine it is stored under; refused for an agent that is gone.
    */
   async agentWorkspace(agent: AgentRow | null): Promise<WorkspaceDir> {
     if (agent === null) throw new AgentGoneError();
-    return (await this.workspace(agent.machine_id)).files(agent.instance_id);
+    return (await this.workspace(agent.home_machine_id)).files(agent.instance_id);
   }
 }
 

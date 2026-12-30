@@ -9,13 +9,13 @@ import { configSnapshot } from "../../src/generation/snapshot.js";
 import { encryptPayload } from "../../src/credentials/crypto.js";
 import type { ResolvedAgentConfig } from "../../src/db/schema/index.js";
 import { setInstanceKeys } from "../../src/instance/integrations.js";
-import type { MachineSpec } from "../../src/sandbox/index.js";
 import { answerOps } from "../helpers/code-sandbox.js";
 import { HEX_MASTER_KEY, storeKeys, tempDir } from "../helpers/env.js";
 import { AGENT_CONFIG, FakeDB, FakeSandboxes, makeLoop } from "../helpers/generation.js";
 import type { FastifyInstance } from "fastify";
 import { freePort, recordedEvents, runLine, serveHarnessMcp, stubCliSandbox } from "../helpers/harness-cli.js";
 import { connectionRow } from "../helpers/servers.js";
+import { until } from "../helpers/until.js";
 
 // A subscription agent's turn in the repositories it picks, driven through the generation loop
 // against the stand-in CLI and `guilds-code` on this host.
@@ -66,10 +66,7 @@ async function repositoryLoop(lines: string[], repositories: string[], rows: Arr
   db.agent.config = { ...SUBSCRIBER, repositories };
   Object.assign(db, { listGuildRepositories: async () => rows });
   const sandboxes = new FakeSandboxes();
-  sandboxes.ensure = (async (machine: MachineSpec) => {
-    sandboxes.running.add(machine.id);
-    return stub.sandbox;
-  }) as unknown as FakeSandboxes["ensure"];
+  sandboxes.container = stub.sandbox;
   const port = await freePort();
   const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { harnessMcpUrl: `http://127.0.0.1:${port}` });
   listeners.push(await serveHarnessMcp(loop, port));
@@ -199,16 +196,15 @@ test("a GitHub repository's token is minted to push alone, and replaced before a
   answerOps(run.sandbox, { check: HARNESS_READY, git_setup: { failed: [] }, checkpoint: { repositories: [] } });
   // The clone is answered, so its working tree is made here for the CLI to start in.
   mkdirSync(path.join(run.sandbox.home, "repos", "shop"), { recursive: true });
-  // The turn hangs until its 30 minutes, each 20 ms here, are up.
-  harnessTurnTiming.minuteMs = 20;
   try {
-    await run.loop.generator.generate("r_1", 1);
+    await run.loop.beginGeneration("r_1", "a_1");
+    run.loop.generateInBackground("r_1", 1);
+    await until("a token minted at start, and again before each of two polls", () => asked.length >= 3);
+    await run.loop.cancel("r_1");
   } finally {
     globalThis.fetch = realFetch;
     setInstanceKeys({});
-    harnessTurnTiming.minuteMs = timing.minuteMs;
   }
-  assert.ok(asked.length >= 3, `minted at start and again before each poll: ${asked.length}`);
   for (const request of asked) {
     assert.deepEqual(request, { repository_ids: [101], permissions: { contents: "write" } });
   }

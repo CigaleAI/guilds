@@ -90,15 +90,15 @@ export type OrgUsage = UsageTotals &
 /** Every organisation's usage, and the server's total. */
 export type PlatformUsage = { global: UsageTotals; organisations: OrgUsage[] };
 
-/** An agent's usage, with its home's size against its cap and its machine's against the machine's. */
+/** An agent's usage, with its homes' size, its cap, and the disk of the machine that stores its first home. */
 export type AgentUsage = UsageTotals &
   Pick<AgentRow, "id" | "name" | "guild_id" | "guild_name" | "workspace_mib"> & {
     max_workspace_mib: AgentRow["config"]["max_workspace_mib"];
     machine: {
-      id: AgentRow["machine_id"];
-      name: AgentRow["machine_name"];
-      workspace_mib: AgentRow["machine_workspace_mib"];
-      max_workspace_mib: AgentRow["machine_max_workspace_mib"];
+      id: AgentRow["home_machine_id"];
+      name: AgentRow["home_machine_name"];
+      workspace_mib: AgentRow["home_machine_workspace_mib"];
+      max_workspace_mib: AgentRow["home_machine_max_workspace_mib"];
     };
   };
 

@@ -51,10 +51,10 @@ as that user.
 | Target | Does |
 | --- | --- |
 | `make contract` | `contract-opensandbox`, then `contract-model` |
-| `make contract-opensandbox` | The OpenSandbox and coding contract tests with `RUN_OPENSANDBOX_CONTRACT=1` ([Tests](#tests)) |
+| `make contract-opensandbox` | The OpenSandbox, coding and memory contract tests with `RUN_OPENSANDBOX_CONTRACT=1` ([Tests](#tests)) |
 | `make contract-model` | The model contract test with `RUN_MODEL_CONTRACT=1`. Reads `MODEL_CONTRACT_MODEL` and `MODEL_CONTRACT_API_KEY` from `.env`, and fails when either is empty |
 | `make state` | Creates the `STATE_ROOT` trees (`.state/` in the checkout) |
-| `make opensandbox-image` | `scripts/images.sh opensandbox`: builds `guilds-opensandbox-server` from the pinned commit, once, tagged with the commit's first 8 characters |
+| `make opensandbox-image` | `scripts/images.sh opensandbox`: builds `guilds-opensandbox-server` from the pinned commit with `scripts/opensandbox-server.patch` applied, once per tag: the first 8 characters of the commit and of the patch's git hash. After a change to either, `scripts/images.sh opensandbox-image` prints the name `docker-compose.yml` takes |
 | `make runtime-image` | `scripts/images.sh runtime`: builds `agent-runtime:0.4` from `runtime/`, every time, from Docker's cache |
 | `make core-image` | Builds `guilds-orchestrator:local` from `apps/orchestrator/Dockerfile` |
 | `make build` | `state`, both images, then builds the development stack's images |
@@ -99,7 +99,7 @@ In `apps/orchestrator`, run as `pnpm --filter @guildsrun/orchestrator <script>`:
 | `models:snapshot` | Rewrites the bundled models.dev snapshot, `src/llm/models-dev.snapshot.json` |
 | `sweep:workspaces` | Lists, or with `--apply` removes, orphan machine directories and agent homes ([Maintain](../operations/maintain.md#free-disk-space)) |
 | `typesafe:replay` | Replays the group-chat recipient choice for one message ([Group chat](../concepts/group-chat.md)) |
-| `browse:spike` | Runs one browse task on an agent's Chrome through the CDP bridge and prints each step, the result, and its cost ([Browser](../concepts/browser.md)) |
+| `browse:spike` | Runs one browse task through the CDP bridge on the Chrome of a running agent, and prints each step, the result, and its cost ([Browser](../concepts/browser.md)) |
 | `test`, `test:unit` | Every test, or the unit tests alone ([Tests](#tests)) |
 | `cycles` | The import-cycle check; `cycles --write` rewrites its list ([Lint and format](#lint-and-format)) |
 | `compat:verify`, `compat:digest` | Checks, or rewrites, the fixture digests ([Tests](#tests)) |
@@ -162,7 +162,7 @@ log.
 | --- | --- |
 | orchestrator | `typecheck`, `suppressions`, `lint`, `lint-rules`, `import-cycles`, `compat-verify`, `test-orchestrator` |
 | web | `test-ui`, `test-web`, `import-cycles-web`, `build-web`, `build-storybook` |
-| core stack | `smoke-core-stack`: `./setup.sh` and `docker compose up` on a copy of the checkout, under its own Compose project, ports (`SMOKE_PORT`, 18080 by default, and `SMOKE_MCP_PORT`, the one after it), image tag, and state directory. It checks that the stack asks for `./setup.sh` first, that `.env` is private and unchanged by a second `./setup.sh`, and that the box is healthy, serves the app on loopback alone, publishes the MCP listener at `HARNESS_MCP_PUBLISH` alone, holds one operator and no hosted table, creates a guild, and refuses a request from another web origin. From a container on the default bridge, where sandboxes run, it checks that the MCP listener answers at the URL sandboxes are given, refuses a request without a token, and serves no API route, and, outside Docker Desktop, that the operator app's port is not reached at that host |
+| core stack | `smoke-core-stack`: `./setup.sh` and `docker compose up` on a copy of the checkout, under its own Compose project, ports (`SMOKE_PORT`, 18080 by default, and `SMOKE_MCP_PORT`, the one after it), image tag, and state directory. It checks that the stack asks for `./setup.sh` first, that `.env` is private and unchanged by a second `./setup.sh`, and that the box is healthy, serves the app on loopback alone, publishes the MCP listener at `HARNESS_MCP_PUBLISH` alone, holds one operator and no hosted table, creates a guild, and refuses a request from another web origin. From a container on the network sandboxes run on, it checks that the MCP listener answers at the URL sandboxes are given, refuses a request without a token, and serves no API route, and, outside Docker Desktop, that the operator app's port is not reached at that host. From each of two containers on that network, it checks that the internet and the MCP listener are reached, and that the other container and the OpenSandbox server are not. It needs the internet: the check connects to `github.com` |
 
 `scripts/check.sh <commit>` (or `make check COMMIT=<rev>`)
 checks that commit the way CI does: a clean worktree of it and
@@ -207,7 +207,7 @@ orchestrator and the runtime are tagged with the ref name and
 | --- | --- |
 | `guilds-orchestrator` | `apps/orchestrator/Dockerfile` |
 | `guilds-agent-runtime` | `runtime/`, with `BROWSER=chromium` and `HARNESSES=` empty: Chromium and Codex only |
-| `guilds-opensandbox-server` | The pinned OpenSandbox commit, tagged with its first 8 characters only |
+| `guilds-opensandbox-server` | The pinned OpenSandbox commit with `scripts/opensandbox-server.patch` applied, tagged as `scripts/images.sh` tags it only |
 
 The release tag is the version in the
 [changelog](../../CHANGELOG.md).
@@ -223,7 +223,7 @@ and `PREVIEW_MODEL_KEY` and the variable `PREVIEW_MODEL`.
 | | Preview |
 | --- | --- |
 | What it serves | The pull request's head commit, with the orchestrator built from it, at a random `trycloudflare.com` hostname, behind basic auth: the user `preview` and the password `PREVIEW_PASSWORD` |
-| What it holds | The operator; the provider `PREVIEW_MODEL` names, connected with `PREVIEW_MODEL_KEY`, with that model chosen and made the organisation's default; a guild `preview` with an agent `preview` on that model, without a browser. Its agents may have two instances each (`MAX_INSTANCES_PER_AGENT=2` in the preview's own `.env`; an install keeps one), and `up` fails unless the orchestrator reports that limit for the agent `preview` and its machine has a free slot for a second instance |
+| What it holds | The operator; the provider `PREVIEW_MODEL` names, connected with `PREVIEW_MODEL_KEY`, with that model chosen and made the organisation's default; a guild `preview` with an agent `preview` on that model, without a browser. Its agents may have two instances each (`MAX_INSTANCES_PER_AGENT=2` in the preview's own `.env`; an install keeps one), and `up` fails unless the orchestrator reports that limit for the agent `preview` |
 | Where the URL is | The pull request's deployment in the `preview` environment, shown as its View deployment button. The deployment carries the URL and no credential |
 | Who holds the password | The `preview` environment, and whoever the maintainers give it to |
 | When it ends | A review submitted after the deployment, the `preview` label removed, or forty-five minutes after the deployment. The job then tears the preview down and marks the deployment inactive, as it does when a step fails or the job is cancelled |
@@ -247,7 +247,7 @@ the password and serves the operator app with it. The password is
 written only as a bcrypt hash, and the key to no file. The agent
 runtime image is pulled, `PREVIEW_RUNTIME_IMAGE`
 (`ghcr.io/cigaleai/guilds-agent-runtime:latest` by default), not
-built. A preview whose pull fails still starts, and no agent machine
+built. A preview whose pull fails still starts, and no agent instance
 starts in it. A provider that refuses the key leaves the preview
 without the model and the agent. `scripts/preview-stack.sh down`
 (`make preview-down`) removes the containers, the built image, and
@@ -294,8 +294,9 @@ The orchestrator's tests run on Node's test runner through `tsx`
 
 | Contract test | Runs when |
 | --- | --- |
-| `opensandbox.test.ts` | `RUN_OPENSANDBOX_CONTRACT=1`. It builds the pinned OpenSandbox server image when it is missing |
+| `opensandbox.test.ts` | `RUN_OPENSANDBOX_CONTRACT=1`. It builds the stack's OpenSandbox server image when it is missing |
 | `coding.test.ts` | `RUN_OPENSANDBOX_CONTRACT=1`, and the runtime image exists: `CONTRACT_RUNTIME_IMAGE`, `agent-runtime:0.4` by default (`make runtime-image`) |
+| `memory.test.ts` | As for `coding.test.ts`. It fills a container's memory, then a pool's, and checks which process the kernel ends |
 | `model.test.ts` | `RUN_MODEL_CONTRACT=1`, `MODEL_CONTRACT_MODEL` (a `{provider}/{model}` id), and `MODEL_CONTRACT_API_KEY`. `MODEL_CONTRACT_BASE_URL` points it at a local endpoint |
 | `typesafe.test.ts` | `RUN_TYPESAFE_CONTRACT=1` or `RUN_MODEL_CONTRACT=1`, and `TYPESAFE_API_KEY` |
 | `harness.test.ts` | `RUN_OPENSANDBOX_CONTRACT=1` and the runtime image, as for `coding.test.ts`. A subscription agent's turns on each harness whose credential is set: `CLAUDE_CODE_OAUTH_TOKEN`, `CURSOR_API_KEY`, `CODEX_AUTH_JSON` (the path of a Codex `auth.json`), or `ANTIGRAVITY_OAUTH_TOKEN` (the path of the `antigravity-oauth-token` a sign-in with `agy` writes), calling a Guilds tool on the orchestrator's MCP server: on Claude Code and Codex under a system prompt of its own, on Cursor and Antigravity in a repository under the run's prompt as a rule |

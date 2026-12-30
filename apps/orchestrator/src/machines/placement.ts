@@ -1,7 +1,6 @@
 import { eligibleMachines, resolveTarget, type ExecutionTargets, type ExecutionTarget } from "../policy/targets.js";
-import { listMachineSlots, lockAgentPlacement, lockOrgMachines } from "../db/machines.js";
-import { insertAgentMove, lockAgentInstances, moveAgentInstances } from "../db/instances.js";
-import type { AgentMoveWorker } from "../db/schema/index.js";
+import { countMachineInstances, lockAgentPlacement, lockOrgMachines } from "../db/machines.js";
+import { lockAgentInstances, setAgentMachine } from "../db/instances.js";
 import { type Queryable, withTransaction } from "../db/pg.js";
 import { assertCanPlaceAgents, type OrgPolicy } from "../policy/index.js";
 import { assertCanPlaceOn } from "./access.js";
@@ -11,7 +10,6 @@ import {
   belowMinimumMessage,
   carriesHarness,
   harnessMissingMessage,
-  lowestFreeSlot,
   MachineError,
   machineFromRow,
   machineSize,
@@ -20,20 +18,17 @@ import {
   type MachineRow,
 } from "./index.js";
 
-/** The target policy, slot cap and effective agent requirements checked on a move. */
-export type AgentMoveLimits = {
+/**
+ * The target policy, instance cap and effective agent requirements checked when an agent changes
+ * machine, and the user who places it: the machine then holds no agent of a guild they cannot see.
+ * No `placedBy` is the platform's own assignment, which that rule does not hold.
+ */
+export type MachineAssignmentLimits = {
+  placedBy?: string;
   targets?: ExecutionTargets | undefined;
   executionTarget?: string | undefined;
   maxAgentsPerMachine?: number | null;
   needs?: AgentNeeds;
-  /** The worker holding both machines' homes: the instances go `moving` and an `agent_moves` row records it. */
-  worker?: AgentMoveWorker;
-};
-
-/** Where an agent was and where it is, after a move. */
-export type MoveAgentResult = {
-  from: { machineId: string; slot: number };
-  to: { machineId: string; slot: number };
 };
 
 /** What an agent with these needs is called in a refusal. */
@@ -83,36 +78,35 @@ export async function placementMachine(
   return machine;
 }
 
-/** The lowest slot free on a machine, under `ceiling` agents; a full machine is refused. */
-export async function freeSlot(
+/** Refuses a machine that `added` more instances put above `maxAgentsPerMachine`; null caps none. */
+export async function assertMachineHasRoom(
   db: Queryable,
   machine: MachineRow,
-  ceiling: number | undefined,
-): Promise<number> {
-  const slot = lowestFreeSlot(await listMachineSlots(db, machine.id), ceiling);
-  if (slot === null) {
+  added: number,
+  maxAgentsPerMachine: number | null,
+): Promise<void> {
+  if (maxAgentsPerMachine !== null && (await countMachineInstances(db, machine.id)) + added > maxAgentsPerMachine) {
     throw new MachineError(409, `machine ${machine.name} is full`);
   }
-  return slot;
 }
 
 /**
- * Starts a move of an agent, every instance with it, to another machine of its organisation: one
- * transaction sets the agent's machine and each instance's machine and lowest free slot there, the
- * instances `moving`, and records the move in `agent_moves` with the worker that holds the homes.
- * The homes move next; `finishAgentMove` ends it. `needs` is what the agent has on once moved, its
- * saved config's when omitted. Returns where its primary was and is; null when there is no such agent.
+ * Assigns an agent, every instance with it, to another machine of its organisation: one
+ * transaction sets the agent's machine and each instance's.
+ * Each instance runs in the new machine's pool from its next start; its home stays where it is.
+ * `needs` is what the agent has on from then on, its saved config's when omitted. False when there
+ * is no such agent.
  */
-export async function moveAgent(
+export async function assignMachine(
   db: Queryable,
   agentId: string,
   machineId: string,
-  options: AgentMoveLimits = {},
-): Promise<MoveAgentResult | null> {
+  options: MachineAssignmentLimits = {},
+): Promise<boolean> {
   return withTransaction(db, async (client) => {
     const agent = await lockAgentPlacement(client, agentId);
     if (!agent) {
-      return null;
+      return false;
     }
     const target = await resolveTarget(client, options.targets, {
       orgId: agent.org_id, guildId: agent.guild_id, machineId, requested: options.executionTarget,
@@ -120,35 +114,18 @@ export async function moveAgent(
     if (target && !target.machineIds.includes(agent.machine_id)) {
       throw new MachineError(409, "source machine is outside the guild's execution target");
     }
-    const from = { machineId: agent.machine_id, slot: agent.machine_slot };
-    if (from.machineId === machineId) {
-      return { from, to: from };
+    if (agent.machine_id === machineId) {
+      return true;
     }
     const needs = options.needs ?? agentNeedsOf(agent.config);
     const machine = await placementMachine(client, { orgId: agent.org_id, target }, machineId, needs);
+    if (options.placedBy !== undefined) {
+      await assertCanPlaceOn(client, agent.org_id, machine.id, options.placedBy);
+    }
     const instances = await lockAgentInstances(client, agentId);
-    const unsettled = instances.find((instance) => instance.state === "provisioning" || instance.state === "removing");
-    if (unsettled) {
-      throw new MachineError(409, `an instance of this agent is ${unsettled.state}; retry its add or removal first`);
-    }
-    const taken = await listMachineSlots(client, machine.id);
-    const ceiling = options.maxAgentsPerMachine ?? undefined;
-    const slots: number[] = [];
-    for (let index = 0; index < instances.length; index += 1) {
-      const slot = lowestFreeSlot([...taken, ...slots], ceiling);
-      if (slot === null) {
-        throw new MachineError(409, `machine ${machine.name} is full`);
-      }
-      slots.push(slot);
-    }
-    await moveAgentInstances(client, agentId, machine.id, instances.map((instance, index) => ({
-      instanceId: instance.id, slot: slots[index] ?? 0,
-    })));
-    if (options.worker) {
-      await insertAgentMove(client, { agentId, fromMachineId: from.machineId, toMachineId: machine.id, worker: options.worker });
-    }
-    const primary = instances.findIndex((instance) => instance.id === agentId);
-    return { from, to: { machineId: machine.id, slot: slots[primary] ?? slots[0] ?? 0 } };
+    await assertMachineHasRoom(client, machine, instances.length, options.maxAgentsPerMachine ?? null);
+    await setAgentMachine(client, agentId, machine.id);
+    return true;
   });
 }
 
@@ -165,8 +142,9 @@ export type PlacementRequest = {
   instances?: number;
 };
 
-/** The machine an agent goes on, the policy's cap on agents there, and whether it changes machine. */
+/** The machine an agent goes on, who places it there, the policy's cap on agents there, and whether it changes machine. */
 export type Placement = {
+  placedBy: string;
   executionTarget: string | undefined;
   machine: MachineRow;
   maxAgentsPerMachine: number | null;
@@ -187,7 +165,8 @@ export function validateMachineId(value: string | null | undefined): string | nu
 /**
  * The machine an agent goes on, with the policy's per-machine cap: the one named, else the agent's
  * current one, else the only eligible one. A machine other than the current one must take
- * one more agent and host no agent of a guild the user cannot see.
+ * one more agent, and no agent of a guild the user cannot see is tied to it. The answer holds no
+ * lock: the transaction that writes the placement checks the machine again under its own.
  */
 export async function placeAgent(
   services: PlacementServices,
@@ -205,9 +184,9 @@ export async function placeAgent(
   }
   const machine = await placementMachine(db, { orgId, target }, named, request.needs);
   if (machine.id === request.machineId) {
-    return { executionTarget: target?.id, machine, maxAgentsPerMachine: null, moves: false };
+    return { placedBy: userId, executionTarget: target?.id, machine, maxAgentsPerMachine: null, moves: false };
   }
   await assertCanPlaceOn(db, orgId, machine.id, userId);
   const maxAgentsPerMachine = await assertCanPlaceAgents(policy, db, orgId, { machineId: machine.id, agents: request.instances ?? 1 });
-  return { executionTarget: target?.id, machine, maxAgentsPerMachine, moves: true };
+  return { placedBy: userId, executionTarget: target?.id, machine, maxAgentsPerMachine, moves: true };
 }

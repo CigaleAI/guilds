@@ -1,7 +1,7 @@
 # Browser
 
 The browser is a capability an [agent](agents.md) can have: its own
-Chrome on its [machine](machines.md). With the browser on, the agent
+Chrome, in its instance's [container](machines.md). With the browser on, the agent
 gets tools to open pages, read them, click, type, and run JavaScript.
 The operator watches the same Chrome live in the agent's **Browser**
 tab, and can take over the keyboard and mouse.
@@ -27,13 +27,14 @@ Each agent with the browser on has its own Chrome. Two agents on one
 machine each have their own Chrome, profile, logins, and tab. So they
 can hold two accounts on one site.
 
-The agent's slot on its machine sets the Chrome's display and ports
-([Machines](machines.md#placement-and-slots)). The display is a
-virtual screen of 1280×720.
+Each instance's Chrome runs in the instance's own container, on the same
+display and ports in every one
+([Machines](machines.md#display-and-ports)). The display is a virtual
+screen of 1280×720.
 
 ```mermaid
 flowchart LR
-  Agent[Agent's run] -- step-by-step tools --> PW[Playwright<br/>on the machine]
+  Agent[Agent's run] -- step-by-step tools --> PW[Playwright<br/>in the container]
   PW -- DevTools port --> Chrome[Agent's Chrome<br/>profile in its home]
   Agent -- browse --> FB[fastbrowse<br/>in the orchestrator]
   FB -- DevTools relay --> Chrome
@@ -42,40 +43,30 @@ flowchart LR
 ```
 
 The step-by-step tools drive Chrome with Playwright, inside the
-machine. `browse` runs fastbrowse in the orchestrator. It reaches the
-same Chrome through the slot's DevTools relay. The keys `browse` uses
-stay in the orchestrator: the machine sees only DevTools traffic.
+container. `browse` runs fastbrowse in the orchestrator. It reaches the
+same Chrome through the container's DevTools relay. The keys `browse`
+uses stay in the orchestrator: the container sees only DevTools traffic.
 
 ### When Chrome runs
 
 Chrome starts on a browser call while it is down, or when the
-operator opens its Browser tab. Opening the tab wakes the machine
-first if it is down. Each instance of the agent has its own Chrome,
-which stops 5 minutes after that instance's last browser call or the
-operator's last input in its view, and not while the instance
-generates. Each step of a running `browse` call counts as a browser
-call. Its profile and logins stay in the instance's home.
+operator opens its Browser tab. Opening the tab starts the instance
+first if it is stopped. Chrome stops with the instance's container, 5
+minutes after its last generation or the operator's last input in its
+view ([Idle timer](machines.md#idle-timer)). It is closed before the
+container goes, however the instance is stopped, so a login made just
+before is saved. Its profile and logins stay in the instance's home.
 
-Turning the browser off, or changing its language, stops that agent's
-Chrome only. Other agents on the machine keep theirs. The next start
-uses the new settings. A stop waits for any start, removal or move of
-the agent in progress.
-
-Removing an instance frees its slot only once `agent-stop` proves none
-of its processes, Chrome included, is left, so the next instance in
-that slot never shows the removed one's profile. A machine whose
-runtime image is older than the orchestrator cannot prove it. When
-nothing on that machine generates, its container is recycled and the
-removal completes in the same call. Else the removal returns 503, the
-instance stays `removing`, and the container is recycled when the last
-generation ends; a repeat after that, or the next startup, finishes the
-removal ([Orchestrator](../architecture/orchestrator.md#concurrency-rules)).
+Turning the browser off, or changing its language, stops the agent's
+running instances: an idle one at once, one that generates when its
+generation ends. The next start uses the new settings. Other agents on
+the machine are not affected.
 
 ### Language and timezone
 
 The browser language sets Chrome's interface language and the
 language sites see. It is `en-US` by default. The timezone comes from
-the machine's public IP address, not from a setting.
+the host's public IP address, not from a setting.
 
 ### The browser tools
 
@@ -99,9 +90,9 @@ browser cannot be turned on while the agent's machine is smaller.
 **Browser** tab, in the agent's inspector, only when the browser is
 on:
 
-- Opening it wakes the agent's machine and starts the agent's Chrome
+- Opening it starts the agent's instance and its Chrome
   if needed. While it starts, the tab shows **Starting the browser**
-  and says it can take up to a minute when the machine is asleep.
+  and says it can take up to a minute when the instance is stopped.
 - It embeds the live 1280×720 Chromium view, scaled to the pane. The
   remote desktop keeps its size. Keyboard and mouse go to the remote
   desktop.
@@ -156,7 +147,7 @@ show it.
 | Machine minimum | 1 CPU and 2 GiB |
 | Display | 1280×720, fixed |
 | Language | `en-US` by default; one of a fixed list of tags |
-| Timezone | from the machine's public IP |
+| Timezone | from the host's public IP |
 | Chrome start | a browser call while Chrome is down, or opening the Browser tab |
 | Chrome stop | 5 minutes after the last browser call or tab input; on browser off or a language change |
 | Profile and logins | kept in the agent's home across runs and containers |
@@ -166,7 +157,7 @@ show it.
 
 ### Config keys
 
-- `browser` is whether this agent has its own Chrome on its machine.
+- `browser` is whether this agent has its own Chrome.
   Default false. It selects the Browser tab and the browser tools:
   `browser_navigate`, `browser_snapshot`, `browser_click`,
   `browser_type`, `browser_fill`, `browser_scroll`,
@@ -204,19 +195,19 @@ Core sets no cap.
 
 ### Starting Chrome
 
-The orchestrator computes the slot's display and ports and runs
-`agent-browser-start <agent id> <display> <vnc port> <devtools port> <cdp relay port> <novnc port> <language>`
-on the machine. The helper starts, when they are not already
+The orchestrator runs
+`agent-browser-start <instance id> <display> <vnc port> <devtools port> <cdp relay port> <novnc port> <language>`
+in the container. The helper starts, when they are not already
 answering:
 
-- an Xtigervnc display `:10+slot` at a locked 1280×720, its VNC
-  server on loopback port `5910+slot`, without TigerVNC's blacklist
+- an Xtigervnc display `:10` at a locked 1280×720, its VNC
+  server on loopback port `5910`, without TigerVNC's blacklist
 - Google Chrome, or Chromium in an image built with
   `BROWSER=chromium`, with `--no-sandbox`,
-  `--user-data-dir=/home/<agent id>/.browser`, and CDP on
-  `127.0.0.1:<9300+slot>`
-- websockify serving noVNC on port `6100+slot`
-- gost relaying port `9400+slot` on every interface to Chrome's
+  `--user-data-dir=/home/<instance id>/.browser`, and CDP on
+  `127.0.0.1:9300`
+- websockify serving noVNC on port `6100`
+- gost relaying port `9400` on every interface to Chrome's
   loopback DevTools port, so the orchestrator reaches the agent's
   Chrome over CDP through the sandbox host's endpoint; it sets the
   Host of every request, the WebSocket upgrade included, to Chrome's
@@ -249,15 +240,15 @@ A `browse` call runs fastbrowse in the orchestrator's own process
 
 1. It starts the agent's Chrome when it is down, as every browser
    tool does.
-2. It asks the sandbox host for the endpoint of the slot's relay
-   port, `9400+slot`, and the headers that endpoint takes.
+2. It asks the sandbox host for the endpoint of the relay port,
+   `9400`, and the headers that endpoint takes.
 3. It opens a loopback CDP bridge in front of that endpoint, and
    gives fastbrowse the bridge's port.
 4. fastbrowse runs the task with two keys: the System One key for
    its own service, Jev, and the organisation's model key for the
-   agent's `browser_model`. Neither key enters the machine.
+   agent's `browser_model`. Neither key enters the container.
 5. Each step is published as the call's `tool.progress`, redacted
-   with the run's secrets. It restarts the Chrome's idle timer.
+   with the run's secrets.
 6. The call stops when the run is cancelled, or 30 seconds past its
    own `max_seconds`.
 
@@ -267,16 +258,16 @@ Its cost counts as browser usage ([Usage](usage.md#browse-calls)).
 
 | Route | What it does |
 | --- | --- |
-| `GET /api/agents/:id/browser` | wakes the machine and starts the agent's Chrome; `{ "status": "ready" }`; 409 `browser is not enabled` with `browser` off; 503 when Chrome fails to start |
+| `GET /api/agents/:id/browser` | starts the agent's instance and its Chrome; `{ "status": "ready" }`; 409 `browser is not enabled` with `browser` off; 503 when Chrome fails to start |
 | `/api/agents/:id/browser/vnc` and `/api/agents/:id/browser/vnc/*` | proxies the agent's noVNC view, HTTP and WebSocket |
 
 The orchestrator proxies the agent's noVNC view into its Browser tab.
 The tab embeds noVNC, scales the framebuffer to the pane, and keeps
 the remote desktop size. Operator input on the proxied view restarts
-the machine's idle timer and the 5-minute timer of the Chrome of the
-instance the view shows, at most once every 30 seconds
-([Machines](machines.md#the-container)). When the machine closes the
-view's connection, the tab's socket closes with the machine's code when
+the idle timer of the instance the view shows, at most once every 30
+seconds
+([Machines](machines.md#idle-timer)). When the container closes the
+view's connection, the tab's socket closes with the container's code when
 a server may send it, else 1011, and the reason `upstream closed`.
 
 ### Browser login strip

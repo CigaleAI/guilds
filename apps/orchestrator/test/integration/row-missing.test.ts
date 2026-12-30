@@ -224,7 +224,6 @@ describe("RowMissing", { concurrency: 1 }, () => {
             task: "",
             taskHash: "",
             machineId,
-            machineSlot: 0,
           },
           new Date(),
         ),

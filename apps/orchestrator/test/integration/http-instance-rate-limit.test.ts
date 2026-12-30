@@ -154,9 +154,7 @@ test(
         mock.timers.reset();
       }
     } finally {
-      for (const id of [...generation.machines.idle.keys()]) {
-        generation.machines.cancelIdle(id);
-      }
+      generation.runtimes.cancelTimers();
       await app.close();
       await generation.close();
       await database.close();

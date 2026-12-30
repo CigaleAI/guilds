@@ -13,7 +13,6 @@ import { type GenerationSandboxes } from "../../src/generation/machines.js";
 import { sleep } from "../../src/lib/event.js";
 import { mcpPool } from "../../src/mcp/pool.js";
 import { NotesStore } from "../../src/notes/store.js";
-import type { MachineSpec } from "../../src/sandbox/index.js";
 import { agentSchedules } from "../../src/schedules/service.js";
 import { agentScripts } from "../../src/scripts/catalog.js";
 import { connect } from "../../src/seed/connect.js";
@@ -67,10 +66,7 @@ before(async () => {
   stub = stubCliSandbox("claude", recordedEvents("claude-code"));
   answerOps(stub.sandbox, { check: { installed: true, version: "9.9.9 (stub)", credential: "secret" } });
   const sandboxes = new FakeSandboxes();
-  sandboxes.ensure = (async (machine: MachineSpec) => {
-    sandboxes.running.add(machine.id);
-    return stub.sandbox;
-  }) as unknown as FakeSandboxes["ensure"];
+  sandboxes.container = stub.sandbox;
   const port = await freePort();
   mcpUrl = `http://127.0.0.1:${port}`;
   loop = generationLoop(

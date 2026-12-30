@@ -1,5 +1,5 @@
 import type { WorkspaceDir } from "../lib/agent-file.js";
-import { primaryInstanceId, type InstanceId } from "../lib/instance-ids.js";
+import type { InstanceId } from "../lib/instance-ids.js";
 import type { Static, TObject } from "typebox";
 import { DEFAULT_MAX_SCRIPTS, DEFAULT_MAX_WAKE_UPS } from "../agents/config.js";
 import type { Harness, Effort, ReportedToolMetadata } from "../db/schema/index.js";
@@ -94,7 +94,7 @@ export type ToolRun = {
   agent_name: string;
   org_slug: string;
   run_kind: string;
-  /** The agent's container on its machine, with the run's environment; null without one. */
+  /** The instance's container, with the run's environment; null without one. */
   sandbox: RunSandbox | null;
   /** The values of the run's secrets, which its tool results are redacted with. */
   secrets: Record<string, string>;
@@ -106,11 +106,11 @@ export type ToolRun = {
   artifact_actor: ArtifactActor | null;
   /** The agent's home on the orchestrator's host, where the file tools read and write. */
   workspace_dir: WorkspaceDir | null;
-  /** The agent's home in its machine, where its commands run: `/home/<agent id>`. */
+  /** The agent's home in its machine, where its commands run: `/home/<instance id>`. */
   agent_home: string;
   /** The instance the run works from: whose home, runtime folder, and logins it reaches. */
   instance_id: InstanceId;
-  /** Chrome's DevTools port for the agent's browser, from its slot; null without one. */
+  /** Chrome's DevTools port for the agent's browser; null without one. */
   cdp_port: number | null;
   /** What a cancel of the run sets; null when nothing cancels the work. */
   cancel_event: CancelEvent | null;
@@ -138,10 +138,8 @@ export type ToolRun = {
 export type ToolHooks = {
   /** Keeps the command the run waits on, so a cancel interrupts it; null when the run's commands are not tracked. */
   track_command: ((executionId: string | null) => void) | null;
-  /** Starts the agent's Chrome when it is not up and keeps it from its idle stop; null without a browser. */
+  /** Starts the agent's Chrome when it is not up; null without a browser. */
   ensure_browser: (() => Promise<void>) | null;
-  /** Counts browser work under way as activity: the idle stops of the agent's Chrome and machine restart; null without a browser. */
-  touch_browser: (() => void) | null;
   /** The upstream base and headers of the agent's DevTools relay; null without a browser. */
   cdp_target: (() => Promise<CdpTarget>) | null;
   /** Runs before each sandbox command a tool runs and each harness poll: replaces repository tokens close to expiry. */
@@ -150,9 +148,9 @@ export type ToolHooks = {
   secret_store: AgentSecretStore | null;
 };
 
-/** The run record of `partial`, every field it leaves out at its default. */
+/** The run record of `partial`, every field it leaves out at its default; its home is its instance's. */
 export function createToolRun(
-  partial: Pick<ToolRun, "run_id" | "agent_id" | "guild_id" | "sandbox" | "secrets"> & Partial<ToolRun>,
+  partial: Pick<ToolRun, "run_id" | "agent_id" | "guild_id" | "instance_id" | "sandbox" | "secrets"> & Partial<ToolRun>,
 ): ToolRun {
   return {
     guild_name: "",
@@ -163,8 +161,7 @@ export function createToolRun(
     secret_aliases: {},
     artifact_actor: null,
     workspace_dir: null,
-    agent_home: agentHome(partial.instance_id ?? primaryInstanceId(partial.agent_id)),
-    instance_id: partial.instance_id ?? primaryInstanceId(partial.agent_id),
+    agent_home: agentHome(partial.instance_id),
     cdp_port: null,
     cancel_event: null,
     memory_replaced_by: "",
@@ -207,7 +204,6 @@ export function createToolHooks(partial: Partial<ToolHooks> = {}): ToolHooks {
   return {
     track_command: null,
     ensure_browser: null,
-    touch_browser: null,
     cdp_target: null,
     before_command: null,
     secret_store: null,

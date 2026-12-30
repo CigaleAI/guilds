@@ -1,11 +1,17 @@
 import { Banner, Button, Checkbox, ConfirmDialog, SkeletonRows, toast } from "@guildsrun/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { useAddInstance, useAgentInstances, useRemoveInstance } from "../../../api/queries/agents";
+import {
+  useAddInstance,
+  useAgentInstances,
+  useRemoveInstance,
+  useStopInstance,
+} from "../../../api/queries/agents";
 import { useAgentRuns } from "../../../api/queries/runs";
 import type { AgentInstance, Harness } from "../../../api/types/agents";
 import { Group } from "../settings/Group";
 import {
+  canStop,
   instanceLabel,
   instanceRunningRunId,
   instanceStatus,
@@ -22,13 +28,14 @@ type InstancesGroupProps = {
 
 /**
  * The agent's instances under Settings › Machine: each one's state, login and disk, a generating
- * one opening its run, Remove on each but the first, and Add while the plan allows another, copying
- * the first's browser logins by default.
+ * one opening its run, Stop on each not known to be stopped, Remove on each but the first, and Add
+ * while the plan allows another, copying the first's browser logins by default.
  */
 export function InstancesGroup({ guildId, agentId, harness }: InstancesGroupProps) {
   const instances = useAgentInstances(agentId);
   const runs = useAgentRuns(agentId);
   const add = useAddInstance(agentId);
+  const stop = useStopInstance(agentId);
   const [copyLogins, setCopyLogins] = useState(true);
   const [removing, setRemoving] = useState<AgentInstance | null>(null);
 
@@ -38,9 +45,6 @@ export function InstancesGroup({ guildId, agentId, harness }: InstancesGroupProp
   }
   const { instances: rows, max_instances: max } = instances.data;
   const ordinal = nextOrdinal(rows, max);
-  // One instance on a plan that allows one: nothing to show.
-  if (rows.length < 2 && ordinal === null) return null;
-
   return (
     <Group title="Instances">
       <p className="text-sm text-fg-2">
@@ -58,6 +62,17 @@ export function InstancesGroup({ guildId, agentId, harness }: InstancesGroupProp
               instance.generating ? instanceRunningRunId(runs.data ?? [], instance.id) : undefined
             }
             loginMissing={loginMissing(instance, harness)}
+            stopping={stop.isPending && stop.variables === instance.id}
+            onStop={() =>
+              stop.mutate(instance.id, {
+                onError: (error) =>
+                  toast({
+                    kind: "error",
+                    title: "Couldn't stop the instance",
+                    description: error.message,
+                  }),
+              })
+            }
             onRemove={() => setRemoving(instance)}
           />
         ))}
@@ -110,6 +125,8 @@ type InstanceRowProps = {
   /** The run the instance is generating, which its row opens; undefined while it generates none. */
   runId: string | undefined;
   loginMissing: boolean;
+  stopping: boolean;
+  onStop: () => void;
   onRemove: () => void;
 };
 
@@ -119,6 +136,8 @@ function InstanceRow({
   instance,
   runId,
   loginMissing: missing,
+  stopping,
+  onStop,
   onRemove,
 }: InstanceRowProps) {
   const summary = (
@@ -146,6 +165,17 @@ function InstanceRow({
       ) : (
         <div className="flex flex-1 items-center gap-4">{summary}</div>
       )}
+      {canStop(instance) ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          title="Its files and logins stay; its next work starts it again"
+          disabled={stopping || instance.generating || instance.state !== "ready"}
+          onClick={onStop}
+        >
+          Stop
+        </Button>
+      ) : null}
       {instance.ordinal > 1 ? (
         <Button
           variant="ghost"
@@ -167,7 +197,7 @@ type RemoveInstanceDialogProps = {
   onClose: () => void;
 };
 
-/** Confirms removing an instance: its sessions stay readable, its home and slot go. */
+/** Confirms removing an instance: its sessions stay readable, its home goes. */
 function RemoveInstanceDialog({ guildId, agentId, instance, onClose }: RemoveInstanceDialogProps) {
   const remove = useRemoveInstance(agentId, guildId);
   const label = instance ? instanceLabel(instance.ordinal) : "";
@@ -179,7 +209,7 @@ function RemoveInstanceDialog({ guildId, agentId, instance, onClose }: RemoveIns
         if (!open) onClose();
       }}
       title={`Remove instance ${label}?`}
-      description="Its home, with the files and logins in it, is deleted and its machine slot freed. Its past sessions stay readable; wake-ups set on them are cancelled and routines pinned to it are paused."
+      description="Its home, with the files and logins in it, is deleted. Its past sessions stay readable; wake-ups set on them are cancelled and routines pinned to it are paused."
       confirmLabel="Remove instance"
       onConfirm={() =>
         instance === null

@@ -1,3 +1,5 @@
+import { InstanceRuntimes, instanceRuntimesDatabase } from "../../src/generation/runtimes.js";
+import type { InstanceId } from "../../src/lib/instance-ids.js";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -14,6 +16,7 @@ import { AgentMachines, agentMachinesDatabase, type GenerationSandboxes } from "
 import { OPEN_POLICY } from "../../src/policy/index.js";
 import { MountedWorkspace, type MachineWorkspace } from "../../src/sandbox/workspace.js";
 import { connect } from "../../src/seed/connect.js";
+import { QUIET_HOMES } from "../helpers/containers.js";
 import { addTestAgent } from "../helpers/agents.js";
 import { tempDir } from "../helpers/env.js";
 import { agentConfig, FakeSandboxes } from "../helpers/generation.js";
@@ -24,7 +27,7 @@ import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../h
 // their copy is verified against a provider.
 
 const dbName = uniqueDbName("agent_platform_instance_logins");
-const CAPS = { maxInstancesPerAgent: 3, maxPerMachine: undefined };
+const CAPS = { maxInstancesPerAgent: 3, maxPerMachine: null };
 let database: Database;
 let agentCount = 0;
 
@@ -46,8 +49,6 @@ function withoutCopy(workspace: MachineWorkspace): MachineWorkspace {
     identity: workspace.identity,
     prepare: (id, browser) => workspace.prepare(id, browser),
     files: (id) => workspace.files(id),
-    hasHome: (id) => workspace.hasHome(id),
-    move: (id, destination) => workspace.move(id, destination),
     remove: (id) => workspace.remove(id),
     removeMachine: () => workspace.removeMachine(),
     snapshot: (id) => workspace.snapshot(id),
@@ -62,7 +63,7 @@ async function setup(provider: Provider, ownOrg?: string) {
   let orgId = "org_home";
   let guildId = "guild_lg";
   if (ownOrg) {
-    // An organisation of its own, so its instances leave the other tests' machine slots alone.
+    // An organisation of its own, so its instances count on no other test's machine.
     const owner = await database.pool.query<{ id: string }>("SELECT id FROM users LIMIT 1");
     await insertOrg(database.pool, { orgId: ownOrg, name: ownOrg, slug: ownOrg.replaceAll("_", "-"), userId: owner.rows[0]?.id ?? "" }, new Date());
     orgId = ownOrg;
@@ -82,14 +83,14 @@ async function setup(provider: Provider, ownOrg?: string) {
       workspace: async (id: string) => provider === "remote" ? new Worker(id) : withoutCopy(new Worker(id)),
     });
   const machineId = (await getAgent(database.pool, agentId))?.machine_id ?? "";
-  sandboxes.running.add(machineId);
   const generations = new ActiveGenerations(activeGenerationsDatabase(database.pool), new AdmissionCoordinator(), OPEN_POLICY);
-  const machines = new AgentMachines(
-    { db: agentMachinesDatabase(database.pool), sandboxes: sandboxes as unknown as GenerationSandboxes, workspaceRoot: root, generations },
-    0,
-  );
+  const containers = sandboxes as unknown as GenerationSandboxes;
+  const runtimes = new InstanceRuntimes({ db: instanceRuntimesDatabase(database.pool), sandboxes: containers, generations, homes: QUIET_HOMES }, 0);
+  const machines = new AgentMachines({
+    db: agentMachinesDatabase(database.pool), sandboxes: containers, workspaceRoot: root, generations, runtimes,
+  });
   const db = { ...instanceLifecycleDatabase(database.pool), getAgent: (id: string) => getAgent(database.pool, id) };
-  const lifecycle = new InstanceLifecycle({ db, machines, generations });
+  const lifecycle = new InstanceLifecycle({ db, machines, generations, runtimes });
   const home = (id: string) => path.join(root, machineId, id);
   const profile = (id: string) => path.join(home(id), ".browser");
   /** The primary's profile: a cookie file, a running Chrome's lock link, and a nested folder. */
@@ -99,7 +100,16 @@ async function setup(provider: Provider, ownOrg?: string) {
     symlinkSync("host-123", path.join(profile(agentId), "SingletonLock"));
     symlinkSync("Default/Cookies", path.join(profile(agentId), "cookies-link"));
   };
-  return { agentId, root, sandboxes, generations, machines, lifecycle, home, profile, seedPrimary };
+  return { agentId, root, sandboxes, generations, runtimes, machines, lifecycle, home, profile, seedPrimary };
+}
+
+/** Starts the agent's primary and its added instance. */
+async function startBoth(runtimes: InstanceRuntimes, agentId: string, addedId: InstanceId): Promise<void> {
+  for (const instanceId of [undefined, addedId]) {
+    const agent = await getAgent(database.pool, agentId, instanceId);
+    assert.ok(agent);
+    await runtimes.start(agent);
+  }
 }
 
 const refusal = (status: number, pattern: RegExp) => (error: unknown) =>
@@ -111,12 +121,12 @@ const leftovers = (dir: string) => readdirSync(dir).filter((name) => name.endsWi
 for (const provider of ["mounted", "remote"] as const) {
   const where = `a ${provider} workspace`;
 
-  test(`a copy replaces the destination's profile with the source's, both browsers stopped, on ${where}`, async () => {
-    const { agentId, sandboxes, lifecycle, home, profile, seedPrimary } = await setup(provider);
+  test(`a copy replaces the destination's profile with the source's, both instances stopped, on ${where}`, async () => {
+    const { agentId, sandboxes, runtimes, lifecycle, home, profile, seedPrimary } = await setup(provider);
     seedPrimary();
     const added = await lifecycle.add(agentId, 2, CAPS);
     writeFileSync(path.join(profile(added.id), "Old"), "the destination's own");
-    sandboxes.stopped.length = 0;
+    await startBoth(runtimes, agentId, added.id);
 
     await lifecycle.copyLogins(agentId, { source: agentId, destination: added.id, browser: true, harnesses: [] });
     const cookies = path.join(profile(added.id), "Default", "Cookies");
@@ -127,7 +137,7 @@ for (const provider of ["mounted", "remote"] as const) {
     assert.ok(lstatSync(path.join(profile(added.id), "cookies-link")).isSymbolicLink(), "a link inside the home stays a link");
     assert.equal(readFileSync(path.join(profile(agentId), "Default", "Cookies"), "utf8"), "primary-cookies", "the source is untouched");
     assert.deepEqual(leftovers(home(added.id)), []);
-    assert.equal(sandboxes.stopped.filter((stop) => stop.what === "browser").length, 2, "both browsers stop first");
+    assert.deepEqual(sandboxes.destroyed, [agentId, added.id], "both instances stop first");
   });
 
   test(`a link that leaves the home refuses the copy and leaves the destination as it was, on ${where}`, async () => {
@@ -280,7 +290,7 @@ for (const provider of ["mounted", "remote"] as const) {
         await assert.rejects(lifecycle.copyLogins(agentId, copy), /\.browser is not a folder on the source instance/, `${kind}, aside ${aside}`);
         kept();
         if (aside) assert.ok(existsSync(path.join(home(added.id), ".browser.replaced")), "nothing of the source is dropped");
-        await machines.prepareInstanceHome(agent, third.id);
+        await machines.prepareInstanceHome(agent, third);
         kept();
         rmSync(path.join(home(added.id), ".browser.replaced"), { recursive: true, force: true });
         rmSync(profile(added.id), { force: true });
@@ -290,7 +300,7 @@ for (const provider of ["mounted", "remote"] as const) {
     // The source's real profile back: the copy goes through and the destination prepares on it.
     renameSync(own, profile(added.id));
     await lifecycle.copyLogins(agentId, copy);
-    await machines.prepareInstanceHome(agent, third.id);
+    await machines.prepareInstanceHome(agent, third);
     assert.equal(readFileSync(cookies, "utf8"), "primary-cookies");
     assert.deepEqual(leftovers(home(third.id)), []);
   });
@@ -315,7 +325,7 @@ for (const provider of ["mounted", "remote"] as const) {
       await assert.rejects(lifecycle.copyLogins(agentId, copy), /a link leaves the home/, text);
       assert.equal(readFileSync(cookies, "utf8"), "own-cookies", "the destination keeps its cookies");
       assert.deepEqual(leftovers(home(added.id)), []);
-      await machines.prepareInstanceHome(agent, added.id);
+      await machines.prepareInstanceHome(agent, added);
       assert.equal(readFileSync(cookies, "utf8"), "own-cookies");
       rmSync(link);
     }
@@ -325,7 +335,7 @@ for (const provider of ["mounted", "remote"] as const) {
     mkdirSync(path.join(home(added.id), "shared"));
     symlinkSync("../shared/", path.join(profile(agentId), "shared"));
     await lifecycle.copyLogins(agentId, copy);
-    await machines.prepareInstanceHome(agent, added.id);
+    await machines.prepareInstanceHome(agent, added);
     assert.equal(readFileSync(cookies, "utf8"), "primary-cookies");
     assert.ok(lstatSync(path.join(profile(added.id), "shared")).isSymbolicLink());
     assert.deepEqual(leftovers(home(added.id)), []);
@@ -351,11 +361,12 @@ for (const provider of ["mounted", "remote"] as const) {
 
     // A link to the skipped lockfile would dangle once the copy is in place, old profile or not.
     symlinkSync("..cache/lockfile", path.join(source, "lock"));
-    for (const destination of [fresh.id, populated.id]) {
+    for (const added of [fresh, populated]) {
+      const destination = added.id;
       const copy = { source: agentId, destination, browser: true, harnesses: [] };
       await assert.rejects(lifecycle.copyLogins(agentId, copy), /a link leaves the home/, destination);
       assert.deepEqual(leftovers(home(destination)), []);
-      await machines.prepareInstanceHome(agent, destination);
+      await machines.prepareInstanceHome(agent, added);
     }
     assert.equal(readFileSync(cookies, "utf8"), "own-cookies", "the destination keeps its cookies");
     rmSync(path.join(source, "lock"));
@@ -363,9 +374,10 @@ for (const provider of ["mounted", "remote"] as const) {
     // A link to the copied `..cache` resolves in the copy itself, on either destination.
     symlinkSync("..cache", path.join(source, "cache"));
     symlinkSync("..cache/data", path.join(source, "data"));
-    for (const destination of [fresh.id, populated.id]) {
+    for (const added of [fresh, populated]) {
+      const destination = added.id;
       await lifecycle.copyLogins(agentId, { source: agentId, destination, browser: true, harnesses: [] });
-      await machines.prepareInstanceHome(agent, destination);
+      await machines.prepareInstanceHome(agent, added);
       assert.equal(readFileSync(path.join(profile(destination), "cache", "data"), "utf8"), "cached");
       assert.equal(readFileSync(path.join(profile(destination), "data"), "utf8"), "cached");
       assert.equal(readFileSync(path.join(profile(destination), "Default", "Cookies"), "utf8"), "primary-cookies");
@@ -446,7 +458,7 @@ for (const provider of ["mounted", "remote"] as const) {
     renameSync(profile(added.id), path.join(home(added.id), ".browser.replaced"));
     mkdirSync(path.join(home(added.id), ".browser.copying"));
     // The instance's next run prepares its home before any copy is retried.
-    await machines.prepareInstanceHome(agent, added.id);
+    await machines.prepareInstanceHome(agent, added);
     assert.equal(readFileSync(cookies, "utf8"), "primary-cookies", "the browser starts on its own profile");
     assert.deepEqual(leftovers(home(added.id)), []);
 
@@ -465,7 +477,7 @@ for (const provider of ["mounted", "remote"] as const) {
     // Cut off after the swap: the copy is in place and the old profile aside is dropped.
     mkdirSync(path.join(home(added.id), ".browser.replaced"));
     writeFileSync(path.join(home(added.id), ".browser.replaced", "Stale"), "old");
-    await machines.prepareInstanceHome(agent, added.id);
+    await machines.prepareInstanceHome(agent, added);
     assert.equal(readFileSync(cookies, "utf8"), "primary-cookies");
     assert.deepEqual(leftovers(home(added.id)), []);
   });
@@ -506,14 +518,14 @@ test("harness logins, an empty copy, a self copy, and a busy instance are refuse
 });
 
 test("a provider that cannot copy between homes refuses the copy before anything changes", async () => {
-  const { agentId, sandboxes, lifecycle, profile, seedPrimary } = await setup("without copy");
+  const { agentId, sandboxes, runtimes, lifecycle, profile, seedPrimary } = await setup("without copy");
   seedPrimary();
   const added = await lifecycle.add(agentId, 2, CAPS);
-  sandboxes.stopped.length = 0;
+  await startBoth(runtimes, agentId, added.id);
   await assert.rejects(
     lifecycle.copyLogins(agentId, { source: agentId, destination: added.id, browser: true, harnesses: [] }),
     refusal(409, /cannot copy logins/),
   );
-  assert.deepEqual(sandboxes.stopped, [], "no browser stopped");
+  assert.deepEqual(sandboxes.destroyed, [], "no instance stopped");
   assert.deepEqual(readdirSync(profile(added.id)), []);
 });

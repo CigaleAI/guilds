@@ -209,7 +209,7 @@ created, and returns to the library.
 | Agent names | Must be free on the whole box |
 | Model | Every agent needs one; none is picked for you when the organisation has no fitting model |
 | Harness | Every subscription agent needs one: the recipe's, else the operator's pick |
-| Machine | One machine for all agents; at least the largest agent's minimum; room for all of them, at most 32 agents per machine or the policy's lower cap |
+| Machine | One machine for all agents; at least the largest agent's minimum; room for all their instances under the policy's cap on a machine, when it has one |
 | Organisation limits | Checked once for the whole batch: agents, browser agents, subscription agents, guilds |
 | Routines | Created paused; start on Activate |
 | Secret values | Never written by apply |
@@ -328,13 +328,13 @@ repositories.
   [minimum](machines.md), which the preview returns as `minimum_cpu`
   and `minimum_mib`. The preview's `machines` lists each machine with
   its `id`, `name`, `box`, `cpu`, `memory_mib`, `planned_cpu`,
-  `planned_mib`, number of `agents`, and `fits`, whether it meets that
+  `planned_mib`, number of `agents` and of their `instances`, and `fits`, whether it meets that
   minimum. `adds_cpu` and `adds_mib` are the planned load the roles
   add. On the chosen machine it is a blocking finding when the machine
   is below a role's minimum (`machine.size`, one per role), when its
   image lacks the harness of a subscription role (`machine.harness`,
-  one per role), when the roles would take the machine past 32 agents or the policy's agents
-  per machine (`machine.full`), and when the machine hosts an agent of
+  one per role), when the roles would take the machine past the policy's instances per
+  machine (`machine.full`), and when the machine hosts an agent of
   a guild the operator cannot see (`machine.private`). An unknown
   `machine_id` is 404. Apply without a machine is refused
 - catalog presence of each `connections.server`. The preview's

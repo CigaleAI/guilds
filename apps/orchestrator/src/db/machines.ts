@@ -1,5 +1,7 @@
 import type { InferSelectModel } from "drizzle-orm";
 import { newId } from "../lib/ids.js";
+import type { InstanceId } from "../lib/instance-ids.js";
+import { SETTING_LIMITS } from "../lib/setting-limits.js";
 import { pickColumns } from "./columns.js";
 import { RowMissing } from "./errors.js";
 import { type Queryable, stamp } from "./pg.js";
@@ -8,6 +10,7 @@ import {
   DEFAULT_MACHINE_MAX_WORKSPACE_MIB,
   DEFAULT_MACHINE_NAME,
   type AgentConfig,
+  type agentInstances,
   agents,
   machines,
 } from "./schema/index.js";
@@ -22,26 +25,32 @@ const MACHINE_KEYS = [
   "cpu",
   "memory_mib",
   "max_workspace_mib",
-  "workspace_mib",
   "harnesses",
 ] as const;
 
-/** A machine as stored: its numeric `cpu` is the text the driver reads it as. */
-export type MachineQueryRow = Pick<Machine, (typeof MACHINE_KEYS)[number]>;
+/**
+ * A machine as stored: its numeric `cpu` is the text the driver reads it as. `workspace_mib` is
+ * the disk of the homes it stores, summed as last measured; null until one was.
+ */
+export type MachineQueryRow = Pick<Machine, (typeof MACHINE_KEYS)[number]> & { workspace_mib: number | null };
 
-/** An agent on a machine, as the machine listing reads it from the agent and its config. */
+/** What ties an agent to a machine: it is placed there, or, placed elsewhere, has a home or a container left there. */
+export type MachineTie = "placed" | "home" | "container";
+
+/** An agent tied to a machine, as the machine listing reads it from the agent and its config. */
 export type MachineAgentQueryRow = HostedAgentConfig & {
   id: string;
   name: string;
   guild_id: string;
   guild_name: string;
-  slot: number;
-  /** Every slot the agent's instances take on the machine, its primary's included. */
-  slots: number[];
-  max_workspace_mib: AgentConfig["max_workspace_mib"];
+  tie: MachineTie;
+  /** How many instances the agent has placed on the machine, its primary included: none unless its tie is `placed`. */
+  instances: number;
 };
 
+/** A machine with the agents tied to it, and the disk the homes it stores reserve: each its agent's disk cap. */
 export type MachineWithAgentsQueryRow = MachineQueryRow & {
+  allocated_workspace_mib: number;
   agents: MachineAgentQueryRow[] | null;
 };
 
@@ -58,34 +67,50 @@ export type HostedAgentConfig = Pick<AgentConfig, "browser" | "model" | "harness
 
 const AGENT_PLACEMENT_KEYS = ["org_id", "guild_id", "config", "machine_id"] as const;
 
-/**
- * Where an agent sits, with its organisation and config, locked for the rest of the transaction;
- * `machine_slot` is its primary instance's.
- */
+/** Where an agent sits, with its organisation and config, locked for the rest of the transaction. */
 export type AgentPlacementRow = Pick<
   InferSelectModel<typeof agents>,
   (typeof AGENT_PLACEMENT_KEYS)[number]
-> & { machine_slot: number };
+>;
 
-const MACHINE_COLUMNS = pickColumns(machines, MACHINE_KEYS);
+/** The disk of the homes the machine `machine` names stores, wherever their agents are, as last measured. */
+export function machineWorkspaceMib(machine: "h" | "m" | "machines"): string {
+  return `(SELECT SUM(used.workspace_mib)::bigint FROM agent_instances used WHERE used.home_machine_id = ${machine}.id)`;
+}
 
+const MACHINE_COLUMNS = `${pickColumns(machines, MACHINE_KEYS)}, ${machineWorkspaceMib("machines")} AS workspace_mib`;
+
+/** The agents tied to the machine `machine` names, each once as `agent_id`, with the first of its ties as `tie`. */
+function machineTies(machine: "m.id" | "$1"): string {
+  return `(SELECT held.agent_id, (ARRAY['placed', 'home', 'container'])[MIN(held.rank)] AS tie
+             FROM (SELECT id AS agent_id, 1 AS rank FROM agents WHERE machine_id = ${machine}
+                   UNION ALL
+                   SELECT agent_id, 2 FROM agent_instances WHERE home_machine_id = ${machine}
+                   UNION ALL
+                   SELECT i.agent_id, 3 FROM instance_runtimes r JOIN agent_instances i ON i.id = r.instance_id
+                    WHERE r.machine_id = ${machine}) held
+            GROUP BY held.agent_id)`;
+}
+
+/**
+ * The machines with the agents tied to each. A home counts in `allocated_workspace_mib` for its
+ * agent's cap, and for the largest one a write takes when the stored cap is larger.
+ */
 const MACHINES_WITH_AGENTS = `
-  SELECT ${pickColumns(machines, MACHINE_KEYS, "m")},
+  SELECT ${pickColumns(machines, MACHINE_KEYS, "m")}, ${machineWorkspaceMib("m")} AS workspace_mib,
+         (SELECT COALESCE(SUM(LEAST((a.config->>'max_workspace_mib')::numeric, ${SETTING_LIMITS.agentMaxWorkspaceMib})), 0)::bigint
+            FROM agent_instances i JOIN agents a ON a.id = i.agent_id
+           WHERE i.home_machine_id = m.id) AS allocated_workspace_mib,
          (SELECT COALESCE(
                    jsonb_agg(jsonb_build_object(
                                'id', a.id, 'name', a.name, 'guild_id', a.guild_id, 'guild_name', g.name,
-                               'slot', i.machine_slot,
-                               'slots', (SELECT jsonb_agg(s.machine_slot ORDER BY s.machine_slot)
-                                           FROM agent_instances s
-                                          WHERE s.agent_id = a.id AND s.machine_id = m.id),
+                               'tie', t.tie,
+                               'instances', (SELECT COUNT(*) FROM agent_instances i WHERE i.agent_id = a.id AND i.machine_id = m.id),
                                'browser', COALESCE((a.config->>'browser')::boolean, FALSE),
-                               'model', a.config->'model', 'harness', a.config->'harness',
-                               'max_workspace_mib', a.config->'max_workspace_mib')
-                             ORDER BY i.machine_slot),
+                               'model', a.config->'model', 'harness', a.config->'harness')
+                             ORDER BY a.created_at, a.id),
                    '[]'::jsonb)
-            FROM agents a JOIN guilds g ON g.id = a.guild_id
-            JOIN agent_instances i ON i.id = a.id
-           WHERE a.machine_id = m.id) AS agents
+            FROM ${machineTies("m.id")} t JOIN agents a ON a.id = t.agent_id JOIN guilds g ON g.id = a.guild_id) AS agents
     FROM machines m`;
 
 /** The default initial machine, created in the transaction that creates it. */
@@ -132,16 +157,7 @@ export async function lockMachine(
   return result.rows[0] ?? null;
 }
 
-/** The slots the instances on a machine sit in, every agent's instances counted. */
-export async function listMachineSlots(db: Queryable, machineId: string): Promise<number[]> {
-  const result = await db.query<{ machine_slot: number }>(
-    `SELECT machine_slot FROM agent_instances WHERE machine_id = $1`,
-    [machineId],
-  );
-  return result.rows.map((row) => row.machine_slot);
-}
-
-/** The settings of each agent on a machine that say what it needs of the machine. */
+/** The settings of each agent placed on a machine that say what it needs of the machine. */
 export async function listHostedAgentConfigs(db: Queryable, machineId: string): Promise<HostedAgentConfig[]> {
   const result = await db.query<HostedAgentConfig>(
     `SELECT COALESCE((config->>'browser')::boolean, FALSE) AS browser,
@@ -152,7 +168,7 @@ export async function listHostedAgentConfigs(db: Queryable, machineId: string): 
   return result.rows;
 }
 
-/** The organisation's machines, oldest first, each with the agents on it. */
+/** The organisation's machines, oldest first, each with the agents tied to it. */
 export async function listMachines(
   pool: Queryable,
   orgId: string,
@@ -164,7 +180,7 @@ export async function listMachines(
   return result.rows;
 }
 
-/** One machine of the organisation with the agents on it. */
+/** One machine of the organisation with the agents tied to it. */
 export async function getMachineWithAgents(
   pool: Queryable,
   orgId: string,
@@ -189,13 +205,39 @@ export async function getMachine(
   return result.rows[0] ?? null;
 }
 
-/** The instances seated on a machine, every agent's: what its slots and `maxAgentsPerMachine` count. */
-export async function countMachineAgents(pool: Queryable, machineId: string): Promise<number> {
+/** The instances placed on a machine, every agent's: what `maxAgentsPerMachine` counts. */
+export async function countMachineInstances(pool: Queryable, machineId: string): Promise<number> {
   const result = await pool.query<{ count: number }>(
     `SELECT COUNT(*)::int AS count FROM agent_instances WHERE machine_id = $1`,
     [machineId],
   );
   return result.rows[0]?.count ?? 0;
+}
+
+/** An instance placed on a machine or running in its pool; `in_pool` when its recorded container is in the pool. */
+export type MachineInstanceRow = Pick<InferSelectModel<typeof agentInstances>, "agent_id"> & {
+  id: InstanceId;
+  in_pool: boolean;
+};
+
+/**
+ * The instances placed on a machine, those whose recorded container is in its pool, and those
+ * `listedIds` names: the ones a provider lists a container of there.
+ */
+export async function listMachineInstances(
+  db: Queryable,
+  machineId: string,
+  listedIds: readonly string[],
+): Promise<MachineInstanceRow[]> {
+  const result = await db.query<MachineInstanceRow>(
+    `SELECT i.id, i.agent_id, r.instance_id IS NOT NULL AS in_pool
+       FROM agent_instances i
+       LEFT JOIN instance_runtimes r ON r.instance_id = i.id AND r.machine_id = $1
+      WHERE i.machine_id = $1 OR r.instance_id IS NOT NULL OR i.id = ANY($2::text[])
+      ORDER BY i.agent_id, i.ordinal`,
+    [machineId, listedIds],
+  );
+  return result.rows;
 }
 
 export async function countOrgMachines(db: Queryable, orgId: string): Promise<number> {
@@ -206,10 +248,17 @@ export async function countOrgMachines(db: Queryable, orgId: string): Promise<nu
   return result.rows[0]?.count ?? 0;
 }
 
-/** Whether any agent sits on the machine. */
-export async function machineHostsAgents(db: Queryable, machineId: string): Promise<boolean> {
-  const result = await db.query(`SELECT 1 FROM agents WHERE machine_id = $1 LIMIT 1`, [machineId]);
-  return Boolean(result.rowCount);
+export type MachineTieRow = { name: string; guild_id: string; tie: MachineTie };
+
+/** The agents that depend on a machine, by name, each once under the first of its ties. */
+export async function listMachineTies(db: Queryable, machineId: string): Promise<MachineTieRow[]> {
+  const result = await db.query<MachineTieRow>(
+    `SELECT a.name, a.guild_id, t.tie
+       FROM ${machineTies("$1")} t JOIN agents a ON a.id = t.agent_id
+      ORDER BY a.name, a.id`,
+    [machineId],
+  );
+  return result.rows;
 }
 
 /** Whether the organisation has a machine other than `machineId`. */
@@ -293,29 +342,19 @@ export async function lockAgentPlacement(
   agentId: string,
 ): Promise<AgentPlacementRow | null> {
   const result = await db.query<AgentPlacementRow>(
-    `SELECT ${pickColumns(agents, AGENT_PLACEMENT_KEYS, "a")}, i.machine_slot
-       FROM agents a JOIN agent_instances i ON i.id = a.id
-      WHERE a.id = $1 FOR UPDATE OF a, i`,
+    `SELECT ${pickColumns(agents, AGENT_PLACEMENT_KEYS, "a")} FROM agents a WHERE a.id = $1 FOR UPDATE`,
     [agentId],
   );
   return result.rows[0] ?? null;
 }
 
-/** The coding harness CLIs the machine's image carries, as its container reported them. */
+/** The coding harness CLIs the runtime image carries, as its container reported them. */
 export async function setMachineHarnesses(
   pool: Queryable,
   machineId: string,
   harnesses: string[],
 ): Promise<void> {
   await pool.query(`UPDATE machines SET harnesses = $2 WHERE id = $1`, [machineId, harnesses]);
-}
-
-export async function setMachineWorkspaceMib(
-  pool: Queryable,
-  machineId: string,
-  mib: number,
-): Promise<void> {
-  await pool.query(`UPDATE machines SET workspace_mib = $2 WHERE id = $1`, [machineId, mib]);
 }
 
 export async function listMachineIds(pool: Queryable): Promise<string[]> {

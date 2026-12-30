@@ -326,7 +326,7 @@ describe("daily usage", { concurrency: 1 }, () => {
 
   test("removing an instance counts each of its active runs that ended in failure, once", async () => {
     const { guildId, agentId, runId: primaryRunId } = await seedGuild();
-    const added = await addInstance(database.pool, { agentId, ordinal: 2, caps: { maxInstancesPerAgent: 2, maxPerMachine: undefined } });
+    const added = await addInstance(database.pool, { agentId, ordinal: 2, caps: { maxInstancesPerAgent: 2, maxPerMachine: null } });
     assert.ok("instance" in added);
     const instanceId = added.instance.id;
     await setInstanceState(database.pool, instanceId, "ready");

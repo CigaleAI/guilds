@@ -15,9 +15,9 @@ const SANDBOX_TOUCH_INTERVAL_MS = 30_000;
 
 /**
  * The close code of a sandbox view's WebSocket whose target was refused. ttyd reconnects at once,
- * with no backoff, on any code but 1000, so the terminal's stopped machine closes normally and the
- * terminal waits for the operator; the Browser view on a stopped machine and any other refusal on a
- * running machine close with 1013, and a refused agent with 1008.
+ * with no backoff, on any code but 1000, so a stopped instance's terminal closes normally and the
+ * terminal waits for the operator; the Browser view of a stopped instance and any other refusal of a
+ * running one close with 1013, and a refused agent with 1008.
  */
 export function sandboxRefusalCloseCode(error: Error): number {
   if (error instanceof SandboxStoppedError) {
@@ -89,6 +89,7 @@ export async function registerSandboxRoutes(app: RouteApp, deps: AppDeps): Promi
         admitted = true;
         if (pendingInput) touch();
         socket.once("close", watchExecution(policy, agent.org_id, () => socket.close(1008), current));
+        socket.once("close", () => void loop().machines.sessionEnded(agent.id, params.instance_id ?? agent.id));
         socket.once("close", loop().machines.trackConnection(params.instance_id ?? agent.id, () => socket.close(INSTANCE_REMOVED_CLOSE_CODE, "instance removed")));
         return { base, extraHeaders, pathPart: filePathParam(request) };
       },

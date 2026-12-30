@@ -44,7 +44,7 @@ export const harnessSubscriptionNote =
   "Tasks run on your own subscription. Ensure shared use complies with your vendor plan.";
 
 /**
- * Whether a machine's image carries a harness's CLI: true or false once the machine has started
+ * Whether the runtime image carries a harness's CLI: true or false once the machine has started
  * and reported its CLIs, null while that is unknown.
  */
 export function harnessCarried(
@@ -58,12 +58,12 @@ export function harnessCarried(
 export function harnessChoices(carried: readonly Harness[] | null | undefined) {
   return harnessOptions.map((option) =>
     harnessCarried(carried, option.value) === false
-      ? { ...option, disabled: true, description: "Not on this machine's image" }
+      ? { ...option, disabled: true, description: "Not in the runtime image" }
       : option,
   );
 }
 
-/** Whether the select shows the image note: the machine's CLIs are unknown, or some are missing. */
+/** Whether the select shows the image note: the image's CLIs are unknown, or some are missing. */
 export function showsHarnessImageNote(carried: readonly Harness[] | null | undefined): boolean {
   return !carried || harnessOptions.some((option) => !carried.includes(option.value));
 }
@@ -121,7 +121,7 @@ function hasCredential(entry: HarnessCredential | undefined): boolean {
   return Boolean(entry?.secret_granted || entry?.login_seen_at);
 }
 
-/** What the picked harness lacks: its CLI in the machine's image, or a credential. */
+/** What the picked harness lacks: its CLI in the runtime image, or a credential. */
 function pickedHarnessProblems(status: AgentHarness, harness: Harness): HarnessProblem[] {
   const label = harnessLabels[harness];
   const entry = status.harnesses.find((item) => item.harness === harness);
@@ -133,7 +133,7 @@ function pickedHarnessProblems(status: AgentHarness, harness: Harness): HarnessP
 }
 
 /**
- * What stands between an agent and its harness running: no harness picked, a machine image
+ * What stands between an agent and its harness running: no harness picked, a runtime image
  * without the harness's CLI, or a harness without a credential. Empty when nothing does.
  */
 export function harnessProblems(status: AgentHarness): HarnessProblem[] {
@@ -147,7 +147,7 @@ function problemText(problem: HarnessProblem): string {
     case "harness":
       return "no harness is picked";
     case "image":
-      return `this machine's image doesn't carry ${problem.label}`;
+      return `the runtime image doesn't carry ${problem.label}`;
     default:
       return `${problem.label} has no credential`;
   }

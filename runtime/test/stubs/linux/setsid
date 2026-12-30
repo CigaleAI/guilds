@@ -1,0 +1,5 @@
+#!/usr/bin/perl
+# Stands in for setsid <command>, run by a process that leads no process group.
+use POSIX;
+POSIX::setsid() != -1 or die "setsid: $!";
+exec @ARGV or die "$ARGV[0]: $!";

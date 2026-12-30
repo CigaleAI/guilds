@@ -114,7 +114,7 @@ and the Antigravity CLI are proprietary, so they are installed only
 when the image is built with them. `./setup.sh` builds an image with
 all four. The published image carries Codex only.
 
-When a machine's container is created, the platform reads which
+When a container is created on a machine, the platform reads which
 harness CLIs its image carries. A harness the image lacks is shown as
 unavailable in the app, and a run on it fails at start.
 
@@ -210,8 +210,8 @@ Settings show the same choice:
 
 - **Harness**: a button with its logo for each harness the box offers,
   **Claude Code** (Anthropic), **Codex** (OpenAI), **Cursor** (Cursor),
-  and **Antigravity** (Google). A harness the machine's image lacks is
-  greyed and marked "Not on machine". While Cursor or Antigravity is
+  and **Antigravity** (Google). A harness the runtime image lacks is
+  greyed and marked "Not in image". While Cursor or Antigravity is
   picked, a line under the buttons reads "`<Harness>` keeps its own
   system prompt and reads this agent's as rules beside it. Use it only
   for coding work."
@@ -232,7 +232,7 @@ Settings show the same choice:
   or a model that takes none.
 - Picking another harness clears the model and the effort.
 - A note, "A published image carries Codex only; Claude Code, Cursor,
-  and Antigravity need an image built with them.", while the machine's
+  and Antigravity need an image built with them.", while the runtime
   image lacks a harness, or before its container first started. Until
   then every harness is available.
 - A note, "Tasks run on your own subscription. Ensure shared use
@@ -273,13 +273,13 @@ needs:
   command. When a login was seen, it starts with "Runs on its login,
   last seen `<when>`."
 - **Check login**, shown when the harness has no granted secret,
-  wakes the machine and looks for the login in the agent's home. It
+  starts the instance and looks for the login in the agent's home. It
   toasts "Logged in as `<account>`", "Login found" when the login does
-  not say whose it is, "No login found", or "The harness isn't in this
-  machine's image".
+  not say whose it is, "No login found", or "The harness isn't in the
+  runtime image".
 
-When the stored harness is one the machine's image lacks, a warning
-replaces all of this: "This machine's image doesn't carry `<Harness>`,
+When the stored harness is one the runtime image lacks, a warning
+replaces all of this: "The runtime image doesn't carry `<Harness>`,
 so its turns fail. Pick another harness, or move the agent to a
 machine that has it."
 
@@ -436,8 +436,8 @@ Codex and Antigravity have no secret, so their fix names the login
 alone. At a generation's start it is the run error
 `harness.credential`.
 
-A CLI missing from the image is "`<Harness>` is not installed in this
-machine's image", with the fix: "rebuild the runtime image, which
+A CLI missing from the image is "`<Harness>` is not installed in the
+runtime image", with the fix: "rebuild the runtime image, which
 always installs it" for Codex, "build the runtime image with HARNESSES
 naming `<harness>`" for the others. At a generation's start it is
 `harness.not_installed`. A check that fails to run is `harness.check`.
@@ -462,8 +462,8 @@ the CLI's version.
 vendor's latest release: it rewrites them, and the tarball checksums of
 the Cursor and Antigravity CLIs, in `runtime/Dockerfile` and in the
 table above. The image's build then installs each CLI and runs it, and
-the check runs the turns recorded from them. A machine runs the new
-CLIs once its sandbox starts from the new image.
+the check runs the turns recorded from them. An instance runs the new
+CLIs once its container starts from the new image.
 
 The published image is built with `HARNESSES` empty, and with
 `BROWSER=chromium`. To build an image with Codex alone:
@@ -474,7 +474,7 @@ docker build --build-arg HARNESSES= --tag agent-runtime:0.4 runtime/
 
 The image lists the CLIs it carries in
 `/usr/local/share/guilds/harnesses`, one per line. The orchestrator
-reads it when it creates a machine's container and keeps it on the
+reads it when it creates a container on a machine and keeps it on the
 machine's row as `harnesses`.
 
 The Antigravity binary sits under `/opt/antigravity/<version>` and

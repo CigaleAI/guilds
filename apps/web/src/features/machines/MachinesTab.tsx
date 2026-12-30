@@ -20,10 +20,12 @@ import { NoMachines } from "./MachineNotes";
 import {
   canManageMachines,
   machineAgentCount,
+  machineDeleteBlocker,
   machineAgentInstancesLabel,
   machineBoxLabel,
   machineSizeLabel,
-  machineSlotCount,
+  machineInstanceCount,
+  machineTieLabel,
   sharedMachineNote,
   sizingNote,
 } from "./machines";
@@ -53,8 +55,7 @@ export function MachinesTab() {
           <h2 className="type-label text-muted">Machines</h2>
           <div className="flex flex-wrap items-start gap-3">
             <p className="min-w-60 flex-1 text-sm text-fg-2">
-              Every agent runs on one of {org.name}'s machines, and shares its CPU, memory and disk
-              with the other agents there. {sharedMachineNote}
+              Every agent runs on one of {org.name}'s machines. {sharedMachineNote}
               {manager ? null : " Owners and admins add, resize and delete machines."}
             </p>
             {machines.data?.length ? addButton : null}
@@ -126,12 +127,6 @@ function DeleteMachineDialog({ machine, onClose }: DeleteMachineDialogProps) {
   );
 }
 
-/** Why a machine cannot be deleted, or null when it can. */
-function deleteBlocker(machine: Machine, last: boolean): string | null {
-  if (machineAgentCount(machine) > 0) return `${machine.name} still has agents; move them first`;
-  return last ? "The organisation keeps at least one machine" : null;
-}
-
 type MachineCardProps = {
   machine: Machine;
   manager: boolean;
@@ -142,7 +137,7 @@ type MachineCardProps = {
 };
 
 function MachineCard({ machine, manager, last, onEdit, onDelete }: MachineCardProps) {
-  const blocker = deleteBlocker(machine, last);
+  const blocker = machineDeleteBlocker(machine, last);
   return (
     <article aria-label={machine.name} className="flex flex-col gap-4 rounded-xl bg-surface p-4">
       <header className="flex flex-wrap items-center gap-2">
@@ -196,16 +191,16 @@ function MachineCard({ machine, manager, last, onEdit, onDelete }: MachineCardPr
 type MachineAgentsProps = { machine: Machine };
 
 /**
- * The agents on a machine the viewer can see, then how many sit in guilds they cannot, under the
- * slots they take, one per instance.
+ * The agents tied to a machine the viewer can see, then how many sit in guilds they cannot, under
+ * the instances on it.
  */
 function MachineAgents({ machine }: MachineAgentsProps) {
   const hidden = machine.hidden_agents;
-  const slots = machineSlotCount(machine);
+  const instances = machineInstanceCount(machine);
   return (
     <section aria-label="Agents" className="flex flex-col gap-1.5">
       <h3 className="type-label text-muted">
-        Agents · {slots} {slots === 1 ? "slot" : "slots"}
+        Agents · {instances} {instances === 1 ? "instance" : "instances"}
       </h3>
       {machine.agents.length ? (
         <ul className="flex flex-col overflow-hidden rounded-lg bg-paper">
@@ -230,6 +225,7 @@ type MachineAgentRowProps = { agent: MachineAgent };
 
 function MachineAgentRow({ agent }: MachineAgentRowProps) {
   const instances = machineAgentInstancesLabel(agent);
+  const tie = machineTieLabel(agent);
   return (
     <li className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 last:border-b-0">
       <Link
@@ -241,11 +237,12 @@ function MachineAgentRow({ agent }: MachineAgentRowProps) {
         {agent.name}
       </Link>
       {instances ? (
-        <span className="font-mono text-xs text-muted" title={`${agent.slots.length} instances`}>
+        <span className="font-mono text-xs text-muted" title={`${agent.instances} instances`}>
           {instances}
         </span>
       ) : null}
       <span className="min-w-0 flex-1 truncate text-xs text-muted">{agent.guild_name}</span>
+      {tie ? <span className="text-xs text-muted">{tie}</span> : null}
       {agent.browser ? (
         <Tag tone="tide" font="sans">
           Browser

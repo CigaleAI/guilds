@@ -213,7 +213,7 @@ export async function listActiveRuns(pool: Queryable): Promise<ActiveRunRow[]> {
     `SELECT id, agent_id, status, config_snapshot, errors,
             created_at, updated_at,
             system_prompt_hash, task_prompt_hash, memory_prompt_hash,
-            metadata, kind, group_chat_through_seq
+            metadata, kind, group_chat_through_seq, instance_id, instance_ordinal
      FROM runs
      WHERE status = 'active'
      ORDER BY created_at`,

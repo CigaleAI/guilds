@@ -8,7 +8,7 @@ import {
 import { bindQuery, type Queryable } from "../db/pg.js";
 import { modelSourceOf, type AgentConfig, type CoachRunLimits } from "../db/schema/index.js";
 import { MAX_INSTANCES_PER_AGENT } from "../db/instances.js";
-import { countMachineAgents } from "../db/machines.js";
+import { countMachineInstances } from "../db/machines.js";
 import { claimMonthlyStudioBuilderRun } from "../db/usage.js";
 
 // Organisation policy (docs/architecture/extension-points.md): the caps an organisation works under and
@@ -33,7 +33,7 @@ export type OrgLimits = {
   maxSubscriptionAgents: number | null;
   /** Machines the organisation runs its agents on. */
   maxMachines: number | null;
-  /** Instances on one machine, every agent's counted; core's own ceiling of 32 still holds above it. */
+  /** Instances on one machine, every agent's counted. */
   maxAgentsPerMachine: number | null;
   /** Instances of one agent; 1 when left out, null for as many as the schema's ceiling of 8, and never above it. */
   maxInstancesPerAgent?: number | null;
@@ -172,7 +172,7 @@ export type OrgCounts = ReturnType<typeof orgCounts>;
 /** The live counts the machine caps are checked against. */
 function machineCounts(db: Queryable) {
   return {
-    countMachineAgents: bindQuery(db, countMachineAgents),
+    countMachineInstances: bindQuery(db, countMachineInstances),
   };
 }
 
@@ -272,7 +272,7 @@ export type PlacedAgents = { machineId: string; agents: number };
 
 /**
  * `maxAgentsPerMachine` caps the agents one machine takes. Returns the cap, which placement holds
- * to inside its transaction; null leaves core's ceiling alone.
+ * to inside its transaction; null when there is none.
  */
 export async function assertCanPlaceAgents(
   policy: OrgPolicy,
@@ -293,7 +293,7 @@ export async function assertCanPlaceAgentsThrough(
   const limits = await executionLimits(policy, orgId);
   if (
     limits.maxAgentsPerMachine !== null
-    && (await counts.countMachineAgents(placed.machineId)) + placed.agents > limits.maxAgentsPerMachine
+    && (await counts.countMachineInstances(placed.machineId)) + placed.agents > limits.maxAgentsPerMachine
   ) {
     throw new LimitError(limits.source, "agents per machine");
   }

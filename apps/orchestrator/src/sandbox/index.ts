@@ -1,5 +1,4 @@
-import { type AgentId, type InstanceId } from "../lib/instance-ids.js";
-import { createHash } from "node:crypto";
+import { isInstanceId, type AgentId, type InstanceId } from "../lib/instance-ids.js";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { Type } from "typebox";
@@ -7,29 +6,52 @@ import { Value } from "typebox/value";
 import { HARNESS_LIST, isHarness } from "../coding/harnesses.js";
 import type { Harness } from "../db/schema/index.js";
 import { agentHome } from "../lib/agent-file.js";
-import { writeLog } from "../observability/log.js";
-import {
-  agentDirectory,
-  machineDirectory,
-  machineSize,
-  slotPorts,
-  type MachineBox,
-  type MachineRow,
-  type SlotPorts,
-} from "../machines/index.js";
+import { KeyedLock } from "../lib/lock.js";
+import { within } from "../lib/within.js";
+import { errorMessage, writeLog } from "../observability/log.js";
+import { agentDirectory } from "../machines/index.js";
 import type { AgentScript } from "../scripts/catalog.js";
 import { SCRIPTS_DIR } from "../scripts/validation.js";
 import { materialiseScripts } from "../scripts/materialise.js";
 import type { RunScriptSnapshot } from "../db/schema/index.js";
+import { DAEMON_TOKEN_ENV, DAEMON_TOKEN_HEADER, daemonToken } from "./daemon-token.js";
+import { MAIN_COMMAND } from "./kill-order.js";
+import { INSTANCE_PORTS } from "./ports.js";
+import {
+  containerOwner,
+  identityLabels,
+  isListedContainer,
+  isRunning,
+  isStarting,
+  LOCAL_HOST,
+  NO_BROWSER,
+  machinePool,
+  poolHolding,
+  runtimeContainer,
+  runtimeLabels,
+  runtimeFits,
+  RuntimeOwnershipError,
+  runtimeResource,
+  type ContainerListing,
+  type ContainerRemoval,
+  type OwnerLabels,
+  type RuntimeContainer,
+  type RuntimeKey,
+  type RuntimeLabels,
+  type RuntimeSpec,
+  type StartedRuntime,
+} from "./runtime.js";
+import { listSandboxes } from "./listing.js";
 import {
   commandOptions,
-  createdAtOf,
+  connectionExpecting,
   endpointHeaders,
   exitCodeOf,
   killSandbox,
-  listSandboxes,
   openSandboxSdk,
   SandboxError,
+  SandboxTakenError,
+  stderrOf,
   stdoutOf,
   type CommandResult,
   type ConnectionConfig,
@@ -38,38 +60,24 @@ import {
   type SandboxEndpoint,
   type SandboxHandle,
   type SandboxInfo,
-  type SandboxLabels,
   type SandboxManagerHandle,
-  type SandboxResource,
 } from "./sdk.js";
 
 export const BROWSER_PROFILE = ".browser";
 export const BROWSER_START = "/usr/local/bin/agent-browser-start";
-export const AGENT_STOP = "/usr/local/bin/agent-stop";
-/** How long a stop may take: `agent-stop` waits up to 60 seconds for the instance's locks, then kills for a few more. */
-export const AGENT_STOP_SECONDS = 75;
+/** Closes an instance's browser before its container goes, so Chrome saves its profile. */
+export const BROWSER_STOP = "/usr/local/bin/agent-browser-stop";
 export const BROWSER_READY_SECONDS = 60;
+/** How long the end of a container waits for its browser to close: more than the helper takes at most. */
+const BROWSER_STOP_SECONDS = 15;
 export const CLI_ENTRYPOINT = "/usr/local/bin/agent-cli-start";
 export const CLI_START_SECONDS = 20;
-/** Where the machine's directory is mounted: every agent's home is a folder in it. */
-export const MACHINE_MOUNT = "/home";
+/** How often, and how far apart, a manager looks at a container that is starting or going. */
+const SETTLE_POLLS = 20;
+const SETTLE_POLL_MS = 500;
 /** The in-container directory of an agent's runtime files: git tokens, process ids, logs. */
 export const AGENT_RUN_ROOT = "/run/guilds";
 
-/** What `agent-stop` stops: an instance's browser, or every process it has with its runtime files. */
-export type StopMode = "browser" | "purge";
-
-/**
- * What a stop that went through proved: `verified` when the runtime printed that no process
- * carrying the instance's home survives, `unverified` when a runtime too old to check said nothing.
- */
-export type StopProof = "verified" | "unverified";
-
-/** Whether the stop's last line of output is the runtime's proof, `verified <mode> <instance id>`. */
-export function stopProof(result: CommandResult, mode: StopMode, instanceId: InstanceId): StopProof {
-  const lastLine = stdoutOf(result).split("\n").at(-1)?.trim();
-  return lastLine === `verified ${mode} ${instanceId}` ? "verified" : "unverified";
-}
 const CLI_TOKEN_RE = /^[0-9a-f]{48}$/;
 const HOST_HOME_RE = /guilds\.run|chrome-error:\/\//i;
 
@@ -109,13 +117,6 @@ export function prepareWorkspace(workspaceRoot: string, machineId: string, insta
   return workspace;
 }
 
-/** The home of an agent with a browser: its scripts directory and its browser profile. */
-export function prepareBrowserWorkspace(workspaceRoot: string, machineId: string, instanceId: InstanceId): string {
-  const workspace = prepareWorkspace(workspaceRoot, machineId, instanceId);
-  mkdirSync(path.join(workspace, BROWSER_PROFILE), { recursive: true });
-  return workspace;
-}
-
 /** A script the agent saved during its run, by its name and source. */
 export type LiveScript = Pick<AgentScript, "name" | "source">;
 
@@ -132,37 +133,16 @@ export async function applyRunScripts(
   await materialiseScripts(files, home, snapshot, liveExtra);
 }
 
-/** The machine a container runs: its id, organisation, tier, and size. */
-export type MachineSpec = {
-  id: string;
-  orgId: string;
-  box: MachineBox;
-  cpu: number;
-  memoryMib: number;
-};
-
-/** A machine row as the container it runs. */
-export function machineSpec(machine: Pick<MachineRow, "id" | "org_id" | "box" | "cpu" | "memory_mib">): MachineSpec {
-  const size = machineSize(machine);
-  return { id: machine.id, orgId: machine.org_id, box: machine.box, cpu: size.cpu, memoryMib: size.memory_mib };
-}
-
 /**
- * An instance's seat on its machine: the agent it works for, the instance whose home, runtime
- * folder, and processes it reaches, its slot, which sets its display and ports, and Chrome's language.
+ * An instance as its container serves it: the agent it works for, the instance whose home and
+ * runtime folder it reaches, the machine whose pool its container is in, and Chrome's language.
  */
 export type AgentSeat = {
   agentId: AgentId;
   instanceId: InstanceId;
   machineId: string;
-  slot: number;
   browserLanguage: string;
 };
-
-/** The ports a seat's slot sets. */
-export function seatPorts(seat: AgentSeat): SlotPorts {
-  return slotPorts(seat.slot);
-}
 
 /**
  * The environment every command run for an agent carries, without its secrets: its home as
@@ -175,20 +155,19 @@ export type SeatEnvironment = {
   GUILDS_PORTS: string;
 };
 
-export function seatEnvironment(seat: AgentSeat): SeatEnvironment {
+export function seatEnvironment(seat: Pick<AgentSeat, "instanceId">): SeatEnvironment {
   const home = agentHome(seat.instanceId);
-  const ports = slotPorts(seat.slot);
   return {
     HOME: home,
     GUILDS_AGENT_HOME: home,
-    PORT: String(ports.portsFrom),
-    GUILDS_PORTS: `${ports.portsFrom}-${ports.portsTo}`,
+    PORT: String(INSTANCE_PORTS.portsFrom),
+    GUILDS_PORTS: `${INSTANCE_PORTS.portsFrom}-${INSTANCE_PORTS.portsTo}`,
   };
 }
 
 /**
- * The machine's sandbox as one agent sees it: every command runs in the agent's home, with the
- * agent's environment under whatever the call adds. Files and interrupts are the machine's.
+ * An instance's sandbox as its agent sees it: every command runs in the agent's home, with the
+ * agent's environment under whatever the call adds. Files and interrupts are the sandbox's.
  */
 export function agentSandbox(sandbox: SandboxHandle, home: string, envs: Record<string, string>): SandboxHandle {
   const commands: SandboxCommands = {
@@ -236,71 +215,6 @@ export function connectionConfig(url: string, apiKey: string): ConnectionConfig 
   };
 }
 
-export function splitRunning(infos: SandboxInfo[]): [SandboxInfo | null, SandboxInfo[]] {
-  if (!infos.length) {
-    return [null, []];
-  }
-  const ordered = [...infos].sort((left, right) => createdAtOf(left) - createdAtOf(right));
-  return [ordered[0] ?? null, ordered.slice(1)];
-}
-
-/** An image reference as a label value: references are too long, and hold characters labels refuse. */
-export function imageFingerprint(image: string): string {
-  return createHash("sha256").update(image).digest("hex").slice(0, 16);
-}
-
-/** Where a machine's container comes from: the host that created it and the image it runs. */
-export type ContainerOrigin = { hostId?: string | undefined; image?: string };
-
-/**
- * The labels a machine's container carries: its machine, tier, and size, the host that created it,
- * and its image's fingerprint.
- */
-export type MachineLabels = {
-  machine_id: string;
-  kind: MachineBox;
-  cpu: string;
-  memory: string;
-  host_id?: string;
-  image?: string;
-};
-
-export function machineMetadata(machine: MachineSpec, origin: ContainerOrigin = {}): MachineLabels {
-  const resource = machineResource(machine);
-  const metadata: MachineLabels = {
-    machine_id: machine.id,
-    kind: machine.box,
-    cpu: resource.cpu,
-    memory: resource.memory,
-  };
-  if (origin.hostId) {
-    metadata.host_id = origin.hostId;
-  }
-  if (origin.image) {
-    metadata.image = imageFingerprint(origin.image);
-  }
-  return metadata;
-}
-
-export function machineResource(machine: Pick<MachineSpec, "cpu" | "memoryMib">): SandboxResource {
-  return { cpu: String(machine.cpu), memory: `${machine.memoryMib}Mi` };
-}
-
-/**
- * Whether a running container is the one this machine would create: the same tier and size, and
- * with `image`, the same image, since the helpers the tools call are part of it.
- */
-export function machineMatches(metadata: SandboxLabels | undefined, machine: MachineSpec, image?: string): boolean {
-  if (metadata === undefined) {
-    return false;
-  }
-  if (image !== undefined && metadata.image !== imageFingerprint(image)) {
-    return false;
-  }
-  const resource = machineResource(machine);
-  return metadata.kind === machine.box && metadata.cpu === resource.cpu && metadata.memory === resource.memory;
-}
-
 export function endpointUrl(endpoint: Pick<SandboxEndpoint, "endpoint">, protocol = "http"): string {
   let raw = endpoint.endpoint.trim();
   if (!raw.includes("://")) {
@@ -327,20 +241,36 @@ async function loadOpenSandbox(): Promise<OpenSandboxModule> {
 }
 
 /**
- * The OpenSandbox server a manager drives and what it runs there: the image every machine runs,
- * the root of the machines' directories, the host labelled on each container, and how many
- * seconds a browser has to answer.
+ * The OpenSandbox server a manager drives and what it runs there: the image every instance runs,
+ * the root of the machines' directories, the install and the host labelled on each container, and
+ * how many seconds a browser has to answer.
  */
 export type SandboxHostSettings = {
   url: string;
   apiKey: string;
   image: string;
   workspaceRoot: string;
+  /** This install's id: the manager acts on its containers, and leaves another install's alone. */
+  installId: string;
+  /** The host the server runs on; `LOCAL_HOST` for a manager whose every machine is on one. */
   hostId?: string | undefined;
   readySeconds?: number | undefined;
   /** A remote worker creates its own directories and serves only containers bearing this generation. */
   generation?: string | undefined;
 };
+
+/** That a container stays after it was killed, and why the server last refused, when it did. */
+function notStopping(refusal: string): string {
+  return `its container does not stop${refusal && `: ${refusal}`}`;
+}
+
+/** The instance's one container when it is the one these labels would create, running or still starting; null otherwise. */
+function heldContainer(found: readonly SandboxInfo[], labels: RuntimeLabels): SandboxInfo | null {
+  const [only, ...others] = found;
+  const settles = only !== undefined && others.length === 0 && runtimeFits(only.metadata, labels)
+    && (isRunning(only) || isStarting(only));
+  return settles ? only : null;
+}
 
 /** What a manager calls: the SDK, loaded on first use when absent, and the wait between browser probes. */
 export type SandboxDependencies = {
@@ -349,25 +279,34 @@ export type SandboxDependencies = {
 };
 
 export class RunSandboxes {
-  /** The image every machine runs: Chromium and the coding toolchains. */
+  /** The image every instance runs: Chromium and the coding toolchains. */
   image: string;
   workspaceRoot: string;
-  hostId: string | undefined;
+  hostId: string;
   private config: ConnectionConfig;
   private readonly generation: string | undefined;
+  /** What this manager's containers carry, and another's do not. */
+  private readonly owner: OwnerLabels;
   private manager: SandboxManagerHandle | null = null;
   private sdk: OpenSandboxModule | null;
   private sleep: (ms: number) => Promise<void>;
   private readySeconds: number;
-  /** The harness CLIs of each container this process created, by machine. */
+  /** The harness CLIs of the last container this process created in each machine's pool. */
   private carried = new Map<string, Harness[]>();
+  /** One create at a time in each pool, by its name. */
+  private readonly pools = new KeyedLock();
 
   constructor(settings: SandboxHostSettings, dependencies: SandboxDependencies = {}) {
     this.image = settings.image;
     this.workspaceRoot = settings.workspaceRoot;
-    this.hostId = settings.hostId;
+    this.hostId = settings.hostId ?? LOCAL_HOST;
     this.generation = settings.generation;
-    if (this.generation && !this.hostId) throw new SandboxError("remote worker needs a host id");
+    this.owner = {
+      install_id: settings.installId,
+      host_id: this.hostId,
+      ...(settings.generation ? { worker_generation: settings.generation } : {}),
+    };
+    if (this.generation && !settings.hostId) throw new SandboxError("remote worker needs a host id");
     this.config = connectionConfig(settings.url, settings.apiKey);
     this.readySeconds = settings.readySeconds ?? BROWSER_READY_SECONDS;
     this.sdk = dependencies.sdk ?? null;
@@ -401,67 +340,225 @@ export class RunSandboxes {
     return this.manager;
   }
 
-  private labels(machineId: string): SandboxLabels {
-    if (!this.generation) return { machine_id: machineId };
-    return { machine_id: machineId, host_id: this.hostId!, worker_generation: this.generation };
-  }
-
-  private assertAllocation(matches: SandboxInfo[], machineId: string): void {
-    if (!this.generation) return;
-    for (const info of matches) {
-      if (info.metadata?.host_id !== this.hostId || info.metadata?.worker_generation !== this.generation ||
-          info.metadata?.machine_id !== machineId) throw new SandboxError("stale worker allocation");
+  /**
+   * Every container of the instance, in any state; refused when one is another install's or
+   * worker's, which then holds the identity.
+   */
+  private async containersOf(instanceId: InstanceId): Promise<SandboxInfo[]> {
+    const found = await listSandboxes(this.requireManager(), { metadata: { instance_id: instanceId } });
+    if (found.some((info) => containerOwner(info, this.owner) === "foreign")) {
+      throw new RuntimeOwnershipError(instanceId, "a container of another install or worker holds its identity");
     }
+    return found;
   }
 
-  private async connect(id: string): Promise<SandboxHandle> {
+  /** The token the command daemon of an instance's container requires. */
+  private tokenOf(instanceId: InstanceId): string {
+    return daemonToken(this.config.apiKey, this.owner.install_id, instanceId);
+  }
+
+  /** The connection to an instance's container: the server's, with the token the container's command daemon requires. */
+  private instanceConnection(instanceId: InstanceId): ConnectionConfig {
+    return { ...this.config, headers: { [DAEMON_TOKEN_HEADER]: this.tokenOf(instanceId) } };
+  }
+
+  private async connect(id: string, instanceId: InstanceId): Promise<SandboxHandle> {
     const sdk = await this.module();
-    return sdk.Sandbox.connect(id, { connectionConfig: this.config });
+    return sdk.Sandbox.connect(id, { connectionConfig: this.instanceConnection(instanceId) });
+  }
+
+  /** The labels a container of `spec` made by the start `creation` carries here. */
+  private labelsOf(spec: RuntimeSpec, creation: string): RuntimeLabels {
+    const token = this.tokenOf(spec.instanceId);
+    return runtimeLabels(spec, { creation, image: this.image, token, owner: this.owner });
+  }
+
+  /** Whether the instance has one container, running, and it is the one `spec` would create, the pool it was left in aside. */
+  async fits(spec: RuntimeSpec): Promise<boolean> {
+    const held = heldContainer(await this.containersOf(spec.instanceId), this.labelsOf(spec, ""));
+    return held !== null && isRunning(held);
   }
 
   /**
-   * The machine's running container, created when there is none. A container of another tier,
-   * size, or image is replaced; the machine's directory, and every home in it, stays.
+   * The instance's running container: the one that holds its identity when it fits `spec`, else a
+   * new one of `creation`, which no container had, made once the other is gone. The server makes
+   * one container of `creation` at most: a create it answers ends the call, and one it refuses
+   * made none. The home stays. Throws `RuntimeOwnershipError` when the identity stays with a
+   * container that is neither.
    */
-  async ensure(machine: MachineSpec): Promise<SandboxHandle> {
-    const manager = this.requireManager();
+  async ensure(spec: RuntimeSpec, creation: string): Promise<StartedRuntime> {
+    const { instanceId } = spec;
+    const labels = this.labelsOf(spec, creation);
+    const closed = new Set<string>();
+    let reason = "";
+    for (let poll = 0; poll < SETTLE_POLLS; poll += 1) {
+      const found = await this.containersOf(instanceId);
+      const held = heldContainer(found, labels);
+      const adopted = held === null ? null : await this.adopt(held, instanceId);
+      if (adopted !== null) {
+        return adopted;
+      }
+      if (held !== null) {
+        reason = "its container is still starting";
+      } else if (found.length > 0) {
+        reason = notStopping(await this.removeAll(found, closed));
+      } else {
+        const created = await this.create(spec, labels);
+        if (created !== null) {
+          await this.readHarnesses(spec.machine.id, created);
+          return { sandbox: created, creation, machineId: spec.machine.id };
+        }
+        reason = "a container it does not recognise holds its identity";
+      }
+      if (poll > 0) {
+        await this.sleep(SETTLE_POLL_MS);
+      }
+    }
+    throw new RuntimeOwnershipError(instanceId, reason);
+  }
+
+  /**
+   * The container that holds the instance's identity, connected to; null while it does not run, or
+   * when another took its place before the connection was made.
+   */
+  private async adopt(held: SandboxInfo, instanceId: InstanceId): Promise<StartedRuntime | null> {
+    const listed = runtimeContainer(held, this.hostId);
+    if (listed?.running !== true || listed.creation === null) {
+      return null;
+    }
+    const sandbox = await this.connect(held.id, instanceId);
+    const present = await this.containersOf(instanceId);
+    return present.some((info) => isListedContainer(info, listed))
+      ? { sandbox, creation: listed.creation, machineId: listed.machineId }
+      : null;
+  }
+
+  /**
+   * Removes the containers that serve the whole machine the instance's home is stored under: each
+   * mounts every home there. Throws `RuntimeOwnershipError` when one is another's, or stays.
+   */
+  private async removeShared({ instanceId, homeMachineId }: RuntimeSpec): Promise<void> {
+    await this.confirmGone(instanceId, async () => {
+      const shared = (await listSandboxes(this.requireManager(), { metadata: { machine_id: homeMachineId } }))
+        .filter((info) => info.metadata?.instance_id === undefined);
+      if (shared.some((info) => containerOwner(info, this.owner) === "foreign")) {
+        throw new RuntimeOwnershipError(instanceId, "a container of another install or worker mounts its home");
+      }
+      return shared;
+    });
+  }
+
+  /**
+   * Creates the instance's container; null when another took its identity first. What is in its pool
+   * is read, and the create that sets the pool's limits answered, before the next create in it, so
+   * each knows the size of every container created before it.
+   */
+  private async create(spec: RuntimeSpec, labels: RuntimeLabels): Promise<SandboxHandle | null> {
     const sdk = await this.module();
-    const matches = await listSandboxes(manager, {
-      states: ["Running"],
-      metadata: this.labels(machine.id),
-      pageSize: 100,
-    });
-    this.assertAllocation(matches, machine.id);
-    const [first, extras] = splitRunning(matches);
-    let keeper = first;
-    for (const extra of extras) {
-      await killSandbox(manager, extra.id);
+    const { instanceId, homeMachineId } = spec;
+    await this.removeShared(spec);
+    const pool = machinePool(spec.machine, this.owner.install_id);
+    // A worker with a generation makes its own directories.
+    const home = this.generation
+      ? agentDirectory(this.workspaceRoot, homeMachineId, instanceId)
+      : prepareWorkspace(this.workspaceRoot, homeMachineId, instanceId);
+    try {
+      return await this.pools.run(pool.name, async () => {
+        const inPool = await listSandboxes(this.requireManager(), { metadata: { pool: pool.name } });
+        return sdk.Sandbox.create(this.image, {
+          timeoutSeconds: null,
+          env: { [DAEMON_TOKEN_ENV]: this.tokenOf(instanceId) },
+          metadata: labels,
+          resource: runtimeResource(spec),
+          entrypoint: MAIN_COMMAND,
+          volumes: [{ name: "home", host: { path: home }, mountPath: agentHome(instanceId), readOnly: false }],
+          extensions: { sandboxId: instanceId, pool: poolHolding(pool, inPool) },
+          connectionConfig: this.instanceConnection(instanceId),
+        });
+      });
+    } catch (error) {
+      if (error instanceof SandboxTakenError) {
+        return null;
+      }
+      throw error;
     }
-    if (keeper !== null && !machineMatches(keeper.metadata, machine, this.image)) {
-      await killSandbox(manager, keeper.id);
-      keeper = null;
+  }
+
+  /**
+   * Kills every container `find` lists and returns once it lists none, which is what proves a
+   * container gone. Throws `RuntimeOwnershipError` when one stays listed.
+   */
+  private async confirmGone(owner: string, find: () => Promise<SandboxInfo[]>): Promise<void> {
+    let refusal = "";
+    const closed = new Set<string>();
+    for (let poll = 0; poll < SETTLE_POLLS; poll += 1) {
+      const found = await find();
+      if (found.length === 0) {
+        return;
+      }
+      if (poll > 0) {
+        await this.sleep(SETTLE_POLL_MS);
+      }
+      refusal = await this.removeAll(found, closed);
     }
-    if (keeper !== null) {
-      return this.connect(keeper.id);
+    throw new RuntimeOwnershipError(owner, notStopping(refusal));
+  }
+
+  /**
+   * Kills the containers, each once its browser was asked to close; why the server last refused,
+   * empty when it refused none. `closed` keeps the ids asked, each once: one whose browser does not
+   * close goes all the same.
+   */
+  private async removeAll(containers: readonly SandboxInfo[], closed: Set<string>): Promise<string> {
+    let refusal = "";
+    for (const info of containers) {
+      if (!closed.has(info.id)) {
+        closed.add(info.id);
+        const kept = await this.browserRefusal(info);
+        if (kept) {
+          writeLog("warn", kept, { operation: "browser.stop", instance_id: info.metadata?.instance_id ?? null });
+        }
+      }
+      refusal = (await this.killRefusal(info)) || refusal;
     }
-    const directory = machineDirectory(this.workspaceRoot, machine.id);
-    if (!this.generation) mkdirSync(directory, { recursive: true });
-    const created = await sdk.Sandbox.create(this.image, {
-      timeoutSeconds: null,
-      metadata: { ...machineMetadata(machine, { hostId: this.hostId, image: this.image }), ...this.labels(machine.id) },
-      resource: machineResource(machine),
-      volumes: [
-        {
-          name: "machine",
-          host: { path: directory },
-          mountPath: MACHINE_MOUNT,
-          readOnly: false,
-        },
-      ],
-      connectionConfig: this.config,
-    });
-    await this.readHarnesses(machine.id, created);
-    return created;
+    return refusal;
+  }
+
+  /**
+   * Closes the browser in a running instance's container, so Chrome writes the cookies and logins
+   * it holds in memory to the profile, which outlives the container. Returns why it did not close
+   * in time, empty when it did or there is none.
+   */
+  private async browserRefusal(info: SandboxInfo): Promise<string> {
+    const { instance_id: instanceId = "", browser = NO_BROWSER } = info.metadata ?? {};
+    if (!isRunning(info) || browser === NO_BROWSER || !isInstanceId(instanceId)) {
+      return "";
+    }
+    try {
+      const run = this.connect(info.id, instanceId)
+        .then((sandbox) => sandbox.commands.run(`${BROWSER_STOP} ${instanceId}`, { timeoutSeconds: BROWSER_STOP_SECONDS }));
+      const result = await within(run, BROWSER_STOP_SECONDS * 1000, "closing the browser");
+      return exitCodeOf(result) === 0 ? "" : `closing the browser failed: ${stderrOf(result)}`;
+    } catch (error) {
+      return errorMessage(error);
+    }
+  }
+
+  /**
+   * Kills the container `info` was read from, and no other that has its sandbox id by now; why the
+   * server refused, empty when it did not. One already gone or replaced is refused too.
+   */
+  private async killRefusal(info: SandboxInfo): Promise<string> {
+    const sdk = await this.module();
+    const manager = await sdk.SandboxManager.create(connectionExpecting(this.config, identityLabels(info.metadata)));
+    try {
+      await killSandbox(manager, info.id);
+      return "";
+    } catch (error) {
+      return errorMessage(error);
+    } finally {
+      await manager.close?.();
+    }
   }
 
   /**
@@ -480,21 +577,18 @@ export class RunSandboxes {
     this.carried.set(machineId, [...new Set(stdoutOf(execution).split(/\s+/).filter(isHarness))]);
   }
 
-  /** The harness CLIs the container this process last created for the machine carries. */
+  /** The harness CLIs the container this process last created in the machine's pool carries. */
   harnessesOf(machineId: string): Harness[] | null {
     return this.carried.get(machineId) ?? null;
   }
 
-  async connectRunning(machineId: string): Promise<SandboxHandle | null> {
-    const manager = this.requireManager();
-    const matches = await listSandboxes(manager, {
-      states: ["Running"],
-      metadata: this.labels(machineId),
-      pageSize: 100,
-    });
-    this.assertAllocation(matches, machineId);
-    const [keeper] = splitRunning(matches);
-    return keeper === null ? null : this.connect(keeper.id);
+  /**
+   * The instance's running container, with the creation and the machine its labels name; null when
+   * it has none, or when another took its place before the connection was made.
+   */
+  async connectRunning({ instanceId }: RuntimeKey): Promise<StartedRuntime | null> {
+    const running = (await this.containersOf(instanceId)).find(isRunning);
+    return running === undefined ? null : this.adopt(running, instanceId);
   }
 
   /**
@@ -502,7 +596,7 @@ export class RunSandboxes {
    * until they answer.
    */
   async startBrowser(sandbox: SandboxHandle, seat: AgentSeat): Promise<void> {
-    const ports = seatPorts(seat);
+    const ports = INSTANCE_PORTS;
     const command =
       `${BROWSER_START} ${seat.instanceId} ${ports.display} ${ports.vnc} ${ports.cdp} ${ports.cdpRelay} `
       + `${ports.novnc} ${seat.browserLanguage}`;
@@ -511,51 +605,11 @@ export class RunSandboxes {
     await this.waitForBrowser(sandbox, seat);
   }
 
-  /**
-   * Stops the agent's Chrome, display, and noVNC. Its profile and logins stay in its home. A
-   * stop frees no slot, so a runtime that prints no proof is only noted.
-   */
-  async stopBrowser(sandbox: SandboxHandle, seat: AgentSeat): Promise<void> {
-    const result = await this.runStop(sandbox, seat, "browser");
-    if (stopProof(result, "browser", seat.instanceId) === "unverified") {
-      writeLog("debug", "the runtime did not prove the browser stop", {
-        operation: "browser.stop",
-        agent_id: seat.agentId,
-        instance_id: seat.instanceId,
-        machine_id: seat.machineId,
-      });
-    }
-  }
-
-  /**
-   * Stops every process the agent has on its machine, its browser, its terminal, and its
-   * background commands, and removes its runtime files under /run/guilds. Throws when a process
-   * outlives the stop, since it would still hold the slot's ports, and when the exit code is
-   * missing, since nothing then says the stop went through. Returns whether the runtime proved
-   * that no process of the instance survives.
-   */
-  async purgeAgent(sandbox: SandboxHandle, seat: AgentSeat): Promise<StopProof> {
-    const result = await this.runStop(sandbox, seat, "purge");
-    if (exitCodeOf(result) === undefined) {
-      throw new SandboxError(`instance ${seat.instanceId} stop reported no exit code (purge)`);
-    }
-    return stopProof(result, "purge", seat.instanceId);
-  }
-
-  private async runStop(sandbox: SandboxHandle, seat: AgentSeat, mode: StopMode): Promise<CommandResult> {
-    const result = await sandbox.commands.run(`${AGENT_STOP} ${seat.instanceId} ${mode}`, { timeoutSeconds: AGENT_STOP_SECONDS });
-    const code = exitCodeOf(result);
-    if (code !== undefined && code !== 0) {
-      throw new SandboxError(`instance ${seat.instanceId} processes did not stop (${mode}, exit ${code})`);
-    }
-    return result;
-  }
-
-  async novncTarget(sandbox: SandboxHandle, seat: AgentSeat): Promise<[string, Record<string, string>]> {
+  async novncTarget(sandbox: SandboxHandle): Promise<[string, Record<string, string>]> {
     if (!sandbox.getEndpoint) {
       throw new SandboxError("sandbox cannot resolve endpoints");
     }
-    const endpoint = await sandbox.getEndpoint(seatPorts(seat).novnc);
+    const endpoint = await sandbox.getEndpoint(INSTANCE_PORTS.novnc);
     return [endpointUrl(endpoint, this.config.protocol), requestHeaders(endpoint, this.config)];
   }
 
@@ -563,11 +617,11 @@ export class RunSandboxes {
    * The upstream base and the host's headers for the agent's DevTools relay, which forwards to
    * its Chrome's loopback DevTools port.
    */
-  async cdpTarget(sandbox: SandboxHandle, seat: AgentSeat): Promise<[string, Record<string, string>]> {
+  async cdpTarget(sandbox: SandboxHandle): Promise<[string, Record<string, string>]> {
     if (!sandbox.getEndpoint) {
       throw new SandboxError("sandbox cannot resolve endpoints");
     }
-    const endpoint = await sandbox.getEndpoint(seatPorts(seat).cdpRelay);
+    const endpoint = await sandbox.getEndpoint(INSTANCE_PORTS.cdpRelay);
     return [endpointUrl(endpoint, this.config.protocol), requestHeaders(endpoint, this.config)];
   }
 
@@ -579,14 +633,13 @@ export class RunSandboxes {
   async startCli(sandbox: SandboxHandle, seat: AgentSeat): Promise<string> {
     let result: CommandResult;
     try {
-      const ports = seatPorts(seat);
-      const command = `${CLI_ENTRYPOINT} ${seat.instanceId} ${ports.ttyd} ${ports.portsFrom} ${ports.portsTo}`;
+      const { ttyd, portsFrom, portsTo } = INSTANCE_PORTS;
+      const command = `${CLI_ENTRYPOINT} ${seat.instanceId} ${ttyd} ${portsFrom} ${portsTo}`;
       result = await sandbox.commands.run(command, {
         timeoutSeconds: CLI_START_SECONDS,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new SandboxError(`terminal failed to start: ${message}`);
+      throw new SandboxError(`terminal failed to start: ${errorMessage(error)}`);
     }
     const lines = stdoutOf(result).split("\n");
     const token = (lines[lines.length - 1] ?? "").trim();
@@ -601,16 +654,16 @@ export class RunSandboxes {
    * host's headers. The sandbox host's proxy drops `Authorization`, so the secret travels in the
    * path instead.
    */
-  async cliTarget(sandbox: SandboxHandle, seat: AgentSeat, token: string): Promise<[string, Record<string, string>]> {
+  async cliTarget(sandbox: SandboxHandle, _seat: AgentSeat, token: string): Promise<[string, Record<string, string>]> {
     if (!sandbox.getEndpoint) {
       throw new SandboxError("sandbox cannot resolve endpoints");
     }
-    const endpoint = await sandbox.getEndpoint(seatPorts(seat).ttyd);
+    const endpoint = await sandbox.getEndpoint(INSTANCE_PORTS.ttyd);
     return [`${endpointUrl(endpoint, this.config.protocol)}/t/${token}`, requestHeaders(endpoint, this.config)];
   }
 
-  async waitForBrowser(sandbox: SandboxHandle, seat: AgentSeat): Promise<void> {
-    const ports = seatPorts(seat);
+  async waitForBrowser(sandbox: SandboxHandle, seat: Pick<AgentSeat, "instanceId">): Promise<void> {
+    const ports = INSTANCE_PORTS;
     const command =
       `curl -sf -o /dev/null http://127.0.0.1:${ports.novnc}/vnc.html `
       + `&& curl -sf -o /dev/null http://127.0.0.1:${ports.cdp}/json/version `
@@ -639,8 +692,8 @@ export class RunSandboxes {
     await runOrNull(sandbox, blankNavigate(cdpPort), 20);
   }
 
-  private async browserFailureDetail(sandbox: SandboxHandle, seat: AgentSeat): Promise<string> {
-    const ports = seatPorts(seat);
+  private async browserFailureDetail(sandbox: SandboxHandle, seat: Pick<AgentSeat, "instanceId">): Promise<string> {
+    const ports = INSTANCE_PORTS;
     const vnc = await this.runText(
       sandbox,
       `curl -sf -o /dev/null -w '%{http_code}' http://127.0.0.1:${ports.novnc}/vnc.html || echo down`,
@@ -666,40 +719,38 @@ export class RunSandboxes {
     return stdoutOf(await runOrNull(sandbox, command, 5));
   }
 
-  async listRunningMachineIds(): Promise<Set<string>> {
-    const manager = this.requireManager();
-    const matches = await listSandboxes(manager, { states: ["Running"], pageSize: 100 });
-    const machineIds = new Set<string>();
-    for (const { metadata } of matches) {
-      if (this.generation && (metadata?.host_id !== this.hostId || metadata?.worker_generation !== this.generation)) continue;
-      const machineId = metadata?.machine_id;
-      if (machineId !== undefined) {
-        machineIds.add(machineId);
-      }
-    }
-    return machineIds;
+  /**
+   * Every container on this manager's host of a machine or an instance, another install's or
+   * worker's left out. The server is asked for every sandbox: its filter names the labels one
+   * carries, and a container that names no install carries none to ask for.
+   */
+  async listContainers(): Promise<ContainerListing> {
+    const listed = await listSandboxes(this.requireManager(), {});
+    const containers = listed
+      .filter((info) => containerOwner(info, this.owner) !== "foreign")
+      .flatMap((info) => runtimeContainer(info, this.hostId) ?? []);
+    return { containers, unreadMachines: [] };
   }
 
-  async destroy(machineId: string): Promise<void> {
-    const manager = this.requireManager();
-    const matches = await listSandboxes(manager, { metadata: this.labels(machineId), pageSize: 100 });
-    this.assertAllocation(matches, machineId);
-    for (const info of matches) {
-      await killSandbox(manager, info.id);
-    }
+  /** The instance's containers, in any state, read now; refused when one is another install's or worker's. */
+  async listInstanceContainers({ instanceId }: RuntimeKey): Promise<RuntimeContainer[]> {
+    return (await this.containersOf(instanceId)).flatMap((info) => runtimeContainer(info, this.hostId) ?? []);
   }
 
-  /** Destroys every sandbox that runs one agent alone, labelled with `agent_id`. */
-  async destroyAgentSandboxes(): Promise<number> {
-    if (this.generation) return 0;
-    const manager = this.requireManager();
-    let count = 0;
-    for (const info of await listSandboxes(manager, { pageSize: 100 })) {
-      if (info.metadata !== undefined && "agent_id" in info.metadata) {
-        await killSandbox(manager, info.id);
-        count += 1;
-      }
-    }
-    return count;
+  /** Stops the instance: its container removed, its home kept. Returns once the server lists none. */
+  async destroy({ instanceId }: RuntimeKey): Promise<void> {
+    await this.confirmGone(instanceId, () => this.containersOf(instanceId));
+  }
+
+  /** Removes one listed container, never one that has its sandbox id since. Returns once the server no longer lists it. */
+  async removeContainer(container: RuntimeContainer): Promise<ContainerRemoval> {
+    const { sandboxId, instanceId, machineId } = container;
+    const metadata = instanceId === null ? { machine_id: machineId } : { instance_id: instanceId };
+    let holders: SandboxInfo[] = [];
+    await this.confirmGone(sandboxId, async () => {
+      holders = (await listSandboxes(this.requireManager(), { metadata })).filter((info) => info.id === sandboxId);
+      return holders.filter((info) => containerOwner(info, this.owner) !== "foreign" && isListedContainer(info, container));
+    });
+    return holders.length > 0 ? "replaced" : "removed";
   }
 }

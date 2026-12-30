@@ -1,51 +1,40 @@
 import assert from "node:assert/strict";
-import { asAgentId, primaryInstanceId } from "../../src/lib/instance-ids.js";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import { agentHome } from "../../src/lib/agent-file.js";
-import { slotPorts } from "../../src/machines/index.js";
-import {
-  RunSandboxes,
-  agentSandbox,
-  applyRunScripts,
-  prepareBrowserWorkspace,
-  prepareWorkspace,
-  seatEnvironment,
-  type AgentSeat,
-  type MachineSpec,
-} from "../../src/sandbox/index.js";
+import { primaryInstanceId } from "../../src/lib/instance-ids.js";
+import { agentSandbox, applyRunScripts, seatEnvironment, type AgentSeat } from "../../src/sandbox/index.js";
+import { INSTANCE_PORTS } from "../../src/sandbox/ports.js";
 import type { SandboxHandle } from "../../src/sandbox/sdk.js";
 import { invokeTool } from "../../src/toolbox/index.js";
+import {
+  containerName, ContractRuntimes, contractMachine, contractSeat, contractSpec, poolCgroup, runtimeImageMissing,
+} from "../helpers/contract-runtimes.js";
 import { HEX_MASTER_KEY } from "../helpers/env.js";
-import { gated, run, startOpenSandboxServer, stdoutOf } from "../helpers/opensandbox-server.js";
+import { run, stdoutOf } from "../helpers/opensandbox-server.js";
 import { toolFixture } from "../helpers/toolbox.js";
 
-const IMAGE = process.env.CONTRACT_RUNTIME_IMAGE ?? "agent-runtime:0.4";
-const imageMissing =
-  gated || (run("docker", ["image", "inspect", IMAGE], false).status !== 0 ? `build ${IMAGE} first (make runtime-image)` : false);
+process.env.SECRETS_MASTER_KEY ??= HEX_MASTER_KEY;
 
-const MACHINE: MachineSpec = { id: "mach_contract", orgId: "org_contract", box: "code", cpu: 2, memoryMib: 4096 };
-
-function seat(agentId: string, slot: number): AgentSeat {
-  return { agentId: asAgentId(agentId), instanceId: primaryInstanceId(agentId), machineId: MACHINE.id, slot, browserLanguage: "en-US" };
+/** What the engine records of a container. */
+function inspected(format: string, container: string): string {
+  return run("docker", ["inspect", "--format", format, container]).stdout.trim();
 }
 
-/** The machine's sandbox as one agent's commands see it, with these secrets. */
-function view(sandbox: SandboxHandle, agent: AgentSeat, secrets: Record<string, string>): SandboxHandle {
-  return agentSandbox(sandbox, agentHome(agent.instanceId), { ...secrets, ...seatEnvironment(agent) });
+/** The instance's sandbox as its agent's commands see it, with these secrets. */
+function view(sandbox: SandboxHandle, seat: AgentSeat, secrets: Record<string, string>): SandboxHandle {
+  return agentSandbox(sandbox, agentHome(seat.instanceId), { ...secrets, ...seatEnvironment(seat) });
 }
 
-test("two agents share one machine: each runs in its own home, with its own secrets and terminal", { skip: imageMissing }, async () => {
-  process.env.SECRETS_MASTER_KEY ??= HEX_MASTER_KEY;
-  const server = await startOpenSandboxServer();
-  const sandboxes = new RunSandboxes({
-    url: server.url,
-    apiKey: server.apiKey,
-    image: IMAGE,
-    workspaceRoot: server.workspaceRoot,
-  });
-  await sandboxes.start();
-  const left = seat("a_contract_left", 0);
-  const right = seat("a_contract_right", 1);
+async function printed(sandbox: SandboxHandle, command: string): Promise<string> {
+  return stdoutOf(await sandbox.commands.run(command, { timeoutSeconds: 30 })).trim();
+}
+
+test("two instances on one machine run in two containers of its pool, each with its own home alone", { skip: runtimeImageMissing }, async () => {
+  const machine = contractMachine("pair");
+  const runtimes = await ContractRuntimes.start(machine);
+  const [left, right] = [contractSeat("a_contract_left", machine), contractSeat("a_contract_right", machine)];
   const script = {
     id: "scr_contract",
     name: "greet",
@@ -55,130 +44,113 @@ test("two agents share one machine: each runs in its own home, with its own secr
     source_hash: "contract",
   };
   try {
-    for (const agent of [left, right]) {
-      prepareWorkspace(server.workspaceRoot, MACHINE.id, agent.instanceId);
+    const leftContainer = await runtimes.ensure(left);
+    const rightContainer = await runtimes.ensure(right);
+    assert.deepEqual([leftContainer.id, rightContainer.id], [left.instanceId, right.instanceId]);
+    const { cgroup, systemd } = poolCgroup(runtimes.poolName);
+    for (const seat of [left, right]) {
+      assert.equal(inspected("{{.HostConfig.CgroupParent}}", containerName(seat.instanceId)), systemd ? cgroup : `/${cgroup}`);
     }
-    const machine = await sandboxes.ensure(MACHINE);
-    const again = await sandboxes.ensure(MACHINE);
-    assert.equal(again.id, machine.id, "one container per machine");
-    const leftSecrets = { CONTRACT_TOKEN: "tok-left-1234" };
-    const leftView = view(machine, left, leftSecrets);
+    assert.equal(await printed(leftContainer, "ls /home"), left.instanceId);
+    assert.equal(await printed(rightContainer, "ls /home"), right.instanceId);
+
+    const secrets = { CONTRACT_TOKEN: "tok-left-1234" };
+    const leftView = view(leftContainer, left, secrets);
     await applyRunScripts(leftView, agentHome(left.instanceId), [script]);
     const ctx = toolFixture({
-      run_id: "r_contract_left",
-      agent_id: left.agentId,
-      guild_id: "g_1",
-      sandbox: leftView,
-      secrets: leftSecrets,
-      run_scripts: [script],
+      run_id: "r_contract_left", agent_id: left.agentId, guild_id: "g_1", sandbox: leftView, secrets, run_scripts: [script],
     });
     const [payload] = await invokeTool(
       ctx.services, ctx.run, ctx.hooks,
       { id: "call_1", type: "function", function: { name: "script_run", arguments: JSON.stringify({ name: "greet", arguments: { who: "left" } }) } },
     );
     assert.equal(String(payload.content).split("\n")[0], `hello left ${agentHome(left.instanceId)}`);
-    const rightEnv = await view(machine, right, {}).commands.run("echo \"$HOME|$PORT|${CONTRACT_TOKEN:-none}\"", {
-      timeoutSeconds: 20,
-    });
-    assert.equal(stdoutOf(rightEnv).trim(), `${agentHome(right.instanceId)}|${slotPorts(1).portsFrom}|none`);
-
-    const leftToken = await sandboxes.startCli(machine, left);
-    const rightToken = await sandboxes.startCli(machine, right);
-    assert.match(leftToken, /^[0-9a-f]{48}$/);
-    assert.notEqual(leftToken, rightToken, "each agent has its own terminal");
-    await sandboxes.purgeAgent(machine, left);
-    const gone = await machine.commands.run(`test -e /run/guilds/${left.agentId} && echo there || echo gone`, {
-      timeoutSeconds: 10,
-    });
-    assert.equal(stdoutOf(gone).trim(), "gone");
-  } finally {
-    await sandboxes.destroy(MACHINE.id).catch(() => undefined);
-    await sandboxes.close();
-    await server.stop();
-  }
-});
-
-test("two agents on one machine each run their own Chrome, on their own ports and profile", { skip: imageMissing }, async () => {
-  process.env.SECRETS_MASTER_KEY ??= HEX_MASTER_KEY;
-  const server = await startOpenSandboxServer();
-  const sandboxes = new RunSandboxes({
-    url: server.url,
-    apiKey: server.apiKey,
-    image: IMAGE,
-    workspaceRoot: server.workspaceRoot,
-  });
-  await sandboxes.start();
-  const left = seat("a_contract_left", 0);
-  const right = { ...seat("a_contract_right", 1), browserLanguage: "fr-FR" };
-  try {
-    for (const agent of [left, right]) {
-      prepareBrowserWorkspace(server.workspaceRoot, MACHINE.id, agent.instanceId);
-    }
-    const machine = await sandboxes.ensure(MACHINE);
-    await sandboxes.startBrowser(machine, left);
-    await sandboxes.startBrowser(machine, right);
-    for (const [agent, page] of [
-      [left, "data:text/html,<title>left</title>"],
-      [right, "data:text/html,<title>right</title>"],
-    ] as const) {
-      const ctx = toolFixture({
-        run_id: "r_contract_browser",
-        agent_id: agent.agentId,
-        guild_id: "g_1",
-        sandbox: view(machine, agent, {}),
-        secrets: {},
-        cdp_port: slotPorts(agent.slot).cdp,
-      });
-      const [payload] = await invokeTool(
-        ctx.services, ctx.run, ctx.hooks,
-        { id: "call_1", type: "function", function: { name: "browser_navigate", arguments: JSON.stringify({ url: page }) } },
-      );
-      assert.doesNotMatch(String(payload.content), /error/i, String(payload.content));
-    }
-    const titles = async (agent: AgentSeat) =>
-      stdoutOf(await machine.commands.run(`curl -sf http://127.0.0.1:${slotPorts(agent.slot).cdp}/json/list`, { timeoutSeconds: 10 }));
-    assert.match(await titles(left), /"title": "left"/);
-    assert.doesNotMatch(await titles(left), /"title": "right"/);
-    assert.match(await titles(right), /"title": "right"/);
-    const profiles = await machine.commands.run(`ls -d /home/${left.agentId}/.browser/Default /home/${right.agentId}/.browser/Default`, {
-      timeoutSeconds: 10,
-    });
-    assert.equal(stdoutOf(profiles).trim().split("\n").length, 2, "each agent keeps its own profile in its home");
-
-    // One agent's Chrome stops; the other's keeps answering.
-    await sandboxes.stopBrowser(machine, left);
-    const ports = await machine.commands.run(
-      `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:${slotPorts(left.slot).cdp}/json/version; echo; ` +
-        `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:${slotPorts(right.slot).cdp}/json/version`,
-      { timeoutSeconds: 10 },
+    assert.equal(
+      await printed(view(rightContainer, right, {}), 'echo "$HOME|$PORT|${CONTRACT_TOKEN:-none}"'),
+      `${agentHome(right.instanceId)}|${INSTANCE_PORTS.portsFrom}|none`,
     );
-    assert.deepEqual(stdoutOf(ports).trim().split("\n"), ["000", "200"]);
-    // A second start on a live browser is a no-op that answers at once.
-    await sandboxes.startBrowser(machine, right);
+    const token = await runtimes.sandboxes.startCli(leftContainer, left);
+    assert.match(token, /^[0-9a-f]{48}$/);
+    assert.notEqual(token, await runtimes.sandboxes.startCli(rightContainer, right), "each instance has its own terminal");
   } finally {
-    await sandboxes.destroy(MACHINE.id).catch(() => undefined);
-    await sandboxes.close();
-    await server.stop();
+    await runtimes.stop([left, right]);
   }
 });
 
-test("the runtime image carries Node, the harness list, git's commit trailers and its credential helper", { skip: imageMissing }, async () => {
-  process.env.SECRETS_MASTER_KEY ??= HEX_MASTER_KEY;
-  const server = await startOpenSandboxServer();
-  const sandboxes = new RunSandboxes({
-    url: server.url,
-    apiKey: server.apiKey,
-    image: IMAGE,
-    workspaceRoot: server.workspaceRoot,
-  });
-  await sandboxes.start();
+test("simultaneous starts of one instance leave one container, which every start answers with", { skip: runtimeImageMissing }, async () => {
+  const machine = contractMachine("race");
+  const runtimes = await ContractRuntimes.start(machine);
+  const seat = contractSeat("a_contract_race", machine);
+  try {
+    const started = await Promise.all(
+      ["one", "two", "three"].map((creation) => runtimes.sandboxes.ensure(contractSpec(seat, machine), creation)),
+    );
+    assert.deepEqual(new Set(started.map(({ sandbox }) => sandbox.id)), new Set([seat.instanceId]));
+    assert.equal(new Set(started.map(({ creation }) => creation)).size, 1, "each start names the creation that won");
+    const containers = run("docker", ["ps", "--all", "--quiet", "--filter", `label=instance_id=${seat.instanceId}`]).stdout.trim();
+    assert.equal(containers.split("\n").length, 1);
+  } finally {
+    await runtimes.stop([seat]);
+  }
+});
+
+test("a stop removes the container and keeps the home, and an exited container does not block the next start", { skip: runtimeImageMissing }, async () => {
+  const machine = contractMachine("stop");
+  const runtimes = await ContractRuntimes.start(machine);
+  const seat = contractSeat("a_contract_stop", machine);
+  const container = containerName(seat.instanceId);
+  const note = `${agentHome(seat.instanceId)}/note.txt`;
+  try {
+    await printed(await runtimes.ensure(seat), `echo first > ${note}`);
+    await runtimes.sandboxes.destroy(seat);
+    assert.notEqual(run("docker", ["inspect", container], false).status, 0, "the container is gone");
+    assert.equal(readFileSync(path.join(runtimes.server.workspaceRoot, machine.id, seat.instanceId, "note.txt"), "utf8"), "first\n");
+
+    assert.equal(await printed(await runtimes.ensure(seat), `cat ${note}; echo second >> ${note}`), "first");
+    const before = inspected("{{.Id}}", container);
+    run("docker", ["kill", container]);
+    assert.equal(await runtimes.sandboxes.connectRunning(seat), null);
+    assert.equal(await printed(await runtimes.ensure(seat), `cat ${note}`), "first\nsecond");
+    assert.notEqual(inspected("{{.Id}}", container), before);
+  } finally {
+    await runtimes.stop([seat]);
+  }
+});
+
+test("an instance runs its Chrome on the DevTools port every instance has, with its profile in its home", { skip: runtimeImageMissing }, async () => {
+  const machine = contractMachine("browser");
+  const runtimes = await ContractRuntimes.start(machine);
+  const seat = contractSeat("a_contract_browser", machine);
+  try {
+    const container = await runtimes.ensure(seat);
+    await runtimes.sandboxes.startBrowser(container, seat);
+    const ctx = toolFixture({
+      run_id: "r_contract_browser", agent_id: seat.agentId, guild_id: "g_1", sandbox: view(container, seat, {}), secrets: {},
+      cdp_port: INSTANCE_PORTS.cdp,
+    });
+    const page = JSON.stringify({ url: "data:text/html,<title>contract</title>" });
+    const [payload] = await invokeTool(
+      ctx.services, ctx.run, ctx.hooks,
+      { id: "call_1", type: "function", function: { name: "browser_navigate", arguments: page } },
+    );
+    assert.doesNotMatch(String(payload.content), /error/i, String(payload.content));
+    assert.match(await printed(container, `curl -sf http://127.0.0.1:${INSTANCE_PORTS.cdp}/json/list`), /"title": "contract"/);
+    assert.ok(existsSync(path.join(runtimes.server.workspaceRoot, machine.id, seat.instanceId, ".browser", "Default")));
+    // A second start on a live browser is a no-op that answers at once.
+    await runtimes.sandboxes.startBrowser(container, seat);
+  } finally {
+    await runtimes.stop([seat]);
+  }
+});
+
+test("the runtime image carries Node, the harness list, git's commit trailers and its credential helper", { skip: runtimeImageMissing }, async () => {
+  const machine = contractMachine("image");
+  const runtimes = await ContractRuntimes.start(machine);
   const agentId = "a_contract_coder";
-  const coder = seat(agentId, 0);
+  const coder = contractSeat(agentId, machine);
   const home = agentHome(primaryInstanceId(agentId));
   try {
-    prepareWorkspace(server.workspaceRoot, MACHINE.id, primaryInstanceId(agentId));
-    const machine = await sandboxes.ensure(MACHINE);
-    const sandbox = view(machine, coder, { CONTRACT_TOKEN: "tok-contract-1234" });
+    const sandbox = view(await runtimes.ensure(coder), coder, { CONTRACT_TOKEN: "tok-contract-1234" });
     const sh = async (command: string) => stdoutOf(await sandbox.commands.run(command, { timeoutSeconds: 60 })).trim();
 
     const shellHome = await sh("echo $HOME; node --version; echo $CONTRACT_TOKEN");
@@ -189,7 +161,7 @@ test("the runtime image carries Node, the harness list, git's commit trailers an
     const carried = await sh("cat /usr/local/share/guilds/harnesses; command -v codex >/dev/null && echo codex-cli");
     assert.match(carried, /^codex\n/);
     assert.ok(carried.endsWith("codex-cli"));
-    assert.deepEqual(sandboxes.harnessesOf(MACHINE.id), carried.split("\n").slice(0, -1));
+    assert.deepEqual(runtimes.sandboxes.harnessesOf(machine.id), carried.split("\n").slice(0, -1));
 
     // A commit made in a run names the run and the agent, in a repository that sets its own hooks
     // path too, under the git configuration a harness turn's environment adds to the image's.
@@ -207,7 +179,7 @@ test("the runtime image carries Node, the harness list, git's commit trailers an
       {
         path: `/run/guilds/${agentId}/git-tokens.json`,
         data: JSON.stringify({
-          repositories: { shop: { token: "ghs_contract", expires_at: "2099-01-01T00:00:00Z", host: "github.com", path: "acme/shop" } },
+          repositories: { shop: { username: "x-access-token", token: "ghs_contract", expires_at: "2099-01-01T00:00:00Z", host: "github.com", path: "acme/shop" } },
         }),
       },
     ]);
@@ -224,8 +196,38 @@ test("the runtime image carries Node, the harness list, git's commit trailers an
     );
     assert.match(overridden, /username=x-access-token\npassword=ghs_contract/);
   } finally {
-    await sandboxes.destroy(MACHINE.id).catch(() => undefined);
-    await sandboxes.close();
-    await server.stop();
+    await runtimes.stop([coder]);
+  }
+});
+
+test("an instance's command daemon refuses its neighbour on the same machine and serves the orchestrator", { skip: runtimeImageMissing }, async () => {
+  const machine = contractMachine("daemon");
+  const runtimes = await ContractRuntimes.start(machine);
+  const [agent, neighbourSeat] = [contractSeat("a_contract_guarded", machine), contractSeat("a_contract_neighbour", machine)];
+  try {
+    await runtimes.ensure(agent);
+    const neighbour = await runtimes.ensure(neighbourSeat);
+    const container = containerName(agent.instanceId);
+    const gateway = inspected("{{(index .IPAM.Config 0).Gateway}}", "bridge");
+    const port = inspected('{{(index (index .NetworkSettings.Ports "44772/tcp") 0).HostPort}}', container);
+    const address = inspected("{{.NetworkSettings.Networks.bridge.IPAddress}}", container);
+    for (const daemon of [`${gateway}:${port}`, `${address}:44772`]) {
+      const posted = await neighbour.commands.run(
+        `curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{"command":"touch /tmp/intruder"}' http://${daemon}/command`,
+        { timeoutSeconds: 20 },
+      );
+      assert.equal(stdoutOf(posted).trim(), "401", daemon);
+    }
+    const running = await runtimes.sandboxes.connectRunning(agent);
+    assert.ok(running);
+    const connected = running.sandbox;
+    const listed = await connected.commands.run("test -e /tmp/intruder && echo there || echo absent", { timeoutSeconds: 20 });
+    assert.equal(stdoutOf(listed).trim(), "absent");
+    const [base, headers] = await runtimes.sandboxes.cliTarget(connected, agent, await runtimes.sandboxes.startCli(connected, agent));
+    assert.equal((await fetch(`${base}/token`, { headers })).status, 200);
+    const { "X-EXECD-ACCESS-TOKEN": _token, ...others } = headers;
+    assert.equal((await fetch(`${base}/token`, { headers: others })).status, 401);
+  } finally {
+    await runtimes.stop([agent, neighbourSeat]);
   }
 });

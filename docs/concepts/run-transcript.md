@@ -269,7 +269,7 @@ operation ([Runs](runs.md#errors-and-logs)).
 Each `secret_request` call whose result asked the operator renders a
 card after its run flow. It shows the agent, the variable name, the
 use, the reason, and "Written by the agent. The value reaches this
-agent's commands, and other agents on the same machine can read it."
+agent's commands."
 
 The card keeps no state. It looks the name up in the organisation and
 in the agent's environment, so a card in any session shows the name's

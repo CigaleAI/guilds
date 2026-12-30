@@ -69,7 +69,8 @@ export const machineBoxLabel: Record<MachineBox, string> = {
 };
 
 /** The line every placement shows: what sharing a machine means. */
-export const sharedMachineNote = "Agents on one machine can read each other's files and sessions.";
+export const sharedMachineNote =
+  "Agents on one machine share its CPUs and memory. Each runs in a container of its own, with its own files.";
 
 /** Owners and admins create, resize and delete machines; every member sees them. */
 export function canManageMachines(role: OrgRole): boolean {
@@ -108,33 +109,51 @@ export function machineCapacity(size: MachineSize): MachineSize {
   return { cpu: size.cpu * overcommit.cpu, memory_mib: size.memory_mib * overcommit.memory };
 }
 
-/** Every agent on a machine, those in guilds the viewer cannot see included. */
+/** Every agent tied to a machine, those in guilds the viewer cannot see included. */
 export function machineAgentCount(machine: Pick<Machine, "agents" | "hidden_agents">): number {
   return machine.agents.length + machine.hidden_agents;
 }
 
-/** The slots a machine's agents take, one per instance, hidden agents' included. */
-export function machineSlotCount(machine: Pick<Machine, "agents" | "hidden_slots">): number {
-  return machine.agents.reduce(
-    (total, agent) => total + Math.max(1, agent.slots.length),
-    machine.hidden_slots,
-  );
+/** The instances on a machine, hidden agents' included. */
+export function machineInstanceCount(
+  machine: Pick<Machine, "agents" | "hidden_instances">,
+): number {
+  return machine.agents.reduce((total, agent) => total + agent.instances, machine.hidden_instances);
 }
 
-/** How many instances an agent seats: the slots it takes on whichever machine holds it; 1 when none does. */
+/** How many instances an agent seats on whichever machine holds it; 1 when none does. */
 export function agentInstanceCount(
   machines: readonly Pick<Machine, "agents">[],
   agentId: string | undefined,
 ): number {
   const placed = machines
     .flatMap((machine) => machine.agents)
-    .find((agent) => agent.id === agentId);
-  return placed ? Math.max(1, placed.slots.length) : 1;
+    .find((agent) => agent.id === agentId && agent.tie === "placed");
+  return placed ? placed.instances : 1;
+}
+
+/** What a machine still holds of an agent on another machine; null for an agent on it. */
+export function machineTieLabel(agent: Pick<MachineAgent, "tie">): string | null {
+  const labels = {
+    placed: null,
+    home: "on another machine, its home here",
+    container: "on another machine, a container still here",
+  };
+  return labels[agent.tie];
+}
+
+/** Why a machine cannot be deleted, or null when it can. `last` is the organisation's only one. */
+export function machineDeleteBlocker(machine: Machine, last: boolean): string | null {
+  if (machineInstanceCount(machine) > 0) return `${machine.name} still has agents; move them first`;
+  if (machineAgentCount(machine) > 0) {
+    return `${machine.name} still holds homes or containers of agents on another machine`;
+  }
+  return last ? "The organisation keeps at least one machine" : null;
 }
 
 /** `×3` beside an agent with several instances on the machine; null with one. */
-export function machineAgentInstancesLabel(agent: Pick<MachineAgent, "slots">): string | null {
-  return agent.slots.length > 1 ? `×${agent.slots.length}` : null;
+export function machineAgentInstancesLabel(agent: Pick<MachineAgent, "instances">): string | null {
+  return agent.instances > 1 ? `×${agent.instances}` : null;
 }
 
 /** A memory size in MiB, in GiB from 1 GiB up. */
@@ -213,7 +232,7 @@ function scaledSize(size: MachineSize, factor: number): MachineSize {
 
 /**
  * The placement budget of an agent on a machine. An agent already on the machine leaves its
- * minimum out once per slot it takes there, and adds the minimum of the needs it is given here once
+ * minimum out once per instance it has there, and adds the minimum of the needs it is given here once
  * per instance.
  */
 export function placementBudget(
@@ -222,7 +241,7 @@ export function placementBudget(
 ): PlacementBudget {
   const current = machine.agents.find((item) => item.id === agent.id);
   const own = current
-    ? scaledSize(agentMinimum(current), Math.max(1, current.slots.length))
+    ? scaledSize(agentMinimum(current), current.instances)
     : { cpu: 0, memory_mib: 0 };
   const minimum = agentMinimum(agent);
   return {
@@ -259,13 +278,13 @@ export type DiskBudget = {
 
 /**
  * An agent's disk cap as a machine weighs it: the cap each instance's home gets, the cap it has
- * saved when it is already on the machine (else 0), and how many instances it has.
+ * saved when the machine stores its homes (else 0), and how many instances it has.
  */
 export type AgentDiskCap = { capMib: number; ownMib: number; instances: number };
 
 /**
- * The disk budget of an agent's cap on a machine. An agent already on the machine gives its saved
- * cap as `ownMib`, which the reserve then leaves out once per instance.
+ * The disk budget of an agent's cap on a machine. An agent whose homes the machine stores
+ * gives its saved cap as `ownMib`, which the reserve then leaves out once per instance.
  */
 export function diskBudget(
   machine: Pick<Machine, "max_workspace_mib" | "workspace_mib" | "allocated_workspace_mib">,
@@ -286,6 +305,19 @@ export function diskBudget(
     machineMib,
     over: addsMib > unreservedMib,
   };
+}
+
+/**
+ * How to make room for an agent whose homes reserve more than their machine has unreserved.
+ * `homeMachine` names the machine that already stores them; null for an agent with none yet.
+ */
+export function diskAdvice(safeCapMib: number, homeMachine: string | null): string {
+  const roomier =
+    homeMachine === null
+      ? "pick another machine, or raise this machine's disk cap"
+      : `raise the disk cap of ${homeMachine}, which stores its homes`;
+  const lower = safeCapMib > 0 ? `set Max disk to ${formatMib(safeCapMib)} or less, or ` : "";
+  return `The machine's disk may fill before this agent reaches its own cap; ${lower}${roomier}.`;
 }
 
 /**
@@ -373,6 +405,17 @@ export function machineFormErrors(form: MachineForm): MachineFormErrors {
     ...(form.box === "custom" ? customSizeErrors(form) : {}),
     ...(diskValid ? {} : { max_workspace_mib: "A whole number, 1 or more." }),
   };
+}
+
+/** What saving a size for a machine does to its running instances; a smaller one stops them first. */
+export function machineResizeNote(machine: MachineSize, form: MachineForm): string {
+  const size =
+    form.box === "custom"
+      ? { cpu: Number(form.cpu), memory_mib: Number(form.memory_mib) }
+      : machineTiers[form.box];
+  return sizeMeets(size, machine)
+    ? "A new tier or size restarts each running instance on the machine once it is not generating."
+    : "This size is smaller: saving it stops the machine's running instances, and is refused while one is generating.";
 }
 
 /** The body to send: the size only on custom. */

@@ -174,9 +174,7 @@ test(
       assert.equal(fresh.statusCode, 200, fresh.body);
       assert.equal(seats.at(-1), replacement);
     } finally {
-      for (const id of [...generation.machines.idle.keys()]) {
-        generation.machines.cancelIdle(id);
-      }
+      generation.runtimes.cancelTimers();
       try {
         app.server.closeAllConnections();
       } catch {

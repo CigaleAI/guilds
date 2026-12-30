@@ -2,6 +2,7 @@ import { resolveTarget } from "../policy/targets.js";
 import { lockAgentPlacement } from "../db/machines.js";
 import type { ActiveGenerations } from "../generation/active-generations.js";
 import { listInstances, type InstanceRow } from "../db/instances.js";
+import { listRuntimeStates, type RuntimeRow } from "../db/runtimes.js";
 import type { AddedInstance, InstanceLifecycle, LoginCopy } from "../generation/instance-lifecycle.js";
 import type { DatabaseError } from "pg";
 import type { ArtifactActor } from "../artifacts/types.js";
@@ -39,7 +40,8 @@ import { integrationState, SYSTEM_ONE } from "../instance/integrations.js";
 import { newId } from "../lib/ids.js";
 import { assertModelConnected, type ModelCredentialsProvider } from "../llm/credentials.js";
 import { agentNeedsOf } from "../machines/index.js";
-import { freeSlot, placeAgent, placementMachine, type Placement } from "../machines/placement.js";
+import { assertCanPlaceOn } from "../machines/access.js";
+import { assertMachineHasRoom, placeAgent, placementMachine, type Placement } from "../machines/placement.js";
 import type { NotesStore } from "../notes/store.js";
 import {
   assertCanCreateAgent,
@@ -55,7 +57,7 @@ import {
   AgentValidationError,
   assertSubscriptionAgent,
   assertUsableRepositories,
-  validateAgentConfig,
+  validateAgentConfigToStore,
   validateAgentName,
   validateAvatarColor,
   validateAvatarShape,
@@ -74,8 +76,8 @@ export type AgentServices = {
   /** The generation loop that runs the agents; absent on a box without one. */
   generation:
     | (Pick<GenerationLoop, "isDeletingGuild" | "isAgentBusy" | "deleteAgent"> & {
-        machines: Pick<AgentMachines, "moveAgent" | "agentBrowserChanged">;
-        instances?: Pick<InstanceLifecycle, "add" | "remove" | "copyLogins">;
+        machines: Pick<AgentMachines, "assignMachine" | "agentChanged">;
+        instances?: Pick<InstanceLifecycle, "add" | "remove" | "copyLogins" | "stop">;
         generations?: Pick<ActiveGenerations, "isInstanceBusy">;
       })
     | null;
@@ -249,7 +251,7 @@ export async function listBrokenTaskEmbeds(
 
 /**
  * Adds an agent to its guild, on the machine its placement names or else the organisation's only
- * one, in the lowest free slot there, with its task's creation logged against `actor`. The agent
+ * one, with its task's creation logged against `actor`. The agent
  * gets its Memory in the artifact store, or its notes folder where there is no store; when that
  * fails, the agent goes again.
  */
@@ -274,10 +276,13 @@ export async function addAgent(
       orgId: row.org_id, guildId: row.id, machineId: placement.machineId, requested: placement.executionTarget,
     }, "write");
     const machine = await placementMachine(client, { orgId: row.org_id, target }, placement.machineId, agentNeedsOf(agent.config));
-    const slot = await freeSlot(client, machine, placement.maxAgentsPerMachine ?? undefined);
+    if (placement.placedBy !== undefined) {
+      await assertCanPlaceOn(client, row.org_id, machine.id, placement.placedBy);
+    }
+    await assertMachineHasRoom(client, machine, 1, placement.maxAgentsPerMachine ?? null);
     const inserted = await insertAgent(
       client,
-      { ...agent, task, taskHash: hashTaskContent(task), machineId: machine.id, machineSlot: slot },
+      { ...agent, task, taskHash: hashTaskContent(task), machineId: machine.id },
       now,
     );
     await recordFileChange(client, actor, {
@@ -333,7 +338,7 @@ export async function createAgent(
   const wakeTriggers = validateWakeTriggers(request.wakeTriggers);
   const avatarShape = validateAvatarShape(request.avatarShape);
   const avatarColor = validateAvatarColor(request.avatarColor);
-  const config = validateAgentConfig(request.config);
+  const config = validateAgentConfigToStore(request.config);
   assertSubscriptionAgent(config);
   if (config.keep_tool_result_generations !== null) {
     await requireAdministeredGuild(db, guild.id, operator.actorId);
@@ -345,7 +350,7 @@ export async function createAgent(
   await assertCanCreateAgent(policy, db, guild.org_id, config);
   const needs = agentNeedsOf(config);
   await assertGuildAgentRoom(db, guild.id, 1);
-  const { machine, maxAgentsPerMachine, executionTarget } = await placeAgent(
+  const { placedBy, machine, maxAgentsPerMachine, executionTarget } = await placeAgent(
     services,
     guild.org_id,
     operator.actorId,
@@ -359,7 +364,7 @@ export async function createAgent(
   const draft: AgentDraft = {
     agent: { agentId, guildId: guild.id, name, config, focus, wakeTriggers, avatarShape, avatarColor },
     task: focus,
-    placement: { machineId: machine.id, maxAgentsPerMachine, executionTarget },
+    placement: { placedBy, machineId: machine.id, maxAgentsPerMachine, executionTarget },
   };
   try {
     return await addAgent(services, draft, { ...operator, guildId: guild.id, agentId }, new Date());
@@ -416,8 +421,8 @@ function assertRenameable(services: AgentServices, agent: AgentRow): void {
 }
 
 /**
- * Writes the agent's new config and profile, on the machine `placement` chose: the agent moves
- * first, and moves back when the write fails.
+ * Writes the agent's new config and profile, on the machine `placement` chose: the agent is
+ * assigned to it first, and back when the write fails.
  */
 async function writeAgentSettings(
   services: AgentServices,
@@ -425,11 +430,11 @@ async function writeAgentSettings(
   placement: Placement,
   change: AgentSettings,
 ): Promise<void> {
-  const { machine, maxAgentsPerMachine, moves, executionTarget } = placement;
+  const { placedBy, machine, maxAgentsPerMachine, moves, executionTarget } = placement;
   const needs = agentNeedsOf(change.config);
   if (moves) {
-    await generationOf(services).machines.moveAgent(agent.id, machine.id, {
-      maxAgentsPerMachine, needs, executionTarget, targets: services.policy.targets,
+    await generationOf(services).machines.assignMachine(agent.id, machine.id, {
+      placedBy, maxAgentsPerMachine, needs, executionTarget, targets: services.policy.targets,
     });
   }
   let row;
@@ -445,7 +450,7 @@ async function writeAgentSettings(
     });
   } catch (error) {
     if (moves) {
-      await generationOf(services).machines.moveAgent(agent.id, agent.machine_id, {
+      await generationOf(services).machines.assignMachine(agent.id, agent.machine_id, {
         targets: services.policy.targets,
         executionTarget,
         needs: agentNeedsOf(agent.config),
@@ -479,8 +484,8 @@ async function moveAgentNotes(
  * agent-optimized browser turned on, or given another browser model, must be ready, while an edit
  * that leaves both alone saves without the check; a repository newly picked is one the agent can
  * use; a browser switched on, or a move onto a subscription, is within the policy's caps; a rename waits while the agent generates and moves its notes folder; a
- * machine the config needs or the patch names moves the agent there. A browser switched off, or on
- * a new language, restarts; switching the agent-optimized browser does not. Only a guild admin
+ * machine the config needs or the patch names moves the agent there. An idle instance whose container
+ * the config no longer fits stops, and a busy one once its generation ends. Only a guild admin
  * changes its tool-result turns.
  */
 export async function reconfigureAgent(
@@ -489,7 +494,7 @@ export async function reconfigureAgent(
   userId: string,
   patch: AgentSettingsPatch,
 ): Promise<AgentRow> {
-  const config = validateAgentConfig(patch.config);
+  const config = validateAgentConfigToStore(patch.config);
   const previous = agent.config;
   assertSubscriptionAgent(config, previous);
   if (config.keep_tool_result_generations !== previous.keep_tool_result_generations) {
@@ -518,11 +523,7 @@ export async function reconfigureAgent(
   if (renamed !== null) {
     await moveAgentNotes(services, agent, config, renamed);
   }
-  const browserOff = Boolean(previous.browser) && !config.browser;
-  const newLanguage = config.browser && previous.browser_language !== config.browser_language;
-  if ((browserOff || newLanguage) && services.generation) {
-    await services.generation.machines.agentBrowserChanged(agent.id);
-  }
+  await services.generation?.machines.agentChanged(agent.id);
   return reloadAgent(services.db, agent.id);
 }
 
@@ -544,7 +545,7 @@ export async function moveAgentToMachine(
   if (machineId === undefined || machineId === null) {
     throw new AgentError(422, "machine_id is required");
   }
-  const { machine, maxAgentsPerMachine, moves, executionTarget } = await placeAgent(services, agent.org_id, userId, {
+  const { placedBy, machine, maxAgentsPerMachine, moves, executionTarget } = await placeAgent(services, agent.org_id, userId, {
     requested: machineId,
     needs: agentNeedsOf(agent.config),
     guildId: agent.guild_id,
@@ -552,15 +553,15 @@ export async function moveAgentToMachine(
     instances: (await listInstances(services.db, agent.id)).length,
   });
   if (moves) {
-    await generationOf(services).machines.moveAgent(agent.id, machine.id, {
-      maxAgentsPerMachine, executionTarget, targets: services.policy.targets,
+    await generationOf(services).machines.assignMachine(agent.id, machine.id, {
+      placedBy, maxAgentsPerMachine, executionTarget, targets: services.policy.targets,
     });
   }
   return reloadAgent(services.db, agent.id);
 }
 
 /** The generation loop's instance lifecycle; refused on a box that cannot add or remove one. */
-function instancesOf(services: AgentServices): Pick<InstanceLifecycle, "add" | "remove" | "copyLogins"> {
+function instancesOf(services: AgentServices): Pick<InstanceLifecycle, "add" | "remove" | "copyLogins" | "stop"> {
   const instances = generationOf(services).instances;
   if (!instances) {
     throw new AgentError(409, "this box cannot add or remove instances");
@@ -568,11 +569,15 @@ function instancesOf(services: AgentServices): Pick<InstanceLifecycle, "add" | "
   return instances;
 }
 
-/** One instance of an agent as its page lists it: its seat, state, logins, disk, and whether it generates. */
+/** What is known of an instance's container: its row's state, or `stopped` for an instance without one. */
+export type InstanceRuntimeState = RuntimeRow["state"] | "stopped";
+
+/** One instance of an agent as its page lists it: its seat, state, logins, disk, container, and whether it generates. */
 export type AgentInstanceView = {
   id: string;
   ordinal: number;
   state: InstanceRow["state"];
+  runtime: InstanceRuntimeState;
   generating: boolean;
   logins: InstanceRow["harness_logins"];
   workspace_mib: number | null;
@@ -586,10 +591,14 @@ export async function listAgentInstances(
   const limits = await executionLimits(services.policy, agent.org_id);
   const generations = services.generation?.generations ?? null;
   const rows = await listInstances(services.db, agent.id);
+  const runtimes = new Map<string, InstanceRuntimeState>(
+    (await listRuntimeStates(services.db, agent.id)).map((runtime) => [runtime.instance_id, runtime.state]),
+  );
   const instances = rows.map((row) => ({
     id: row.id,
     ordinal: row.ordinal,
     state: row.state,
+    runtime: runtimes.get(row.id) ?? "stopped",
     generating: generations?.isInstanceBusy({ agentId: agent.id, instanceId: row.id }) ?? false,
     logins: row.harness_logins,
     workspace_mib: row.workspace_mib,
@@ -611,7 +620,7 @@ export async function addAgentInstance(
   await assertCanCreateAgent(services.policy, services.db, agent.org_id, agent.config);
   const caps = {
     maxInstancesPerAgent: instancesPerAgent(limits),
-    maxPerMachine: limits.maxAgentsPerMachine ?? undefined,
+    maxPerMachine: limits.maxAgentsPerMachine,
   };
   return instancesOf(services).add(agent.id, ordinal, caps, copyLogins);
 }
@@ -619,6 +628,11 @@ export async function addAgentInstance(
 /** Replaces one instance's browser profile with another instance's; harness logins are refused. */
 export async function copyAgentLogins(services: AgentServices, agent: AgentRow, copy: LoginCopy): Promise<void> {
   await instancesOf(services).copyLogins(agent.id, copy);
+}
+
+/** Stops one idle instance of the agent, by id; its home stays, and its next work starts it again. */
+export async function stopAgentInstance(services: AgentServices, agent: AgentRow, instanceId: string): Promise<void> {
+  await instancesOf(services).stop(agent.id, instanceId);
 }
 
 /** Removes one instance of the agent, by id; never the primary. */

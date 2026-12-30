@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   activityOutdated,
+  canStop,
   instanceLabel,
   instanceOptions,
   instanceRunningRunId,
@@ -28,13 +29,16 @@ test("the next ordinal is the lowest free one from 2, none past the plan's allow
   assert.equal(nextOrdinal([{ ordinal: 1 }], 1), null, "one allowed: no Add");
 });
 
-test("an instance's row reads its state, and Running while it generates", () => {
+test("an instance's row reads its state, and what a ready one does", () => {
   const rows: Array<[Parameters<typeof instanceStatus>[0], string]> = [
-    [{ state: "ready", generating: false }, "Ready"],
-    [{ state: "ready", generating: true }, "Running"],
-    [{ state: "provisioning", generating: false }, "Setting up"],
-    [{ state: "moving", generating: false }, "Moving"],
-    [{ state: "removing", generating: false }, "Removing"],
+    [{ state: "ready", runtime: "stopped" as const, generating: false }, "Stopped"],
+    [{ state: "ready", runtime: "running" as const, generating: false }, "Running"],
+    [{ state: "ready", runtime: "starting" as const, generating: false }, "Starting"],
+    [{ state: "ready", runtime: "stopping" as const, generating: false }, "Stopping"],
+    [{ state: "ready", runtime: "unknown" as const, generating: false }, "State unknown"],
+    [{ state: "ready", runtime: "running" as const, generating: true }, "Generating"],
+    [{ state: "provisioning", runtime: "stopped" as const, generating: false }, "Setting up"],
+    [{ state: "removing", runtime: "running" as const, generating: false }, "Removing"],
   ];
   for (const [instance, label] of rows) assert.equal(instanceStatus(instance), label);
 });
@@ -86,11 +90,11 @@ test("an instance's running run is its generating one, the first's taking runs w
   assert.equal(instanceRunningRunId(runs, "inst_3"), undefined);
 });
 
-test("the summary counts running instances only when there are several", () => {
+test("the summary counts generating instances only when there are several", () => {
   assert.equal(runningSummary([{ generating: true }]), null);
   assert.equal(
     runningSummary([{ generating: true }, { generating: false }, { generating: true }]),
-    "2 of 3 running",
+    "2 of 3 generating",
   );
 });
 
@@ -107,12 +111,30 @@ test("an agent read as generating is outdated once its loaded instances show non
 });
 
 test("a picker offers each ready instance, and nothing while fewer than two are ready", () => {
-  const one = { id: "a_1", ordinal: 1, state: "ready" as const, generating: false };
-  const two = { id: "inst_2", ordinal: 2, state: "ready" as const, generating: true };
-  const moving = { id: "inst_3", ordinal: 3, state: "moving" as const, generating: false };
-  assert.deepEqual(instanceOptions([one, moving]), []);
+  const one = {
+    id: "a_1",
+    ordinal: 1,
+    state: "ready" as const,
+    runtime: "stopped" as const,
+    generating: false,
+  };
+  const two = {
+    id: "inst_2",
+    ordinal: 2,
+    state: "ready" as const,
+    runtime: "running" as const,
+    generating: true,
+  };
+  const added = {
+    id: "inst_3",
+    ordinal: 3,
+    state: "provisioning" as const,
+    runtime: "stopped" as const,
+    generating: false,
+  };
+  assert.deepEqual(instanceOptions([one, added]), []);
   assert.deepEqual(
-    instanceOptions([one, two, moving]).map((option) => [option.value, option.label]),
+    instanceOptions([one, two, added]).map((option) => [option.value, option.label]),
     [
       ["a_1", "Instance #1"],
       ["inst_2", "Instance #2"],
@@ -122,8 +144,14 @@ test("a picker offers each ready instance, and nothing while fewer than two are 
 
 test("a removed view's instance is picked from every ready instance, even the only one", () => {
   const options = readyInstanceOptions([
-    { id: "a_1", ordinal: 1, state: "ready", generating: false },
-    { id: "inst_3", ordinal: 3, state: "moving", generating: false },
+    { id: "a_1", ordinal: 1, state: "ready", runtime: "stopped" as const, generating: false },
+    {
+      id: "inst_3",
+      ordinal: 3,
+      state: "provisioning",
+      runtime: "stopped" as const,
+      generating: false,
+    },
   ]);
   assert.deepEqual(
     options.map((option) => [option.value, option.label]),
@@ -139,4 +167,11 @@ test("a session's label names its instance after the first", () => {
 test("an instance's terminal and browser are under the agent's path for the first, else the instance's", () => {
   assert.equal(instanceViewPath("a_1", "a_1"), "api/agents/a_1");
   assert.equal(instanceViewPath("a_1", "inst_2"), "api/agents/a_1/instances/inst_2");
+});
+
+test("Stop is offered on every instance not known to be stopped, one of unknown state included", () => {
+  const offered = (["stopped", "starting", "running", "stopping", "unknown"] as const).filter(
+    (runtime) => canStop({ runtime }),
+  );
+  assert.deepEqual(offered, ["starting", "running", "stopping", "unknown"]);
 });

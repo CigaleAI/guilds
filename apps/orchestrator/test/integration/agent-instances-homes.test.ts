@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
@@ -10,7 +10,7 @@ import { getAgent } from "../../src/db/agents.js";
 import type { Database } from "../../src/db/client.js";
 import { insertInstance, newInstanceId } from "../../src/db/instances.js";
 import { insertMachine } from "../../src/db/machines.js";
-import { listMessages } from "../../src/db/runs.js";
+import { listMessages, mergeRunMetadata } from "../../src/db/runs.js";
 import { insertVideoJob } from "../../src/db/videos.js";
 import { generationLive } from "../../src/generation/completion.js";
 import { generationLoop, type GenerationLoop } from "../../src/generation/index.js";
@@ -29,6 +29,8 @@ import { agentSchedules } from "../../src/schedules/service.js";
 import { connect } from "../../src/seed/connect.js";
 import { HEX_MASTER_KEY, tempDir } from "../helpers/env.js";
 import { templatesRoot } from "../helpers/fixtures.js";
+import { helperAnswer } from "../helpers/code-sandbox.js";
+import type { RuntimeSpec } from "../../src/sandbox/runtime.js";
 import { completionCalling, completionReply, toolCall } from "../helpers/generation.js";
 import { ExportSandboxes } from "../helpers/live.js";
 import { TEST_MODEL, connectModelProvider } from "../helpers/models.js";
@@ -151,7 +153,7 @@ for (const kind of ["mounted", "remote"] as const) {
       second = newInstanceId();
       await insertInstance(
         database.pool,
-        { id: second, agentId, ordinal: 2, machineId: primary.machine_id, machineSlot: primary.machine_slot + 5, state: "ready" },
+        { id: second, agentId, ordinal: 2, machineId: primary.machine_id, state: "ready" },
         new Date(),
       );
     });
@@ -167,7 +169,7 @@ for (const kind of ["mounted", "remote"] as const) {
     async function home(instanceId: string): Promise<string> {
       const agent = await getAgent(database.pool, agentId);
       assert.ok(agent);
-      return path.join(homesRoot, agent.machine_id, instanceId);
+      return path.join(homesRoot, agent.home_machine_id, instanceId);
     }
 
     /** Writes `content` at `file` in the instance's home. */
@@ -202,6 +204,56 @@ for (const kind of ["mounted", "remote"] as const) {
       return messages.filter((row) => row.payload.role === "tool").map((row) => String(row.payload.content));
     }
 
+    test("a later message of a run on #2 makes #2's home again when it is missing, and never the primary's", { timeout: 60_000 }, async () => {
+      const run = await loop.runs.createRun(agentId, null, [], { instanceId: second });
+      for (const instanceId of [agentId, second]) rmSync(await home(instanceId), { recursive: true, force: true });
+      const sent = await app.inject({ method: "POST", url: `/api/runs/${run.id}/messages`, headers: OWNER, payload: { content: "go on" } });
+      assert.ok(sent.statusCode < 300, sent.body);
+      await idle();
+      assert.deepEqual((await app.inject({ method: "GET", url: `/api/runs/${run.id}`, headers: OWNER })).json().errors, []);
+      assert.equal(existsSync(await home(second)), true, "the generation made the home it works in");
+      assert.equal(existsSync(await home(agentId)), false, "the primary's home is not its to make");
+    });
+
+    /** A completed run on the second instance whose one turn changed the repository `app`. */
+    async function changedRun(): Promise<string> {
+      const run = await loop.runs.createRun(agentId, null, [], { instanceId: second });
+      const change = {
+        name: "app", branch: "main", head_sha: "b", start_branch: "main", start_head_sha: "a",
+        start_sha: "c", end_sha: "d", files_changed: 1, insertions: 1, deletions: 0,
+      };
+      await mergeRunMetadata(database.pool, run.id, { turn_changes: [{ call_id: "turn_1", generation: 1, repos: [change] }] }, new Date());
+      await database.pool.query("UPDATE runs SET status = 'completed' WHERE id = $1", [run.id]);
+      return run.id;
+    }
+
+    test("a turn's diff of a run on #2 is read from #2's home", { timeout: 60_000 }, async (t) => {
+      const runId = await changedRun();
+      const workingDirectories: unknown[] = [];
+      const run = async (_command: string, options: { workingDirectory?: string; envs?: Record<string, string> }) => {
+        workingDirectories.push(options.workingDirectory);
+        return helperAnswer({ truncated: false }, `diff in ${options.envs?.GUILDS_AGENT_HOME}`);
+      };
+      const [seat] = (await database.pool.query<{ machine_id: string }>("SELECT machine_id FROM agents WHERE id = $1", [agentId])).rows;
+      assert.equal(await loop.runtimes.stop({ agentId, instanceId: second, machineId: seat?.machine_id ?? "" }), null);
+      t.mock.method(loop.machines.sandboxes, "ensure", async (spec: RuntimeSpec) => ({ sandbox: { id: "sbx_diff", commands: { run } }, creation: "rt_diff", machineId: spec.machine.id }));
+      const diff = await app.inject({ method: "GET", url: `/api/runs/${runId}/turns/turn_1/changes/app/diff`, headers: OWNER });
+      assert.equal(diff.statusCode, 200, diff.body);
+      assert.deepEqual(diff.json(), { repository: "app", diff: `diff in /home/${second}`, truncated: false });
+      assert.deepEqual(workingDirectories, [`/home/${second}`], "the helper starts in #2's home");
+    });
+
+    test("a turn's diff of a run whose instance was removed is 409, the machine not woken", { timeout: 60_000 }, async (t) => {
+      const runId = await changedRun();
+      await database.pool.query("UPDATE runs SET instance_id = NULL WHERE id = $1", [runId]);
+      const ensure = t.mock.method(loop.machines.sandboxes, "ensure");
+      const connect = t.mock.method(loop.machines.sandboxes, "connectRunning");
+      const diff = await app.inject({ method: "GET", url: `/api/runs/${runId}/turns/turn_1/changes/app/diff`, headers: OWNER });
+      assert.equal(diff.statusCode, 409, diff.body);
+      assert.match(diff.body, /this run's instance was removed/);
+      assert.deepEqual([ensure.mock.callCount(), connect.mock.callCount()], [0, 0]);
+    });
+
     test("the file tools of a run on #2 read and write #2's home only", { timeout: 60_000 }, async () => {
       await seed(agentId, "report.txt", "primary's report");
       await seed(second, "report.txt", "second's report");
@@ -231,7 +283,7 @@ for (const kind of ["mounted", "remote"] as const) {
       assert.equal(stored.rowCount, 1);
     });
 
-    test("a video of a run on #2 lands in #2's home on the machine it moved to while the video downloaded", { timeout: 60_000 }, async () => {
+    test("a video of a run on #2 lands in #2's home when the agent changes machine while the video downloads", { timeout: 60_000 }, async () => {
       const run = await loop.runs.createRun(agentId, null, [], { instanceId: second });
       await database.pool.query("UPDATE runs SET status = 'completed' WHERE id = $1", [run.id]);
       const jobId = newId("vid");
@@ -249,17 +301,15 @@ for (const kind of ["mounted", "remote"] as const) {
       )).id;
       beforeDownload = async () => {
         beforeDownload = async () => undefined;
-        await loop.machines.moveAgent(agentId, target);
+        await loop.machines.assignMachine(agentId, target);
       };
       await videos.tick();
       await idle();
 
-      assert.equal((await getAgent(database.pool, agentId))?.machine_id, target, "the agent moved during the download");
-      const landed = await home(second);
-      assert.notEqual(landed, from);
-      assert.deepEqual(readFileSync(path.join(landed, "videos", "fox.mp4")), MP4, "the video is in #2's home on its new machine");
+      assert.equal((await getAgent(database.pool, agentId))?.machine_id, target, "the agent changed machine during the download");
+      assert.equal(await home(second), from, "its home stays where it is");
+      assert.deepEqual(readFileSync(path.join(from, "videos", "fox.mp4")), MP4);
       assert.equal(existsSync(path.join(await home(agentId), "videos", "fox.mp4")), false, "not in the primary's home");
-      assert.equal(existsSync(path.join(from, "videos", "fox.mp4")), false, "not on the machine it left");
     });
   });
 }

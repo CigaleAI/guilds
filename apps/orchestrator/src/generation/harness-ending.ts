@@ -25,7 +25,7 @@ const SETTLED_CODE: Record<UncleanSettled, HarnessTurnError["code"]> = {
 
 /** What each way a started turn can end other than cleanly says, of `label`'s turn that could run `minutes`. */
 const SETTLED_MESSAGE: Record<UncleanSettled, (label: string, minutes: number) => string> = {
-  missing: (label) => `${label}'s state is gone: the machine restarted or its container was recreated.`,
+  missing: (label) => `${label}'s state is gone: its container restarted or was replaced.`,
   unreadable: (label) => `${label} exited, and its result could not be read.`,
   unresponsive: (label) => `${label} stopped answering, so it was stopped.`,
   timed_out: (label, minutes) => `${label} was stopped after ${minutes} minutes.`,
@@ -77,6 +77,21 @@ export function harnessTurnFailure(
     SETTLED_CODE[ending.settled],
     SETTLED_MESSAGE[ending.settled](label, gen.snapshot.max_turn_minutes) + sessionNote(gen, ending.settled) + unstopped,
   );
+}
+
+/** What a CLI that SIGKILL ended exits with: as the supervisor waits for it, and as a shell it runs in says it. */
+const KILLED_EXIT_CODES: ReadonlySet<number> = new Set([-9, 137]);
+
+/** Whether the turn's CLI was ended from outside: it exited on SIGKILL, or its supervisor went without recording how. */
+export function isCliKilled(ending: HarnessTurnEnding): boolean {
+  const code = ending.result?.exit_code ?? null;
+  return ending.settled === "exited" && (code === null || KILLED_EXIT_CODES.has(code));
+}
+
+/** The run error of a turn of `gen` whose CLI the kernel ended for memory; `cause` says whose limit was reached. */
+export function outOfMemoryTurnFailure(gen: SubscriptionGeneration, cause: string): HarnessTurnError {
+  const label = HARNESS_INFO[gen.snapshot.harness].label;
+  return new HarnessTurnError("harness.out_of_memory", `${label} was stopped for memory: ${cause}`);
 }
 
 /**

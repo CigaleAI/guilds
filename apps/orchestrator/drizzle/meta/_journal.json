@@ -288,6 +288,41 @@
       "when": 1797613200000,
       "tag": "0041_guild_daily_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797616800000,
+      "tag": "0042_instance_runtimes",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797620400000,
+      "tag": "0043_drop_machine_slots",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797624000000,
+      "tag": "0044_runtime_memory_kills",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797627600000,
+      "tag": "0045_install",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797631200000,
+      "tag": "0046_runtime_retired",
+      "breakpoints": true
     }
   ]
 }

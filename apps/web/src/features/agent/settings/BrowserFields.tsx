@@ -106,7 +106,7 @@ function BrowserLanguageField({ form, onChange }: BrowserFieldProps) {
     <Select
       tone="surface"
       label="Browser language"
-      hint="Chrome's interface language and the language sites see. Changing it restarts the browser."
+      hint="Chrome's interface language and the language sites see. Changing it restarts the agent's running instances once idle."
       value={form.browser_language}
       onValueChange={(value) => onChange({ ...form, browser_language: value })}
       options={languageOptions(form.browser_language)}

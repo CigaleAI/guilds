@@ -139,7 +139,7 @@ test("a barred organisation is refused before any cap", async () => {
   await assert.rejects(() => assertCanAddSubscriptionAgentThrough(policy, counts, "org_1", 1), isBarred);
   await assert.rejects(() => assertCanCreateGuildThrough(policy, counts, "org_1"), isBarred);
   await assert.rejects(() => machineCap(policy, "org_1"), isBarred);
-  await assert.rejects(() => assertCanPlaceAgentsThrough(policy, { countMachineAgents: async () => 0 },
+  await assert.rejects(() => assertCanPlaceAgentsThrough(policy, { countMachineInstances: async () => 0 },
     "org_1", { machineId: "m", agents: 1 }), isBarred);
   await assert.rejects(() => claimCoachRunThrough(policy, {
     claimMonthlyStudioBuilderRun: async () => assert.fail("barred work cannot consume quota"),
@@ -179,7 +179,7 @@ test("remaining is null without a cap and never negative", () => {
 test("the per-machine cap counts the agents on the machine plus those being placed, and is returned", async () => {
   const seen: string[] = [];
   const countsOn = (count: number) => ({
-    countMachineAgents: async (machineId: string) => {
+    countMachineInstances: async (machineId: string) => {
       seen.push(machineId);
       return count;
     },

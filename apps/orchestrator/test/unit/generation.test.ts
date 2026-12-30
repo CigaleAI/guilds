@@ -1,4 +1,4 @@
-import { asInstanceId } from "../../src/lib/instance-ids.js";
+import { asInstanceId, type InstanceId } from "../../src/lib/instance-ids.js";
 import type { ScheduleOccurrence } from "../../src/db/runs.js";
 import assert from "node:assert/strict";
 import { PLATFORM_SEED_TOOLS } from "../../src/access/runtime.js";
@@ -52,6 +52,8 @@ import {
   scheduleRow,
   seededLoop,
 } from "../helpers/generation.js";
+import { runtimeSpec } from "../../src/generation/runtimes.js";
+import { blockedOnLifecycle } from "../helpers/lifecycle.js";
 import { limitedPolicy } from "../helpers/policy.js";
 import { noteRowAt } from "../helpers/artifacts.js";
 import { MemoryMcpDatabase } from "../helpers/mcp-database.js";
@@ -170,7 +172,7 @@ describe("generation", { concurrency: 1 }, () => {
     ];
     live.streamCompletion = fakeStream(db, calls);
     await loop.generator.generate("r_1", 1);
-    assert.deepEqual(sandboxes.created, [{ id: "mach_1", orgId: "org_1", box: "standard", cpu: 1, memoryMib: 2048 }]);
+    assert.deepEqual(sandboxes.created, [runtimeSpec(agentRow())]);
     assert.deepEqual(sandboxes.browser_starts, []);
     assert.ok(existsSync(path.join(tmp, "mach_1", "a_1", "scripts")));
     assert.equal(existsSync(path.join(tmp, "mach_1", "a_1", ".browser")), false, "a run without a browser has no profile");
@@ -662,89 +664,35 @@ describe("generation", { concurrency: 1 }, () => {
       return [];
     };
     const sandboxes = new FakeSandboxes();
-    sandboxes.running.add("mach_1");
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes);
+    await loop.runtimes.start(agentRow());
     await loop.secrets.secretChanged("sec_1");
     assert.deepEqual(synced, ["a_1"]);
     assert.deepEqual(sandboxes.destroyed, []);
   });
 
-  test("machine_change_destroys_an_idle_container_and_waits_for_a_busy_one", async () => {
-    const db = new FakeDB({});
+  test("machine_change_stops_an_idle_instance_and_waits_for_a_busy_one", async () => {
     const sandboxes = new FakeSandboxes();
+    const db = new FakeDB({});
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes);
+    await loop.runtimes.start(agentRow());
+    db.agent = agentRow({ machine_box: "code" });
     await loop.machines.machineChanged("mach_2");
-    assert.deepEqual(sandboxes.destroyed, ["mach_2"]);
-    assert.ok(!loop.machines.stale.has("mach_2"));
-    await loop.beginGeneration("r_1", "a_1");
+    assert.deepEqual(sandboxes.destroyed, [], "another machine's change stops nothing");
     await loop.machines.machineChanged("mach_1");
-    assert.deepEqual(sandboxes.destroyed, ["mach_2"], "a busy machine keeps its container");
-    assert.ok(loop.machines.stale.has("mach_1"));
+    assert.deepEqual(sandboxes.destroyed, ["a_1"]);
+
+    await loop.runtimes.start(agentRow({ machine_box: "code" }));
+    await loop.beginGeneration("r_1", "a_1");
+    db.agent = agentRow();
+    await loop.machines.machineChanged("mach_1");
+    assert.deepEqual(sandboxes.destroyed, ["a_1"], "a busy instance keeps its container");
     loop.endGeneration("r_1");
     await sleep(10);
-    assert.deepEqual(sandboxes.destroyed, ["mach_2", "mach_1"], "the last generation on it ends");
-    assert.ok(!loop.machines.stale.has("mach_1"));
+    assert.deepEqual(sandboxes.destroyed, ["a_1", "a_1"], "its generation ends");
   });
 
-  test("idle_timeout_stops_the_machine", async () => {
-    const db = new FakeDB({});
-    const sandboxes = new FakeSandboxes();
-    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 20 });
-    await loop.beginGeneration("r_1", "a_1");
-    loop.endGeneration("r_1");
-    assert.ok(loop.machines.idle.has("mach_1"));
-    await loop.machines.idle.get("mach_1")?.promise;
-    assert.deepEqual(sandboxes.destroyed, ["mach_1"]);
-    assert.ok(!loop.machines.idle.has("mach_1"));
-  });
-
-  test("a_machine_stays_up_while_another_agent_on_it_generates", async () => {
-    const db = new FakeDB({});
-    const other = { ...db.agent, id: "a_2", instance_id: asInstanceId("a_2"), machine_slot: 1 };
-    const getAgent = db.getAgent.bind(db);
-    db.getAgent = async (agentId: string) => (agentId === "a_2" ? other : getAgent(agentId));
-    const sandboxes = new FakeSandboxes();
-    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 20 });
-    await loop.beginGeneration("r_1", "a_1");
-    await loop.beginGeneration("r_2", "a_2");
-    loop.endGeneration("r_1");
-    assert.ok(!loop.machines.idle.has("mach_1"), "a_2 still generates on mach_1");
-    assert.ok(loop.generations.isMachineBusy("mach_1"));
-    loop.endGeneration("r_2");
-    await loop.machines.idle.get("mach_1")?.promise;
-    assert.deepEqual(sandboxes.destroyed, ["mach_1"]);
-  });
-
-  test("idle_timeout_is_cancelled_by_next_generation", async () => {
-    const db = new FakeDB({});
-    const sandboxes = new FakeSandboxes();
-    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 50 });
-    await loop.beginGeneration("r_1", "a_1");
-    loop.endGeneration("r_1");
-    const armed = loop.machines.idle.get("mach_1");
-    assert.ok(armed);
-    await loop.beginGeneration("r_2", "a_1");
-    assert.ok(armed.abort.signal.aborted);
-    assert.ok(!loop.machines.idle.has("mach_1"));
-    await armed.promise;
-    assert.deepEqual(sandboxes.destroyed, []);
-    loop.endGeneration("r_2");
-    loop.machines.cancelIdle("mach_1");
-  });
-
-  test("reconcile_starts_idle_timer_for_running_machines", async () => {
-    const db = new FakeDB({});
-    db.listActiveRuns = async () => [];
-    const sandboxes = new FakeSandboxes();
-    sandboxes.running.add("mach_1");
-    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 20 });
-    await loop.reconcile();
-    assert.ok(loop.machines.idle.has("mach_1"));
-    await loop.machines.idle.get("mach_1")?.promise;
-    assert.deepEqual(sandboxes.destroyed, ["mach_1"]);
-  });
-
-  test("delete_agent_purges_its_home_and_rows_and_leaves_the_machine_up", async () => {
+  test("delete_agent_stops_it_and_removes_its_home_and_rows_alone", async () => {
     const tmp = tempDir("guilds-gen-");
     const workspace = path.join(tmp, "mach_1", "a_1");
     mkdirSync(workspace, { recursive: true });
@@ -769,11 +717,11 @@ describe("generation", { concurrency: 1 }, () => {
       },
     };
     const sandboxes = new FakeSandboxes();
-    sandboxes.running.add("mach_1");
+    sandboxes.leave("a_1");
+    sandboxes.leave("a_2");
     const loop = makeLoop(db, notes, tmp, sandboxes);
     await loop.deleteAgent("a_1");
-    assert.deepEqual(sandboxes.destroyed, []);
-    assert.deepEqual(sandboxes.stopped, [{ agentId: "a_1", what: "purge" }]);
+    assert.deepEqual(sandboxes.destroyed, ["a_1"]);
     assert.deepEqual(deleted, [["acme", "research", "researcher"]]);
     assert.deepEqual(purged, ["a_1"]);
     assert.ok(!existsSync(workspace));
@@ -802,14 +750,11 @@ describe("generation", { concurrency: 1 }, () => {
     const db = guildDb(["a_1", "a_2"]);
     const notes = guildNotes();
     const sandboxes = new FakeSandboxes();
-    sandboxes.running.add("mach_1");
+    sandboxes.leave("a_1");
+    sandboxes.leave("a_2");
     const loop = makeLoop(db, notes, tmp, sandboxes);
     await loop.deleteGuild("guild_1");
-    assert.deepEqual(sandboxes.destroyed, []);
-    assert.deepEqual(
-      sandboxes.stopped.map((item) => item.agentId),
-      ["a_1", "a_2"],
-    );
+    assert.deepEqual(sandboxes.destroyed, ["a_1", "a_2"]);
     assert.deepEqual(notes.deleted, [["acme", "research"]]);
     assert.deepEqual(db.purged, ["guild_1"]);
     assert.ok(!existsSync(path.join(tmp, "mach_1", "a_1")));
@@ -827,14 +772,13 @@ describe("generation", { concurrency: 1 }, () => {
     const db = guildDb(["a_1", "a_2"]);
     const notes = guildNotes();
     const sandboxes = new FakeSandboxes();
-    sandboxes.running.add("mach_1");
     let stops = false;
-    const stop = sandboxes.purgeAgent.bind(sandboxes);
-    sandboxes.purgeAgent = async (sandbox, seat) => {
-      if (seat.agentId === "a_2" && !stops) {
-        throw new SandboxError("agent-stop failed");
+    const stop = sandboxes.destroy.bind(sandboxes);
+    sandboxes.destroy = async (key) => {
+      if (key.instanceId === "a_2" && !stops) {
+        throw new SandboxError("provider unavailable");
       }
-      return stop(sandbox, seat);
+      return stop(key);
     };
     const loop = makeLoop(db, notes, tmp, sandboxes);
     await assert.rejects(() => loop.deleteGuild("guild_1"), (error: unknown) => {
@@ -846,7 +790,7 @@ describe("generation", { concurrency: 1 }, () => {
     for (const agentId of ["a_1", "a_2"]) {
       assert.equal(readFileSync(path.join(tmp, "mach_1", agentId, "scratch.txt"), "utf8"), agentId, "no home goes");
     }
-    assert.deepEqual(db.purged, [], "the guild's rows, with their slots, stay");
+    assert.deepEqual(db.purged, [], "the guild's rows stay");
     assert.deepEqual(notes.deleted, []);
     assert.ok(!loop.isDeletingGuild("guild_1"), "the guild is released for a retry");
 
@@ -859,7 +803,7 @@ describe("generation", { concurrency: 1 }, () => {
     }
   });
 
-  test("delete_guild_whose_second_home_is_not_removed_is_503_keeps_rows_and_slots_then_retries", async () => {
+  test("delete_guild_whose_second_home_is_not_removed_is_503_keeps_rows_then_retries", async () => {
     const tmp = tempDir("guilds-gen-");
     for (const agentId of ["a_1", "a_2"]) {
       const workspace = path.join(tmp, "mach_1", agentId);
@@ -870,7 +814,7 @@ describe("generation", { concurrency: 1 }, () => {
     const notes = guildNotes();
     const failing = { on: true };
     class Busy extends MountedWorkspace {
-      override async remove(id: string): Promise<void> {
+      override async remove(id: InstanceId): Promise<void> {
         if (failing.on && id === "a_2") {
           throw Object.assign(new Error("ENOTEMPTY: directory not empty"), { code: "ENOTEMPTY" });
         }
@@ -878,7 +822,6 @@ describe("generation", { concurrency: 1 }, () => {
       }
     }
     const sandboxes = Object.assign(new FakeSandboxes(), { workspace: async (id: string) => new Busy(tmp, id) });
-    sandboxes.running.add("mach_1");
     const loop = makeLoop(db, notes, tmp, sandboxes);
     await assert.rejects(() => loop.deleteGuild("guild_1"), (error: unknown) => {
       assert.ok(error instanceof RunRequestError);
@@ -888,10 +831,8 @@ describe("generation", { concurrency: 1 }, () => {
     });
     assert.ok(!existsSync(path.join(tmp, "mach_1", "a_1")), "the home removed before the failure stays gone");
     assert.equal(readFileSync(path.join(tmp, "mach_1", "a_2", "scratch.txt"), "utf8"), "a_2");
-    assert.deepEqual(db.purged, [], "the guild's rows, with their slots, stay");
+    assert.deepEqual(db.purged, [], "the guild's rows stay");
     assert.deepEqual(await db.listAgents("guild_1"), [{ id: "a_1" }, { id: "a_2" }]);
-    assert.equal((await db.getAgent?.("a_1"))?.machine_slot, 0);
-    assert.equal((await db.getAgent?.("a_2"))?.machine_slot, 1);
     assert.deepEqual(notes.deleted, []);
     assert.equal(loop.isDeletingGuild("guild_1"), false, "the guild is released for a retry");
 
@@ -1896,11 +1837,10 @@ describe("generation", { concurrency: 1 }, () => {
     const sandbox = await loop.machines.ensureBrowser("a_1");
     assert.ok(sandbox);
     assert.deepEqual(sandboxes.browser_starts, ["a_1"]);
-    loop.machines.cancelIdle("mach_1");
-    loop.machines.cancelBrowserIdle("a_1");
+    loop.runtimes.cancelTimers();
   });
 
-  test("ensure_browser_wakes_the_machine_and_starts_the_agents_chrome", async () => {
+  test("ensure_browser_starts_the_instance_and_starts_the_agents_chrome", async () => {
     const db = new FakeDB({});
     db.agent.config = { ...AGENT_CONFIG, browser: true };
     const sandboxes = new FakeSandboxes();
@@ -1909,100 +1849,35 @@ describe("generation", { concurrency: 1 }, () => {
     });
     const sandbox = await loop.machines.ensureBrowser("a_1");
     assert.ok(sandbox);
-    assert.deepEqual(sandboxes.created.map((machine) => machine.id), ["mach_1"]);
+    assert.deepEqual(sandboxes.created.map((spec) => spec.instanceId), ["a_1"]);
     assert.deepEqual(sandboxes.browser_starts, ["a_1"]);
-    assert.ok(loop.machines.idle.has("mach_1"));
-    assert.ok(loop.machines.browserIdle.has("a_1"));
-    loop.machines.cancelIdle("mach_1");
-    loop.machines.cancelBrowserIdle("a_1");
+    assert.ok(loop.runtimes.idle.has("a_1"));
+    loop.runtimes.cancelTimers();
   });
 
-  test("ensure_browser_during_generation_keeps_running_machine", async () => {
+  test("ensure_browser_during_generation_uses_the_running_container", async () => {
     const db = new FakeDB({});
     db.agent.config = { ...AGENT_CONFIG, browser: true };
     const sandboxes = new FakeSandboxes();
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes);
-    sandboxes.running.add("mach_1");
+    await loop.runtimes.start(agentRow());
     await loop.beginGeneration("r_1", "a_1");
     const sandbox = await loop.machines.ensureBrowser("a_1");
     assert.ok(sandbox);
-    assert.deepEqual(sandboxes.created, []);
+    assert.equal(sandboxes.created.length, 1);
     assert.deepEqual(sandboxes.browser_starts, ["a_1"]);
-    assert.ok(!loop.machines.idle.has("mach_1"));
-    loop.machines.cancelBrowserIdle("a_1");
+    assert.ok(!loop.runtimes.idle.has("a_1"));
   });
 
-  test("the_agents_chrome_stops_after_its_idle_timeout_and_the_machine_stays", async () => {
-    const db = new FakeDB({});
-    db.agent.config = { ...AGENT_CONFIG, browser: true };
+  test("a_browser_settings_change_stops_the_agents_instances_alone", async () => {
     const sandboxes = new FakeSandboxes();
-    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 30 });
-    sandboxes.running.add("mach_1");
-    await loop.machines.ensureBrowser("a_1");
-    loop.machines.cancelIdle("mach_1");
-    await sleep(90);
-    assert.deepEqual(sandboxes.stopped, [{ agentId: "a_1", what: "browser" }]);
-    assert.deepEqual(sandboxes.destroyed, []);
-  });
-
-  test("an_instances_chrome_stays_up_while_it_generates_its_idle_stop_armed_again", async () => {
     const db = new FakeDB({});
-    db.agent.config = { ...AGENT_CONFIG, browser: true };
-    const sandboxes = new FakeSandboxes();
-    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 30 });
-    sandboxes.running.add("mach_1");
-    await loop.beginGeneration("r_1", "a_1");
-    await loop.machines.ensureBrowser("a_1");
-    await sleep(90);
-    assert.deepEqual(sandboxes.stopped, [], "a generation may be using its Chrome");
-    assert.ok(loop.machines.browserIdle.has("a_1"), "the idle stop is armed again");
-    loop.endGeneration("r_1");
-    loop.machines.cancelIdle("mach_1");
-    await sleep(90);
-    assert.deepEqual(sandboxes.stopped, [{ agentId: "a_1", what: "browser" }]);
-    loop.machines.cancelTimers();
-  });
-
-  test("each_instance_has_its_own_chrome_idle_stop", async () => {
-    const db = new FakeDB({});
-    db.agent.config = { ...AGENT_CONFIG, browser: true };
-    const primary = agentRow({ config: { ...AGENT_CONFIG, browser: true } });
-    const second = { ...primary, instance_id: asInstanceId("ai_seat_2"), instance_ordinal: 2 };
-    const getAgent = db.getAgent.bind(db);
-    db.getAgent = async (agentId: string, instanceId?: string) =>
-      instanceId === second.instance_id ? second : getAgent(agentId);
-    const sandboxes = new FakeSandboxes();
-    sandboxes.running.add("mach_1");
-    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 60 });
-    const sandbox = { id: "sbx_fake", commands: sandboxes.commands } as never;
-    await loop.machines.ensureRunBrowser(primary, sandbox);
-    await loop.machines.ensureRunBrowser(second, sandbox);
-    assert.deepEqual(sandboxes.browser_instance_starts, ["a_1", "ai_seat_2"]);
-    // Browser calls on the second instance keep its Chrome up; the primary's times out alone.
-    for (let tick = 0; tick < 10; tick += 1) {
-      await sleep(15);
-      loop.machines.touchSandbox("a_1", second.instance_id);
-    }
-    assert.deepEqual(sandboxes.browser_instance_stops, ["a_1"]);
-    assert.ok(loop.machines.browserIdle.has("ai_seat_2"));
-    await sleep(150);
-    assert.deepEqual(sandboxes.browser_instance_stops, ["a_1", "ai_seat_2"]);
-    // A browser settings change stops every instance's Chrome that runs.
-    await loop.machines.ensureRunBrowser(second, sandbox);
-    await loop.machines.agentBrowserChanged("a_1");
-    assert.deepEqual(sandboxes.browser_instance_stops.slice(2), ["a_1", "ai_seat_2"]);
-    assert.deepEqual(loop.machines.browserIdle.keys(), []);
-    loop.machines.cancelIdle("mach_1");
-  });
-
-  test("a_browser_language_change_restarts_only_that_agents_chrome", async () => {
-    const db = new FakeDB({});
-    const sandboxes = new FakeSandboxes();
-    sandboxes.running.add("mach_1");
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes);
-    await loop.machines.agentBrowserChanged("a_1");
-    assert.deepEqual(sandboxes.stopped, [{ agentId: "a_1", what: "browser" }]);
-    assert.deepEqual(sandboxes.destroyed, []);
+    await loop.runtimes.start(agentRow());
+    await loop.runtimes.start(agentRow({ id: "a_2", instance_id: asInstanceId("a_2") }));
+    db.agent = agentRow({ config: { ...AGENT_CONFIG, browser: true, browser_language: "fr-FR" } });
+    await loop.machines.agentChanged("a_1");
+    assert.deepEqual(sandboxes.destroyed, ["a_1"]);
   });
 
   test("create_run_omits_script_tools_when_scripting_is_off", async () => {
@@ -2182,14 +2057,14 @@ describe("generation", { concurrency: 1 }, () => {
     });
     const sandbox = await loop.machines.ensureCli("a_1");
     assert.ok(sandbox);
-    assert.deepEqual(sandboxes.created.map((machine) => machine.id), ["mach_1"]);
+    assert.deepEqual(sandboxes.created.map((spec) => spec.instanceId), ["a_1"]);
     assert.deepEqual(sandboxes.browser_starts, []);
     assert.equal(sandboxes.cli_starts, 1);
-    assert.ok(loop.machines.idle.has("mach_1"));
-    loop.machines.cancelIdle("mach_1");
+    assert.ok(loop.runtimes.idle.has("a_1"));
+    loop.runtimes.cancelTimers();
   });
 
-  test("ensure_cli_runs_on_the_machine_of_its_tier", async () => {
+  test("ensure_cli_starts_the_instance_in_its_machines_pool_under_its_own_ceiling", async () => {
     const db = new FakeDB({});
     db.agent.config = { ...AGENT_CONFIG, browser: true };
     Object.assign(db.agent, { machine_box: "custom", machine_cpu: "1.5", machine_memory_mib: 3072 });
@@ -2198,37 +2073,44 @@ describe("generation", { concurrency: 1 }, () => {
       idleTimeoutMs: 5 * 60 * 1000,
     });
     await loop.machines.ensureCli("a_1");
-    assert.deepEqual(sandboxes.created, [{ id: "mach_1", orgId: "org_1", box: "custom", cpu: 1.5, memoryMib: 3072 }]);
-    loop.machines.cancelIdle("mach_1");
+    assert.deepEqual(sandboxes.created, [{
+      agentId: "a_1",
+      instanceId: "a_1",
+      machine: { id: "mach_1", orgId: "org_1", box: "custom", cpu: 1.5, memoryMib: 3072 },
+      homeMachineId: "mach_1",
+      cpu: 1,
+      memoryMib: 2048,
+      browserLanguage: "en-US",
+    }]);
+    loop.runtimes.cancelTimers();
   });
 
-  test("ensure_cli_waits_for_an_exclusive_lifecycle_operation_on_the_agent", async () => {
+  test("ensure_cli_waits_for_an_exclusive_lifecycle_operation_on_the_agent", async (t) => {
     const db = new FakeDB({});
     db.agent.config = { ...AGENT_CONFIG, browser: false };
     const sandboxes = new FakeSandboxes();
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 5 * 60 * 1000 });
     const unlock = await loop.generations.lockLifecycle("a_1", "exclusive");
-    const starting = loop.machines.ensureCli("a_1");
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    const starting = await blockedOnLifecycle(t, { generations: loop.generations, agentId: "a_1" }, () => loop.machines.ensureCli("a_1"));
     assert.equal(sandboxes.cli_starts, 0, "the terminal never starts in a home a lifecycle operation replaces");
     unlock();
-    await starting;
+    await starting.result;
     assert.equal(sandboxes.cli_starts, 1);
-    loop.machines.cancelIdle("mach_1");
+    loop.runtimes.cancelTimers();
   });
 
-  test("ensure_cli_during_generation_uses_running_machine", async () => {
+  test("ensure_cli_during_generation_uses_the_running_container", async () => {
     const db = new FakeDB({});
     db.agent.config = { ...AGENT_CONFIG, browser: false };
     const sandboxes = new FakeSandboxes();
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes);
-    sandboxes.running.add("mach_1");
+    await loop.runtimes.start(agentRow());
     await loop.beginGeneration("r_1", "a_1");
     const sandbox = await loop.machines.ensureCli("a_1");
     assert.ok(sandbox);
-    assert.deepEqual(sandboxes.created, []);
+    assert.equal(sandboxes.created.length, 1);
     assert.equal(sandboxes.cli_starts, 1);
-    assert.ok(!loop.machines.idle.has("mach_1"));
+    assert.ok(!loop.runtimes.idle.has("a_1"));
   });
 
   test("ensure_cli_reports_terminal_start_failure", async () => {
@@ -2245,7 +2127,7 @@ describe("generation", { concurrency: 1 }, () => {
       assert.match(error.detail, /terminal failed to start/);
       return true;
     });
-    loop.machines.cancelIdle("mach_1");
+    loop.runtimes.cancelTimers();
   });
 
   /** The four Browser and CLI view calls, each for one named instance. */
@@ -2256,13 +2138,14 @@ describe("generation", { concurrency: 1 }, () => {
     ["browserProxyTarget", (loop, instanceId) => loop.machines.browserProxyTarget("a_1", instanceId)],
   ];
 
-  /** A loop whose agent is instance #2 on a running machine, with the lifecycle lock held exclusive. */
+  /** A loop whose agent is its running instance #2, with the lifecycle lock held exclusive. */
   async function queuedView(): Promise<{ db: FakeDB; sandboxes: FakeSandboxes; loop: ReturnType<typeof makeLoop>; unlock: () => void }> {
     const db = new FakeDB({});
-    Object.assign(db.agent, { config: { ...AGENT_CONFIG, browser: true }, instance_id: asInstanceId("ins_2"), instance_ordinal: 2, machine_slot: 1 });
+    Object.assign(db.agent, { config: { ...AGENT_CONFIG, browser: true }, instance_id: asInstanceId("ins_2"), instance_ordinal: 2 });
     const sandboxes = new FakeSandboxes();
-    sandboxes.running.add("mach_1");
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 5 * 60 * 1000 });
+    await loop.runtimes.start(agentRow({ instance_id: asInstanceId("ins_2"), config: { ...AGENT_CONFIG, browser: true } }));
+    sandboxes.created = [];
     const unlock = await loop.generations.lockLifecycle("a_1", "exclusive");
     return { db, sandboxes, loop, unlock };
   }
@@ -2274,29 +2157,26 @@ describe("generation", { concurrency: 1 }, () => {
       await sleep(20);
       // The removal finishes while the view waits: #2 is gone, the agent reads as its primary. A new
       // row, so a read taken before the lock keeps the old one.
-      db.agent = { ...db.agent, instance_id: asInstanceId("a_1"), instance_ordinal: 1, machine_slot: 0 };
+      db.agent = { ...db.agent, instance_id: asInstanceId("a_1"), instance_ordinal: 1 };
       unlock();
       await assert.rejects(view, (error: unknown) => error instanceof RunRequestError && error.status === 404);
       assert.deepEqual(sandboxes.views, [], "no start and no target for the removed instance");
-      loop.machines.cancelIdle("mach_1");
+      loop.runtimes.cancelTimers();
     });
 
-    test(`${name}_queued_behind_a_move_uses_the_new_machine_and_slot`, async () => {
+    test(`${name}_queued_behind_a_machine_change_reaches_the_container_that_runs`, async () => {
       const { db, sandboxes, loop, unlock } = await queuedView();
       const view = call(loop, "ins_2");
       await sleep(20);
-      // The move finishes while the view waits: #2 now sits in slot 3 of mach_2, already running.
-      db.agent = { ...db.agent, machine_id: "mach_2", machine_slot: 3 };
-      sandboxes.running.add("mach_2");
+      db.agent = { ...db.agent, machine_id: "mach_2" };
       unlock();
       await view;
       assert.ok(sandboxes.views.length > 0);
       for (const seen of sandboxes.views) {
-        assert.deepEqual([seen.machineId, seen.slot, seen.instanceId], ["mach_2", 3, "ins_2"], `${seen.what} used a stale seat`);
+        assert.deepEqual([seen.machineId, seen.instanceId], ["mach_2", "ins_2"], `${seen.what} used a stale seat`);
       }
-      assert.ok(sandboxes.created.every((machine) => machine.id === "mach_2"), "no container for the old machine");
-      loop.machines.cancelIdle("mach_1");
-      loop.machines.cancelIdle("mach_2");
+      assert.deepEqual(sandboxes.containers.map((container) => container.machineId), ["mach_1"], "the instance keeps its container");
+      loop.runtimes.cancelTimers();
     });
   }
 
@@ -2310,9 +2190,9 @@ describe("generation", { concurrency: 1 }, () => {
       assert.match(error.detail, /sandbox is not running/);
       return true;
     });
-    assert.equal(sandboxes.running.size, 0, "a proxied view does not wake the machine");
+    assert.equal(sandboxes.running.length, 0, "a proxied view does not start the instance");
     assert.equal(sandboxes.cli_starts, 0);
-    sandboxes.running.add("mach_1");
+    await loop.runtimes.start(agentRow());
     const [base, headers] = await loop.machines.cliProxyTarget("a_1");
     assert.equal(base, `http://cli.test/t/${sandboxes.cli_token}`);
     assert.deepEqual(headers, { "OPEN-SANDBOX-API-KEY": "k" });
@@ -2324,26 +2204,14 @@ describe("generation", { concurrency: 1 }, () => {
     const sandboxes = new FakeSandboxes();
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { idleTimeoutMs: 60_000 });
     loop.machines.touchSandbox("a_1");
-    await sleep(5);
-    assert.ok(!loop.machines.idle.has("mach_1"));
-    loop.machines.armIdle("mach_1");
-    loop.machines.armBrowserIdle("a_1");
-    const armed = loop.machines.idle.get("mach_1");
-    const chrome = loop.machines.browserIdle.get("a_1");
+    assert.ok(!loop.runtimes.idle.has("a_1"));
+    loop.runtimes.armIdle("a_1", "a_1");
+    const armed = loop.runtimes.idle.get("a_1");
     loop.machines.touchSandbox("a_1");
-    await sleep(5);
-    const restarted = loop.machines.idle.get("mach_1");
+    const restarted = loop.runtimes.idle.get("a_1");
     assert.ok(restarted);
     assert.notEqual(restarted, armed);
-    assert.notEqual(loop.machines.browserIdle.get("a_1"), chrome, "pane input keeps the agent's Chrome up");
-    await loop.beginGeneration("r_1", "a_1");
-    loop.machines.armIdle("mach_1");
-    const duringRun = loop.machines.idle.get("mach_1");
-    loop.machines.touchSandbox("a_1");
-    await sleep(5);
-    assert.equal(loop.machines.idle.get("mach_1"), duringRun);
-    loop.machines.cancelIdle("mach_1");
-    loop.machines.cancelBrowserIdle("a_1");
+    loop.runtimes.cancelTimers();
   });
 
   test("generation_injects_secret_granted_after_run_start", async () => {
@@ -2387,8 +2255,8 @@ describe("generation", { concurrency: 1 }, () => {
     db.agent.org_id = "org_1";
     db.secrets = [liveSecret()];
     const sandboxes = new FakeSandboxes();
-    sandboxes.running.add("mach_1");
     const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes);
+    await loop.runtimes.start(agentRow());
     await loop.secrets.secretAccessChanged(["a_1"]);
     assert.deepEqual((db.run.config_snapshot as Record<string, unknown>).secrets, [
       { id: "sec_1", name: "WALLET_PRIVATE_KEY", description: "signs sends" },

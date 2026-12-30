@@ -5,8 +5,8 @@
 # absolute path the stack keeps its state under, the master key that encrypts stored credentials,
 # the PostgreSQL password, the OpenSandbox key, and where this Docker engine publishes the port
 # agent sandboxes reach the orchestrator's MCP server on. It refuses a state path on a filesystem the
-# stack cannot run on, creates the state directories, and builds the two images the stack runs
-# under local tags: the OpenSandbox server and the agent runtime.
+# stack cannot run on, and a host without cgroup v2, creates the state directories, and builds the
+# two images the stack runs under local tags: the OpenSandbox server and the agent runtime.
 #
 #   ./setup.sh               everything
 #   ./setup.sh --env-only    .env and the state directories; no image is built
@@ -125,6 +125,14 @@ if [[ $probe_status -ne 0 ]]; then
   exit 1
 fi
 
+# Every agent's container is created in a resource pool, a cgroup v2 of the host.
+cgroup_version="$(docker info --format '{{.CgroupVersion}}')"
+if [[ "$cgroup_version" != 2 ]]; then
+  echo "this Docker host has cgroup v${cgroup_version:-?}, and the stack needs cgroup v2: without it no agent's container starts." >&2
+  echo "Boot the host with the unified cgroup hierarchy (systemd.unified_cgroup_hierarchy=1 on its kernel command line), then run ./setup.sh again." >&2
+  exit 1
+fi
+
 # A database that already exists was created with a password, and its credentials were encrypted
 # with a key, that only whoever created it has. Generating new ones would lock it.
 postgres_dir="$state_root/postgres"
@@ -151,9 +159,10 @@ for name in ${missing[@]+"${missing[@]}"}; do
   echo "$name generated"
 done
 
-# A sandbox is a container on the default bridge. Docker Desktop forwards host.docker.internal to the
-# host's loopback, so the port is published there; a Linux engine reaches the host from the bridge
-# through the bridge's gateway, so the port is published on that address and nowhere wider.
+# A sandbox is a container on a Docker bridge network. Docker Desktop forwards host.docker.internal
+# to the host's loopback, so the port is published there. On a Linux engine a container on any bridge
+# network reaches the host's own addresses, so the port is published on the default bridge's gateway,
+# an address of the host that exists before the stack does and that no other host routes to.
 if [[ -z "$(value_of HARNESS_MCP_PUBLISH)" || -z "$(value_of HARNESS_MCP_SANDBOX_HOST)" ]]; then
   if [[ "$(docker info --format '{{.OperatingSystem}}')" == "Docker Desktop" ]]; then
     mcp_publish=127.0.0.1

@@ -5,9 +5,9 @@ It owns every run. It is the only process that talks to the model
 providers, OpenSandbox, and PostgreSQL.
 
 Agent code runs in OpenSandbox containers built from `runtime/`, one
-per machine of an organisation, each shared by the agents placed on
-it. Each machine has a persistent directory on the host, with one
-home per agent. Durable application state is PostgreSQL.
+per instance of an agent. The containers of one machine of an
+organisation share its CPU and memory. Each machine has a persistent
+directory on the host, with the homes made on it. Durable application state is PostgreSQL.
 
 How the process works inside is [Orchestrator](orchestrator.md).
 Where each module lives is the [Code map](code-map.md).
@@ -50,9 +50,8 @@ reading back a written file from a container, and refuses a path
 where one fails. It holds the host-side trees:
 
 - `workspaces/`: the **sandbox** tree: one directory per machine id,
-  bind-mounted at `/home` in that machine's container, with one home
-  per agent on it (`workspaces/<machine id>/<agent id>`, which the
-  agent sees as `/home/<agent id>`). A home holds packages and
+  with the homes made on it (`workspaces/<machine id>/<instance id>`), each
+  bind-mounted alone at `/home/<instance id>` in its instance's container. A home holds packages and
   scratch, materialised `scripts/` (canonical source is the agent's
   `script` artifact rows), and `.browser/` for the
   Chromium profile. OpenSandbox may mount only this prefix
@@ -113,7 +112,8 @@ use organisation, guild, and agent ids for the same reason.
 | `make up` (dev) | `docker-compose.dev.yml` = `docker-compose.yml` + `docker-compose.watch.yml` | The same three, with the development overlay |
 
 The OpenSandbox service mounts the Docker socket. Sandboxes are
-containers it starts beside the stack.
+containers it starts beside the stack, on
+[a network of their own](#the-sandboxes-network).
 
 Ports:
 
@@ -127,23 +127,53 @@ Ports:
   development overlay publishes it on loopback
 - `make dev` serves the operator app's Vite server on 5173, on
   loopback
-- each agent's browser, terminal, and own servers use the ports of
-  its slot in its machine's container
-  ([Slots and ports](../concepts/machines.md#slots-and-ports))
+- each agent's browser, terminal, and own servers use fixed
+  ports of its instance's container
+  ([Display and ports](../concepts/machines.md#display-and-ports))
+
+### The sandboxes' network
+
+OpenSandbox starts every sandbox on the Docker network
+`SANDBOX_NETWORK` names. Empty, it is `<Compose project>_sandboxes`,
+`guilds_sandboxes` on a box, a bridge network `docker-compose.yml`
+defines with `com.docker.network.bridge.enable_icc` set to `false`:
+Docker drops what one container on it sends to another's address.
+
+| From a sandbox to | Reached |
+| --- | --- |
+| Another sandbox's address on the network | No. On a network that lets containers connect, yes |
+| The OpenSandbox server's address on the network | No |
+| A port published on an address of the host that containers reach, the MCP listener's among them | Yes |
+| Another sandbox's command daemon, through the port of the host OpenSandbox publishes it on | The port answers; the daemon refuses a request without that sandbox's token ([SEC-112](security-register.md#sec-112--a-sandbox-could-run-commands-in-another-sandbox-through-its-command-daemon)) |
+| The internet | Yes |
+
+Compose creates the network before it starts the OpenSandbox server,
+which is attached to it and to the stack's default network. The server
+reaches a sandbox through the ports published on the host
+(`host_ip = "host.docker.internal"`), not at its address on the
+network. `docker compose down` removes the network once no sandbox runs
+on it. With one running, it says `Resource is still in use` and leaves
+the network, and the next start uses it again.
+
+A deployment sets `SANDBOX_NETWORK` to run its sandboxes on a network
+it manages, such as `bridge`, Docker's default bridge, when its
+firewall rules name `docker0`. Sandboxes on such a network connect to
+each other's addresses, and so to each other's noVNC and DevTools relay,
+unless those rules drop it
+([SEC-113](security-register.md#sec-113--a-sandbox-can-drive-the-browsers-of-another-sandbox-on-its-bridge)).
 
 ### The MCP listener
 
 A subscription agent's harness calls its Guilds tools on the
 orchestrator's MCP server, a listener apart from the operator app
-([Orchestrator](orchestrator.md#the-mcp-listener)). OpenSandbox starts
-every sandbox on Docker's default bridge (`network_mode = "bridge"`),
-so the listener's port is published where a container on that bridge
-reaches the host, and no wider:
+([Orchestrator](orchestrator.md#the-mcp-listener)). The listener's port
+is published where a container on a bridge network, the sandboxes' or
+Docker's default one, reaches the host, and no wider:
 
 | Engine | `HARNESS_MCP_PUBLISH` | `HARNESS_MCP_SANDBOX_HOST` | Why |
 | --- | --- | --- | --- |
-| Docker Desktop | `127.0.0.1` | `host.docker.internal` | Every container resolves `host.docker.internal` to the host, and Docker Desktop forwards it to the host's loopback. Docker Desktop cannot publish on the bridge's gateway, an address of its VM |
-| Linux | the default bridge's gateway, `172.17.0.1` unless the daemon sets another | the same address | A container on the bridge reaches the host through its gateway. A port published on `127.0.0.1` is out of its reach, and a container OpenSandbox starts has no `host.docker.internal`. The gateway is an address of the host's `docker0`, not of an interface other hosts route to |
+| Docker Desktop | `127.0.0.1` | `host.docker.internal` | Every container resolves `host.docker.internal` to the host, and Docker Desktop forwards it to the host's loopback. Docker Desktop cannot publish on a bridge's gateway, an address of its VM |
+| Linux | the default bridge's gateway, `172.17.0.1` unless the daemon sets another | the same address | A container on any bridge network reaches the host's own addresses, and this is one: the address of the host's `docker0`, not of an interface other hosts route to. It exists before the stack starts, whichever network sandboxes run on. A port published on `127.0.0.1` is out of a container's reach, and a container OpenSandbox starts has no `host.docker.internal` |
 
 `./setup.sh` writes both for the engine it finds. On a Linux engine
 every container on the host reaches the gateway's port, those on
@@ -160,15 +190,36 @@ that address: it is published on loopback alone. On Docker Desktop
 loopback, the operator app's included
 ([SEC-63](security-register.md#sec-63--on-docker-desktop-every-sandbox-reaches-the-operator-app)).
 `scripts/smoke-core-stack.sh` checks both from a container on the
-bridge.
+sandboxes' network.
 
 `./setup.sh` builds two images on the host (`scripts/images.sh`):
 
-- the OpenSandbox server from its pinned commit, tagged with the
-  commit's first eight characters
-  (`guilds-opensandbox-server:473ff611`), built once
-- `agent-runtime:0.4`, which every machine runs, from `runtime/`,
+- the OpenSandbox server from its pinned commit with
+  `scripts/opensandbox-server.patch` applied
+  (`guilds-opensandbox-server`), tagged with the first eight characters
+  of the commit and of the patch's git hash, built once per tag
+- `agent-runtime:0.4`, which every instance runs, from `runtime/`,
   rebuilt from Docker's cache each time
+
+The patch adds to the server, on the Docker runtime:
+
+- `opensandbox.extensions.sandbox-id`, a create request's extension
+  that sets the sandbox's id: a letter or digit, then letters, digits,
+  `_`, and `-`, 64 at most. The container is named `sandbox-<id>`. A
+  create whose id is taken is a 409 with the code
+  `DOCKER::SANDBOX_ALREADY_EXISTS`
+- `opensandbox.extensions.resource-pool` and its limits, which create
+  the container in a [resource pool](#resource-pools)
+- `X-Sandbox-If-Labels`, a delete request's header that names, as a JSON
+  object, the labels the container must carry, `null` for one it must
+  not. The server reads the container once, compares, and removes that
+  same container by its engine id. When a label differs the delete is a
+  412 with the code `DOCKER::SANDBOX_LABELS_DIFFER`, and nothing is
+  removed
+- one published port per container: the command daemon's
+
+`docker-compose.yml` names the image by its tag, and
+`scripts/images.sh opensandbox-image` prints it.
 
 The runtime's build arguments choose what it carries. `BROWSER` is
 `chrome` by default: Google Chrome on amd64, and Debian's Chromium
@@ -189,7 +240,7 @@ builds `apps/web` and Storybook. The final stage copies `src`,
 `scripts`, `drizzle`, `drizzle.config.ts`, and that build, and runs
 `node` as PID 1 so a SIGTERM reaches the server.
 
-A version tag publishes the orchestrator, runtime, and OpenSandbox
+A version tag publishes the orchestrator, runtime, and patched OpenSandbox
 server images on ghcr.io (`.github/workflows/images.yml`), for amd64
 and arm64. That runtime is built with `BROWSER=chromium` and
 `HARNESSES` empty: it carries Chromium and none of the proprietary
@@ -207,19 +258,72 @@ its own.
 The sandbox profile is the `opensandbox-config` in
 `docker-compose.yml`:
 
-- the Docker runtime on bridge networking, with
-  `opensandbox/execd:v1.1.0` as the command daemon
+- the Docker runtime on [the sandboxes' network](#the-sandboxes-network),
+  with `opensandbox/execd:v1.1.0` as the command daemon. The daemon
+  listens on container port 44772, published on a port of every host
+  address the engine picks. It answers 401 to a request without its
+  container's token
+  ([The command daemon](orchestrator.md#the-command-daemon))
 - host mounts limited to `STATE_ROOT/workspaces`
   (`allowed_host_paths`)
-- one sandbox and one persistent directory per machine, one home per
-  agent in it
+- one sandbox per agent instance, which mounts its home alone, and one
+  persistent directory per machine, with the homes made on it
 - dropped capabilities (`AUDIT_WRITE`, `MKNOD`, `NET_ADMIN`,
   `NET_RAW`, `SYS_ADMIN`, `SYS_MODULE`, `SYS_PTRACE`, `SYS_TIME`,
   `SYS_TTY_CONFIG`)
 - `no_new_privileges`
 - `pids_limit` 4096
-- CPU and memory limits per sandbox, set by the machine's tier or
-  custom size
+- CPU and memory limits per sandbox, the instance's ceiling, inside its
+  machine's [resource pool](#resource-pools)
+
+### Resource pools
+
+A resource pool is a cgroup on the Docker host that caps the containers
+in it together. Each container keeps its own limits inside the pool's.
+When the pool reaches its memory limit, the kernel kills an agent's
+process in one of its containers, and the containers stay up while there
+is one to kill
+([Which process is ended](orchestrator.md#which-process-is-ended)).
+
+A create request names the pool and its limits in its extensions:
+
+| Extension | Value |
+| --- | --- |
+| `opensandbox.extensions.resource-pool` | The pool's name: a letter or digit, then letters, digits, and `_`, 64 at most |
+| `opensandbox.extensions.resource-pool-memory-mib` | Memory in MiB. Swap is 0 where the host accounts for it |
+| `opensandbox.extensions.resource-pool-cpu-millis` | CPU in thousandths of one, 10 at least |
+| `opensandbox.extensions.resource-pool-pids` | Processes and threads |
+
+The limits come together, with the pool's name. A value of another form,
+or a limit without the others, is a 400. A name without limits puts the
+container in the pool and leaves the pool's limits as they are: none, on
+a pool nothing gave limits to.
+
+Before it creates the container, the server creates the pool or changes
+its limits to the request's, reads back what the kernel reports, and
+compares. The new limits hold at once for the containers already in the
+pool. When they are not in place, the create is a 500 with the code
+`DOCKER::RESOURCE_POOL_FAILED`, and no container is created. Of two
+creates at once that give one pool different limits, one may be refused
+this way.
+
+The server sets the limits from a privileged container of its own image,
+which it starts through the Docker socket with the host's processes and
+cgroups in view, and removes when it ends
+([SEC-114](security-register.md#sec-114--the-sandbox-server-runs-a-privileged-container-on-the-host-to-set-a-pools-limits)).
+It needs the server in a container whose hostname Docker set, and cgroup
+v2 on the host: without it every create is that 500, so no instance
+starts, and `./setup.sh` refuses such a host. What the container does depends on Docker's cgroup
+driver:
+
+| Driver | The pool | How its limits are set |
+| --- | --- | --- |
+| `systemd` | `opensandbox_<name>.slice` | The host's `systemctl` starts the slice, then `systemctl set-property --runtime` |
+| `cgroupfs` | `/opensandbox_<name>` | Writes to the cgroup's files under `/sys/fs/cgroup` |
+
+A pool stays after its last container, and a host restart removes it.
+An empty one holds about 0.1 MiB of kernel memory. The next create in
+the pool gives it its limits again.
 
 ### Development overlay
 
@@ -280,27 +384,31 @@ in-process ticker.
 
 ### Machines and homes
 
-Docker containers share the host kernel. Sandboxes have Docker
-bridge egress to the public internet. Sandbox egress and the
+Docker containers share the host kernel. On the default
+`SANDBOX_NETWORK`, sandboxes cannot connect to each other's addresses
+([The sandboxes' network](#the-sandboxes-network)). They have egress
+to the public internet. Sandbox egress and the
 orchestrator share the host's NAT.
 
-An agent has artifact rows in PostgreSQL and one persistent home on
-its machine. Every agent on a machine shares its container and runs
-commands there as root. Agents on one machine can read each other's
-homes, git tokens, Chrome sessions, and the environment of a command
-running at the same moment. A machine never spans organisations
-([SEC-24](security-register.md#sec-24--agents-on-one-machine-can-read-each-others-homes-tokens-and-sessions)).
+An agent has artifact rows in PostgreSQL and one persistent home per
+instance. An instance runs its commands as root in a container of its
+own, which mounts its home alone, so agents on one machine share its CPU
+and memory, and no files or processes. A machine never spans organisations
+([Trust between agents](../concepts/machines.md#trust-between-agents)).
 
-The machine's container may stop after 5 idle minutes with no agent
-on it generating. It is recreated on the next generation of one of
-its agents, or when an operator opens the Browser or CLI tab.
+A container's noVNC and DevTools relay ports take no credential. The
+default sandboxes' network keeps other containers from reaching them;
+one that lets containers connect does not
+([SEC-113](security-register.md#sec-113--a-sandbox-can-drive-the-browsers-of-another-sandbox-on-its-bridge)).
 
-The CLI tab is a root shell on that machine for any operator of the
-agent. It sees the files and processes of every agent on the
-machine. It carries no secret values, but can read those of a
-command running there. Its port answers only under a path segment
-that is random per agent and that only the orchestrator's proxy
-knows.
+An instance's container stops after 5 idle minutes. It is recreated on
+the instance's next generation, or when an operator opens its Browser or
+CLI tab.
+
+The CLI tab is a root shell in that container for any operator of the
+agent. It carries no secret values, but can read those of a command
+running there. Its port answers only under a path segment that is random
+per container and that only the orchestrator's proxy knows.
 
 The home is also a folder on the orchestrator's host. Tools that
 take a path in it have the orchestrator open it directly, only
@@ -313,17 +421,17 @@ files. The check-then-open race that remains is SEC-3 in the
 ### Subscription agents
 
 A subscription agent's turn runs `guilds-harness` in the container,
-which starts the harness CLI there. The CLI runs any command on the
-machine as root with open egress. The harness runs on the operator's subscription
+which starts the harness CLI there. The CLI runs any command in
+the container as root with open egress. The harness runs on the operator's subscription
 token or on a login stored in the agent's home. An organisation
 model key never reaches it. The sandbox helpers run inside the
 container and never open a path in its home from the orchestrator
 ([Process](../concepts/coding/harnesses.md#process)).
 
-A subscription agent's repository tokens sit in `/run/guilds/<agent id>/`,
+A subscription agent's repository tokens sit in `/run/guilds/<instance id>/`,
 outside every home: GitHub installation tokens, and the values of the
 secrets that hold its repositories' access tokens. They are readable
-by any process on its machine, whichever agent started it: a GitHub
+by any process in its instance's container, whichever command started it: a GitHub
 token for its hour, an access token until the operator revokes it on
 its host. The App's private key and the installation ids stay in the
 orchestrator.
@@ -364,7 +472,7 @@ Secrets reach an agent's commands as environment variables on each
 command, never in the container's environment. A secret reaches
 every agent its access names. Organisation-wide is every agent in
 the organisation. A guild grant is every agent in that guild. Any
-process on those agents' machines can read it while their commands
+process in those agents' containers can read it while their commands
 run, and send it.
 
 Every organisation member reads each secret's name, description, and
@@ -385,9 +493,9 @@ Remote MCP servers and adapters run in the orchestrator. Connect
 tokens never enter the sandbox. Encryption uses one master key. A
 subscription agent's harness calls its connector tools through the
 orchestrator's MCP server: the token of its running generation, a file
-on its machine and, on Codex, a variable of the CLI's process, reaches
+in its container and, on Codex, a variable of the CLI's process, reaches
 them, never the login's credential
-([SEC-64](security-register.md#sec-64--a-subscription-agents-mcp-token-lets-any-process-on-its-machine-call-its-guilds-tools)).
+([SEC-64](security-register.md#sec-64--a-subscription-agents-mcp-token-lets-any-process-in-its-container-call-its-guilds-tools)).
 
 Official tool HTTP leaves the orchestrator. It goes through
 `ADAPTER_PROXY_URL` when it is set and direct otherwise.

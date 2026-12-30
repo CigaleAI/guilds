@@ -12,17 +12,19 @@ The stack is three containers.
 |---|---|---|
 | `orchestrator` | The server and the operator app | `127.0.0.1:8080` (`ORCHESTRATOR_PORT`) |
 | `postgres` | The database | No |
-| `opensandbox` | Starts and stops machines' containers through the Docker socket | No |
+| `opensandbox` | Starts and stops agents' containers through the Docker socket | No |
 
 Only the orchestrator is reachable from outside Docker, and only on
-this host. Agents run on their organisation's machines: one
-sandbox container per machine, shared by every agent placed on it
+this host. Agents run on their organisation's machines, each instance
+in a sandbox container of its own that shares its machine's CPU and memory
 ([Machines](../concepts/machines.md)). Sandboxes
-can reach the public internet.
+can reach the public internet. They run on a Docker network of their
+own, `guilds_sandboxes` unless `SANDBOX_NETWORK` names another, where
+they cannot connect to each other's addresses ([Deployment](../architecture/deployment.md#the-sandboxes-network)).
 
 ## The agent image
 
-Every machine runs `agent-runtime:0.4` (`SANDBOX_IMAGE`). It has a
+Every agent instance runs `agent-runtime:0.4` (`SANDBOX_IMAGE`). It has a
 browser and the coding toolchains. `./setup.sh` builds it from
 `runtime/` with two build arguments at their defaults:
 
@@ -58,13 +60,13 @@ and the machines need ownership, permissions, and links under it.
 |---|---|
 | `postgres/` | The PostgreSQL data directory: every table |
 | `opensandbox/` | The sandbox server's SQLite lifecycle store |
-| `workspaces/` | One directory per machine, mounted at `/home` in the machine's container, with one home per agent on it: `workspaces/<machine id>/<agent id>`, `/home/<agent id>` inside. Scripts, the browser profile, and a subscription agent's repositories live there |
+| `workspaces/` | One directory per machine, with the homes made on it: `workspaces/<machine id>/<instance id>`, each mounted alone at `/home/<instance id>` in its instance's container. Scripts, the browser profile, and a subscription agent's repositories live there |
 | `notes/` | The file tree of the notes store (`NOTES_ROOT`). The server requires it at boot. Notes themselves are rows in PostgreSQL |
 | `attachments/` | Chat images, one file per attachment |
 | `connectors/` | The adapter code of registry connectors installed under the code tier (`CONNECTORS_ROOT`) ([Connector registry](../tools-and-connectors/connector-registry.md#code-tier)) |
 
 The path must be absolute because the sandbox server mounts each
-machine's directory by that same path.
+home by that same path.
 
 Everything the box knows is this tree plus `.env`.
 
@@ -78,7 +80,7 @@ breaking and gives its upgrade steps
 | Version | Do |
 | --- | --- |
 | Not breaking | The commands below |
-| Breaking | [Back up](#back-up), then follow the **Upgrade** steps of that version's entry |
+| Breaking | [Back up](#back-up), then follow the **Upgrade** steps of that version's entry, which say what to do before and after the commands below |
 
 The update commands:
 
@@ -89,12 +91,25 @@ docker compose up --detach --wait --build
 ```
 
 `./setup.sh` keeps every value already in `.env`. It rebuilds the
-agent image, so a change under `runtime/` reaches the next machine
-container. `--build` rebuilds the orchestrator image from the
+agent image, so a change under `runtime/` reaches the next container. `--build` rebuilds the orchestrator image from the
 checkout.
 
 The server applies new database migrations at boot, before it
 listens ([Orchestrator](../architecture/orchestrator.md)).
+
+## Move running instances to another network
+
+An instance's container stays on the Docker network it was created on. It
+moves when it is next created: after 5 idle minutes, or after a
+**Stop**. To move every instance at once after the sandboxes' network
+changed, remove the containers. This ends what agents are doing in them.
+Their homes stay, and an instance's next work starts a new container:
+
+```text
+docker ps --quiet --filter label=opensandbox.io/id | xargs -r docker rm --force
+```
+
+This removes the sandboxes of every OpenSandbox server on the host.
 
 ## Back up
 
@@ -339,7 +354,15 @@ monitor outside the box can poll it.
 | `STATE_ROOT must be an absolute path` | `./setup.sh` found a relative path in `.env`. The sandbox server mounts machine directories by the absolute one |
 | `STATE_ROOT is on a filesystem the stack cannot run on` | `./setup.sh` tried, from a container, what PostgreSQL and the machines do under `STATE_ROOT`, and the message names the one that failed. Point `STATE_ROOT` at a directory on a Unix filesystem, such as APFS or ext4 |
 | `could not check the filesystem under STATE_ROOT` | `./setup.sh` could not start the container that tries the filesystem. Docker's own message follows: Docker is not running, cannot pull `postgres:17`, or cannot mount the path |
+| `this Docker host has cgroup v…, and the stack needs cgroup v2` | `./setup.sh` read the version from `docker info`. Boot the host with the unified cgroup hierarchy, the default of current distributions |
 | `… already holds a database, and .env has no …` | `./setup.sh` would generate a secret over a database created with another one. Put that database's values into `.env`, or point `STATE_ROOT` at an empty directory |
+| `Network guilds_sandboxes Resource is still in use` | `docker compose down` ran while an instance's container was up. The network stays, and the next start uses it. Nothing to do |
+| `Docker network '…' does not exist` | An instance's container could not start: `SANDBOX_NETWORK` names a network this Docker engine does not have, or one whose name has capital letters |
+| `instance … is unavailable: its container does not stop` | A container with the instance's identity stays after the sandbox server was asked to remove it. Remove it with `docker rm --force sandbox-<instance id>`, then start the work again |
+| `the resource pool of machine … is not in place` | The sandbox server could not give the machine's pool its limits. The message ends with its reason ([Resource pools](../architecture/deployment.md#resource-pools)) |
+| A run shows `memory.full` or `harness.out_of_memory`: the instance reached its ceiling | The agent's work took more memory than one instance may have. Give it smaller steps ([Machines](../concepts/machines.md#when-memory-runs-out)) |
+| The same errors: the machine reached its limit | The instances at work on the machine together took its memory. Give the machine more under **Settings**, **Machines**, or place agents on another one |
+| `container … does not tell its memory use`, logged as `memory.check` | The orchestrator could not read `/sys/fs/cgroup` in an instance's container. A process stopped for memory there goes unnoticed until it can |
 | `SECRETS_MASTER_KEY is the all-zero development key: set 32 random bytes` | The server refuses the development key outside the development stack ([Security register](../architecture/security-register.md), SEC-14) |
 | `SECRETS_MASTER_KEY must be 32 bytes (base64 or hex)` | The key is not 32 bytes |
 | `AUTH_MODE must be compat-cookie, trusted-header` | `.env` names a mode core does not have |
@@ -356,9 +379,9 @@ monitor outside the box can poll it.
 | Model keys answers `<Provider> rejected the key` or `did not accept the key` | The provider refused `GET /models` with that key. Nothing was saved ([Model keys](../concepts/model-keys.md#the-key-check)) |
 | The picker lists a model under `Not offered` | The agent's stored model is not among the organisation's chosen models. It still runs while the provider's key is connected ([Model keys](../concepts/model-keys.md#choose-models)) |
 | Model keys cannot browse a provider's catalog, or lists stale models | The box could not fetch models.dev. It serves its last catalog or the snapshot it ships with ([Configure](configure.md#model-catalog)) |
-| A run fails at start with `workspace.full` | The agent's home is over its `max_workspace_mib` (or `WORKSPACE_MAX_MIB`), or its machine's directory is over the machine's cap. The message names which. Free space from the CLI tab, or raise the cap in the agent's Settings or under **Settings**, **Machines** |
+| A run fails at start with `workspace.full` | The agent's home is over its `max_workspace_mib` (or `WORKSPACE_MAX_MIB`), or the machine that stores the home is over its cap. The message names which. Free space from the CLI tab, or raise the cap in the agent's Settings or under **Settings**, **Machines** |
 | `machine_id is required: the organisation has more than one machine` | An agent create named no machine while the organisation has several |
-| `machine … is full` | The machine already holds 32 agents, or the policy's agents-per-machine cap |
+| `machine … is full` | The machine already holds as many instances as the policy's `maxAgentsPerMachine` allows |
 | Stored credentials fail to decrypt after a restore | The restore runs under a different `SECRETS_MASTER_KEY` than the one the data was written with |
 
 The orchestrator container restarts on its own

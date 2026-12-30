@@ -1,5 +1,6 @@
 // Run one fastbrowse task on an agent's sandbox Chrome through the CDP bridge, and print each
-// step, the result, and its cost lines. The task drives the Chrome the Browser tab shows.
+// step, the result, and its cost lines. The task drives the Chrome the Browser tab shows, so the
+// agent runs already: open that tab first. An instance the orchestrator did not start is removed.
 //
 //   pnpm browse:spike -- <agent id>           AGENT_ID names the agent when no argument does
 //   pnpm browse:spike -- <agent id> --probe   stop after /json/version through the bridge
@@ -9,14 +10,14 @@
 // browser_model, on BROWSER_MODEL_API_KEY at BROWSER_MODEL_BASE_URL when set. The script reads the
 // agent and does not migrate the database.
 import { Fastbrowse, type RunOptions } from "fastbrowse";
-import { primaryInstanceId } from "../src/lib/instance-ids.js";
 import { openCdpBridge, type CdpBridge } from "../src/browse/bridge.js";
 import { fastbrowseEnv } from "../src/browse/env.js";
 import { loadToolConfig } from "../src/config/index.js";
 import { getAgent } from "../src/db/agents.js";
 import { createPool } from "../src/db/client.js";
-import { agentMachine, agentSeat } from "../src/generation/machines.js";
-import { prepareBrowserWorkspace, RunSandboxes } from "../src/sandbox/index.js";
+import { installId } from "../src/db/install.js";
+import { agentSeat } from "../src/generation/machines.js";
+import { RunSandboxes } from "../src/sandbox/index.js";
 
 const DEFAULT_TASK = "Open https://example.com and tell me the page heading";
 
@@ -110,6 +111,7 @@ const sandboxes = new RunSandboxes({
   apiKey: config.opensandboxApiKey,
   image: config.sandboxImage,
   workspaceRoot: config.workspaceRoot,
+  installId: await installId(pool),
 });
 try {
   const agent = await getAgent(pool, agentId);
@@ -120,11 +122,13 @@ try {
     throw new Error(`agent ${agentId} has no browser`);
   }
   await sandboxes.start();
-  const machine = agentMachine(agent);
-  prepareBrowserWorkspace(config.workspaceRoot, machine.id, primaryInstanceId(agent.id));
-  const sandbox = await sandboxes.ensure(machine);
+  const running = await sandboxes.connectRunning({ instanceId: agent.instance_id, machineId: agent.machine_id });
+  if (running === null) {
+    throw new Error(`agent ${agentId} is stopped: open its Browser tab first`);
+  }
+  const { sandbox } = running;
   await sandboxes.startBrowser(sandbox, agentSeat(agent));
-  const target = await sandboxes.cdpTarget(sandbox, agentSeat(agent));
+  const target = await sandboxes.cdpTarget(sandbox);
   print(`relay: ${target[0]}`);
   const bridge = await openCdpBridge(target);
   try {

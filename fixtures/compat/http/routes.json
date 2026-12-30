@@ -1082,6 +1082,7 @@
           "avatar_color": "#7c5cff",
           "browser": false,
           "model_source": "key",
+          "home_machine_id": "<id:mach:1>",
           "machine_id": "<id:mach:1>",
           "machine": {
             "id": "<id:mach:1>",
@@ -4214,6 +4215,7 @@
           "avatar_color": "#7c5cff",
           "browser": true,
           "model_source": "key",
+          "home_machine_id": "<id:mach:1>",
           "machine_id": "<id:mach:1>",
           "machine": {
             "id": "<id:mach:1>",
@@ -7346,6 +7348,7 @@
           "avatar_color": "#7c5cff",
           "browser": false,
           "model_source": "key",
+          "home_machine_id": "<id:mach:1>",
           "machine_id": "<id:mach:1>",
           "machine": {
             "id": "<id:mach:1>",
@@ -10533,6 +10536,7 @@
           "avatar_color": "#7c5cff",
           "browser": false,
           "model_source": "key",
+          "home_machine_id": "<id:mach:1>",
           "machine_id": "<id:mach:1>",
           "machine": {
             "id": "<id:mach:1>",
@@ -13665,6 +13669,7 @@
           "avatar_color": "#7c5cff",
           "browser": false,
           "model_source": "key",
+          "home_machine_id": "<id:mach:1>",
           "machine_id": "<id:mach:1>",
           "machine": {
             "id": "<id:mach:1>",

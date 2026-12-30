@@ -1,13 +1,12 @@
 #!/bin/bash
 # Usage: agent-cli-start <agent id> <terminal port> <first port> <last port>
 #
-# Starts one agent's operator terminal (ttyd, bash in the agent's home) on the given port,
-# when it is not already answering, and prints the secret path segment it serves under, which the
-# orchestrator's proxy prepends to every upstream request. The shell has the agent's home and port
-# block, and none of its secrets. Idempotent: a second call finds the running daemon and prints
-# the same secret. Two calls at once take turns on the agent's terminal lock,
-# /run/guilds/.locks/<agent id>.cli, which agent-stop holds too. ttyd and its shell are started
-# with GUILDS_AGENT_HOME=/home/<agent id>, which is how agent-stop finds them without a pid file.
+# Starts the operator terminal of the container's agent instance (ttyd, bash in the instance's
+# home) on the given port, when it is not already answering, and prints the secret path segment it
+# serves under, which the orchestrator's proxy prepends to every upstream request. The shell has
+# the instance's home and port block, and none of its secrets. Idempotent: a second call finds the
+# running daemon and prints the same secret. Two calls at once take turns on cli.lock in the
+# instance's run directory.
 set -euo pipefail
 source "${BASH_SOURCE[0]%/*}/../lib/guilds/agent-lib.sh"
 
@@ -31,11 +30,10 @@ ready() {
   curl -sf -o /dev/null "http://127.0.0.1:${PORT}/t/$1/token"
 }
 
-exec 9>"$(agent_lock "$AGENT" cli)"
-flock -w 10 9
-# After the lock: a purge holding it removes the run directory.
 mkdir -p "$AGENT_HOME" "$RUN_DIR"
 chmod 700 "$RUN_DIR"
+exec 9>"${RUN_DIR}/cli.lock"
+flock -w 10 9
 
 if [ -s "$TOKEN_FILE" ]; then
   token="$(cat "$TOKEN_FILE")"
@@ -45,14 +43,14 @@ if [ -s "$TOKEN_FILE" ]; then
   fi
 fi
 
-stop_group_file "$PID_FILE" "$AGENT_HOME"
+end_group_in_file "$PID_FILE"
 
 token="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 umask 077
 printf '%s' "$token" > "$TOKEN_FILE"
 
 cd "$AGENT_HOME"
-setsid nohup env "GUILDS_AGENT_HOME=${AGENT_HOME}" ttyd \
+setsid nohup ttyd \
   --port "$PORT" \
   --writable \
   --base-path "/t/${token}" \

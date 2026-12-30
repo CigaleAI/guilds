@@ -4,64 +4,34 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { slotPorts } from "../../src/machines/index.js";
-import { RunSandboxes, type AgentSeat, type MachineSpec } from "../../src/sandbox/index.js";
-import { SandboxError, wrapOpenSandbox } from "../../src/sandbox/sdk.js";
+import { RunSandboxes, type AgentSeat } from "../../src/sandbox/index.js";
+import { INSTANCE_PORTS } from "../../src/sandbox/ports.js";
+import { SandboxError } from "../../src/sandbox/sdk.js";
+import { runtimeOf, SandboxEngine, STANDARD } from "../helpers/sandbox-engine.js";
 
 // What a manager does when the sandbox cannot run one of its commands.
 
-const STANDARD: MachineSpec = { id: "mach_1", orgId: "org_1", box: "standard", cpu: 1, memoryMib: 2048 };
-const SEAT: AgentSeat = { agentId: asAgentId("a_1"), instanceId: primaryInstanceId("a_1"), machineId: "mach_1", slot: 2, browserLanguage: "fr-FR" };
+const SEAT: AgentSeat = { agentId: asAgentId("a_1"), instanceId: primaryInstanceId("a_1"), machineId: "mach_1", browserLanguage: "fr-FR" };
 
-/** A manager on a fake SDK whose containers answer each command with `run`. */
-function sandboxesRunning(run: (command: string) => Promise<unknown>): RunSandboxes {
-  let created = 0;
-  const wrapped = wrapOpenSandbox({
-    SandboxManager: {
-      create() {
-        return {
-          async listSandboxInfos() {
-            return { items: [] };
-          },
-          async killSandbox() {},
-        };
-      },
-    },
-    Sandbox: {
-      async create() {
-        created += 1;
-        return { id: `sbx_${created}`, commands: { run } };
-      },
-      async connect() {
-        throw new Error("no connect");
-      },
-    },
-  });
-  return new RunSandboxes(
-    {
-      url: "http://opensandbox:8080",
-      apiKey: "test",
-      image: "agent-runtime:0.4",
-      workspaceRoot: mkdtempSync(path.join(tmpdir(), "guilds-sandbox-")),
-    },
-    { sdk: wrapped },
-  );
+/** A started provider whose containers answer each command with `run`. */
+async function sandboxesRunning(run: (command: string) => Promise<unknown>): Promise<RunSandboxes> {
+  const engine = new SandboxEngine();
+  engine.run = run;
+  return engine.provider();
 }
 
 test("a new container's harnesses are the ones its image lists", async () => {
-  const sandboxes = sandboxesRunning(async () => ({ exitCode: 0, logs: { stdout: [{ text: "codex claude-code bogus codex" }] } }));
-  await sandboxes.start();
-  await sandboxes.ensure(STANDARD);
+  const sandboxes = await sandboxesRunning(async () => ({ exitCode: 0, logs: { stdout: [{ text: "codex claude-code bogus codex" }] } }));
+  await sandboxes.ensure(runtimeOf("a_1"), "rt_1");
   assert.deepEqual(sandboxes.harnessesOf(STANDARD.id), ["codex", "claude-code"]);
 });
 
 test("a new container that cannot run the harness list read leaves its harnesses unknown", async () => {
-  const sandboxes = sandboxesRunning(async () => {
+  const sandboxes = await sandboxesRunning(async () => {
     throw new Error("execd is not up");
   });
-  await sandboxes.start();
-  const created = await sandboxes.ensure(STANDARD);
-  assert.equal(created.id, "sbx_1");
+  const created = await sandboxes.ensure(runtimeOf("a_1"), "rt_1");
+  assert.equal(created.sandbox.id, "a_1");
   assert.equal(sandboxes.harnessesOf(STANDARD.id), null);
 });
 
@@ -73,6 +43,7 @@ function browserSandboxes(readySeconds: number): { sandboxes: RunSandboxes; slee
       url: "http://opensandbox:8080",
       apiKey: "test",
       image: "agent-runtime:0.4",
+      installId: "install_1",
       workspaceRoot: mkdtempSync(path.join(tmpdir(), "guilds-sandbox-")),
       readySeconds,
     },
@@ -101,7 +72,7 @@ test("startBrowser waits for the browser when the sandbox cannot run the start c
     },
   };
   await sandboxes.startBrowser(fake, SEAT);
-  assert.ok(commands.some((command) => command.includes(`${slotPorts(2).cdp}/json/version`)));
+  assert.ok(commands.some((command) => command.includes(`${INSTANCE_PORTS.cdp}/json/version`)));
 });
 
 test("waitForBrowser probes again after a probe the sandbox cannot run", async () => {

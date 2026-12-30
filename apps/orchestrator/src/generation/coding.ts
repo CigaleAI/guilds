@@ -34,13 +34,13 @@ import { callSegment, runCodeHelper } from "../toolbox/code.js";
 import { assertHarnessReady, checkHarnessOn, HarnessSetupError, type HarnessCheck } from "../toolbox/harness-setup.js";
 import { createToolHooks, type ToolRun } from "../toolbox/index.js";
 import type { ToolServices } from "../toolbox/services.js";
-import type { ActiveGenerations } from "./active-generations.js";
 import { RunRequestError } from "./errors.js";
 import type { RunEventBus, RunGeneration } from "./events.js";
 import { harnessTurnCallId, type SubscriptionGeneration } from "./harness-loop.js";
+import { INSTANCE_REMOVED } from "./instance-lifecycle.js";
 import type { AgentMachines } from "./machines.js";
 import type { GenerationTools } from "./tool-calls.js";
-import { maintenanceRun } from "./workspace.js";
+import { maintenanceRun } from "./maintenance.js";
 
 export const RUN_DIFF_MAX_BYTES = 256 * 1024;
 
@@ -82,7 +82,6 @@ export function codingRunsDatabase(db: Queryable): CodingRunsDatabase {
 /** What subscription turns are run with, built once by the loop. */
 export type CodingRunsServices = {
   db: CodingRunsDatabase;
-  generations: ActiveGenerations;
   machines: AgentMachines;
   events: RunEventBus;
   /** The toolbox's services, which a harness check records the agent's logins through. */
@@ -294,21 +293,31 @@ export class CodingRuns {
 
   /**
    * The diff one subscription turn of a run, `callId`, made in one repository, between the
-   * turn's start and end checkpoints, from the agent's machine (woken as the CLI tab wakes it),
-   * at most 256 KiB and redacted.
+   * turn's start and end checkpoints, from the home of the run's instance on the agent's machine
+   * (woken as the CLI tab wakes it),
+   * at most 256 KiB and redacted. Refused while the run's guild or agent is being deleted, and
+   * once its instance is removed.
    */
   async turnDiff(runId: string, callId: string, repository: string): Promise<CodeDiff> {
-    const { agent, sandbox } = await this.runAgent(runId);
-    let result;
-    try {
-      const request = { op: "diff", repository, task: callSegment(callId) };
-      result = await runCodeHelper(maintenanceRun(runId, agent, sandbox), createToolHooks(), request, {
-        maxBytes: RUN_DIFF_MAX_BYTES,
-      });
-    } catch (error) {
-      throw new RunRequestError(404, errorMessage(error));
+    const run = await this.services.db.getRun(runId);
+    if (run === null) {
+      throw new RunRequestError(404, "run not found");
     }
-    return { diff: redact(result.text, await this.secretValues(agent)), truncated: result.meta.truncated === true };
+    if (run.instance_id === null) {
+      throw new RunRequestError(409, INSTANCE_REMOVED);
+    }
+    return this.services.machines.withInstance(run.agent_id, run.instance_id, async ({ agent, sandbox }) => {
+      let result;
+      try {
+        const request = { op: "diff", repository, task: callSegment(callId) };
+        result = await runCodeHelper(maintenanceRun(runId, agent, sandbox), createToolHooks(), request, {
+          maxBytes: RUN_DIFF_MAX_BYTES,
+        });
+      } catch (error) {
+        throw new RunRequestError(404, errorMessage(error));
+      }
+      return { diff: redact(result.text, await this.secretValues(agent)), truncated: result.meta.truncated === true };
+    });
   }
 
   /**
@@ -317,21 +326,21 @@ export class CodingRuns {
    * the login as seen, or forgets it when none is left.
    */
   async checkHarness(agentId: string, harness: Harness): Promise<HarnessCheck> {
-    const { db, generations, machines } = this.services;
-    const agent = await generations.runnableAgent(agentId);
-    const sandbox = await machines.wakeSandbox(agentId);
-    let check: HarnessCheck;
-    try {
-      check = await checkHarnessOn(maintenanceRun("", agent, sandbox), harness);
-    } catch (error) {
-      throw new RunRequestError(503, errorMessage(error));
-    }
-    if (check.credential === "login") {
-      await db.markHarnessLogin(agent.instance_id, { harness, account: check.account }, new Date());
-    } else if (check.installed) {
-      await db.clearHarnessLogin(agent.instance_id, harness);
-    }
-    return check;
+    const { db, machines } = this.services;
+    return machines.withInstance(agentId, undefined, async ({ agent, sandbox }) => {
+      let check: HarnessCheck;
+      try {
+        check = await checkHarnessOn(maintenanceRun("", agent, sandbox), harness);
+      } catch (error) {
+        throw new RunRequestError(503, errorMessage(error));
+      }
+      if (check.credential === "login") {
+        await db.markHarnessLogin(agent.instance_id, { harness, account: check.account }, new Date());
+      } else if (check.installed) {
+        await db.clearHarnessLogin(agent.instance_id, harness);
+      }
+      return check;
+    });
   }
 
   /**
@@ -363,17 +372,6 @@ export class CodingRuns {
       });
       return [];
     }
-  }
-
-  /** The run's agent, refused while its guild is being deleted, and its machine, woken. */
-  private async runAgent(runId: string): Promise<{ agent: AgentRow; sandbox: SandboxHandle }> {
-    const { db, generations, machines } = this.services;
-    const run = await db.getRun(runId);
-    if (run === null) {
-      throw new RunRequestError(404, "run not found");
-    }
-    const agent = await generations.runnableAgent(run.agent_id);
-    return { agent, sandbox: await machines.wakeSandbox(run.agent_id) };
   }
 
   /**

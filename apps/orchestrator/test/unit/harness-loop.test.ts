@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
-import { after, afterEach, before, describe, test } from "node:test";
+import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 import { generationLive } from "../../src/generation/completion.js";
-import { harnessTurnFailure } from "../../src/generation/harness-ending.js";
+import { harnessTurnFailure, isCliKilled } from "../../src/generation/harness-ending.js";
 import { harnessTurnTiming, type SubscriptionGeneration } from "../../src/generation/harness-loop.js";
 import { attachmentHomePath, harnessTurnPrompt, runAttachments } from "../../src/generation/harness-prompt.js";
 import { configSnapshot } from "../../src/generation/snapshot.js";
 import { INTERRUPTED_CONTENT } from "../../src/generation/tool-calls.js";
 import type { MessageRow } from "../../src/db/runs.js";
-import type { AttachmentRef, ResolvedAgentConfig } from "../../src/db/schema/index.js";
-import type { MachineSpec } from "../../src/sandbox/index.js";
-import { answerOps, sandboxHelperRequest, type HostCodeSandbox } from "../helpers/code-sandbox.js";
+import type { AttachmentRef, ResolvedAgentConfig, RunHarnessTurn } from "../../src/db/schema/index.js";
+import { memoryReport } from "../helpers/container-memory.js";
+import { answerOps, loseAnswer, sandboxHelperRequest, type HostCodeSandbox } from "../helpers/code-sandbox.js";
 import { tempDir } from "../helpers/env.js";
-import { AGENT_CONFIG, FakeDB, FakeSandboxes, makeLoop } from "../helpers/generation.js";
+import { AGENT_CONFIG, agentRow, FakeDB, FakeSandboxes, makeLoop } from "../helpers/generation.js";
 import { toolFixture } from "../helpers/toolbox.js";
+import { SandboxError } from "../../src/sandbox/sdk.js";
 import { createToolHooks } from "../../src/toolbox/index.js";
 import { HARNESS_HELPER, runCodeHelper } from "../../src/toolbox/code.js";
 import type { FastifyInstance } from "fastify";
@@ -26,6 +27,7 @@ import {
   stubCliSandbox,
   stubsRunning,
 } from "../helpers/harness-cli.js";
+import { until } from "../helpers/until.js";
 
 const live = generationLive;
 const originalStream = live.streamCompletion;
@@ -56,12 +58,7 @@ async function subscriptionLoop(lines: string[], check: Record<string, unknown> 
   const db = new FakeDB(configSnapshot(SUBSCRIBER, { tools: [], secrets: [], mcp: [] }, "direct"));
   db.agent.config = { ...SUBSCRIBER };
   const sandboxes = new FakeSandboxes();
-  const machines: MachineSpec[] = [];
-  sandboxes.ensure = (async (machine: MachineSpec) => {
-    machines.push(machine);
-    sandboxes.running.add(machine.id);
-    return stub.sandbox;
-  }) as unknown as FakeSandboxes["ensure"];
+  sandboxes.container = stub.sandbox;
   const port = await freePort();
   const loop = makeLoop(db, {}, tempDir("guilds-gen-"), sandboxes, { harnessMcpUrl: `http://127.0.0.1:${port}` });
   listeners.push(await serveHarnessMcp(loop, port));
@@ -71,11 +68,32 @@ async function subscriptionLoop(lines: string[], check: Record<string, unknown> 
     published.push(event[0]);
     await publish(runId, ...event);
   };
-  sandboxes.connectRunning = (async (machineId: string) =>
-    sandboxes.running.has(machineId) ? stub.sandbox : null) as unknown as FakeSandboxes["connectRunning"];
   const rows = () => (db.messages as Row[]).slice(2);
   const errors = () => db.run.errors as Array<{ operation: string; message: string }>;
-  return { ...stub, db, loop, machines, sandboxes, published, rows, errors };
+  return { ...stub, db, loop, sandboxes, published, rows, errors };
+}
+
+/** Resolves once the turn asks `sandbox` for the events after `lines`, all of which it has then kept. */
+function turnPast(sandbox: HostCodeSandbox, lines: string[]): Promise<void> {
+  const end = Buffer.byteLength(`${lines.join("\n")}\n`);
+  const run = sandbox.commands.run;
+  return new Promise((resolve) => {
+    sandbox.commands.run = async (command, opts) => {
+      const request = sandboxHelperRequest(sandbox, command);
+      if (request?.op === "poll" && Number(request.offset) >= end) resolve();
+      return run(command, opts);
+    };
+  });
+}
+
+/** The clock, which the returned function puts forward by a number of minutes. */
+function forwardClock(t: TestContext): (minutes: number) => void {
+  const now = Date.now.bind(Date);
+  let ahead = 0;
+  t.mock.method(Date, "now", () => now() + ahead);
+  return (minutes) => {
+    ahead += minutes * 60_000;
+  };
 }
 
 /** Fails every op `op` of the sandbox's helper with `error`, as a helper envelope says it. */
@@ -88,12 +106,6 @@ function failOp(sandbox: HostCodeSandbox, op: string, error: string): void {
     const envelope = Buffer.from(JSON.stringify({ ok: false, error }), "utf8").toString("base64");
     return { exit_code: 0, logs: { stdout: [{ text: envelope }], stderr: [] } };
   };
-}
-
-async function until(done: () => boolean): Promise<void> {
-  for (let attempt = 0; attempt < 400 && !done(); attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
 }
 
 describe("a subscription agent's generation runs a turn of its harness", () => {
@@ -240,39 +252,38 @@ describe("a subscription agent's generation runs a turn of its harness", () => {
     assert.equal(reply?.metadata.usage_extent, "none", "it says the CLI reported none of the turn's tokens");
   });
 
-  test("a turn stopped before its CLI reported the whole turn records on its reply the tokens of the model calls it reported", async () => {
-    harnessTurnTiming.minuteMs = 20;
-    try {
-      const recorded = recordedEvents("claude-code");
-      const called = (line: string, usage: Record<string, number>) => {
-        const event = JSON.parse(line) as { message: Record<string, unknown> };
-        return JSON.stringify({ ...event, message: { ...event.message, usage } });
-      };
-      const { loop, db, rows } = await subscriptionLoop([
-        recorded[0]!,
-        called(recorded[1]!, { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 400 }),
-        recorded[2]!,
-        called(recorded[3]!, { input_tokens: 12, output_tokens: 20, cache_read_input_tokens: 500 }),
-        HANG,
-      ]);
-      db.run.config_snapshot = { ...(db.run.config_snapshot as Record<string, unknown>), max_turn_minutes: 50 };
-      await loop.generator.generate("r_1", 1);
-      const reply = rows().at(-1);
-      assert.deepEqual(reply?.payload, { role: "assistant", content: "" }, "an empty reply, after the call's interrupted result");
-      assert.deepEqual(
-        [reply?.metadata.usage, reply?.metadata.cost_source, reply?.metadata.usage_extent],
-        [{ input_tokens: 922, output_tokens: 25, cache_read_tokens: 900 }, "subscription", "partial"],
-      );
-    } finally {
-      harnessTurnTiming.minuteMs = timing.minuteMs;
-    }
+  test("a turn stopped before its CLI reported the whole turn records on its reply the tokens of the model calls it reported", async (t) => {
+    const forward = forwardClock(t);
+    const recorded = recordedEvents("claude-code");
+    const called = (line: string, usage: Record<string, number>) => {
+      const event = JSON.parse(line) as { message: Record<string, unknown> };
+      return JSON.stringify({ ...event, message: { ...event.message, usage } });
+    };
+    const printed = [
+      recorded[0]!,
+      called(recorded[1]!, { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 400 }),
+      recorded[2]!,
+      called(recorded[3]!, { input_tokens: 12, output_tokens: 20, cache_read_input_tokens: 500 }),
+    ];
+    const { loop, sandbox, rows } = await subscriptionLoop([...printed, HANG]);
+    const reported = turnPast(sandbox, printed);
+    const generating = loop.generator.generate("r_1", 1);
+    await reported;
+    forward(SUBSCRIBER.max_turn_minutes);
+    await generating;
+    const reply = rows().at(-1);
+    assert.deepEqual(reply?.payload, { role: "assistant", content: "" }, "an empty reply, after the call's interrupted result");
+    assert.deepEqual(
+      [reply?.metadata.usage, reply?.metadata.cost_source, reply?.metadata.usage_extent],
+      [{ input_tokens: 922, output_tokens: 25, cache_read_tokens: 900 }, "subscription", "partial"],
+    );
   });
 
   test("a cancel stops the CLI mid-tool, and the call it was in gets the interrupted result", async () => {
     const { loop, rows, errors, bin } = await subscriptionLoop([...recordedEvents("claude-code").slice(0, 2), HANG]);
     await loop.beginGeneration("r_1", "a_1");
     loop.generateInBackground("r_1", 1);
-    await until(() => rows().length > 0);
+    await until("the turn's first message", () => rows().length > 0);
     await loop.cancel("r_1");
     assert.equal(stubsRunning(bin), false, "the CLI was stopped");
     const kept = rows();
@@ -320,9 +331,30 @@ describe("a subscription agent's generation runs a turn of its harness", () => {
     cancelled.sandbox.env.HARNESS_STUB_MCP_CONNECT = "0";
     await cancelled.loop.beginGeneration("r_1", "a_1");
     cancelled.loop.generateInBackground("r_1", 1);
-    await until(() => cancelled.rows().length > 0);
+    await until("the turn's first message", () => cancelled.rows().length > 0);
     await cancelled.loop.cancel("r_1");
     assert.deepEqual(cancelled.errors().map((error) => error.operation), ["generation.cancelled"]);
+  });
+
+  test("a CLI the kernel ended for memory ends the generation saying so, and one ended for anything else as failed", async () => {
+    const reports = { kills: 1, ceilingHits: 1, ceilingMib: 4096, peakMib: 4096 };
+    const killed = async (answer: () => ReturnType<typeof memoryReport>) => {
+      const stub = await subscriptionLoop(recordedEvents("claude-code"));
+      stub.sandbox.env.HARNESS_STUB_EXIT = "137";
+      const run = stub.sandbox.commands.run;
+      stub.sandbox.commands.run = async (command, opts) => (command.includes("memory.events") ? answer() : run(command, opts));
+      await stub.loop.beginGeneration("r_1", "a_1");
+      await stub.loop.generator.generate("r_1", 1);
+      return stub.errors().map((error) => [error.operation, error.message]);
+    };
+    assert.deepEqual(await killed(() => memoryReport(reports)), [
+      ["harness.out_of_memory", "Claude Code was stopped for memory: the instance reached its 4 GiB ceiling"],
+    ]);
+    assert.deepEqual((await killed(() => memoryReport({ ...reports, kills: 0 }))).map(([operation]) => operation), ["harness.failed"]);
+    const untold = await killed(() => {
+      throw new SandboxError("the container does not answer");
+    });
+    assert.deepEqual(untold.map(([operation]) => operation), ["harness.failed"]);
   });
 
   test("a CLI that fails ends the generation with harness.failed, keeping what it wrote", async () => {
@@ -334,35 +366,38 @@ describe("a subscription agent's generation runs a turn of its harness", () => {
     assert.equal(stub.rows().length, 7);
   });
 
-  test("a turn past its agent's max_turn_minutes is stopped and ends the generation with harness.timed_out", async () => {
-    harnessTurnTiming.minuteMs = 20;
-    try {
-      const { loop, db, rows, errors, bin } = await subscriptionLoop([...recordedEvents("claude-code").slice(0, 2), HANG]);
-      db.run.config_snapshot = { ...(db.run.config_snapshot as Record<string, unknown>), max_turn_minutes: 50 };
-      const started = Date.now();
-      await loop.generator.generate("r_1", 1);
-      assert.ok(Date.now() - started >= 1000, "the turn ran its fifty minutes");
-      assert.equal(errors().at(-1)?.operation, "harness.timed_out");
-      assert.match(String(errors().at(-1)?.message), /^Claude Code was stopped after 50 minutes\. The run's next turn resumes its session\.$/);
-      assert.equal(stubsRunning(bin), false);
-      assert.equal(rows().at(-2)?.payload.content, INTERRUPTED_CONTENT);
-    } finally {
-      harnessTurnTiming.minuteMs = timing.minuteMs;
-    }
+  test("a turn past its agent's max_turn_minutes is stopped and ends the generation with harness.timed_out", async (t) => {
+    const forward = forwardClock(t);
+    const printed = recordedEvents("claude-code").slice(0, 2);
+    const { loop, db, sandbox, rows, errors, bin } = await subscriptionLoop([...printed, HANG]);
+    db.run.config_snapshot = { ...(db.run.config_snapshot as Record<string, unknown>), max_turn_minutes: 50 };
+    const started = turnPast(sandbox, printed);
+    const generating = loop.generator.generate("r_1", 1);
+    await started;
+    forward(49);
+    await turnPast(sandbox, printed);
+    assert.deepEqual(errors(), [], "the turn goes on through its fiftieth minute");
+    forward(1);
+    await generating;
+    assert.equal(errors().at(-1)?.operation, "harness.timed_out");
+    assert.match(String(errors().at(-1)?.message), /^Claude Code was stopped after 50 minutes\. The run's next turn resumes its session\.$/);
+    assert.equal(stubsRunning(bin), false);
+    assert.equal(rows().at(-2)?.payload.content, INTERRUPTED_CONTENT);
   });
 
-  test("a schedule run's turn past its max_turn_minutes ends the run, and its error names no next turn", async () => {
-    harnessTurnTiming.minuteMs = 20;
-    try {
-      const { loop, db, errors } = await subscriptionLoop([...recordedEvents("claude-code").slice(0, 2), HANG]);
-      db.run.kind = "schedule";
-      await loop.generator.generate("r_1", 1);
-      assert.equal(errors().at(-1)?.operation, "harness.timed_out");
-      assert.equal(errors().at(-1)?.message, `Claude Code was stopped after ${SUBSCRIBER.max_turn_minutes} minutes.`);
-      assert.equal(db.run.status, "completed");
-    } finally {
-      harnessTurnTiming.minuteMs = timing.minuteMs;
-    }
+  test("a schedule run's turn past its max_turn_minutes ends the run, and its error names no next turn", async (t) => {
+    const forward = forwardClock(t);
+    const printed = recordedEvents("claude-code").slice(0, 2);
+    const { loop, db, sandbox, errors } = await subscriptionLoop([...printed, HANG]);
+    db.run.kind = "schedule";
+    const started = turnPast(sandbox, printed);
+    const generating = loop.generator.generate("r_1", 1);
+    await started;
+    forward(SUBSCRIBER.max_turn_minutes);
+    await generating;
+    assert.equal(errors().at(-1)?.operation, "harness.timed_out");
+    assert.equal(errors().at(-1)?.message, `Claude Code was stopped after ${SUBSCRIBER.max_turn_minutes} minutes.`);
+    assert.equal(db.run.status, "completed");
   });
 
   test("a sandbox that stops answering polls stops the CLI and ends the generation with harness.unresponsive", async () => {
@@ -375,21 +410,23 @@ describe("a subscription agent's generation runs a turn of its harness", () => {
   });
 
   test("a turn whose state is gone ends the generation with harness.lost", async () => {
-    const { loop, sandbox, errors } = await subscriptionLoop(recordedEvents("claude-code"));
+    const { loop, db, sandbox, errors } = await subscriptionLoop(recordedEvents("claude-code"));
     answerOps(sandbox, { poll: { missing: true } });
     await loop.generator.generate("r_1", 1);
     assert.equal(errors().at(-1)?.operation, "harness.lost");
-    assert.match(String(errors().at(-1)?.message), /^Claude Code's state is gone: the machine restarted/);
+    assert.equal(db.runtimes.get("a_1")?.retired, true, "nothing says that its harness ended");
+    assert.match(String(errors().at(-1)?.message), /^Claude Code's state is gone: its container restarted/);
   });
 
-  test("a CLI that does not start ends the generation with harness.start", async () => {
-    const { loop, sandbox, errors, calls, rows } = await subscriptionLoop(recordedEvents("claude-code"));
+  test("a CLI that does not start ends the generation with harness.start, its container kept", async () => {
+    const { loop, db, sandbox, errors, calls, rows } = await subscriptionLoop(recordedEvents("claude-code"));
     failOp(sandbox, "start", "claude is not installed in this image");
     await loop.generator.generate("r_1", 1);
     assert.equal(errors().at(-1)?.operation, "harness.start");
     assert.match(String(errors().at(-1)?.message), /^Claude Code did not start: claude is not installed in this image$/);
     assert.equal(calls().length, 0);
     assert.equal(rows().length, 0);
+    assert.equal(db.runtimes.get("a_1")?.retired, false, "a refused start leaves nothing running");
   });
 
   test("a harness without a credential fails at start, as a coding agent's does", async () => {
@@ -405,15 +442,15 @@ describe("a turn lost with the orchestrator", () => {
     const [init, first] = recordedEvents("claude-code");
     const event = JSON.parse(first!) as { message: Record<string, unknown> };
     const reported = JSON.stringify({ ...event, message: { ...event.message, usage: { input_tokens: 30, output_tokens: 7, cache_read_input_tokens: 600 } } });
-    const { loop, db, sandbox, sandboxes, rows, bin, calls } = await subscriptionLoop([init!, reported, HANG]);
+    const { loop, db, sandbox, rows, bin, calls } = await subscriptionLoop([init!, reported, HANG]);
     // What the process that died left: a started turn on the machine, its first row, and its record.
     const ctx = toolFixture({ run_id: "r_1", agent_id: "a_1", guild_id: "g_1", sandbox, secrets: {} });
     await runCodeHelper(ctx.run, createToolHooks(), { op: "start", call_id: "turn_1_r_1", harness: "claude-code", prompt: "use bash twice" }, { helper: HARNESS_HELPER });
-    await until(() => calls().length > 0);
+    await until("the CLI started", () => calls().length > 0);
     const call = { id: "toolu_01", type: "function", function: { name: "Read", arguments: "{}" } };
     db.messages.push({ id: 3, seq: 2, payload: { role: "assistant", content: "I'll look.", tool_calls: [call] }, metadata: { generation: 1, from_harness: "claude-code" }, created_at: new Date() });
     db.run.metadata = { harness_turn: { call_id: "turn_1_r_1", generation: 1, harness: "claude-code", session_id: null, log_path: ".runs/r_1/turn_1_r_1.harness.jsonl" } };
-    sandboxes.running.add("mach_1");
+    await loop.runtimes.start(agentRow());
     await new Promise((resolve) => setTimeout(resolve, 300));
 
     await loop.reconcile();
@@ -443,6 +480,194 @@ describe("a turn lost with the orchestrator", () => {
     await loop.reconcile();
     assert.equal(rows().at(-1)?.metadata.from_harness, "claude-code");
     assert.equal((db.run.metadata as { harness_turn?: { session_id: string | null } }).harness_turn?.session_id, "s_1");
+    assert.equal(db.runtimes.size, 0, "a stopped instance has no container to retire");
+  });
+});
+
+describe("the container of a harness that was not seen to stop", () => {
+  const LOST = { call_id: "turn_1_r_1", generation: 1, harness: "claude-code", session_id: "s_1", log_path: ".runs/r_1/turn_1_r_1.harness.jsonl" };
+  /** A loop whose run lost its turn in a running container, before its boot reconciliation. */
+  const lostTurn = async () => {
+    const lost = await subscriptionLoop(recordedEvents("claude-code"));
+    Object.assign(lost.db.run, { instance_id: "a_1", metadata: { harness_turn: LOST } });
+    await lost.loop.runtimes.start(agentRow());
+    return { ...lost, creation: lost.db.runtimes.get("a_1")?.creation };
+  };
+  type Lost = Awaited<ReturnType<typeof lostTurn>>;
+
+  test("is used again when the boot confirmed the stop", async () => {
+    const { loop, db, sandboxes, creation } = await lostTurn();
+    await loop.reconcile();
+    assert.equal(db.runtimes.get("a_1")?.retired, false);
+    await loop.runtimes.start(agentRow());
+    assert.deepEqual([db.runtimes.get("a_1")?.creation, sandboxes.destroyed], [creation, []]);
+    loop.runtimes.cancelTimers();
+  });
+
+  const unconfirmed: Array<[string, (lost: Lost) => void]> = [
+    ["its host could not be read", ({ sandboxes }) => {
+      sandboxes.unreadMachines = [agentRow().home_machine_id];
+    }],
+    ["the container could not be connected to", ({ sandboxes }) => {
+      const connect = sandboxes.connectRunning.bind(sandboxes);
+      sandboxes.connectRunning = async () => {
+        sandboxes.connectRunning = connect;
+        return null;
+      };
+    }],
+    ["the connection failed", ({ sandboxes }) => {
+      const connect = sandboxes.connectRunning.bind(sandboxes);
+      sandboxes.connectRunning = async () => {
+        sandboxes.connectRunning = connect;
+        throw new SandboxError("the container does not answer");
+      };
+    }],
+    ["its log could not be read", ({ sandbox }) => failOp(sandbox, "poll", "the container does not answer")],
+    ["the stop did not go through", ({ sandbox }) => failOp(sandbox, "stop", "the container does not answer")],
+  ];
+  for (const [cause, arrange] of unconfirmed) {
+    test(`is replaced at the instance's next start when at boot ${cause}`, async () => {
+      const lost = await lostTurn();
+      const { loop, db, sandboxes, creation } = lost;
+      arrange(lost);
+      await loop.reconcile();
+      const row = db.runtimes.get("a_1");
+      assert.deepEqual([row?.creation, row?.retired, sandboxes.destroyed], [creation, true, []]);
+      sandboxes.unreadMachines = [];
+      await loop.runtimes.start(agentRow());
+      const next = db.runtimes.get("a_1");
+      assert.deepEqual([next?.state, next?.retired, sandboxes.destroyed], ["running", false, ["a_1"]]);
+      assert.notEqual(next?.creation, creation);
+      loop.runtimes.cancelTimers();
+    });
+  }
+
+  test("goes with the minute's pass once its host is read, unless a generation has the instance", async () => {
+    const { loop, db, sandboxes } = await lostTurn();
+    sandboxes.unreadMachines = [agentRow().home_machine_id];
+    await loop.reconcile();
+    await loop.inspectInstances();
+    assert.deepEqual([db.runtimes.size, sandboxes.destroyed], [1, []], "a host that is not read is asked nothing");
+    sandboxes.unreadMachines = [];
+    await loop.beginGeneration("r_1", "a_1");
+    await loop.runtimes.reconcile();
+    await loop.inspectInstances();
+    assert.deepEqual(sandboxes.destroyed, [], "a claimed instance keeps its container");
+    loop.endGeneration("r_1");
+    await until("the container is stopped", () => db.runtimes.size === 0);
+    assert.deepEqual(sandboxes.destroyed, ["a_1"]);
+    loop.runtimes.cancelTimers();
+  });
+
+  test("is retired when a turn of this process ends with its harness still running, and kept until then", async () => {
+    const { loop, db, sandbox, sandboxes, errors } = await subscriptionLoop([...recordedEvents("claude-code").slice(0, 2), HANG]);
+    failOp(sandbox, "poll", "the sandbox is not answering");
+    failOp(sandbox, "stop", "the sandbox is not answering");
+    await loop.generator.generate("r_1", 1);
+    assert.match(String(errors().at(-1)?.message), /It did not stop and may still be running/);
+    assert.deepEqual([db.runtimes.get("a_1")?.retired, sandboxes.destroyed], [true, []]);
+    loop.runtimes.cancelTimers();
+  });
+
+  test("is retired when a turn of this process fails with its harness still running", async () => {
+    const { loop, db, sandbox } = await subscriptionLoop([...recordedEvents("claude-code").slice(0, 2), HANG]);
+    const merge = db.mergeRunMetadata.bind(db);
+    db.mergeRunMetadata = async (runId, extra, now) => {
+      if ((extra as { harness_turn?: RunHarnessTurn }).harness_turn?.launching !== true) throw new Error("the database is away");
+      await merge(runId, extra, now);
+    };
+    failOp(sandbox, "stop", "the sandbox is not answering");
+    await loop.generator.generate("r_1", 1);
+    assert.equal(db.runtimes.get("a_1")?.retired, true);
+    loop.runtimes.cancelTimers();
+  });
+});
+
+describe("a launch whose answer is lost", () => {
+  /** A loop whose next launch runs and never answers, its CLI at work until it is stopped, and the run's record of its turn. */
+  const lostLaunch = async () => {
+    const lost = await subscriptionLoop([...recordedEvents("claude-code").slice(0, 2), HANG]);
+    loseAnswer(lost.sandbox, "start", () => until("the CLI started", () => lost.calls().length > 0));
+    return { ...lost, turn: () => (lost.db.run.metadata as { harness_turn?: RunHarnessTurn }).harness_turn };
+  };
+
+  test("has its harness stopped, and its container kept once the harness was seen to exit", async () => {
+    const { loop, db, errors, calls, bin, turn } = await lostLaunch();
+    await loop.generator.generate("r_1", 1);
+    assert.deepEqual(errors().map((error) => [error.operation, error.message]), [
+      ["harness.start", "Claude Code did not start: the connection ended before the answer"],
+    ]);
+    assert.deepEqual([calls().length, stubsRunning(bin)], [1, false]);
+    assert.equal(db.runtimes.get("a_1")?.retired, false);
+    assert.deepEqual([turn()?.call_id, turn()?.launching], ["turn_1_r_1", undefined]);
+    loop.runtimes.cancelTimers();
+  });
+
+  test("has its container retired when the stop does not go through", async () => {
+    const { loop, db, sandbox } = await lostLaunch();
+    failOp(sandbox, "stop", "the sandbox is not answering");
+    await loop.generator.generate("r_1", 1);
+    assert.equal(db.runtimes.get("a_1")?.retired, true);
+    loop.runtimes.cancelTimers();
+  });
+
+  test("has its container retired when the stop finds no turn: it may start yet", async () => {
+    const { loop, db, sandbox, calls } = await subscriptionLoop(recordedEvents("claude-code"));
+    const run = sandbox.commands.run;
+    sandbox.commands.run = async (command, opts) => {
+      if (sandboxHelperRequest(sandbox, command)?.op === "start") throw new SandboxError("the container does not answer");
+      return run(command, opts);
+    };
+    await loop.generator.generate("r_1", 1);
+    assert.deepEqual([calls().length, db.runtimes.get("a_1")?.retired], [0, true]);
+    loop.runtimes.cancelTimers();
+  });
+
+  test("is on the run's record from before it is asked, until it is answered", async () => {
+    const { loop, db, sandbox } = await subscriptionLoop(recordedEvents("claude-code"));
+    const turn = () => (db.run.metadata as { harness_turn?: RunHarnessTurn }).harness_turn;
+    const asked: Array<RunHarnessTurn | undefined> = [];
+    const run = sandbox.commands.run;
+    sandbox.commands.run = async (command, opts) => {
+      if (sandboxHelperRequest(sandbox, command)?.op === "start") asked.push(turn());
+      return run(command, opts);
+    };
+    await loop.generator.generate("r_1", 1);
+    assert.deepEqual(asked, [{
+      call_id: "turn_1_r_1", generation: 1, harness: "claude-code", session_id: null, log_path: ".runs/r_1/turn_1_r_1.harness.jsonl", launching: true,
+    }]);
+    assert.equal(turn()?.launching, undefined);
+  });
+
+  test("and lost with the orchestrator has its container retired at boot when the turn has no state there, once", async () => {
+    const { loop, db } = await subscriptionLoop(recordedEvents("claude-code"));
+    const launching = { call_id: "turn_1_r_1", generation: 1, harness: "claude-code", session_id: "s_1", log_path: ".runs/r_1/turn_1_r_1.harness.jsonl", launching: true };
+    Object.assign(db.run, { instance_id: "a_1", metadata: { harness_turn: launching } });
+    await loop.runtimes.start(agentRow());
+    await loop.reconcile();
+    assert.equal(db.runtimes.get("a_1")?.retired, true);
+    const { launching: _launching, ...ended } = launching;
+    assert.deepEqual((db.run.metadata as { harness_turn?: RunHarnessTurn }).harness_turn, ended);
+    await loop.runtimes.start(agentRow());
+    await loop.reconcile();
+    assert.equal(db.runtimes.get("a_1")?.retired, false, "the container that took its place is kept");
+    loop.runtimes.cancelTimers();
+  });
+});
+
+describe("a lost harness turn on a host the boot could not read", () => {
+  test("is not looked for there, its open call still interrupted", async (t) => {
+    const { loop, db, rows, sandboxes } = await subscriptionLoop(recordedEvents("claude-code"));
+    const call = { id: "toolu_01", type: "function", function: { name: "Read", arguments: "{}" } };
+    db.messages.push({ id: 3, seq: 2, payload: { role: "assistant", content: "", tool_calls: [call] }, metadata: { generation: 1, from_harness: "claude-code" }, created_at: new Date() });
+    db.run.metadata = { harness_turn: { call_id: "turn_1_r_1", generation: 1, harness: "claude-code", session_id: "s_1", log_path: ".runs/r_1/turn_1_r_1.harness.jsonl" } };
+    await loop.runtimes.start(agentRow());
+    sandboxes.unreadMachines = [agentRow().home_machine_id];
+    const connects = t.mock.method(sandboxes, "connectRunning");
+    await loop.reconcile();
+    assert.equal(connects.mock.callCount(), 0);
+    assert.equal(rows().at(-1)?.metadata.from_harness, "claude-code");
+    loop.runtimes.cancelTimers();
   });
 });
 
@@ -497,6 +722,13 @@ describe("a harness turn's prompt and outcome", () => {
     const unstopped = failure({ settled: "timed_out", stopped: false, result: null });
     assert.equal(unstopped?.code, "harness.timed_out");
     assert.match(String(unstopped?.message), /It did not stop and may still be running; its log is \.runs\/r\/t\.harness\.jsonl\.$/);
+  });
+
+  test("a CLI was ended from outside when it exited on SIGKILL or nothing recorded how it exited", () => {
+    const killed = (settled: "exited" | "missing", exit_code: number | null) => isCliKilled({ settled, stopped: null, result: { exit_code } });
+    assert.deepEqual([-9, 137, null, 0, 1].map((code) => killed("exited", code)), [true, true, true, false, false]);
+    assert.equal(isCliKilled({ settled: "exited", stopped: null, result: null }), true);
+    assert.equal(killed("missing", -9), false);
   });
 
   test("a turn cut short says the run's next turn resumes its session only in a run that stays open for one", () => {

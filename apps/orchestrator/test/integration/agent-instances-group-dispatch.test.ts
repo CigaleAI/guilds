@@ -14,7 +14,7 @@ import type { OrgLimits } from "../../src/policy/index.js";
 import type { InstanceId } from "../../src/lib/instance-ids.js";
 import { mcpPool } from "../../src/mcp/pool.js";
 import { NotesStore } from "../../src/notes/store.js";
-import type { AgentSeat, StopProof } from "../../src/sandbox/index.js";
+import type { RuntimeKey } from "../../src/sandbox/runtime.js";
 import { agentScripts } from "../../src/scripts/catalog.js";
 import { agentSchedules } from "../../src/schedules/service.js";
 import { connect } from "../../src/seed/connect.js";
@@ -44,16 +44,16 @@ type Hold = ReturnType<typeof deferred<void>>;
 type GroupRun = { id: string; instance_id: string; status: string; through_seq: number };
 type Member = { guildId: string; agentId: string; name: string };
 
-/** Machines whose agents' processes stop only once `stopGate`, when set, opens. */
+/** Instances whose containers stop only once `stopGate`, when set, opens. */
 class GatedStops extends ExportSandboxes {
   stopGate: { reached: Hold; open: Hold } | null = null;
 
-  override async purgeAgent(sandbox: unknown, seat: AgentSeat): Promise<StopProof> {
+  override async destroy(key: RuntimeKey): Promise<void> {
     if (this.stopGate !== null) {
       this.stopGate.reached.resolve();
       await this.stopGate.open.promise;
     }
-    return super.purgeAgent(sandbox, seat);
+    return super.destroy(key);
   }
 }
 
@@ -167,7 +167,7 @@ async function addSecondInstance(agentId: string): Promise<InstanceId> {
   const id = newInstanceId();
   await insertInstance(
     database.pool,
-    { id, agentId, ordinal: 2, machineId: primary.machine_id, machineSlot: primary.machine_slot + 10, state: "ready" },
+    { id, agentId, ordinal: 2, machineId: primary.machine_id, state: "ready" },
     new Date(),
   );
   return id;
@@ -419,12 +419,36 @@ test("two deliveries the plan refuses together do not wake each other, and each 
   }
 });
 
-test("a mention waits while a move holds the agent, and a move is refused while any instance generates", { timeout: 60_000 }, async () => {
+test("a mention waits while a login copy holds both instances", { timeout: 60_000 }, async () => {
   const member = await newMember("held");
   const second = await addSecondInstance(member.agentId);
+  await database.pool.query(`UPDATE agents SET config = config || '{"browser": true}' WHERE id = $1`, [member.agentId]);
   const cursor = await cursorOf(member.agentId);
-  const source = (await getAgent(database.pool, member.agentId))?.machine_id;
-  assert.ok(source);
+  const gate = { reached: deferred<void>(), open: deferred<void>() };
+  sandboxes.stopGate = gate;
+  const copying = app.inject({
+    method: "POST",
+    url: `/api/agents/${member.agentId}/instances/${second}/logins`,
+    headers: OWNER,
+    payload: { source_instance_id: member.agentId, browser: true },
+  });
+  await gate.reached.promise;
+
+  const seq = await mention(member, "are you there");
+  await assertDeliveryWaits(member.agentId, cursor);
+
+  sandboxes.stopGate = null;
+  gate.open.resolve();
+  await copying;
+  assert.equal((await onlyGroupRun(member.agentId)).instance_id, member.agentId, "the hold's end starts it on the first instance");
+  (await callAfter(0)).resolve();
+  await assertDeliveredOnce(member, seq);
+});
+
+test("a change of machine beside a generation leaves its container, and the next start is in the new machine's pool", { timeout: 60_000 }, async () => {
+  const member = await newMember("changed");
+  const agent = await getAgent(database.pool, member.agentId);
+  assert.ok(agent);
   const target = await app.inject({
     method: "POST",
     url: "/api/orgs/org_home/machines",
@@ -432,29 +456,22 @@ test("a mention waits while a move holds the agent, and a move is refused while 
     payload: { name: "group-dispatch-target", box: "standard" },
   });
   assert.equal(target.statusCode, 201, target.body);
-  const moveTo = (machineId: string) =>
-    app.inject({ method: "PUT", url: `/api/agents/${member.agentId}/machine`, headers: OWNER, payload: { machine_id: machineId } });
+  const targetId = String(target.json().id);
+  const direct = await holdDirectRun(member.agentId, member.agentId);
+  await loop.runtimes.start(agent);
+  const poolOf = () => sandboxes.containers.filter((container) => container.instanceId === member.agentId).map((container) => container.machineId);
+  const changed = await app.inject({
+    method: "PUT", url: `/api/agents/${member.agentId}/machine`, headers: OWNER, payload: { machine_id: targetId },
+  });
+  assert.equal(changed.statusCode, 200, changed.body);
+  assert.deepEqual(poolOf(), [agent.machine_id], "the running container stays in the pool it started in");
 
-  await sandboxes.ensure({ id: source, orgId: "org_home", box: "standard", cpu: 1, memoryMib: 1024 });
-  const gate = { reached: deferred<void>(), open: deferred<void>() };
-  sandboxes.stopGate = gate;
-  const moving = moveTo(String(target.json().id));
-  await gate.reached.promise;
-  assert.equal(loop.generations.isAgentHeld(member.agentId), true);
-  assert.equal(loop.generations.isAgentGenerating(member.agentId), false, "both instances are free");
-
-  const seq = await mention(member, "are you there");
-  await assertDeliveryWaits(member.agentId, cursor);
-
-  gate.open.resolve();
-  const moved = await moving;
-  assert.equal(moved.statusCode, 200, moved.body);
-  assert.equal((await onlyGroupRun(member.agentId)).instance_id, member.agentId, "the hold's end starts it on the first instance");
-  (await callAfter(0)).resolve();
-  await assertDeliveredOnce(member, seq);
-
-  await holdDirectRun(member.agentId, second);
-  const refused = await moveTo(source);
-  assert.equal(refused.statusCode, 409, refused.body);
-  assert.match(String(refused.json().detail), /already generating/);
+  direct.hold.resolve();
+  await waitUntil("the generation ends", () => !loop.generations.isInstanceClaimed(member.agentId));
+  const moved = await getAgent(database.pool, member.agentId);
+  assert.ok(moved);
+  assert.equal(moved.home_machine_id, agent.machine_id, "the home stays where it is");
+  await loop.runtimes.stopUnlessClaimed(member.agentId);
+  await loop.runtimes.start(moved);
+  assert.deepEqual(poolOf(), [targetId]);
 });

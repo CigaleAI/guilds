@@ -14,7 +14,6 @@ import { setInstanceKeys } from "../../src/instance/integrations.js";
 import { sleep } from "../../src/lib/event.js";
 import { mcpPool } from "../../src/mcp/pool.js";
 import { NotesStore } from "../../src/notes/store.js";
-import type { MachineSpec } from "../../src/sandbox/index.js";
 import { agentSchedules } from "../../src/schedules/service.js";
 import { agentScripts } from "../../src/scripts/catalog.js";
 import { connect } from "../../src/seed/connect.js";
@@ -67,10 +66,6 @@ test("a subscription agent's turn commits and pushes a branch of its repository 
   // The agent's machine, made once the agent has its id, which names its home.
   let stub: ReturnType<typeof stubCliSandbox> | null = null;
   const sandboxes = new FakeSandboxes();
-  sandboxes.ensure = (async (machine: MachineSpec) => {
-    sandboxes.running.add(machine.id);
-    return stub?.sandbox;
-  }) as unknown as FakeSandboxes["ensure"];
   const port = await freePort();
   const loop = generationLoop(
     db,
@@ -124,6 +119,7 @@ test("a subscription agent's turn commits and pushes a branch of its repository 
       { GIT_SSL_CAINFO: server.caFile, GH_TOKEN: "ghp_machine", HARNESS_STUB_SHOW: "GH_TOKEN,GITHUB_TOKEN", HARNESS_STUB_SEEK: TOKEN },
       agentId,
     );
+    sandboxes.container = stub.sandbox;
     answerOps(stub.sandbox, { check: { installed: true, version: "9.9.9 (stub)", credential: "secret" } });
 
     const started = await app.inject({ method: "POST", url: `/api/agents/${agentId}/runs`, headers: HEADERS, payload: { message: "Add a note on a branch and push it." } });
@@ -242,10 +238,6 @@ async function githubTurn(config: Record<string, unknown>): Promise<GithubTurn> 
   const artifacts = artifactStore(db, notes.templates);
   let stub: ReturnType<typeof stubCliSandbox> | null = null;
   const sandboxes = new FakeSandboxes();
-  sandboxes.ensure = (async (machine: MachineSpec) => {
-    sandboxes.running.add(machine.id);
-    return stub?.sandbox;
-  }) as unknown as FakeSandboxes["ensure"];
   const port = await freePort();
   const loop = generationLoop(
     db,
@@ -271,6 +263,7 @@ async function githubTurn(config: Record<string, unknown>): Promise<GithubTurn> 
     assert.equal(created.statusCode, 201, created.body);
     const agentId = String(created.json().id);
     stub = stubCliSandbox("claude", [INIT!, ...REPLY], {}, agentId);
+    sandboxes.container = stub.sandbox;
     // github.com is not reached here: the clone and the checkpoints are answered, and the working tree made.
     const requests = answerOps(stub.sandbox, {
       check: { installed: true, version: "9.9.9 (stub)", credential: "secret" },

@@ -172,17 +172,20 @@ export function dailyUsageContribution(metadata: UsageMetadata): DailyUsageCount
 /** The operation of the run error that records the run's own cancel, not a failure. */
 const RUN_CANCEL_OPERATION = "generation.cancelled";
 
-/** The operation of the run error that records what happened to the run's pending wake-up, not to the run. */
-const WAKE_CANCEL_OPERATION = "wake.cancelled";
+/**
+ * The operations of the run errors that do not say how the run ended: what happened to its pending
+ * wake-up, and a process of its instance ended for memory, which the turn may outlive.
+ */
+const PASSED_OVER_OPERATIONS: ReadonlySet<string> = new Set(["wake.cancelled", "memory.full"]);
 
 /**
- * Whether a run that completes with `errors` failed: its last error, those about its wake-up left
- * out, is of its latest generation, no older than the newest one its messages name,
+ * Whether a run that completes with `errors` failed: its last error, those that do not say how
+ * it ended left out, is of its latest generation, no older than the newest one its messages name,
  * `lastGeneration`, and is not the run's cancel. A generation can fail before it writes a message.
  * A run whose messages name no generation, null, has only the error's.
  */
 export function isTerminalFailure(errors: readonly RunError[], lastGeneration: number | null): boolean {
-  const last = errors.findLast((error) => error.operation !== WAKE_CANCEL_OPERATION);
+  const last = errors.findLast((error) => !PASSED_OVER_OPERATIONS.has(error.operation));
   if (last === undefined || last.operation === RUN_CANCEL_OPERATION) {
     return false;
   }

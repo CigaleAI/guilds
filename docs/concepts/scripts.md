@@ -217,9 +217,9 @@ from the live catalog
 3. remove managed files whose names are in neither set.
 
 `script_create` writes PostgreSQL at once, and writes through to the
-running machine only for a name absent from the current run's
-snapshot. `script_delete` removes the file from the machine too.
-Scripts view writes change PostgreSQL only; the machine's copy
+running container only for a name absent from the current run's
+snapshot. `script_delete` removes the file from the home too.
+Scripts view writes change PostgreSQL only; the home's copy
 follows at the next materialisation. The run-time effects of an
 edit, a create, and a delete are in
 [Each run keeps its own copy](#each-run-keeps-its-own-copy).

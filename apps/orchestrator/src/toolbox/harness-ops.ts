@@ -47,8 +47,11 @@ export const HarnessExit = Type.Object({
 });
 export type HarnessExit = Static<typeof HarnessExit>;
 
-/** What the `stop` op says: whether the harness has exited. */
-export const HarnessStop = Type.Object({ exited: Type.Optional(Type.Boolean()) });
+/** What the `stop` op says: whether the call's state is gone, and whether the harness has exited. */
+export const HarnessStop = Type.Object({
+  missing: Type.Optional(Type.Boolean()),
+  exited: Type.Optional(Type.Boolean()),
+});
 
 /** What the `check` op says: whether the CLI is installed, its version, the credential it would run on, and whose login it is. */
 export const HarnessCheckMeta = Type.Object({
@@ -84,7 +87,7 @@ export type HarnessOpFields = {
   mcp_token?: string;
 };
 
-/** Runs one `guilds-harness` op for the call `callId` names on the machine. */
+/** Runs one `guilds-harness` op for the call `callId` names in its container. */
 export async function harnessOp(ops: ToolRun, callId: string, op: string, args: HarnessOpFields): Promise<CodeResult> {
   return runCodeHelper(
     ops,
@@ -130,15 +133,19 @@ export async function readResult(ops: ToolRun, callId: string, harness: Harness)
   return exit === null || exit.missing === true ? null : exit;
 }
 
-/** Stops the harness and, once it has exited, reads its result. A call with no state left has nothing to stop. */
-export async function stopHarness(
-  ops: ToolRun,
-  callId: string,
-  harness: Harness,
-): Promise<{ stopped: boolean; result: HarnessExit | null }> {
+/**
+ * What came of asking a harness to stop: whether it was seen to have exited, whether the call has no
+ * state in the container, which does not say that nothing of it runs or is still to start, and its
+ * result once it exited.
+ */
+export type HarnessStopping = { stopped: boolean; missing: boolean; result: HarnessExit | null };
+
+/** Stops the harness and, once it has exited, reads its result. */
+export async function stopHarness(ops: ToolRun, callId: string, harness: Harness): Promise<HarnessStopping> {
   const stop = await harnessOp(ops, callId, "stop", { harness }).catch(() => null);
-  const stopped = stop !== null && keepMatching(HarnessStop, stop.meta)?.exited !== false;
-  return { stopped, result: stopped ? await readResult(ops, callId, harness) : null };
+  const said = stop === null ? null : keepMatching(HarnessStop, stop.meta);
+  const stopped = said?.exited === true;
+  return { stopped, missing: said?.missing === true, result: stopped ? await readResult(ops, callId, harness) : null };
 }
 
 /**
@@ -167,7 +174,7 @@ export type HarnessStart = {
 };
 
 /**
- * Starts the harness CLI for the call `callId` names on the machine, under the model name and
+ * Starts the harness CLI for the call `callId` names in its container, under the model name and
  * effort the CLI takes. A start that gives it the MCP server travels through a request file, so
  * the token is on no command line.
  */

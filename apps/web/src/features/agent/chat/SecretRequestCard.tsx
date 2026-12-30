@@ -199,8 +199,7 @@ export function SecretRequestCard({ agent, run, request }: SecretRequestCardProp
         <dd className="whitespace-pre-wrap text-fg-2">{request.reason}</dd>
       </dl>
       <p className="text-xs text-muted">
-        Written by the agent. The value reaches this agent's commands, and other agents on the same
-        machine can read it.
+        Written by the agent. The value reaches this agent's commands.
       </p>
 
       {state === null ? (

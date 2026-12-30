@@ -5,11 +5,12 @@ import { listBindingsCovering } from "../db/bindings.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { completeRun, getRun, listMessages, mergeRunMetadata, type MessageRow, type RunRow } from "../db/runs.js";
 import { agentHome } from "../lib/agent-file.js";
+import { isInstanceId } from "../lib/instance-ids.js";
 import { isJsonObject } from "../lib/json.js";
 import { INPUT_TOKEN_LIMIT_MESSAGE } from "../llm/tokens.js";
-import { slotPorts } from "../machines/index.js";
 import { writeLog } from "../observability/log.js";
 import { agentSandbox, applyRunScripts, seatEnvironment } from "../sandbox/index.js";
+import { INSTANCE_PORTS } from "../sandbox/ports.js";
 import type { SandboxHandle } from "../sandbox/sdk.js";
 import type { Scripts } from "../scripts/catalog.js";
 import { modelSourceOf, type RunConfigSnapshot, type RunScriptSnapshot, type ToolCall } from "../db/schema/index.js";
@@ -40,6 +41,7 @@ import type { RunEventBus, RunGeneration } from "./events.js";
 import type { HarnessLoop, SubscriptionGeneration } from "./harness-loop.js";
 import { completeIfActive, completesAfter, runStanding } from "./lifecycle.js";
 import { agentSeat, type AgentMachines } from "./machines.js";
+import type { MemoryPressure } from "./memory-pressure.js";
 import {
   liveOfferedNames,
   mcpIndex,
@@ -137,6 +139,7 @@ export type RunGeneratorServices = {
   events: RunEventBus;
   generations: ActiveGenerations;
   machines: AgentMachines;
+  memory: Pick<MemoryPressure, "followTurn" | "check">;
   completion: ModelCompletion;
   harness: HarnessLoop;
   coding: CodingRuns;
@@ -236,14 +239,18 @@ export class RunGenerator {
   }
 
   /**
-   * Settles a cancel, cancels the pending wake-up of a run that ended on a terminal cap, and
-   * completes a run that completes after this generation. Returns the run as the generation left
-   * it; null when the run is gone.
+   * Settles a cancel, shows the processes of the instance ended for memory, cancels the pending
+   * wake-up of a run that ended on a terminal cap, and completes a run that completes after this
+   * generation. Returns the run as the generation left it; null when the run is gone.
    */
   private async finish(turn: RunGeneration, cancelled: boolean): Promise<RunRow | null> {
-    const { db, wakes } = this.services;
+    const { db, generations, memory, wakes } = this.services;
     if (cancelled) {
       logOperationFailure(await this.settleCancel(turn));
+    }
+    const instanceId = generations.instanceOf(turn.runId);
+    if (instanceId !== null && isInstanceId(instanceId)) {
+      logOperationFailure(await memory.check(instanceId), "warn");
     }
     const finished = await db.getRun(turn.runId);
     if (finished === null) {
@@ -328,7 +335,7 @@ export class RunGenerator {
   }
 
   /**
-   * What the generation's first step needs: its tools, and its machine's container, where
+   * What the generation's first step needs: its tools, and its instance's container, where
    * platform work runs with the agent's home and ports and none of its secrets. Null when part
    * of it failed, and the run says why.
    */
@@ -364,13 +371,12 @@ export class RunGenerator {
     return true;
   }
 
-  /** The agent's home on its machine's host, created when it is missing; the run keeps the host it ran on. */
+  /** The home of the run's instance on its host, created when it is missing; the run keeps the host it ran on. */
   private async prepareHome(gen: Generation): Promise<boolean> {
     const { db, events, machines } = this.services;
-    const machineId = gen.agent.machine_id;
     try {
-      const workspace = await machines.workspace(machineId);
-      await workspace.prepare(gen.agent.id, gen.snapshot.browser);
+      const workspace = await machines.workspace(gen.agent.home_machine_id);
+      await workspace.prepare(gen.agent.instance_id, gen.snapshot.browser);
       if (machines.sandboxes.workspace || machines.sandboxes.machineHost) {
         gen.log.host_id = workspace.identity.hostId;
         await db.mergeRunMetadata(gen.runId, { host_id: workspace.identity.hostId }, new Date());
@@ -392,13 +398,14 @@ export class RunGenerator {
   }
 
   /**
-   * The machine's container, and the agent's on it with the run's environment. An agent with
+   * The instance's container, and the agent's view of it with the run's environment. An agent with
    * scripting gets its pinned scripts in place; `scripts/` in the home of one without is left as it is.
    */
   private async runSandboxes(gen: Generation, env: Record<string, string>): Promise<RunSandboxes | null> {
-    const { scripts, machines, events } = this.services;
+    const { scripts, machines, memory, events } = this.services;
     try {
       const machine = await machines.sandboxForGeneration(gen.agent);
+      await memory.followTurn(gen.agent.instance_id, gen);
       const seat = agentSeat(gen.agent);
       const home = agentHome(seat.instanceId);
       const agent = agentSandbox(machine, home, { ...env, ...seatEnvironment(seat) });
@@ -515,9 +522,8 @@ export class RunGenerator {
       agent_name: agent.name,
       org_slug: agent.org_slug,
       cancel_event: generations.cancelEvent(runId),
-      agent_home: agentHome(seat.instanceId),
       instance_id: seat.instanceId,
-      cdp_port: snapshot.browser ? slotPorts(seat.slot).cdp : null,
+      cdp_port: snapshot.browser ? INSTANCE_PORTS.cdp : null,
       run_kind: gen.run.kind,
       secret_names: secrets.refs.map((ref) => ref.name),
       memory_replaced_by: await memoryReplacedBy(db, gen.run),
@@ -545,7 +551,6 @@ export class RunGenerator {
     return {
       track_command: (executionId) => generations.trackCommand(runId, sandboxes.agent, executionId),
       ensure_browser: snapshot.browser ? () => machines.ensureRunBrowser(agent, sandboxes.machine) : null,
-      touch_browser: snapshot.browser ? () => machines.touchSandbox(agent.id, agent.instance_id) : null,
       cdp_target: snapshot.browser ? () => machines.sandboxes.cdpTarget(sandboxes.machine, agentSeat(agent)) : null,
       before_command: null,
       secret_store: secrets.secretStore(agent),

@@ -112,8 +112,8 @@ and `trusted-header`. Paths below are under
   subscription-agent (`maxSubscriptionAgents`, every agent that holds
   a harness, as `countsAsSubscriptionAgent` reads it), each counted
   by the agents' instances, guild, machine
-  (`maxMachines`), agents-per-machine (`maxAgentsPerMachine`, never
-  above core's 32), and concurrent-run caps; the monthly Studio and
+  (`maxMachines`), instances-per-machine (`maxAgentsPerMachine`), and
+  concurrent-run caps; the monthly Studio and
   Builder quota and their generation budgets; the organisation's own
   MCP servers; and monthly calls on a connector's platform login by
   slug. `OPEN_POLICY` caps nothing, and every organisation runs
@@ -137,7 +137,7 @@ and `trusted-header`. Paths below are under
   an eligible `execution_target` or select the sole eligible target.
   Refuse an ambiguous choice. Core verifies the organisation, explicit
   target and named machines, then applies its visibility, resource
-  and slot checks. A mismatch returns 409.
+  and capacity checks. A mismatch returns 409.
 
   Preview reads are advisory. In write mode, lock the placement records
   on the supplied transaction until commit. Machine and guild creation
@@ -171,26 +171,120 @@ and `trusted-header`. Paths below are under
   initial machine. When any hook returns `defer-machine`, the organisation
   starts empty. All hooks still run and share the transaction.
 - **Sandbox provider.** `GenerationSandboxes`
-  (`generation/machines.ts`), keyed by machine: `ensure(machine)`,
-  `connectRunning`, `destroy`, `listRunningMachineIds`, and an
-  optional `harnessesOf(machineId)` (the harness CLIs the machine's
-  container carries). On an agent's seat (agent id, machine id, slot,
-  browser language): `startBrowser`, `stopBrowser`, `purgeAgent`
-  (`"verified"` once no process of the instance is left, `"unverified"`
-  when the runtime cannot tell, which recycles the machine's container
-  before the slot is freed; it rejects on a failed stop),
-  `novncTarget`, `cdpTarget` (the upstream base and headers of the
-  agent's DevTools relay), `startCli`, and `cliTarget`. An optional
+  (`generation/machines.ts`), keyed by instance. A container is
+  described by a `RuntimeSpec` and found by a `RuntimeKey`, an instance
+  and the machine whose pool it is in (`sandbox/runtime.ts`,
+  exported as `./sandbox/runtime.js`):
+
+  | Call | Contract |
+  | --- | --- |
+  | `ensure(spec, creation)` | The instance's running container, with the creation and the machine it is labelled with: the one that holds the instance's identity when it fits `spec`, else a new one labelled `creation`, made once the other is gone. No container had `creation` before the call, and a call makes one container of it at most: a create that may have made one is not repeated under it, the call throws. It throws rather than start a second container of the instance |
+  | `fits(spec)` | Whether the instance's running container is the one `spec` would create ([The container](../concepts/machines.md#the-container)); false when it has none |
+  | `connectRunning(key)` | The running container, with the creation and the machine it is labelled with, or null when there is none; null too when its host is gone for good, and when another container took its place before it was connected to. It throws when the host cannot be reached now. Its commands run in the container itself, where core reads the container's memory from `/sys/fs/cgroup` ([Instances' containers](orchestrator.md#instances-containers)) |
+  | `destroy(key)` | Returns once the instance has no container, which is at once when its host is gone for good. It throws when a container stays, or when the host cannot be reached now |
+  | `listContainers()` | `containers`, this install's and those that name no install, in any state; and `unreadMachines`, the machines on a host it could not read now. A machine whose host is gone for good is not among them. One of the containers may be missing |
+  | `listInstanceContainers(key)` | The instance's containers, in any state, as its host has them at the call; none when the host is gone for good. It throws when the host cannot be reached now, and when one of them is another install's or worker's |
+  | `removeContainer(container)` | Removes one listed container, on the host its `hostId` names, and returns `removed` once it is gone; throws when it stays. A container that has its `sandboxId` since, and differs in its install, worker generation, instance, machine or creation, is another one: it stays, and the call returns `replaced` |
+
+  A start records a new `creation` in the instance's row, then calls
+  `ensure` with it. When the row says a container runs and `fits` holds,
+  the start calls `connectRunning` first, and uses the container without
+  `ensure` when it has the creation of the row. What a provider checks or
+  sets up in `ensure` is then not done for that start.
+
+  Starts of several instances of one machine come together, each with the
+  machine's size as it read it, so one may bring a size older than
+  another's. A `RunSandboxes` creates one container at a time in a pool,
+  and gives the pool no less than the size a container in it was created
+  under. A provider that keeps one `RunSandboxes` for a host has both; one
+  that creates containers itself does the same.
+
+  A provider that places machines by the room left on a host may count
+  each at its size. Core writes a smaller size once every container in the
+  machine's pool is confirmed gone, with every start in it waiting until
+  the transaction ends ([Resizing](../concepts/machines.md#resizing)). A
+  reservation lowered in that transaction, by a trigger on `machines` for
+  one, is lowered when nothing runs in the pool, and the next container
+  gives the pool the new size. Core first tries the same write, before it
+  stops anything, in a transaction it rolls back: `targets.resolve` is
+  called in `"write"` mode and the triggers fire in both. A refusal by
+  core, `targets` or the extension's own trigger comes from the first, and
+  no instance stops. In the second it comes only of what changed
+  meanwhile: that one rolls back too, and the machine keeps its size with
+  its idle instances stopped. What `resolve` and the triggers do stays in
+  the database, on the connection they are given, so that a rollback
+  undoes it. A larger size
+  is written while containers run. Core confirms the containers gone with
+  `destroy`, `listContainers` and `removeContainer`, and refuses the
+  smaller size when one of them throws or the machine is in
+  `unreadMachines`. An extension changes a machine's size through core's
+  route alone: a write of its own to `machines` stops nothing.
+
+  Core calls `listContainers` once at startup and once in each pass, every
+  minute, to find the instances to settle, and before and after it empties
+  a machine's pool. A listing of many containers is
+  read in parts while containers come and go, so it may miss one: core
+  takes a container for gone only on `listInstanceContainers`, which it
+  calls for each instance with a row that it settles. The machine in its
+  key is the one the row names, which a container left in another
+  machine's pool is not on. A provider with
+  several hosts bounds how long it waits for each, reads them together,
+  and names the machines of one that does not answer in `unreadMachines`;
+  it throws only when it cannot tell which machines it read. Startup fails
+  when the call throws, and goes on past an unread machine.
+
+  Core leaves alone the row of an instance on an unread machine, whatever
+  its state, and asks nothing of that machine's host until the next pass,
+  but for what an operator or a run needs there. For an instance of a machine that was read, whose listed containers
+  and row differ, core calls `listInstanceContainers`. It keeps the running
+  container the row records, removes any other with `removeContainer`, and
+  drops the row when none is left. When either call throws, the row stays
+  for the next pass.
+
+  Each listed container has a `hostId`, the host the provider read it on,
+  an `installId`, null for one that names no install, and a
+  `workerGeneration`, null for one that names none. Core removes
+  one that names no install only when its `machineId` is a machine of its
+  own database, so a provider lists it and does not judge it. Another
+  install's container is never listed, connected to or removed.
+
+  On a container and an agent's seat (agent id, instance id, machine id,
+  browser language): `startBrowser`, `novncTarget`, `cdpTarget` (the
+  upstream base and headers of the agent's DevTools relay), `startCli`,
+  and `cliTarget`. An optional `harnessesOf(machineId)` gives the
+  harness CLIs the machine's containers carry. An optional
   `machineHost(machineId)` gives the host id, workspace root, and
-  proxy URL a machine runs with. `SandboxProvider` adds `start`,
-  `close`, and an optional `destroyAgentSandboxes` the boot layout
-  step calls. Core's `RunSandboxes` runs on `OPENSANDBOX_URL` and
-  `WORKSPACE_ROOT`, every machine on this host. A provider can supply
+  proxy URL a machine runs with. `SandboxProvider` adds `start` and
+  `close`. Core's `RunSandboxes` runs on `OPENSANDBOX_URL` and
+  `WORKSPACE_ROOT`, every machine on this host. It creates each
+  container in its machine's
+  [resource pool](deployment.md#resource-pools), and removes one only
+  while it carries the labels it was listed with, so every host's server
+  is the one this version builds: an earlier one removes whichever
+  container has the id. One a provider builds derives its
+  containers' command daemon tokens from the `apiKey` it is given
+  ([The command daemon](orchestrator.md#the-command-daemon)).
+
+  The provider is built from `SandboxServices` (`src/extension.ts`): the
+  database, the configuration, the master key, and `installId`, the
+  [install's identity](../concepts/machines.md#the-install). Each
+  `RunSandboxes` is given that `installId`, and a `hostId` when the
+  provider has several hosts; without one the host is `local`. It labels
+  its containers with both, and with its `generation` when it has one, and
+  treats a container that carries another value of any of them as another
+  install's or worker's.
+
+  The headers a target returns are sent with every request to it. A
+  provider can supply
   `workspace(machineId)` for asynchronous preparation, file access,
-  profile storage, moves, snapshots and removal. Return an opaque
-  `AgentFiles` for remote homes. Scripts and disk measurements run
-  through the sandbox. A move requires the same host, generation and
-  volume. Only mounted roots participate in legacy layout migration.
+  profile storage, snapshots and removal. Its calls name a home
+  by its instance's id, an `InstanceId`, and the machine is the one the
+  home is stored under, which is not always the one the agent is on.
+  Return an opaque `AgentFiles` for remote homes. Scripts and disk
+  measurements run through the sandbox. An agent changes machine only
+  between two whose workspaces have the same `identity`: host,
+  generation and volume. Only mounted roots participate in legacy layout
+  migration.
   Providers with placement must supply `cleanup.capture` inside the
   deletion transaction and an idempotent `cleanup.destroy` for the
   recorded target. The `machine_cleanup` queue survives deletion and
@@ -272,7 +366,10 @@ operator app.
   app's build to the result, started from its entry point.
 - **Compose.** Its Compose files are overlays on core's
   `docker-compose.yml`. Relative paths in the merged files resolve
-  from core's directory.
+  from core's directory. `SANDBOX_NETWORK` names the Docker network
+  sandboxes run on: a deployment whose firewall rules name `docker0`
+  sets it to `bridge`
+  ([Deployment](deployment.md#the-sandboxes-network)).
 - **Makefile.** Core's `Makefile` runs in whichever root includes
   it. `CORE` is core's path under that root (`.` in core's
   repository). `COMPOSE` is the Compose command that reads that

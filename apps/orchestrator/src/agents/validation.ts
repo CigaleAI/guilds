@@ -19,6 +19,8 @@ import {
 } from "../db/schema/index.js";
 import { isJsonObject, type JsonObject } from "../lib/json.js";
 import { NAME_RE } from "../lib/names.js";
+import { positiveInteger, positiveIntegerUpTo } from "../lib/numbers.js";
+import { SETTING_LIMITS } from "../lib/setting-limits.js";
 import { PROVIDERS, generatesMedia, mediaProviderOf, parseModelId, type MediaKind } from "../llm/providers.js";
 import {
   AGENT_CONFIG_DEFAULTS,
@@ -149,10 +151,7 @@ function requireFiniteNumber(value: unknown, field: string): number {
 }
 
 function requirePositiveInteger(value: unknown, field: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-    throw new AgentValidationError(`${field} must be a positive integer`);
-  }
-  return value;
+  return positiveInteger(typeof value === "number" ? value : Number.NaN, (reason) => new AgentValidationError(`${field} ${reason}`));
 }
 
 function requireBooleanField(value: unknown, field: string): boolean {
@@ -500,11 +499,22 @@ function agentConfigFrom(settings: JsonObject): AgentConfig {
 }
 
 /**
- * An agent's config from a payload (a request's, a recipe role's, or the one an agent stores):
+ * An agent's config from a payload (a request's, a recipe role's, or the one an agent stores),
+ * whatever the size of its numbers, so an agent runs on the config it has:
  * every setting it leaves out takes its default, then each value is checked. An absent payload is
  * empty; a payload that is not an object, has no model, has a key that is not a setting, or has a
  * value a setting does not take is refused with `AgentValidationError`.
  */
 export function validateAgentConfig(payload: unknown): AgentConfig {
   return agentConfigFrom(configPayload(payload));
+}
+
+/** The config to store from a payload: one `validateAgentConfig` takes, each number within its limit. */
+export function validateAgentConfigToStore(payload: unknown): AgentConfig {
+  const config = validateAgentConfig(payload);
+  const refuse = (reason: string) => new AgentValidationError(`max_workspace_mib ${reason}`);
+  return {
+    ...config,
+    max_workspace_mib: positiveIntegerUpTo(SETTING_LIMITS.agentMaxWorkspaceMib, config.max_workspace_mib, refuse),
+  };
 }

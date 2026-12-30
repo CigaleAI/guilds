@@ -1,0 +1,7 @@
+#!/usr/bin/perl
+# Stands in for flock -w <seconds> <fd>: the lock stays with the caller's open file.
+use Fcntl ':flock';
+my ($option, $seconds, $fd) = @ARGV;
+open my $file, '>&=', $fd or die "flock: $fd: $!";
+alarm $seconds;
+flock $file, LOCK_EX or die "flock: $!";

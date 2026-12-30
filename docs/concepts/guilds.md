@@ -345,9 +345,8 @@ It returns the guild. `name`, `about` and `description` are strings,
 
 - 422 for a field of another type, naming it.
 - 422 for an invalid value: `max_agents must be a positive integer`,
-  `keep_tool_result_generations must be a positive integer`,
-  `keep_tool_result_generations must be at most 2147483647` (the
-  largest PostgreSQL `integer`),
+  `max_agents must be at most 2147483647` (the largest PostgreSQL
+  `integer`), and the same two for `keep_tool_result_generations`,
   `visibility must be org or
   private`, `git_author_email must be a single email address`,
   `git_author_email must not use a .invalid domain`, and the name,
@@ -383,10 +382,8 @@ the caller cannot see the guild). 204.
 
 It holds every agent of the guild while it runs. It then:
 
-- for each agent, stops its Chrome and terminal on its machine, and
-  removes its home and its `/run/guilds/<agent id>/` files; the
-  machine's container stays up for the other agents on it
-  ([Machines](machines.md))
+- for each agent, stops its instances, and removes their homes; other
+  agents on their machines keep running ([Machines](machines.md))
 - removes the guild's host notes folder
 - deletes the guild's and its agents' usage counters
 - soft-deletes the guild's own collections with their records

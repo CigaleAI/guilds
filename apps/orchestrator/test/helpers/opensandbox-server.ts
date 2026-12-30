@@ -4,13 +4,12 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { repoRoot } from "../../src/lib/paths.js";
 import { connectionConfig } from "../../src/sandbox/index.js";
 import { openSandboxSdk, type ConnectionConfig } from "../../src/sandbox/sdk.js";
 
-const OPENSANDBOX_COMMIT = "473ff611d93670a149ce6600f27ed194b18cce89";
-const OPENSANDBOX_IMAGE = `guilds-opensandbox-server:${OPENSANDBOX_COMMIT.slice(0, 8)}`;
-const OPENSANDBOX_SOURCE =
-  `https://github.com/opensandbox-group/OpenSandbox.git?ref=${OPENSANDBOX_COMMIT}&subdir=server`;
+export const EXECD_IMAGE = "opensandbox/execd:v1.1.0";
+export const IMAGES_SCRIPT = path.join(repoRoot(import.meta.url), "scripts/images.sh");
 
 export const gated =
   process.env.RUN_OPENSANDBOX_CONTRACT !== "1"
@@ -61,6 +60,11 @@ export function stdoutOf(execution: { logs?: { stdout?: Array<{ text?: string }>
   return (execution?.logs?.stdout ?? []).map((item) => item.text ?? "").join("\n");
 }
 
+/** What a script prints when it runs as root on the engine's host, with its cgroups and processes. */
+export function runOnDockerHost(script: string): string {
+  const options = ["--rm", "--privileged", "--pid", "host", "--cgroupns", "host", "--entrypoint", "sh"];
+  return run("docker", ["run", ...options, EXECD_IMAGE, "-c", script]).stdout.trim();
+}
 
 export type OpenSandboxServer = {
   config: ConnectionConfig;
@@ -72,7 +76,7 @@ export type OpenSandboxServer = {
   stop(): Promise<void>;
 };
 
-/** A throwaway OpenSandbox server at the pinned commit, on a free port, with its own store. */
+/** A throwaway OpenSandbox server from the image the stack runs, on a free port, with its own store. */
 export async function startOpenSandboxServer(): Promise<OpenSandboxServer> {
   const root = mkdtempSync(path.join(tmpdir(), "guilds-opensandbox-"));
   const workspaceRoot = path.join(root, "workspaces");
@@ -95,7 +99,7 @@ level = "INFO"
 
 [runtime]
 type = "docker"
-execd_image = "opensandbox/execd:v1.1.0"
+execd_image = "${EXECD_IMAGE}"
 
 [egress]
 image = "opensandbox/egress:v1.1.7"
@@ -132,9 +136,8 @@ path = "/data/opensandbox.db"
 `.trim() + "\n",
   );
 
-  if (run("docker", ["image", "inspect", OPENSANDBOX_IMAGE], false).status !== 0) {
-    run("docker", ["build", "--tag", OPENSANDBOX_IMAGE, OPENSANDBOX_SOURCE]);
-  }
+  run(IMAGES_SCRIPT, ["opensandbox"]);
+  const image = run(IMAGES_SCRIPT, ["opensandbox-image"]).stdout.trim();
 
   const port = await availablePort();
   const apiKey = "guilds-contract-key";
@@ -158,7 +161,7 @@ path = "/data/opensandbox.db"
     `${dataRoot}:/data`,
     "--volume",
     `${workspaceRoot}:${workspaceRoot}`,
-    OPENSANDBOX_IMAGE,
+    image,
     "--config",
     "/etc/opensandbox/config.toml",
   ]);

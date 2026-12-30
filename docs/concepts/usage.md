@@ -292,14 +292,15 @@ A run whose failure was counted has `usage_failure_counted` in its
 `metadata`, set in the transaction that completes it, so completing it
 again counts nothing. A run whose last error is `generation.cancelled`
 was cancelled and did not fail. `wake.cancelled`, recorded after the
-cap error when a capped run's pending wake-up is cancelled, is passed
-over: the error before it decides.
+cap error when a capped run's pending wake-up is cancelled, and
+`memory.full`, a process stopped for memory, are passed over: the error
+before them decides.
 
 ### HTTP
 
 | Route | Returns |
 | --- | --- |
-| `GET /api/agents/:id/usage` | the agent's totals, `workspace_mib`, `max_workspace_mib`, and its `machine` with its own disk figures |
+| `GET /api/agents/:id/usage` | the agent's totals, `workspace_mib`, `max_workspace_mib`, and `machine`, the one that stores its homes, with its own disk figures |
 | `GET /api/guilds/:id/usage` | the guild's totals and `agents`, each with its totals |
 | `GET /api/usage` | `{ organisation }`: the current organisation's totals, `studio`, `builder`, `archived`, and `guilds` with their `agents`, limited to the guilds the caller can see |
 | `GET /api/usage/daily` | `{ collection_started_at, days }`: 30 UTC dates, oldest first, summed over the guilds of the current organisation the caller can see |

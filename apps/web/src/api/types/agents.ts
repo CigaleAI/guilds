@@ -41,7 +41,10 @@ export type MachineBox = "standard" | "code" | "custom";
 /** A machine as an agent payload names it. */
 export type MachineRef = { id: string; name: string; box: MachineBox };
 
-/** An agent on a machine, with what it runs there. */
+/** What ties an agent to a machine: it is on it, or, on another, has its home or a container left there. */
+export type MachineTie = "placed" | "home" | "container";
+
+/** An agent tied to a machine, with what it runs there. */
 export type MachineAgent = {
   id: string;
   name: string;
@@ -49,29 +52,30 @@ export type MachineAgent = {
   guild_name: string;
   browser: boolean;
   model_source: ModelSource;
-  /** The machine slot of each of its instances on this machine, lowest first. */
-  slots: number[];
+  tie: MachineTie;
+  /** How many instances it has on this machine: none unless its tie is `placed`. */
+  instances: number;
 };
 
-/** `GET /api/orgs/:id/machines`: one of the organisation's machines, its agents, and what they use. */
+/** `GET /api/orgs/:id/machines`: one of the organisation's machines, the agents tied to it, and what they use. */
 export type Machine = MachineRef & {
   cpu: number;
   memory_mib: number;
-  /** The disk cap in MiB, over every agent home on the machine. */
+  /** The disk cap in MiB, over every home the machine stores. */
   max_workspace_mib: number;
-  /** Every agent home on it, measured after a generation; null before one. */
+  /** Every home it stores, as last measured; null before a measure. */
   workspace_mib: number | null;
-  /** The disk its agents' own caps reserve, those in guilds the viewer cannot see included. */
+  /** The disk the homes it stores reserve, each its agent's cap, those in guilds the viewer cannot see included. */
   allocated_workspace_mib: number;
   /** Its planned load: the sum of its agents' minimum CPUs, and of their minimum memory. */
   planned_cpu: number;
   planned_mib: number;
-  /** Its agents in guilds the viewer can see. */
+  /** The agents tied to it in guilds the viewer can see. */
   agents: MachineAgent[];
-  /** How many of its agents sit in guilds the viewer cannot see; the planned load counts them too. */
+  /** How many of them sit in guilds the viewer cannot see; the planned load counts those on it too. */
   hidden_agents: number;
-  /** The slots the hidden agents' instances take. */
-  hidden_slots: number;
+  /** How many instances the hidden agents have on it. */
+  hidden_instances: number;
   /** The harness CLIs its image carries; null before it first started. */
   harnesses: Harness[] | null;
 };
@@ -200,7 +204,7 @@ export type AgentHarness = {
   /** The effort the harness runs its model at; null for the harness's default. */
   harness_effort: HarnessEffort | null;
   harnesses: HarnessCredential[];
-  /** The harness CLIs the agent's machine's image carries; null before the machine first started. */
+  /** The harness CLIs the runtime image carries; null before the machine first started. */
   machine_harnesses: Harness[] | null;
   /**
    * The repositories the agent's generations clone, by name: those it picks and can use, in its
@@ -226,8 +230,10 @@ export type AgentDetail = Agent & {
   /** The untagged group-chat messages it wakes for; empty means its focus stands in. */
   wake_triggers: string;
   config: AgentConfig;
-  /** The agent's home, measured after its last generation; null before one. */
+  /** The agent's homes, as last measured; null before a measure. */
   workspace_mib: number | null;
+  /** The machine that stores its homes, which it may have left for `machine_id`. */
+  home_machine_id: string;
   access: AgentAccess & { secrets: SecretRef[] };
 };
 
@@ -268,11 +274,11 @@ export type AgentUsage = {
   /** `browse` calls, counted apart from model calls. */
   browser_calls: number;
   updated_at: string | null;
-  /** The agent's home, measured after the last generation; null before one. */
+  /** The agent's homes, as last measured; null before a measure. */
   workspace_mib: number | null;
   /** The agent's home cap in MiB. */
   max_workspace_mib: number;
-  /** The agent's machine: every agent home on it against the machine's disk cap. */
+  /** The machine that stores the agent's homes: every home on it against its disk cap. */
   machine: { id: string; name: string; workspace_mib: number | null; max_workspace_mib: number };
 };
 
@@ -310,16 +316,23 @@ export type RfbConnection = {
 export type NovncUi = { rfb?: RfbConnection | null; connected?: boolean };
 
 /** Where an instance stands: only a `ready` one takes work. */
-export type InstanceState = "provisioning" | "ready" | "moving" | "removing";
+export type InstanceState = "provisioning" | "ready" | "removing";
+
+/**
+ * What is known of an instance's container: `running` once confirmed, `unknown` after a start or a
+ * stop that did not go through, until the container is looked at again.
+ */
+export type InstanceRuntimeState = "stopped" | "starting" | "running" | "stopping" | "unknown";
 
 /** When a harness check last found a login in an instance's home, and whose it is. */
 export type InstanceLogin = { seen_at: string | null; account: string | null };
 
-/** One seat an agent works from: its own home, machine slot, and one generation at a time. */
+/** One seat an agent works from: its own home and container, and one generation at a time. */
 export type AgentInstance = {
   id: string;
   ordinal: number;
   state: InstanceState;
+  runtime: InstanceRuntimeState;
   generating: boolean;
   logins: Partial<Record<Harness, InstanceLogin>>;
   workspace_mib: number | null;

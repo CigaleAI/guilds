@@ -64,9 +64,9 @@ test("a routine opens on the instance it is pinned to, and a new one on any", ()
 });
 
 test("a routine may run on any instance, each ready one, or the one it is pinned to", () => {
-  const instances: Array<{ id: string; ordinal: number; state: "ready" | "moving" }> = [
+  const instances: Array<{ id: string; ordinal: number; state: "ready" | "removing" }> = [
     { id: "a_1", ordinal: 1, state: "ready" },
-    { id: "inst_2", ordinal: 2, state: "moving" },
+    { id: "inst_2", ordinal: 2, state: "removing" },
     { id: "inst_3", ordinal: 3, state: "ready" },
   ];
   const values = (pinnedId: string | null) =>

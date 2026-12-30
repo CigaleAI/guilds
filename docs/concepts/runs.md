@@ -163,9 +163,9 @@ orchestrator was down fires on its first tick.
 
 A run that ends on one of those caps cancels its pending wake-up as
 it ends. A wake generation is an ordinary generation: it counts
-toward the run's tool-call and input-token limits, starts the agent's
-machine when it is down, and starts the machine's idle timer again
-when it ends.
+toward the run's tool-call and input-token limits, starts the run's
+instance when it is stopped, and starts its idle timer again when it
+ends.
 
 ### Cancel, interrupt, resume
 
@@ -459,12 +459,11 @@ woken, it fails with `harness.missing` when the snapshot names no
 harness. One whose agent picks a repository it can no longer use
 fails with `coding.repositories_gone`.
 
-At start, the loop cancels the machine's idle timer, ensures the
-machine is up, and checks the disk caps. A home or machine over its
+At start, the loop cancels the instance's idle timer, ensures its
+container runs, and checks the disk caps. A home or machine over its
 cap fails the generation with `workspace.full`
 ([Agent home](agent-home.md#the-disk-cap)). After the generation it
-measures and stores both sizes. When the last generation on the
-machine ends, the idle timer starts again
+measures the home and stores its size, and the idle timer starts again
 ([Machines](machines.md#idle-timer)). A subscription agent's run is
 checked for its harness before its turn: not turned off, installed,
 and credentialed
@@ -544,8 +543,12 @@ under the call id `turn_<generation>_<run id>`
    and Antigravity have no such limit, so `max_turn_minutes` and
    `max_tool_calls` bound their turns. A run whose `metadata.harness_turn` holds a session resumes
    it; a new run starts a new session. The run records
-   `metadata.harness_turn` at the start and again once the CLI reports
-   its session. The generation's grant on the orchestrator's MCP server
+   `metadata.harness_turn` before `start` is asked, with `launching`,
+   again without it once `start` answered, and once the CLI reports
+   its session. A `start` that fails may have started the CLI all the
+   same, as when its answer is lost: the harness gets `stop`, and the
+   container is [retired](machines.md#the-container) unless the CLI was
+   seen to exit, or `start` answered with a refusal and left nothing. The generation's grant on the orchestrator's MCP server
    opens before the start: the CLI is given its URL and token for that
    one call
    ([The MCP server](../tools-and-connectors/tools-in-a-run.md#the-mcp-server)).
@@ -591,9 +594,10 @@ under the call id `turn_<generation>_<run id>`
 
 | Operation | Cause |
 | --- | --- |
-| `harness.start` | `start` failed: "`<Harness>` did not start: `<reason>`" |
+| `harness.start` | `start` failed: "`<Harness>` did not start: `<reason>`"; the harness got `stop`, since it may have started all the same |
 | `harness.failed` | the CLI exited otherwise, or its turn ended in error: "`<Harness>`'s turn failed (`<detail>`)", the detail the most telling of the CLI's error, its stderr's last lines, or its exit code |
-| `harness.lost` | a poll found the turn's state gone, or the CLI exited and its result could not be read |
+| `harness.out_of_memory` | the kernel ended the CLI for memory: "`<Harness>` was stopped for memory: `<whose limit was reached>`" ([Memory](#a-process-stopped-for-memory)) |
+| `harness.lost` | a poll found the turn's state gone, and the container is retired, or the CLI exited and its result could not be read |
 | `harness.unresponsive` | three polls in a row failed; the harness got `stop` |
 | `harness.timed_out` | the turn ran its snapshot's `max_turn_minutes`: "`<Harness>` was stopped after `<minutes>` minutes."; the harness got `stop` |
 | `generation.max_steps` | Claude Code ended its turn at its `max_steps` model calls: "max_steps reached". The run stays open, as a model's run does at the limit |
@@ -612,7 +616,9 @@ A turn cut short by its lost state, its failed polls, or its time adds
 a next generation: a direct or resumed run, unless a wake-up reopened
 it for this generation. A group or schedule run completes and says
 nothing of a next turn. A harness that does not stop adds "It did not
-stop and may still be running; its log is `<path>`." Once `start` has gone, every way out
+stop and may still be running; its log is `<path>`." Its container is
+[retired](machines.md#the-container), and replaced once the generation has
+ended. Once `start` has gone, every way out
 but a clean exit or lost state sends `stop`: a cancel, the time limit,
 three failed polls, a stop the MCP server's calls asked for, or an
 error. `stop` ends every process the turn started, whatever session or
@@ -650,8 +656,9 @@ leaves the reply with no `usage` and `usage_extent: "none"`.
 | Cursor | the `result` event's `usage`: `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens` | the invocation's; input counts the cache's reads and writes | none: its events carry no usage before `result` |
 | Antigravity | the `result` event's `usage`: `input_tokens`, `output_tokens`, `cache_read_tokens` | the conversation's total less what the run's earlier Antigravity replies recorded, as Codex's; input counts the cache's reads | each `agent_response` step's `usage` once the step is done, in the same fields |
 
-`metadata.harness_turn` holds `call_id`, `generation`, `harness`, `session_id`, and
-`log_path`. The turn's raw log stays at `log_path` in the agent's home,
+`metadata.harness_turn` holds `call_id`, `generation`, `harness`, `session_id`,
+`log_path`, and `launching`, true while what came of the CLI's `start` is
+not known. The turn's raw log stays at `log_path` in the agent's home,
 `.runs/<run id>/turn_<generation>_<run id>.harness.jsonl`
 ([Agent home](agent-home.md)). A turn in repositories that changed
 one appends an entry to `metadata.turn_changes`
@@ -842,6 +849,32 @@ history, then consumes new events. When a generation ends, the UI
 reloads the history, even if the stream delivered nothing
 ([Web app](../architecture/web-app.md#state-and-events)).
 
+### A process stopped for memory
+
+At the end of each generation, however it ended, and every minute, the
+orchestrator reads how many processes the kernel ended for memory in the
+instance's container. New ones record `memory.full` on the run whose
+generation the container last ran, during that generation or after it:
+
+| Message | Cause |
+| --- | --- |
+| "a process of this agent was stopped for memory: the instance reached its `<size>` ceiling" | the instance's own ceiling |
+| "a process of this agent was stopped for memory: its machine `<name>` reached its limit (the instance held at most `<size>` of its `<size>`)" | the memory of the machine, which its instances share |
+
+`memory.full` ends no generation and does not say how the run ended: a
+completed run with no other error is **Completed**, and one with another
+is judged by that one. A harness turn whose CLI exited on SIGKILL, or
+without its exit recorded, records `harness.out_of_memory` in place of
+`harness.failed` when the container has a new one, and no `memory.full`
+beside it. When the minute's look noticed it first, the run holds
+`memory.full`, then `harness.failed`.
+
+A process ended in a container this orchestrator process ran no
+generation in, such as one started for the Browser tab, or one that was
+running when the orchestrator restarted, is logged under `memory.full`
+and is on no run. The container is replaced in every case
+([Machines](machines.md#when-memory-runs-out)).
+
 ### Cancellation and restart
 
 Cancellation stops the current model call, tool command, or harness
@@ -856,17 +889,21 @@ On orchestrator startup, unresolved tool calls in active runs get
 those interruption results. Startup does not replay a model call. A
 subscription agent's run with
 a `metadata.harness_turn` has its harness turn ended first: when the
-agent's machine runs, the turn's whole log is read and its CLI gets
+instance's container runs, the turn's whole log is read and its CLI gets
 `stop`, the session its result names replaces the one kept, so the
 run's next generation resumes it, and each call of the harness's own
 tools without a result gets the interrupted result, marked
-`from_harness`. When the turn's call still had its state on the
-machine and no reply of its generation recorded its tokens, an empty
+`from_harness`. When the turn's call still had its state in the
+container and no reply of its generation recorded its tokens, an empty
 reply of that generation records the tokens the log reported: the
 CLI's report of the whole turn when the CLI finished it, else its
 model calls' as `partial`, else `usage_extent: "none"`
-([Harness turns](#harness-turns)). A turn whose machine is not running
-has no log read and records no reply.
+([Harness turns](#harness-turns)). A turn whose instance is stopped
+has no log read and records no reply. When the container runs, or may,
+and the CLI was not seen to stop, or the turn was `launching` and has no
+state there yet, the container is
+[retired](machines.md#the-container): the instance's next generation has
+a new one, on the same home.
 
 An interrupted group or schedule run that the operator has not
 resumed records `generation.interrupted` (`orchestrator restarted`)
@@ -895,7 +932,7 @@ Every failure the loop records appends one entry to `runs.errors`:
 | --- | --- |
 | `at` | when it failed, ISO 8601 |
 | `generation` | the generation number |
-| `operation` | what failed, such as `llm.complete`, `workspace.full`, or a `generation.*` operation above |
+| `operation` | what failed, such as `llm.complete`, `workspace.full`, `memory.full`, or a `generation.*` operation above |
 | `error_type` | the error's class name |
 | `message` | the error message, with known secret values redacted |
 

@@ -72,6 +72,7 @@
     "./registry/tar.js": "./src/registry/tar.ts",
     "./run.js": "./src/run.ts",
     "./sandbox/index.js": "./src/sandbox/index.ts",
+    "./sandbox/runtime.js": "./src/sandbox/runtime.ts",
     "./sandbox/sdk.js": "./src/sandbox/sdk.ts",
     "./sandbox/sweep.js": "./src/sandbox/sweep.ts",
     "./sandbox/workspace.js": "./src/sandbox/workspace.ts",

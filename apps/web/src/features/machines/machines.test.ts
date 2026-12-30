@@ -9,17 +9,21 @@ import {
   canManageMachines,
   chosenMachine,
   customSizeErrors,
+  diskAdvice,
   diskBudget,
   formatMib,
   loadShares,
   machineAgentCount,
+  machineDeleteBlocker,
   machineAgentInstancesLabel,
   machineBoxLabel,
   machineBoxes,
   machineFormErrors,
   machineFormOf,
   machineInputOf,
-  machineSlotCount,
+  machineInstanceCount,
+  machineResizeNote,
+  machineTieLabel,
   newMachineForm,
   overcommit,
   placementBudget,
@@ -41,7 +45,7 @@ function machine(patch: Partial<Machine> = {}): Machine {
     planned_mib: 0,
     agents: [],
     hidden_agents: 0,
-    hidden_slots: 0,
+    hidden_instances: 0,
     harnesses: null,
     ...patch,
   };
@@ -54,7 +58,8 @@ const agent = (id: string, browser: boolean, model_source: ModelSource = "key") 
   guild_name: "guild",
   browser,
   model_source,
-  slots: [0],
+  tie: "placed" as const,
+  instances: 1,
 });
 
 test("an agent's minimum is the largest of its capabilities' minimums, not their sum", () => {
@@ -118,8 +123,8 @@ test("a placement counts an agent with several instances once per instance", () 
     planned_cpu: 4,
     planned_mib: 4 * 2048,
     agents: [
-      { ...agent("a", true), slots: [0, 1] },
-      { ...agent("b", true), slots: [2, 3] },
+      { ...agent("a", true), instances: 2 },
+      { ...agent("b", true), instances: 2 },
     ],
   });
   const edited = placementBudget(host, {
@@ -142,10 +147,10 @@ test("a placement counts an agent with several instances once per instance", () 
   assert.deepEqual(moved.minimum, agentMinimums.browser, "the fit is per instance");
 });
 
-test("an agent's instance count is the slots it takes on its machine, 1 when not placed", () => {
+test("an agent's instance count is those it has on its machine, 1 when not placed", () => {
   const machines = [
     machine({ agents: [agent("b", false)] }),
-    machine({ id: "mach_2", agents: [{ ...agent("a", false), slots: [0, 3, 4] }] }),
+    machine({ id: "mach_2", agents: [{ ...agent("a", false), instances: 3 }] }),
   ];
   assert.equal(agentInstanceCount(machines, "a"), 3);
   assert.equal(agentInstanceCount(machines, "b"), 1);
@@ -172,21 +177,20 @@ test("a machine's agent count includes those of guilds the viewer cannot see", (
   assert.equal(machineAgentCount(machine()), 0);
 });
 
-test("a machine's slots count each instance, hidden agents' slots included", () => {
-  const three = { ...agent("a", false), slots: [0, 2, 5] };
+test("a machine counts each instance, hidden agents' included", () => {
+  const three = { ...agent("a", false), instances: 3 };
   assert.equal(
-    machineSlotCount(
-      machine({ agents: [three, agent("b", false)], hidden_agents: 2, hidden_slots: 3 }),
+    machineInstanceCount(
+      machine({ agents: [three, agent("b", false)], hidden_agents: 2, hidden_instances: 3 }),
     ),
     7,
   );
-  assert.equal(machineSlotCount(machine({ agents: [{ ...agent("c", false), slots: [] }] })), 1);
-  assert.equal(machineSlotCount(machine()), 0);
+  assert.equal(machineInstanceCount(machine()), 0);
 });
 
 test("an agent with several instances on a machine shows their count", () => {
-  assert.equal(machineAgentInstancesLabel({ slots: [0, 2, 5] }), "×3");
-  assert.equal(machineAgentInstancesLabel({ slots: [4] }), null);
+  assert.equal(machineAgentInstancesLabel({ instances: 3 }), "×3");
+  assert.equal(machineAgentInstancesLabel({ instances: 1 }), null);
 });
 
 test("the chosen machine, or the only one", () => {
@@ -283,6 +287,22 @@ test("a machine name and disk cap follow the server's rules", () => {
   assert.equal(machineFormErrors({ ...form, box: "standard" }).box, undefined);
 });
 
+test("the form says when a size is smaller than the machine's, which stops its instances", () => {
+  const code = machine({ box: "code", cpu: 2, memory_mib: 4096 });
+  const form = machineFormOf(code);
+  const custom = { ...form, box: "custom" as const };
+  for (const kept of [form, custom, { ...custom, cpu: "3" }, { ...custom, memory_mib: "8192" }]) {
+    assert.match(machineResizeNote(code, kept), /once it is not generating/);
+  }
+  for (const smaller of [
+    { ...form, box: "standard" as const },
+    { ...custom, cpu: "1", memory_mib: "8192" },
+    { ...custom, cpu: "4", memory_mib: "2048" },
+  ]) {
+    assert.match(machineResizeNote(code, smaller), /stops the machine's running instances, and is refused/);
+  }
+});
+
 test("the body sends a size only for a custom machine", () => {
   const custom = machineInputOf({
     ...newMachineForm,
@@ -353,6 +373,13 @@ test("an agent with several instances reserves its disk cap once per instance ho
   assert.equal(moved.over, true);
 });
 
+test("a new agent is told of other machines, and one with homes only of the machine that stores them", () => {
+  assert.match(diskAdvice(4096, null), /set Max disk to 4 GiB or less, or pick another machine, or raise this machine's/);
+  assert.match(diskAdvice(0, null), /its own cap; pick another machine/);
+  assert.match(diskAdvice(4096, "first"), /set Max disk to 4 GiB or less, or raise the disk cap of first/);
+  assert.doesNotMatch(diskAdvice(0, "first"), /another machine|Max disk/);
+});
+
 test("a new agent's disk cap starts within the machine's unreserved disk when it fits", () => {
   assert.equal(seededDiskMib(machine(), 10240), 10240);
   assert.equal(seededDiskMib(machine({ allocated_workspace_mib: 6144 }), 10240), 4096);
@@ -362,4 +389,35 @@ test("a new agent's disk cap starts within the machine's unreserved disk when it
 
 test("the form offers every box a machine has a label for, standard first", () => {
   assert.deepEqual([...machineBoxes], Object.keys(machineBoxLabel));
+});
+
+test("an agent on another machine is read where it is placed, and named by what it left here", () => {
+  const left = { ...agent("a", false), tie: "home" as const, instances: 0 };
+  const machines = [
+    machine({ agents: [left] }),
+    machine({ id: "mach_2", agents: [{ ...agent("a", false), instances: 3 }] }),
+  ];
+  assert.equal(agentInstanceCount(machines, "a"), 3);
+  assert.equal(machineTieLabel(agent("a", false)), null);
+  assert.equal(machineTieLabel(left), "on another machine, its home here");
+  assert.equal(
+    machineTieLabel({ tie: "container" }),
+    "on another machine, a container still here",
+  );
+});
+
+test("a machine is deleted once no agent is on it and it holds nothing of one, unless it is the last", () => {
+  const left = { ...agent("a", false), tie: "home" as const, instances: 0 };
+  const holds = "default still holds homes or containers of agents on another machine";
+  assert.equal(
+    machineDeleteBlocker(machine({ agents: [agent("a", false)] }), false),
+    "default still has agents; move them first",
+  );
+  assert.equal(machineDeleteBlocker(machine({ agents: [left] }), false), holds);
+  assert.equal(machineDeleteBlocker(machine({ hidden_agents: 1 }), false), holds);
+  assert.equal(
+    machineDeleteBlocker(machine(), true),
+    "The organisation keeps at least one machine",
+  );
+  assert.equal(machineDeleteBlocker(machine(), false), null);
 });
