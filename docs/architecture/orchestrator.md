@@ -1026,6 +1026,12 @@ one whose machines were not read, and startup goes on without it:
 
 - The rest of a pass (the instances that no longer fit, and the look for
   processes ended for memory) asks nothing of that host.
+- No home on it is removed, and no browser profile there is replaced by
+  a copy, until a pass reads the host: a container that names no instance
+  may still mount the homes, and that pass removes it. A removal or a
+  deletion asked for meanwhile is 503 and is finished by a repeat, and a
+  copy of logins is 503. The same holds for a machine whose such
+  container a pass could not remove.
 - At startup, a deletion or a removal that a restart cut off there waits
   for the next startup or a repeat, and a harness turn cut off there is
   ended without its log. The harness may still run, so its container is

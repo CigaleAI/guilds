@@ -517,6 +517,23 @@ test("harness logins, an empty copy, a self copy, and a busy instance are refuse
   assert.deepEqual(readdirSync(profile(third.id)), [], "a failed copy leaves the new home empty");
 });
 
+test("a copy is refused before anything changes while the last pass did not read the host of the homes", async () => {
+  const { agentId, sandboxes, runtimes, lifecycle, profile, seedPrimary } = await setup("remote");
+  seedPrimary();
+  const added = await lifecycle.add(agentId, 2, CAPS);
+  await startBoth(runtimes, agentId, added.id);
+  sandboxes.unreadMachines = [added.home_machine_id];
+  await runtimes.reconcile();
+  sandboxes.unreadMachines = [];
+  const copy = { source: agentId, destination: added.id, browser: true, harnesses: [] };
+  await assert.rejects(lifecycle.copyLogins(agentId, copy), refusal(503, /cannot be read now, and nothing was copied/));
+  assert.deepEqual([sandboxes.destroyed, readdirSync(profile(added.id))], [[], []]);
+
+  await runtimes.reconcile();
+  await lifecycle.copyLogins(agentId, copy);
+  assert.ok(readdirSync(profile(added.id)).includes("Default"));
+});
+
 test("a provider that cannot copy between homes refuses the copy before anything changes", async () => {
   const { agentId, sandboxes, runtimes, lifecycle, profile, seedPrimary } = await setup("without copy");
   seedPrimary();

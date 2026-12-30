@@ -494,12 +494,17 @@ export class AgentMachines {
   /**
    * Replaces the destination instance's browser profile with a copy of the source's, both
    * instances stopped first. Refused before anything changes on a provider that cannot copy
-   * between homes; a failed copy leaves the destination's profile as it was.
+   * between homes, and while the last reconciliation did not read the host of the homes, where a
+   * container that serves the whole machine may still mount them; a failed copy leaves the
+   * destination's profile as it was.
    */
   async copyBrowserProfile(agent: AgentRow, source: StoredHome, destination: StoredHome): Promise<void> {
     const workspace = await this.workspace(destination.home_machine_id);
     if (!workspace.copyBetween) {
       throw new RunRequestError(409, "this machine's provider cannot copy logins between instances");
+    }
+    if ([source, destination].some((home) => this.runtimes.isUnread(home.home_machine_id))) {
+      throw new RunRequestError(503, "the host of these instances cannot be read now, and nothing was copied; try again");
     }
     for (const { id: instanceId } of [source, destination]) {
       const failure = await this.runtimes.stop({ ...agentSeat(agent), instanceId });

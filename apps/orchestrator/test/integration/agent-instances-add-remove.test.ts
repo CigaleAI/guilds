@@ -225,6 +225,26 @@ for (const remote of [false, true]) {
     assert.equal(await getInstance(database.pool, agentId, removing.id), null);
   });
 
+  test(`a removal keeps a home on a host the last pass did not read, where a container may still mount it, on ${where}`, async () => {
+    const { agentId, lifecycle, home, sandboxes, runtimes } = await setup(remote);
+    const removed = await lifecycle.add(agentId, 2, CAPS);
+    writeFileSync(path.join(home(removed.id), "kept.txt"), "x");
+    sandboxes.unreadMachines = [removed.home_machine_id];
+    await runtimes.reconcile();
+    // The host answers again, with a container that serves the whole machine no pass has removed yet.
+    sandboxes.unreadMachines = [];
+    sandboxes.leave(null, { machineId: removed.home_machine_id, installId: null });
+    await assert.rejects(lifecycle.remove(agentId, removed.id), refusal(503, /could not finish removing the instance \(home removal failed\)/));
+    assert.equal((await getInstance(database.pool, agentId, removed.id))?.state, "removing");
+    assert.ok(existsSync(path.join(home(removed.id), "kept.txt")));
+
+    await runtimes.reconcile();
+    assert.deepEqual(sandboxes.containers, []);
+    await lifecycle.remove(agentId, removed.id);
+    assert.equal(await getInstance(database.pool, agentId, removed.id), null);
+    assert.equal(existsSync(home(removed.id)), false);
+  });
+
   test(`a removal whose container does not stop keeps its home and its row removing until a boot stops it, on ${where}`, async () => {
     const { agentId, lifecycle, home, sandboxes, start } = await setup(remote);
     const sibling = await lifecycle.add(agentId, 2, CAPS);

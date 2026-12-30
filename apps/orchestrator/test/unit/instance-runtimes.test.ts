@@ -210,6 +210,21 @@ test("a container that names no install is removed when its machine is this inst
   assert.deepEqual(engine.containers.map((item) => item.id), ["sbx_theirs", "a_theirs"]);
 });
 
+test("a machine whose own container is not removed counts as not read until a pass removes it", async (t) => {
+  const sandboxes = new FakeSandboxes();
+  sandboxes.leave(null, { machineId: "mach_1" });
+  const { runtimes } = runtimesOn(sandboxes);
+  const removal = t.mock.method(sandboxes, "removeContainer", async () => {
+    throw new SandboxError("host unreachable");
+  });
+  await assert.rejects(runtimes.reconcile(), /host unreachable/);
+  assert.equal(runtimes.isUnread("mach_1"), true);
+
+  removal.mock.restore();
+  await runtimes.reconcile();
+  assert.deepEqual([runtimes.isUnread("mach_1"), sandboxes.containers], [false, []]);
+});
+
 test("an instance on a host that was not read keeps its row, whatever its state", async () => {
   const sandboxes = new FakeSandboxes();
   sandboxes.unreadMachines = ["mach_1"];

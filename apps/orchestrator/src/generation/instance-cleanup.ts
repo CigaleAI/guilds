@@ -1,15 +1,17 @@
 /**
  * Stopping an agent's instances and removing their homes. A home is removed only once its
- * instance's container is gone.
+ * instance's container is gone, and once a reconciliation read the host that stores it: a container
+ * that serves the whole machine mounts every home there, and reading the host is what removes it.
  */
 import type { AgentRow } from "../db/agents.js";
 import type { OperationFailure } from "./errors.js";
 import type { AgentMachines, InstanceHome } from "./machines.js";
 import type { InstanceRuntimes } from "./runtimes.js";
+import { SandboxError } from "../sandbox/sdk.js";
 
 /** What instance cleanup is run with. */
 export type InstanceCleanupServices = {
-  runtimes: Pick<InstanceRuntimes, "stop">;
+  runtimes: Pick<InstanceRuntimes, "stop" | "isUnread">;
   machines: Pick<AgentMachines, "workspace" | "instanceHomes" | "closeConnections">;
 };
 
@@ -66,9 +68,15 @@ export class InstanceCleanup {
     return failure ?? this.removeHome(home);
   }
 
-  /** Removes one instance's home; returns the failure of a removal that did not go through. */
+  /**
+   * Removes one instance's home; returns the failure of a removal that did not go through. A home
+   * on a host the last reconciliation did not read stays.
+   */
   private async removeHome({ agentId, instanceId, homeMachineId }: InstanceHome): Promise<OperationFailure | null> {
     try {
+      if (this.services.runtimes.isUnread(homeMachineId)) {
+        throw new SandboxError("the host of the home was not read, and a container may still mount the home");
+      }
       await (await this.services.machines.workspace(homeMachineId)).remove(instanceId);
       return null;
     } catch (error) {

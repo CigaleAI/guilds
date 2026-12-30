@@ -104,8 +104,8 @@ export class InstanceRuntimes {
   private readonly generations: InstanceRuntimesServices["generations"];
   private readonly homes: InstanceRuntimesServices["homes"];
   private readonly locks = new KeyedLock();
-  /** The machines whose host the last reconciliation could not read. */
-  private unreadMachines: ReadonlySet<string> = new Set();
+  /** The machines whose host the last reconciliation could not read, or left a container that serves the whole machine on. */
+  private unreadMachines = new Set<string>();
 
   constructor(
     services: InstanceRuntimesServices,
@@ -289,7 +289,11 @@ export class InstanceRuntimes {
     logOperationFailure(await this.stopOutdated(instanceId));
   }
 
-  /** Whether the last reconciliation could not read the machine's host: what follows a reconciliation asks nothing of it. */
+  /**
+   * Whether the last reconciliation could not read the machine's host, or could not remove a
+   * container that serves the whole machine: what follows a reconciliation asks nothing of the host,
+   * and neither removes nor replaces a home there.
+   */
   isUnread(machineId: string): boolean {
     return this.unreadMachines.has(machineId);
   }
@@ -374,7 +378,7 @@ export class InstanceRuntimes {
     const rows = await this.db.listRuntimes();
     const containers = await this.listOwn();
     for (const container of containers.filter((item) => item.instanceId === null)) {
-      await this.sandboxes.removeContainer(container);
+      await this.removeMachineContainer(container);
     }
     const recorded = new Map<string, RuntimeRow>(rows.map((row) => [row.instance_id, row]));
     const named = containers.flatMap((container) => container.instanceId ?? []);
@@ -386,6 +390,16 @@ export class InstanceRuntimes {
       }
     }
     await this.armRunning();
+  }
+
+  /** Removes a container that serves a whole machine. One that stays leaves its machine as not read: it mounts the homes there. */
+  private async removeMachineContainer(container: RuntimeContainer): Promise<void> {
+    try {
+      await this.sandboxes.removeContainer(container);
+    } catch (error) {
+      this.unreadMachines.add(container.machineId);
+      throw error;
+    }
   }
 
   /** Whether a row and the containers listed for its instance differ, its machine's host having been read. */
