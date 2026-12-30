@@ -190,19 +190,30 @@ async function assertMeetsAgents(db: Queryable, machineId: string, machine: Mach
 }
 
 /**
- * Refuses a machine whose pool may not be empty: it was not emptied, `heldAgents` being null, or an
- * agent that is not among those whose starts are held since came to run in it. The caller has the
- * machine locked, which keeps any other agent from being placed on it.
+ * Refuses a machine whose emptied pool may hold a container again: an agent that is not among those
+ * whose starts are held since came to run in it. The caller has the machine locked, which keeps any
+ * other agent from being placed on it.
  */
 async function assertPoolEmptied(
   client: Queryable,
   machine: MachineRow,
-  heldAgents: ReadonlySet<string> | null,
+  heldAgents: ReadonlySet<string>,
 ): Promise<void> {
   const instances = await listMachineInstances(client, machine.id, []);
-  if (heldAgents === null || instances.some((instance) => !heldAgents.has(instance.agent_id))) {
+  if (instances.some((instance) => !heldAgents.has(instance.agent_id))) {
     throw new MachineChangedError(machine.name);
   }
+}
+
+/** Whether two reads of a machine hold the same name, tier, size, and disk cap: all that a change writes. */
+function hasSameSettings(one: MachineRow, other: MachineRow): boolean {
+  return (
+    one.name === other.name &&
+    one.box === other.box &&
+    one.cpu === other.cpu &&
+    one.memory_mib === other.memory_mib &&
+    one.max_workspace_mib === other.max_workspace_mib
+  );
 }
 
 /** A machine before and after a change. */
@@ -235,19 +246,26 @@ async function updateLockedMachine(
 }
 
 /**
- * Writes a machine as `updateLockedMachine` does. A smaller size is refused too unless the machine's
- * pool was emptied and the starts of `heldAgents`, every agent that can start in it, wait. Null when
- * there is no such machine.
+ * Writes a machine as `updateLockedMachine` does, when it is still as `read`: the change was made from
+ * that read, so one saved since is not written over, and the write is refused. With `heldAgents`,
+ * the agents whose starts wait since the machine's pool was emptied for a smaller size, it is refused
+ * too when another agent came to run there. Null when there is no such machine.
  */
 async function writeMachine(
   services: MachineServices,
-  key: MachineKey,
+  read: MachineRow,
   machine: MachineInput,
   heldAgents: ReadonlySet<string> | null,
 ): Promise<MachineChange | null> {
   return withTransaction(services.db, async (client) => {
-    const change = await updateLockedMachine(client, services, key, machine);
-    if (change !== null && services.containers !== null && isMadeSmaller(change.before, change.after)) {
+    const change = await updateLockedMachine(client, services, { org_id: read.org_id, id: read.id }, machine);
+    if (change === null) {
+      return null;
+    }
+    if (!hasSameSettings(read, change.before)) {
+      throw new MachineChangedError(read.name);
+    }
+    if (heldAgents !== null) {
       await assertPoolEmptied(client, change.before, heldAgents);
     }
     return change;
@@ -255,10 +273,10 @@ async function writeMachine(
 }
 
 /**
- * Resizes a machine. A smaller size is written once its pool is empty, with every start in it
- * waiting, so the pool allows no more than the size from then on; it is refused while an instance
- * works there. The write is tried before anything stops, so one that is refused whatever the pool
- * holds stops nothing. Null when there is no such machine.
+ * Changes a machine as it was when `current` was read. A smaller size is written once its pool is
+ * empty, with every start in it waiting, so the pool allows no more than the size from then on; it
+ * is refused while an instance works there. The write is tried before anything stops, so one that is
+ * refused whatever the pool holds stops nothing. Null when there is no such machine.
  */
 async function resizeMachine(
   services: MachineServices,
@@ -266,14 +284,14 @@ async function resizeMachine(
   machine: MachineInput,
 ): Promise<MachineChange | null> {
   const { db, containers } = services;
-  const key = { org_id: current.org_id, id: current.id };
   if (containers === null || !isMadeSmaller(current, machine)) {
-    return writeMachine(services, key, machine, null);
+    return writeMachine(services, current, machine, null);
   }
+  const key = { org_id: current.org_id, id: current.id };
   if ((await tryInTransaction(db, (client) => updateLockedMachine(client, services, key, machine))) === null) {
     return null;
   }
-  return containers.withEmptyPool(current, (heldAgents) => writeMachine(services, key, machine, heldAgents));
+  return containers.withEmptyPool(current, (heldAgents) => writeMachine(services, current, machine, heldAgents));
 }
 
 /**

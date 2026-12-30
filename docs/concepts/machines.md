@@ -389,10 +389,12 @@ holds the homes of the instances made while their agent was on it
 - Deleting a machine removes its directory.
 - Changing a machine's tier or size to below the minimum of an agent
   on it is 409.
+- A change of a machine is 409 when another change of it was saved
+  since the request read the machine. Nothing is written.
 - Giving a machine fewer CPUs or less memory is 409 while an instance on
   it, or with a container in its pool, generates; the message says how
-  many do. It is 409 too when an agent is placed on the machine, or
-  another resize of it is saved, meanwhile. It is 503 when a container
+  many do. It is 409 too when an agent is placed on the machine
+  meanwhile. It is 503 when a container
   there does not stop, or its host cannot be read. The machine keeps its
   size. These alone can leave its idle instances stopped: a change refused
   for its name, its size or its placement stops none, unless what refuses
@@ -622,14 +624,18 @@ saved only with the machine's pool empty (`MachinePools`,
 The size is written when each container is confirmed gone and the change
 is still accepted. Once instances stop, it is refused only when a
 container does not stop, the machine's host cannot be read, or something
-changed meanwhile: an agent came to the machine, another resize was saved,
-or one of the checks of the first step no longer holds. The machine then
+changed meanwhile: an agent came to the machine, another change of the
+machine was saved, or one of the checks of the first step no longer holds. The machine then
 keeps its size, and the instances already stopped start again with their
 next work.
 
 So once a change of size returns, no container in the pool was created
 under more than the machine's size, and no generation is cut short by the
-change. An emptied pool can keep its larger limits until the next
+change. One create escapes this: one whose answer was lost while the
+server still worked on it, and which the server ends after the smaller
+size is written. It gives the pool the larger limits again, which stay
+until the next container is created there
+([Instances' containers](../architecture/orchestrator.md#instances-containers)). An emptied pool can keep its larger limits until the next
 container, which nothing uses: a limit reserves no CPU or memory, and the
 next create lowers it first.
 

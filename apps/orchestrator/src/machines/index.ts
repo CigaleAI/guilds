@@ -94,10 +94,10 @@ export class MachineBusyError extends MachineError {
   }
 }
 
-/** What a machine runs, or its size, changed while it was being resized, so its size was not written. */
+/** What a machine runs, or one of its settings, changed while a change of it was being saved, so that change was not written. */
 export class MachineChangedError extends MachineError {
   constructor(machineName: string) {
-    super(409, `${machineName} changed while it was being resized, and keeps its size; try again`);
+    super(409, `${machineName} changed while this change was being saved, and the change was not written; try again`);
     this.name = "MachineChangedError";
   }
 }

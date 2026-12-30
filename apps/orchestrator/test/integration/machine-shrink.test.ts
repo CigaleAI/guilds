@@ -311,8 +311,25 @@ test("an agent placed on the machine while its instances stop leaves it at its s
   gate.resolve();
   const refused = await resizing;
   assert.equal(refused.statusCode, 409, refused.body);
-  assert.match(refused.json().detail, /machine-\d+ changed while it was being resized, and keeps its size; try again/);
+  assert.match(refused.json().detail, /^machine-\d+ changed while this change was being saved, and the change was not written; try again$/);
   assert.deepEqual(await sizeOf(machineId), { cpu: 4, memory_mib: 8192 });
+});
+
+test("a change saved while the instances stop is kept, and the smaller size is refused", async () => {
+  const gate = deferred<void>();
+  engine.killGate = gate.promise;
+  const resizing = resize(SMALL);
+  await until("a kill of the idle instance", () => engine.killing.includes(agentId));
+  const saved = await resize({ name: `renamed-${machines}`, max_workspace_mib: 20480 });
+  assert.equal(saved.statusCode, 200, saved.body);
+  gate.resolve();
+  const refused = await resizing;
+  assert.equal(refused.statusCode, 409, refused.body);
+  assert.match(refused.json().detail, /^machine-\d+ changed while this change was being saved, and the change was not written; try again$/);
+  const { rows } = await database.pool.query("SELECT name, max_workspace_mib::int AS disk FROM machines WHERE id = $1", [machineId]);
+  assert.deepEqual(rows, [{ name: `renamed-${machines}`, disk: 20480 }]);
+  assert.deepEqual(await sizeOf(machineId), { cpu: 4, memory_mib: 8192 });
+  assert.equal((await resize(SMALL)).statusCode, 200);
 });
 
 test("a size that is smaller only than the one another resize has just written is refused", async () => {
@@ -333,7 +350,7 @@ test("a size that is smaller only than the one another resize has just written i
     await other.query("COMMIT");
     const refused = await resizing;
     assert.equal(refused.statusCode, 409, refused.body);
-    assert.match(refused.json().detail, /changed while it was being resized/);
+    assert.match(refused.json().detail, /changed while this change was being saved/);
   } finally {
     other.release();
   }
