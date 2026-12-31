@@ -195,6 +195,18 @@ export async function listPendingGroupAgents(
   return result.rows;
 }
 
+/** How far a member has seen its guild's chat. */
+export type GroupCursorRow = Pick<InferSelectModel<typeof agents>, "id" | "group_chat_delivered_through">;
+
+/** Every member of the guild with how far it has seen the chat, an agent a blocking issue disables included. */
+export async function listGroupCursors(pool: Queryable, guildId: string): Promise<GroupCursorRow[]> {
+  const result = await pool.query<GroupCursorRow>(
+    `SELECT id, group_chat_delivered_through FROM agents WHERE guild_id = $1`,
+    [guildId],
+  );
+  return result.rows;
+}
+
 export async function advanceGroupCursor(
   pool: Queryable,
   agentId: string,

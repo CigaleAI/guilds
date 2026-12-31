@@ -221,7 +221,7 @@ The run's system row metadata records `task_source`
 ```text
 0  system   composed prompt (<guidelines>, <task>, <state>, <memory>)
 1  user     the operator's message, if any (direct)
-            Group Chat info: { latestMessage, youWereTagged, replyTo? } (group)
+            Group Chat info: { addressedMessages, replyParents, latestMessage, youWereTagged } (group)
             Schedule wake-up: { id, cron or window, instruction, previous_run_at } (schedule)
 ```
 
@@ -346,8 +346,9 @@ this order:
    agent, asking another agent for help or a question, and talking
    with an operator. Work products stay in their canonical artifact.
    Check each delivery against the Task. Tag an agent, an operator,
-   or `@user`. The Group Chat info message
-   ([Group chat](group-chat.md)).
+   or `@user`. The Group Chat info message: evaluate each addressed
+   message on its own, and read the message it replies to
+   ([Group chat](group-chat.md#delivery)).
 4. Scripts, when offered ([Scripts](scripts.md)): a script is the
    only way to run code. A subscription agent, which has no
    scripting, gets none of it.

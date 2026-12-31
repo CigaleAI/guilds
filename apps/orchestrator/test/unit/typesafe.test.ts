@@ -573,10 +573,10 @@ test("classifyGroupRecipients includes surrounding rows around reply_to_seq outs
   );
 });
 
-test("selectGroupHistory pulls old reply window into candidates, keeps target, and ranks neighbours via Jev", async () => {
+test("selectGroupHistory ranks only the context a group run's input does not carry, around the parent of what it must consider", async () => {
   const rows = Array.from({ length: 50 }, (_, index) =>
-    index + 1 === 50
-      ? { ...chatRow(50, "can you revisit this?"), reply_to_seq: 5 }
+    index + 1 === 49
+      ? { ...chatRow(49, "can you revisit this?"), reply_to_seq: 5 }
       : chatRow(index + 1, `m${index + 1}`),
   );
   const selected = await selectGroupHistory(
@@ -584,18 +584,53 @@ test("selectGroupHistory pulls old reply window into candidates, keeps target, a
       rows,
       agentName: "writer",
       agentFocus: "notes",
-      deliveredThrough: 49,
+      addressedSeqs: [49],
     },
     createTypeSafeClient({
       evaluate: async ({ state, questions }) => {
-        const typed = state as { messages: Array<{ seq: number }> };
+        const typed = state as { latest: { seq: number }; messages: Array<{ seq: number }> };
+        // The message to act on is the one the run must consider, not the chat's latest row.
+        assert.equal(typed.latest.seq, 49);
+        // The addressed row, its parent and the latest row come with the run's opening message.
         assert.deepEqual(
           typed.messages.slice(0, 5).map((row) => row.seq),
-          [3, 4, 5, 6, 7],
+          [3, 4, 6, 7, 9],
         );
+        assert.equal(typed.messages.some((row) => [5, 49, 50].includes(row.seq)), false);
+        for (const supplied of ["keep_5", "keep_49", "keep_50"]) {
+          assert.ok(!(supplied in questions), `${supplied} is not ranked`);
+        }
+        assert.ok("keep_4" in questions, "neighbour before the parent is scored by Jev");
+        assert.ok("keep_6" in questions, "neighbour after the parent is scored by Jev");
+        return {
+          model: "jev-1.13.0",
+          answers: noulAnswers({
+            ...Object.fromEntries(Object.keys(questions).map((id) => [id, 0.1])),
+            keep_4: 0.95,
+            keep_6: 0.92,
+          }),
+        };
+      },
+    }),
+  );
+  assert.deepEqual(
+    selected.rows.map((row) => Number(row.seq)),
+    [4, 6, 41, 42, 43, 44, 45, 46, 47, 48],
+  );
+});
+
+test("selectGroupHistory keeps the reply target and latest row of a run no message was addressed to", async () => {
+  const rows = Array.from({ length: 50 }, (_, index) =>
+    index + 1 === 50
+      ? { ...chatRow(50, "can you revisit this?"), reply_to_seq: 5 }
+      : chatRow(index + 1, `m${index + 1}`),
+  );
+  const selected = await selectGroupHistory(
+    { rows, agentName: "writer", agentFocus: "notes" },
+    createTypeSafeClient({
+      evaluate: async ({ questions }) => {
         assert.ok(!("keep_5" in questions), "reply target is always kept without asking Jev");
-        assert.ok("keep_4" in questions, "neighbour before reply target is scored by Jev");
-        assert.ok("keep_6" in questions, "neighbour after reply target is scored by Jev");
+        assert.ok(!("keep_50" in questions), "the latest row is always kept without asking Jev");
         return {
           model: "jev-1.13.0",
           answers: noulAnswers({
@@ -678,16 +713,19 @@ test("replayRecipients re-runs the Choice for one message and reports the verdic
   assert.match(text, /tag rules alone would wake: manager, trader/);
   assert.match(text, /with this decision, wakes: \(nobody\)/);
 
-  // An agent's own post never offers the author; a lower gate flips the verdict.
+  // A higher gate flips the verdict: an unsure Choice reaches every member.
+  const unsure = await replayRecipients({ rows, members }, { client, confidenceMin: 0.9 });
+  assert.equal(unsure.decision.source, "low_confidence");
+  assert.deepEqual(unsure.would_wake, ["manager", "trader"]);
+
+  // An agent's post that tags no peer wakes nobody, and is put to no Choice.
   seen.length = 0;
-  const agentPost = await replayRecipients(
-    { rows, members },
-    { client, confidenceMin: 0.9 },
-    { seq: 2 },
-  );
-  assert.deepEqual(seen, [["none", "manager"]]);
-  assert.equal(agentPost.decision.source, "low_confidence");
+  const agentPost = await replayRecipients({ rows, members }, { client }, { seq: 2 });
+  assert.deepEqual(seen, []);
+  assert.equal(agentPost.decision.source, "tags");
+  assert.deepEqual(agentPost.offered, []);
   assert.deepEqual(agentPost.rule_names, []);
+  assert.deepEqual(agentPost.would_wake, []);
 
   // A hypothetical message is evaluated as a new user post after seq.
   const hypothetical = await replayRecipients(
@@ -697,6 +735,15 @@ test("replayRecipients re-runs the Choice for one message and reports the verdic
   );
   assert.equal(hypothetical.seq, 4);
   assert.equal(hypothetical.content, "@manager hi");
+
+  // A post that tags an agent selects it without a Choice.
+  seen.length = 0;
+  const tagged = await replayRecipients(
+    { rows: [...rows, { ...chatRow(4, "@manager hi"), tagged_names: ["manager"], tagged_agent_ids: ["a_manager"] }], members },
+    { client },
+  );
+  assert.deepEqual(seen, []);
+  assert.deepEqual(tagged.would_wake, ["manager"]);
 });
 
 // The recipient wording must state the criterion (what the message asks) and

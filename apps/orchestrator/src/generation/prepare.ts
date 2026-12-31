@@ -160,6 +160,9 @@ function isDir(value: string): boolean {
   return Boolean(value) && existsSync(value) && statSync(value).isDirectory();
 }
 
+/** What a group run is prepared from: the snapshot it sees, and the seqs of the messages it must consider. */
+export type GroupRunInput = { throughSeq: number; addressedSeqs: number[] };
+
 /**
  * Prepares runs: an agent's config and access checked, its prompts read, and the system prompt
  * composed with the guild's state as the run starts from it.
@@ -176,14 +179,10 @@ export class RunPreparation {
 
   /**
    * A run of the agent about to be created, on `instanceId` (its primary by default). A group
-   * run sees the chat through `throughSeq`; any other run sees all of it.
+   * run sees the chat through `group.throughSeq`, and its history leaves out what its opening
+   * message carries; any other run sees all of the chat.
    */
-  async prepare(
-    agentId: string,
-    throughSeq: number | null,
-    deliveredThrough?: number,
-    instanceId?: string,
-  ): Promise<PreparedRun> {
+  async prepare(agentId: string, group: GroupRunInput | null, instanceId?: string): Promise<PreparedRun> {
     const { db, scripts, groupRouter } = this.services;
     const agent = await this.services.generations.runnableAgent(agentId, instanceId);
     const { config, access } = await this.agentAccess(agent);
@@ -194,13 +193,14 @@ export class RunPreparation {
     const repositories = config.repositories.length ? (await loadAgentRepositories(db, agent)).repositories : [];
     const caps = promptCapabilities(config, offer, repositories);
     const standing = standingForCapabilities(rawStanding, caps);
+    const { throughSeq, ...addressed } = group ?? { throughSeq: null };
     const historyRows = await db.listGroupMessages(agent.guild_id, { throughSeq });
     const router = await groupRouter.forOrg?.(agent.org_id ?? "") ?? groupRouter;
     const history = await router.history({
       rows: historyRows,
       agentName: agent.name,
       agentFocus: agent.focus,
-      ...(deliveredThrough !== undefined ? { deliveredThrough } : {}),
+      ...addressed,
     });
     await this.prepareHome(agent);
     const state = this.runState(agent, {

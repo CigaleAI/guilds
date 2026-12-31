@@ -132,7 +132,7 @@ test("a delivery to an agent a blocking issue disabled meanwhile is put off, not
   db.blockingIssue = { id: "iss_1", summary: "Gmail login revoked" };
 
   await assert.rejects(
-    () => loop.runs.deliverGroupRun({ agentId: "a_1", throughSeq: 0, deliveredThrough: 0, recipients: null }),
+    () => loop.runs.deliverGroupRun({ agentId: "a_1", throughSeq: 0, addressed: [], recipients: null }),
     (error: unknown) => error instanceof DeliveryDisabledError && /Gmail login revoked/.test(error.message),
   );
   await assert.rejects(

@@ -259,8 +259,17 @@ export type HistoryRouting = {
   usage?: TypeSafeUsage;
 };
 
-/** The TypeSafe decisions a run was created from. */
-export type RunTypesafe = { history?: HistoryRouting; recipients?: RecipientRouting };
+/** How one public message's recipients were chosen: where it sits, the members it selected, and the routing that chose them. */
+export type MessageRouting = RecipientRouting & { seq: number; recipient_ids: string[] };
+
+/** The routing of the messages a group run was addressed with, and the one of them the run is linked to. */
+export type RunRecipientRouting = { wake_seq: number | null; decisions: MessageRouting[] };
+
+/**
+ * The TypeSafe decisions a run was created from. `recipients` is one decision on a run stored
+ * before routing was decided for each message.
+ */
+export type RunTypesafe = { history?: HistoryRouting; recipients?: RunRecipientRouting | RecipientRouting };
 
 /**
  * `runs.metadata`: what the run's writers record about it. Each key is set by the part of the

@@ -52,12 +52,13 @@ export function recentGroupRows<R>(rows: readonly R[], limit = CONTEXT_HISTORY_L
 }
 
 /**
- * The sequence numbers of messages that unseen rows reply to, newest reply first; when
- * `deliveredThrough` is omitted, checks only the latest row.
+ * The sequence numbers of the messages the addressed rows reply to, newest reply first; without
+ * `addressedSeqs`, those of the latest row.
  */
-export function replyTargetSeqs(rows: readonly SequencedReplyRow[], deliveredThrough?: number): number[] {
+export function replyTargetSeqs(rows: readonly SequencedReplyRow[], addressedSeqs?: readonly number[]): number[] {
+  const addressed = new Set(addressedSeqs);
   const active =
-    deliveredThrough === undefined ? rows.slice(-1) : rows.filter((row) => Number(row.seq) > deliveredThrough);
+    addressedSeqs === undefined ? rows.slice(-1) : rows.filter((row) => addressed.has(Number(row.seq)));
   const seen = new Set<number>();
   const targets: number[] = [];
   for (let index = active.length - 1; index >= 0; index -= 1) {
@@ -69,6 +70,42 @@ export function replyTargetSeqs(rows: readonly SequencedReplyRow[], deliveredThr
     }
   }
   return targets;
+}
+
+/** The rows a group run's input carries in full: the messages it must consider, and the messages those reply to. */
+export type RequiredInput<R> = { addressed: R[]; parents: R[] };
+
+/**
+ * The rows at `addressedSeqs`, and the rows they reply to that are not among them, each once in
+ * sequence order. A reply target no longer in `rows` is left out.
+ */
+export function requiredInput<R extends SequencedReplyRow>(
+  rows: readonly R[],
+  addressedSeqs: readonly number[],
+): RequiredInput<R> {
+  const addressed = new Set(addressedSeqs);
+  const targets = new Set(replyTargetSeqs(rows, addressedSeqs));
+  return {
+    addressed: rows.filter((row) => addressed.has(Number(row.seq))),
+    parents: rows.filter((row) => targets.has(Number(row.seq)) && !addressed.has(Number(row.seq))),
+  };
+}
+
+/**
+ * The rows history may show: every row without `addressedSeqs`; with it, the rows whose text the
+ * run's input does not already carry, which are the addressed rows, the rows they reply to, and
+ * the latest row.
+ */
+function optionalRows<R extends SequencedReplyRow>(rows: readonly R[], addressedSeqs?: readonly number[]): R[] {
+  if (addressedSeqs === undefined) {
+    return [...rows];
+  }
+  const supplied = new Set([...addressedSeqs, ...replyTargetSeqs(rows, addressedSeqs)]);
+  const latest = rows.at(-1);
+  if (latest !== undefined) {
+    supplied.add(Number(latest.seq));
+  }
+  return rows.filter((row) => !supplied.has(Number(row.seq)));
 }
 
 /** The message at `targetSeq` together with up to `radius` messages before and after it. */
@@ -86,9 +123,9 @@ export function surroundingRows<R extends Pick<GroupMessageRow, "seq">>(
   return rows.slice(start, end);
 }
 
-function replyContextSeqs(rows: readonly SequencedReplyRow[], deliveredThrough?: number): Set<number> {
+function replyContextSeqs(rows: readonly SequencedReplyRow[], addressedSeqs?: readonly number[]): Set<number> {
   const kept = new Set<number>();
-  for (const targetSeq of replyTargetSeqs(rows, deliveredThrough)) {
+  for (const targetSeq of replyTargetSeqs(rows, addressedSeqs)) {
     for (const row of surroundingRows(rows, targetSeq)) {
       kept.add(Number(row.seq));
     }
@@ -97,41 +134,45 @@ function replyContextSeqs(rows: readonly SequencedReplyRow[], deliveredThrough?:
 }
 
 /**
- * The candidate rows for history selection: the `±2` window around each active reply target
- * merged in sequence order with the last `HISTORY_CANDIDATE_LIMIT` rows.
+ * The candidate rows for history selection, of the rows history may show: the `±2` window around
+ * each active reply target merged in sequence order with the last `HISTORY_CANDIDATE_LIMIT` rows.
  */
 export function historyCandidateRows<R extends SequencedReplyRow>(
   rows: readonly R[],
-  deliveredThrough?: number,
+  addressedSeqs?: readonly number[],
 ): R[] {
-  const kept = replyContextSeqs(rows, deliveredThrough);
-  for (const row of recentGroupRows(rows, HISTORY_CANDIDATE_LIMIT)) {
+  const optional = optionalRows(rows, addressedSeqs);
+  const kept = replyContextSeqs(rows, addressedSeqs);
+  for (const row of recentGroupRows(optional, HISTORY_CANDIDATE_LIMIT)) {
     kept.add(Number(row.seq));
   }
-  return rows.filter((row) => kept.has(Number(row.seq)));
+  return optional.filter((row) => kept.has(Number(row.seq)));
 }
 
 /**
- * The history rows kept without Jev: the latest row, the `±2` window around active reply targets,
- * and the newest remaining rows up to `limit`, in sequence order.
+ * The history rows kept without Jev, of the rows history may show: the latest row, the `±2`
+ * window around active reply targets, and the newest remaining rows up to `limit`, in sequence
+ * order.
  */
 export function defaultHistoryRows<R extends SequencedReplyRow>(
   rows: readonly R[],
-  deliveredThrough?: number,
+  addressedSeqs?: readonly number[],
   limit = CONTEXT_HISTORY_LIMIT,
 ): R[] {
-  if (limit < 1 || !rows.length) {
+  const optional = optionalRows(rows, addressedSeqs);
+  if (limit < 1 || !optional.length) {
     return [];
   }
-  const reversed = [...rows].reverse().map((row) => Number(row.seq));
-  const priority = [reversed[0], ...replyContextSeqs(rows, deliveredThrough), ...reversed];
+  const shown = new Set(optional.map((row) => Number(row.seq)));
+  const newest = [...shown].reverse();
+  const priority = [newest[0], ...replyContextSeqs(rows, addressedSeqs), ...newest];
   const kept = new Set<number>();
   for (const seq of priority) {
-    if (seq !== undefined && kept.size < limit) {
+    if (seq !== undefined && shown.has(seq) && kept.size < limit) {
       kept.add(seq);
     }
   }
-  return rows.filter((row) => kept.has(Number(row.seq)));
+  return optional.filter((row) => kept.has(Number(row.seq)));
 }
 
 export function historyStateItem(row: HistoryMessage): GroupHistoryStateItem {

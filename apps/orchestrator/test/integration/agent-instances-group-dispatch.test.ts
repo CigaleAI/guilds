@@ -6,6 +6,8 @@ import { artifactStore } from "../../src/artifacts/store.js";
 import { getAgent } from "../../src/db/agents.js";
 import type { Database } from "../../src/db/client.js";
 import { insertInstance, newInstanceId } from "../../src/db/instances.js";
+import { listMessages } from "../../src/db/runs.js";
+import type { RunMetadata } from "../../src/db/schema/index.js";
 import type { Claim } from "../../src/generation/active-generations.js";
 import { generationLive } from "../../src/generation/completion.js";
 import { generationLoop, type GenerationLoop } from "../../src/generation/index.js";
@@ -417,6 +419,115 @@ test("two deliveries the plan refuses together do not wake each other, and each 
     );
     assert.equal(await cursorOf(member.agentId), seq);
   }
+});
+
+/** A stored group run's input: its Group Chat info, the history its State shows, and what the run and its opening message record. */
+async function groupRunInput(runId: string) {
+  const rows = await listMessages(database.pool, runId);
+  const opening = rows.find((row) => row.metadata.source === "group_chat");
+  const system = rows.find((row) => row.payload.role === "system");
+  assert.ok(opening && system);
+  const info = JSON.parse(String(opening.payload.content).slice("Group Chat info: ".length)) as {
+    addressedMessages: Array<{ seq: number; content: string; replyToSeq?: number }>;
+    replyParents: Array<{ seq: number; content: string }>;
+    latestMessage: { seq: number; content?: string };
+    youWereTagged: boolean;
+  };
+  const state = /^State: (\{\n[\s\S]*?\n\})\n<\/state>/m.exec(String(system.payload.content))?.[1];
+  assert.ok(state, "the system prompt carries the State");
+  const history = (JSON.parse(state) as { group: { history: Array<{ seq: number }> } }).group.history;
+  const run = await database.pool.query<{ wake_seq: number | null; metadata: RunMetadata }>(
+    `SELECT wm.seq::int AS wake_seq, r.metadata
+     FROM runs r LEFT JOIN group_messages wm ON wm.id = r.wake_group_message_id WHERE r.id = $1`,
+    [runId],
+  );
+  const stored = run.rows[0];
+  assert.ok(stored);
+  return { info, history: history.map((item) => item.seq), opening: opening.metadata, wakeSeq: stored.wake_seq, metadata: stored.metadata };
+}
+
+/** Posts an operator message in the guild's chat, replying to `replyToSeq` when given; returns its seq. */
+async function post(guildId: string, content: string, replyToSeq?: number): Promise<number> {
+  const posted = await app.inject({
+    method: "POST",
+    url: `/api/guilds/${guildId}/group-chat/messages`,
+    headers: OWNER,
+    payload: { content, ...(replyToSeq === undefined ? {} : { reply_to_seq: replyToSeq }) },
+  });
+  assert.equal(posted.statusCode, 202, posted.body);
+  return Number(posted.json().seq);
+}
+
+test("a question a busy agent was asked reaches its run behind more posts than history shows", { timeout: 120_000 }, async () => {
+  const member = await newMember("heldq");
+  const peer = await addMember(member.guildId, "heldpeer");
+  const direct = await holdDirectRun(member.agentId, member.agentId);
+
+  const question = await mention(member, "which region do we launch in first?");
+  let latest = question;
+  for (let index = 1; index <= 45; index += 1) {
+    latest = await mention(peer, `unrelated note ${index}`);
+  }
+  direct.hold.resolve();
+  await waitUntil("the member's group run starts", async () => (await groupRuns(member.agentId)).length > 0);
+  const [run] = await groupRuns(member.agentId);
+  assert.ok(run);
+  const input = await groupRunInput(run.id);
+
+  assert.deepEqual(input.info.addressedMessages.map((item) => [item.seq, item.content]), [
+    [question, `@${member.name} which region do we launch in first?`],
+  ]);
+  assert.deepEqual(input.info.replyParents, []);
+  assert.equal(input.info.youWereTagged, true);
+  // A newer post for someone else stays in view as the latest message, and the run is not linked to it.
+  assert.equal(input.info.latestMessage.seq, latest);
+  assert.equal(input.info.latestMessage.content, `@${peer.name} unrelated note 45`);
+  assert.equal(input.wakeSeq, question);
+  assert.equal(input.opening.group_seq, question);
+  assert.deepEqual(input.opening.recipients, [member.name]);
+  // History is optional context alone: neither the question nor the latest message is repeated in it.
+  assert.equal(input.history.length, 10);
+  assert.equal(input.history.includes(question) || input.history.includes(latest), false);
+  assert.deepEqual(input.metadata.typesafe?.recipients, {
+    wake_seq: question,
+    decisions: [{ seq: question, recipient_ids: [member.agentId], source: "tags", names: [member.name] }],
+  });
+});
+
+test("every question asked while an agent was busy reaches one run in order, each reply with its parent once", { timeout: 120_000 }, async () => {
+  const member = await newMember("batchq");
+  const peer = await addMember(member.guildId, "batchpeer");
+  const direct = await holdDirectRun(member.agentId, member.agentId);
+
+  const parentA = await mention(peer, "plan A is ready");
+  const parentB = await mention(peer, "plan B is ready");
+  const questions: number[] = [];
+  for (let index = 1; index <= 11; index += 1) {
+    questions.push(await mention(member, `question ${index}`));
+  }
+  const replies = [
+    await post(member.guildId, `@${member.name} first thought on A`, parentA),
+    await post(member.guildId, `@${member.name} second thought on A`, parentA),
+    await post(member.guildId, `@${member.name} a thought on B`, parentB),
+    await post(member.guildId, `@${member.name} and on question 1`, questions[0]),
+  ];
+  direct.hold.resolve();
+  await waitUntil("the member's group run starts", async () => (await groupRuns(member.agentId)).length > 0);
+  const [run] = await groupRuns(member.agentId);
+  assert.ok(run);
+  const input = await groupRunInput(run.id);
+
+  assert.deepEqual(input.info.addressedMessages.map((item) => item.seq), [...questions, ...replies]);
+  assert.deepEqual(input.info.addressedMessages.slice(0, 11).map((item) => item.content), questions.map((_, index) => `@${member.name} question ${index + 1}`));
+  // Two replies share a parent, and a parent that is itself a question is not repeated.
+  assert.deepEqual(input.info.replyParents.map((item) => item.seq), [parentA, parentB]);
+  assert.deepEqual(input.info.latestMessage, { seq: replies[3] });
+  const supplied = new Set([...questions, ...replies, parentA, parentB]);
+  assert.equal(input.history.some((seq) => supplied.has(seq)), false, "no text is given twice");
+  assert.equal(input.wakeSeq, replies[3]);
+  const recipients = input.metadata.typesafe?.recipients;
+  assert.ok(recipients && "decisions" in recipients);
+  assert.deepEqual(recipients.decisions.map((item) => item.seq), [...questions, ...replies]);
 });
 
 test("a mention waits while a login copy holds both instances", { timeout: 60_000 }, async () => {

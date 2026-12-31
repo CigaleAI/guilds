@@ -52,7 +52,7 @@ function agentRow(seq: number, name: string, content: string): GroupMessageRow {
 }
 
 /** The messages a group run of the agent sends its model, as the orchestrator writes them. */
-function groupWakeMessages(rows: GroupMessageRow[]): HoldChatMessage[] {
+function groupWakeMessages(rows: GroupMessageRow[], addressedSeqs: number[]): HoldChatMessage[] {
   const standing = hydrateStanding({
     systemPath: path.join(orchestratorRoot(import.meta.url), "src/prompts/system.md"),
     agentName: AGENT,
@@ -62,7 +62,7 @@ function groupWakeMessages(rows: GroupMessageRow[]): HoldChatMessage[] {
     members: [AGENT, PEER].map((name) => ({ name, focus: "" })),
     historyRows: rows,
   });
-  const [wake] = groupChatUserMessage({ members: [], rows, viewerName: AGENT });
+  const [wake] = groupChatUserMessage({ rows, viewerId: "a_1", addressedSeqs });
   assert.ok(wake.role === "user" && !Array.isArray(wake.content));
   return [
     { role: "system", content: composeSystemPrompt(standing, "Read test-task.", state, "") },
@@ -70,9 +70,9 @@ function groupWakeMessages(rows: GroupMessageRow[]): HoldChatMessage[] {
   ];
 }
 
-/** What the agent posts to the group chat when a run wakes to `rows`. */
-function postOnWake(...rows: GroupMessageRow[]): string | undefined {
-  const decision = decideReply({ messages: groupWakeMessages(rows), tools: TOOLS });
+/** What the agent posts to the group chat when a run wakes to `rows`, the ones at `addressedSeqs` for it to consider. */
+function postOnWake(addressedSeqs: number[], ...rows: GroupMessageRow[]): string | undefined {
+  const decision = decideReply({ messages: groupWakeMessages(rows, addressedSeqs), tools: TOOLS });
   assert.ok("tool" in decision, JSON.stringify(decision));
   assert.equal(decision.tool, "group_post");
   return decision.arguments.content;
@@ -98,18 +98,19 @@ test("a tool result is quoted up to 300 characters", () => {
   assert.equal(decidedText(decideReply({ messages, tools: TOOLS })), `scripted-model: the tool returned: ${"x".repeat(300)}`);
 });
 
-test("a group wake posts the words of every mention it covers, in order", () => {
+test("a group wake posts the words of every message it must consider, in order", () => {
   assert.equal(
-    postOnWake(mentionRow(1, "test-ping-1"), mentionRow(2, "test-ping-2")),
+    postOnWake([1, 2], mentionRow(1, "test-ping-1"), mentionRow(2, "test-ping-2")),
     "scripted-model: read test-ping-1, test-ping-2",
   );
 });
 
-test("a group wake leaves out the words the agent's earlier posts read", () => {
+test("a group wake leaves out the words of the messages an earlier run was given", () => {
   assert.equal(
     postOnWake(
-      mentionRow(1, "test-ping-1"),
-      agentRow(2, AGENT, "scripted-model: read test-ping-1"),
+      [3, 4],
+      mentionRow(1, "test-ping-0"),
+      agentRow(2, AGENT, "scripted-model: read test-ping-0"),
       mentionRow(3, "test-ping-1"),
       mentionRow(4, "test-ping-2"),
     ),
@@ -120,6 +121,7 @@ test("a group wake leaves out the words the agent's earlier posts read", () => {
 test("a mention sent while the agent's last run worked is read by the next one", () => {
   assert.equal(
     postOnWake(
+      [2],
       mentionRow(1, "test-ping-1"),
       mentionRow(2, "test-ping-2"),
       agentRow(3, AGENT, "scripted-model: read test-ping-1"),
@@ -128,20 +130,20 @@ test("a mention sent while the agent's last run worked is read by the next one",
   );
 });
 
-test("another agent's post neither reads a mention for this agent nor adds words", () => {
+test("a post the run need not consider adds no words", () => {
   assert.equal(
-    postOnWake(mentionRow(1, "test-ping-1"), agentRow(2, PEER, "scripted-model: read test-ping-1, test-other")),
+    postOnWake([1], mentionRow(1, "test-ping-1"), agentRow(2, PEER, "scripted-model: read test-ping-1, test-other")),
     "scripted-model: read test-ping-1",
   );
 });
 
 test("a group wake whose messages hold or release something only posts", () => {
-  assert.equal(postOnWake(mentionRow(1, "hold test-a")), "scripted-model: read test-a");
-  assert.equal(postOnWake(mentionRow(1, "hello")), "scripted-model: read no test- word");
+  assert.equal(postOnWake([1], mentionRow(1, "hold test-a")), "scripted-model: read test-a");
+  assert.equal(postOnWake([1], mentionRow(1, "hello")), "scripted-model: read no test- word");
 });
 
 test("a group wake that is not offered group_post says so", () => {
-  const messages = groupWakeMessages([mentionRow(1, "test-ping-1")]);
+  const messages = groupWakeMessages([mentionRow(1, "test-ping-1")], [1]);
   assert.match(decidedText(decideReply({ messages })), /the tool group_post is not offered/);
 });
 

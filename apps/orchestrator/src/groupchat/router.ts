@@ -1,6 +1,6 @@
 import type { GuildAgentRow } from "../db/agents.js";
 import type { GroupMessageRow } from "../db/group-chat.js";
-import type { RecipientRouting, TypeSafeUsage } from "../db/schema/index.js";
+import type { MessageRouting, RecipientRouting, TypeSafeUsage } from "../db/schema/index.js";
 
 export type RecipientDecision = {
   source: "tags" | "typesafe" | "low_confidence" | "fallback";
@@ -47,7 +47,7 @@ export type GroupRouter = {
     rows: GroupMessageRow[];
     agentName: string;
     agentFocus?: string;
-    deliveredThrough?: number;
+    addressedSeqs?: readonly number[];
   }): Promise<HistoryDecision>;
 };
 
@@ -75,4 +75,21 @@ export function serializeRecipientDecision(decision: RecipientDecision): Recipie
     payload.usage = decision.usage;
   }
   return payload;
+}
+
+/** One public message's routing: where it sits, the members it selected, and the decision that chose them. */
+export type MessageDecision = {
+  seq: number;
+  /** Whether the message names its recipients itself, by tag or by replying to an agent. */
+  direct: boolean;
+  recipientIds: Set<string>;
+  decision: RecipientDecision;
+};
+
+export function serializeMessageDecision(routed: MessageDecision): MessageRouting {
+  return {
+    seq: routed.seq,
+    recipient_ids: [...routed.recipientIds].sort(),
+    ...serializeRecipientDecision(routed.decision),
+  };
 }

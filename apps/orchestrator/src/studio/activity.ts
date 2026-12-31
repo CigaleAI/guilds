@@ -260,10 +260,16 @@ function routingOf(runMetadata: RunMetadata): ActivityRouting | null {
   if (!recipients) {
     return null;
   }
+  // The decision of the message the run is linked to; a run stored with one decision has that one.
+  const decision =
+    "decisions" in recipients ? recipients.decisions.find((item) => item.seq === recipients.wake_seq) : recipients;
+  if (!decision) {
+    return null;
+  }
   return {
-    source: recipients.source,
-    choice: recipients.choice ?? null,
-    confidence: recipients.confidence ?? null,
+    source: decision.source,
+    choice: decision.choice ?? null,
+    confidence: decision.confidence ?? null,
   };
 }
 

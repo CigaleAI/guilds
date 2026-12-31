@@ -935,6 +935,42 @@ parses every message's Markdown again: the console keeps the parsed
 form of up to 1,000 recent chat messages, so the chat shows about
 twice as fast with 200 messages.
 
+**Fixed.** A question put to an agent in group chat reaches its run
+however many messages were posted after it. A group run's Group Chat
+info message carries every message addressed to its agent that the
+agent has not yet seen (`addressedMessages`) and the messages those
+reply to (`replyParents`), and `group.history` holds other context,
+with no message's text given twice. The run is linked to the latest
+message that tags its agent or replies to its post, else to the latest
+one routed to it. **Breaking for a reader of a group run's opening
+message:** `replyTo` is gone, and `latestMessage` is `{seq}` alone when
+one of the two lists holds it. A run addressed with more text than its
+model accepts fails at its first model call and moves its agent past
+those messages; the run keeps the error, and a delivery that fails
+before its run exists lists the messages in `seqs` on its entry of the
+chat state's `errors`
+([Group chat](docs/concepts/group-chat.md#delivery)).
+
+**Fixed.** Each message in group chat gets its own routing decision, so
+a later post that asks nothing no longer hides an earlier question from
+the agent it was for. An operator post that tags no agent and replies
+to no agent's post is put to the routing model once, with the messages
+before it, and keeps that selection while an agent waits for an
+instance. **Changed.** A post that tags an agent, an untagged reply to
+an agent's post, and an agent's post are never put to the routing
+model: an agent's post that tags no peer wakes nobody, and a failing
+model no longer sends a tagged post to every agent. A dispatcher pass
+starts at most four routing calls for a guild, two at a time.
+**Breaking for API clients:**
+
+| Before | Now |
+| --- | --- |
+| `last_recipient_decision` of the chat state is one decision with `through_seq` | `{through_seq, decisions}`, each decision carrying its `seq` and `recipient_ids` |
+| `metadata.typesafe.recipients` of a group run is one decision | `{wake_seq, decisions}`; a run stored earlier keeps one decision |
+
+No migration runs
+([Recipient routing](docs/concepts/group-chat.md#recipient-routing)).
+
 ## 0.2.0
 
 **Breaking.** An agent can run on the operator's own Claude Code,

@@ -29,10 +29,7 @@ test("collaboration_cases_latest_message_matches_history", () => {
       const sentBy = entry.sentBy;
       return groupMessageRow(seq, { author_type: sentBy === "user" ? "user" : "agent", author_name: sentBy === "user" ? "user" : sentBy, author_agent_id: sentBy === "user" ? null : sentBy, content: entry.content, });
     });
-    const [payload] = groupChatUserMessage({
-      members: item.members.map((name) => ({ id: name, name })),
-      rows,
-    });
+    const [payload] = groupChatUserMessage({ rows });
     const content = String((payload as { content: string }).content);
     const latest = item.history[item.history.length - 1];
     assert.ok(latest);

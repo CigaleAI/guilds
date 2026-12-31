@@ -81,7 +81,7 @@ A repository that extends core holds this one as a submodule
 | `memory/` | Hydration, the cap, the archive, and the version history ([Memory](../concepts/memory.md)) |
 | `prompts/` | Prompt composition and the `system.md`, `task.md`, and `memory.md` templates ([System prompt](../concepts/system-prompt.md)) |
 | `state/` | The State JSON a run sees |
-| `groupchat/` | `GroupChat` (`index.ts`): posts, clears, the event stream, and the dispatcher; group history, tags, the recipient rules and router, deliveries, the message a woken group run reads, and what an operator reads and posts (`operator.ts`) ([Group chat](../concepts/group-chat.md)) |
+| `groupchat/` | `GroupChat` (`index.ts`): posts, clears, the event stream, and the dispatcher; group history, tags, the recipient rules, router and routing, deliveries, the message a woken group run reads, and what an operator reads and posts (`operator.ts`) ([Group chat](../concepts/group-chat.md)) |
 | `typesafe/` | The System One client, which group routing asks, and the replay that `typesafe-replay` runs |
 | `schedules/` | Routine timing, the `Schedules` service, and the routine writes an operator makes, each announced to the agent's guild (`operator.ts`) ([Routines](../concepts/routines.md)) |
 | `scripts/` | The agent `script` catalog, its materialisation, and the listing and script writes an operator makes, each write announced to the agent's guild (`operator.ts`) ([Scripts](../concepts/scripts.md)) |

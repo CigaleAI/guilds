@@ -221,7 +221,8 @@ test("a group delivery runs a new session on the chat's latest messages, and the
   assert.deepEqual(delivered.errors, []);
   const call = stub.calls()[before];
   assert.match(String(call?.stdin), /^Group Chat info: /);
-  assert.match(String(call?.stdin), /post the weekly digest/);
+  const info = JSON.parse(String(call?.stdin).slice("Group Chat info: ".length)) as { addressedMessages: Array<{ content: string }> };
+  assert.deepEqual(info.addressedMessages.map((item) => item.content), [`@${agentName} post the weekly digest`]);
   assert.ok(!call?.argv.includes("--resume"), "a new run starts a new session");
   const chat = (await app.inject({ method: "GET", url: `/api/guilds/${guildId}/group-chat/messages`, headers: HEADERS })).json();
   const reply = JSON.stringify(chat);

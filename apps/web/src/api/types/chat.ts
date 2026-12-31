@@ -12,6 +12,8 @@ export type DeliveryError = {
   operation: "group.delivery";
   error_type: string;
   message: string;
+  /** The messages the failed delivery was addressed with, by seq; absent on an entry recorded without them. */
+  seqs?: number[];
 };
 
 export type GroupChatState = {

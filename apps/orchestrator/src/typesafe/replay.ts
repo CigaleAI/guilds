@@ -1,11 +1,7 @@
 import type { GuildAgentRow } from "../db/agents.js";
 import type { GroupMessageRow } from "../db/group-chat.js";
 import type { RecipientRouting } from "../db/schema/index.js";
-import {
-  recipientNamesAfter,
-  taggedRecipientNamesAfter,
-  type RecipientMessage,
-} from "../groupchat/recipients.js";
+import { addressedAgentIds, leavesRecipientsToRouting, type RecipientMessage } from "../groupchat/recipients.js";
 import { serializeRecipientDecision } from "../groupchat/router.js";
 import { AGENT_TASK_PREVIEW_CHARS, createGroupRouter, type GroupRouterOptions } from "./group.js";
 
@@ -48,10 +44,10 @@ export type ReplayTarget = {
   message?: string;
 };
 
-// Re-run the recipient Choice for one public message as the dispatcher would
-// have seen it: every member except the author is offered (a user post
-// makes everyone pending; an agent post everyone but the author), and the tag
-// rules for just that message stand in for the low-confidence fallback.
+// Routes one public message as the dispatcher would with every member behind it: a message that
+// names its recipients selects them without a Choice; an operator's post that names none is put
+// to the Choice with the rows before it and every member offered, all of whom it reaches when
+// the Choice is unsure or fails.
 export async function replayRecipients(
   transcript: ReplayTranscript,
   router: GroupRouterOptions,
@@ -79,33 +75,35 @@ export async function replayRecipients(
   if (target.message !== undefined) {
     through.push(row);
   }
-  const pending = transcript.members.filter(
-    (member) => !(row.author_type === "agent" && member.id === row.author_agent_id),
+  const memberIds = new Set(transcript.members.map((member) => member.id));
+  const bySeq = new Map(through.map((earlier) => [Number(earlier.seq), earlier]));
+  const routed = leavesRecipientsToRouting(row, bySeq, memberIds);
+  const addressed = new Set(addressedAgentIds(row, bySeq, memberIds));
+  const pending = routed ? transcript.members : [];
+  const ruleNames = new Set(
+    transcript.members.filter((member) => routed || addressed.has(member.id)).map((member) => member.name),
   );
-  const deliveredThrough = row.seq - 1;
-  const ruleNames = recipientNamesAfter(through, transcript.members, deliveredThrough);
-  const tagged = taggedRecipientNamesAfter(through, transcript.members, deliveredThrough);
-  const decision = await createGroupRouter(router).recipients({
-    rows: through,
-    members: transcript.members,
-    pending,
-    taggedNames: tagged,
-    ruleNames,
-  });
-  const offered = pending.map((member) => ({
-    name: member.name,
-    focus: member.focus.trim(),
-    task_chars: Math.min(member.task.trim().length, AGENT_TASK_PREVIEW_CHARS),
-  }));
-  const pendingNames = new Set(offered.map((member) => member.name));
+  const decision = routed
+    ? await createGroupRouter(router).recipients({
+        rows: through,
+        members: transcript.members,
+        pending,
+        taggedNames: new Set(),
+        ruleNames,
+      })
+    : { source: "tags" as const, names: ruleNames };
   return {
     seq: row.seq,
     author: row.author_name || row.author_type,
     content: row.content,
-    offered,
+    offered: pending.map((member) => ({
+      name: member.name,
+      focus: member.focus.trim(),
+      task_chars: Math.min(member.task.trim().length, AGENT_TASK_PREVIEW_CHARS),
+    })),
     rule_names: [...ruleNames].sort(),
     decision: serializeRecipientDecision(decision),
-    would_wake: [...decision.names].filter((name) => pendingNames.has(name)).sort(),
+    would_wake: [...decision.names].sort(),
   };
 }
 
@@ -133,7 +131,7 @@ export function formatRecipientReplay(report: RecipientReplay): string {
   const preview = report.content.replace(/\s+/g, " ").trim();
   lines.push(`message seq ${report.seq} from ${report.author}:`);
   lines.push(`  ${preview.length > 200 ? `${preview.slice(0, 200)}…` : preview}`);
-  lines.push("offered to Jev:");
+  lines.push(report.offered.length ? "offered to Jev:" : "offered to Jev: (nobody; the message names its recipients)");
   for (const member of report.offered) {
     const focus = member.focus ? ` — ${member.focus}` : "";
     lines.push(`  ${member.name}${focus} (task preview ${member.task_chars} chars)`);

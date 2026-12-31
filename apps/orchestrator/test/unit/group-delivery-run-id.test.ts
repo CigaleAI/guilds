@@ -10,7 +10,7 @@ after(() => {
   live.streamCompletion = originalStream;
 });
 
-const DELIVERY = { agentId: "a_1", throughSeq: 1, deliveredThrough: 0, recipients: null };
+const DELIVERY = { agentId: "a_1", throughSeq: 1, addressed: [], recipients: null };
 
 test("a delivery's run is created under the run id the dispatcher chose", async () => {
   const { loop, db } = await seededLoop();

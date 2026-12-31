@@ -30,7 +30,7 @@ import {
   historyCandidateRows,
 } from "../../src/groupchat/history.js";
 import { parseTags, recognizedTags } from "../../src/groupchat/tags.js";
-import { groupChatUserMessage, wakeMessage } from "../../src/groupchat/wake.js";
+import { groupChatUserMessage, wakeSeq } from "../../src/groupchat/wake.js";
 import { AsyncEvent, sleep } from "../../src/lib/event.js";
 import { AsyncLock } from "../../src/lib/lock.js";
 import { orchestratorRoot } from "../../src/lib/paths.js";
@@ -186,6 +186,10 @@ class MemoryGroupDB {
         Number(left.created_at) - Number(right.created_at),
     );
     return pending;
+  }
+
+  async listGroupCursors(guildId: string) {
+    return Object.values(this.agents).filter((agent) => agent.guild_id === guildId);
   }
 
   async advanceGroupCursor(agentId: string, seq: number) {
@@ -395,7 +399,10 @@ function seed(limit = 20): { db: MemoryGroupDB; chat: GroupChat } {
 class FakeRunner implements GroupRunner {
   busy = new Set<string>();
   deliveries: Array<[string, number]> = [];
-  delivery_cursors: number[] = [];
+  /** The seqs each delivery was addressed with, in the order the deliveries ended. */
+  addressed: number[][] = [];
+  /** Each delivery as the dispatcher handed it over, in the order the deliveries started. */
+  handed: GroupDelivery[] = [];
   fail_agents = new Set<string>();
   /** Agents whose delivery finds them disabled by a blocking issue, with what happens as it does. */
   disabled = new Map<string, () => void>();
@@ -431,7 +438,7 @@ class FakeRunner implements GroupRunner {
   }
 
   async deliverGroupRun(delivery: GroupDelivery): Promise<void> {
-    const { agentId, throughSeq, deliveredThrough } = delivery;
+    const { agentId, throughSeq } = delivery;
     if (this.fail_agents.has(agentId)) {
       throw new DeliveryCreateError("invalid prompt files");
     }
@@ -441,13 +448,14 @@ class FakeRunner implements GroupRunner {
       throw new DeliveryDisabledError("agent is disabled by a blocking issue");
     }
     this.started.push(agentId);
+    this.handed.push(delivery);
     if (delivery.runId) this.runIds.set(agentId, delivery.runId);
     const gate = this.gates.get(agentId) ?? this.gate;
     if (gate) {
       await gate.wait();
     }
     this.deliveries.push([agentId, throughSeq]);
-    this.delivery_cursors.push(deliveredThrough);
+    this.addressed.push(delivery.addressed.map((message) => message.seq));
   }
 
   /** The run id each started delivery was given, by agent. */
@@ -866,20 +874,23 @@ describe("groupchat", { concurrency: 1 }, () => {
 
   test("group_chat_user_message_is_slim_wake", () => {
     const [payload, meta] = groupChatUserMessage({
-      members: [
-        { id: "a_1", name: "agent1" },
-        { id: "a_2", name: "agent2" },
-      ],
       rows: [
         groupMessageRow(1, { author_type: "user", author_name: "user", author_agent_id: null, content: "Plan the release.", tagged_names: [], tagged_agent_ids: [] }),
         groupMessageRow(2, { author_type: "agent", author_name: "agent1", author_agent_id: "a_1", content: "I found the relevant constraints.", tagged_names: [], tagged_agent_ids: [] }),
       ],
+      viewerId: "a_2",
+      addressedSeqs: [1],
+      wakeSeq: 1,
+      recipients: ["agent2", "agent1"],
     });
     assert.equal(payload.role, "user");
     const content = String(payload.content);
     assert.ok(content.startsWith("Group Chat info: "));
     const info = JSON.parse(content.slice("Group Chat info: ".length)) as Record<string, unknown>;
-    assert.deepEqual(Object.keys(info), ["latestMessage", "youWereTagged"]);
+    assert.deepEqual(Object.keys(info), ["addressedMessages", "replyParents", "latestMessage", "youWereTagged"]);
+    assert.deepEqual(info.addressedMessages, [{ seq: 1, sentBy: "user", content: "Plan the release.", tagged: [] }]);
+    assert.deepEqual(info.replyParents, []);
+    // A newer post that asks the agent nothing stays in view as the latest message.
     assert.deepEqual(info.latestMessage, {
       seq: 2,
       sentBy: "agent1",
@@ -887,9 +898,11 @@ describe("groupchat", { concurrency: 1 }, () => {
       tagged: [],
     });
     assert.equal(info.youWereTagged, false);
+    // The run is linked to the message that selected the agent, not to the latest one.
     assert.equal(meta.source, "group_chat");
-    assert.equal(meta.group_seq, 2);
-    assert.equal(meta.author_name, "agent1");
+    assert.equal(meta.group_seq, 1);
+    assert.equal(meta.author_name, "user");
+    assert.deepEqual(meta.recipients, ["agent1", "agent2"]);
   });
 
   test("group_chat_history_returns_all_rows_by_default", () => {
@@ -966,60 +979,68 @@ describe("groupchat", { concurrency: 1 }, () => {
 
   test("group_chat_user_message_flags_viewer_tag", () => {
     const [payload, meta] = groupChatUserMessage({
-      members: [
-        { id: "a_1", name: "researcher" },
-        { id: "a_2", name: "writer" },
-      ],
       rows: [
         groupMessageRow(1, { author_type: "user", author_name: "user", author_agent_id: null, content: "@writer please take this.", tagged_names: ["writer"], tagged_agent_ids: ["a_2"] }),
       ],
-      viewerName: "writer",
+      viewerId: "a_2",
+      addressedSeqs: [1],
+      wakeSeq: 1,
     });
     const info = JSON.parse(String(payload.content).slice("Group Chat info: ".length)) as Record<
       string,
       unknown
     >;
-    assert.deepEqual((info.latestMessage as { tagged: string[] }).tagged, ["writer"]);
+    assert.deepEqual((info.addressedMessages as Array<{ tagged: string[] }>)[0]?.tagged, ["writer"]);
+    // The latest message is one the input already carries, so it is named by its seq alone.
+    assert.deepEqual(info.latestMessage, { seq: 1 });
     assert.equal(info.youWereTagged, true);
     assert.deepEqual(meta.tagged, ["writer"]);
     assert.equal(meta.you_were_tagged, true);
   });
 
-  test("group_chat_user_message_flags_tag_anywhere_after_cursor", () => {
+  test("group_chat_user_message_flags_a_tag_of_the_agent_on_any_addressed_message", () => {
     const rows = [
       groupMessageRow(1, { author_type: "user", author_name: "user", author_agent_id: null, content: "@writer please take this.", tagged_names: ["writer"], tagged_agent_ids: ["a_2"] }),
-      groupMessageRow(2, { author_type: "agent", author_name: "researcher", author_agent_id: "a_1", content: "Status update.", tagged_names: [], tagged_agent_ids: [] }),
+      groupMessageRow(2, { author_type: "user", author_name: "user", author_agent_id: null, content: "And the changelog?", tagged_names: [], tagged_agent_ids: [] }),
+      groupMessageRow(3, { author_type: "user", author_name: "user", author_agent_id: null, content: "@writer is out today.", tagged_names: ["writer"], tagged_agent_ids: ["a_9"] }),
     ];
-    const members = [
-      { id: "a_1", name: "researcher" },
-      { id: "a_2", name: "writer" },
+    const infoFor = (addressedSeqs: number[]) => {
+      const [payload, meta] = groupChatUserMessage({ rows, viewerId: "a_2", addressedSeqs, wakeSeq: addressedSeqs.at(-1) ?? null });
+      return { info: JSON.parse(String(payload.content).slice("Group Chat info: ".length)) as Record<string, unknown>, meta };
+    };
+    const tagged = infoFor([1, 2]);
+    assert.equal(tagged.info.youWereTagged, true);
+    assert.equal(tagged.meta.you_were_tagged, true);
+    // A tag on a message the agent was not addressed with does not count.
+    const untagged = infoFor([2]);
+    assert.equal(untagged.info.youWereTagged, false);
+    assert.equal(untagged.meta.you_were_tagged, false);
+    // The tag is the agent's stored id: a namesake's tag is not this agent's.
+    assert.equal(infoFor([3]).info.youWereTagged, false);
+  });
+
+  test("group_chat_user_message_gives_each_addressed_message_and_reply_parent_once_in_sequence_order", () => {
+    const user = { author_type: "user" as const, author_name: "user", author_agent_id: null };
+    const rows = [
+      groupMessageRow(1, { ...user, content: "Parent A." }),
+      groupMessageRow(2, { ...user, content: "Parent B." }),
+      groupMessageRow(3, { ...user, content: "First reply to A.", reply_to_seq: 1 }),
+      groupMessageRow(4, { ...user, content: "Second reply to A.", reply_to_seq: 1 }),
+      groupMessageRow(5, { ...user, content: "Reply to B.", reply_to_seq: 2 }),
+      groupMessageRow(6, { ...user, content: "Reply to an addressed reply.", reply_to_seq: 3 }),
     ];
-    let [payload, meta] = groupChatUserMessage({
-      members,
-      rows,
-      viewerName: "writer",
-      deliveredThrough: 0,
-    });
-    let info = JSON.parse(String(payload.content).slice("Group Chat info: ".length)) as Record<
-      string,
-      unknown
-    >;
-    assert.equal(info.youWereTagged, true);
-    assert.equal(meta.you_were_tagged, true);
-    assert.deepEqual(meta.recipients, ["writer"]);
-    [payload, meta] = groupChatUserMessage({
-      members,
-      rows,
-      viewerName: "writer",
-      deliveredThrough: 1,
-    });
-    info = JSON.parse(String(payload.content).slice("Group Chat info: ".length)) as Record<
-      string,
-      unknown
-    >;
-    assert.equal(info.youWereTagged, false);
-    assert.equal(meta.you_were_tagged, false);
-    assert.deepEqual(meta.recipients, []);
+    const [payload, meta] = groupChatUserMessage({ rows, viewerId: "a_2", addressedSeqs: [6, 3, 4, 5], wakeSeq: 5 });
+    const info = JSON.parse(String(payload.content).slice("Group Chat info: ".length)) as {
+      addressedMessages: Array<{ seq: number }>;
+      replyParents: Array<{ seq: number }>;
+      latestMessage: unknown;
+    };
+    assert.deepEqual(info.addressedMessages.map((item) => item.seq), [3, 4, 5, 6]);
+    // Replies sharing a parent bring it once; a parent that is itself addressed is not repeated.
+    assert.deepEqual(info.replyParents.map((item) => item.seq), [1, 2]);
+    assert.deepEqual(info.latestMessage, { seq: 6 });
+    assert.equal(meta.group_seq, 5);
+    assert.equal(meta.reply_to_seq, 2);
   });
 
   test("dispatcher_runs_each_pending_agent_in_order", async () => {
@@ -1061,7 +1082,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     runner.release();
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, [["a_1", 2]]);
-    assert.deepEqual(runner.delivery_cursors, [0]);
+    assert.deepEqual(runner.addressed, [[1]]);
     assert.deepEqual(advances.filter(([agentId]) => agentId === "a_1"), [["a_1", 2]]);
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 2);
   });
@@ -1167,7 +1188,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     // The author's post does not mark the user's post read: a direct run posted it, and no
     // delivery gave it the user's post, so both agents get one.
     assert.deepEqual(runner.deliveries, [["a_1", 2], ["a_2", 2]]);
-    assert.deepEqual(runner.delivery_cursors, [0, 0]);
+    assert.deepEqual(runner.addressed, [[1], [1]]);
     assert.equal(db.agents.a_2?.group_chat_delivered_through, 2);
   });
 
@@ -1217,17 +1238,23 @@ describe("groupchat", { concurrency: 1 }, () => {
     assert.deepEqual(runner.deliveries, [["a_2", 1]]);
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 1);
     assert.equal(db.agents.a_2?.group_chat_delivered_through, 1);
-    assert.equal(chat.lastRecipientDecision?.source, "typesafe");
     const state = await chat.state("guild_1");
     assert.deepEqual(state.last_recipient_decision, {
       through_seq: 1,
-      source: "typesafe",
-      names: ["writer"],
-      choice: "writer",
-      confidence: 0.9,
-      probabilities: { writer: 0.9 },
-      model: "jev-latest",
+      decisions: [
+        {
+          seq: 1,
+          recipient_ids: ["a_2"],
+          source: "typesafe",
+          names: ["writer"],
+          choice: "writer",
+          confidence: 0.9,
+          probabilities: { writer: 0.9 },
+          model: "jev-latest",
+        },
+      ],
     });
+    assert.deepEqual(runner.handed[0]?.recipients, { wake_seq: 1, decisions: state.last_recipient_decision?.decisions });
   });
 
   test("typesafe_keeps_explicit_tags_when_model_picks_nobody", async () => {
@@ -1251,11 +1278,13 @@ describe("groupchat", { concurrency: 1 }, () => {
       ["a_2", 1],
     ]);
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 1);
-    assert.equal(chat.lastRecipientDecision?.source, "low_confidence");
-    assert.equal(chat.lastRecipientDecision?.choice, "writer");
+    const [decision] = (await chat.state("guild_1")).last_recipient_decision?.decisions ?? [];
+    assert.equal(decision?.source, "low_confidence");
+    assert.equal(decision?.choice, "writer");
+    assert.deepEqual(decision?.recipient_ids, ["a_1", "a_2"]);
   });
 
-  test("typesafe_agent_post_offers_only_pending_peers", async () => {
+  test("an agent's post that tags no peer wakes nobody and is put to no Choice", async () => {
     const seen: string[][] = [];
     const { db, chat } = seedWithRouter(
       choiceEvaluate("writer", { onCriteria: (names) => seen.push(names) }),
@@ -1266,42 +1295,238 @@ describe("groupchat", { concurrency: 1 }, () => {
     await waitDispatch(chat);
     runner.deliveries = [];
     seen.length = 0;
-    await chat.postFromRun(
-      "r_1",
-      "a_1",
-      "guild_1",
-      "researcher",
-      "Sources gathered, draft next.",
-    );
+    await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "Sources gathered, draft next.");
     await waitDispatch(chat);
-    // The author is never pending for its own post, so it is not an option.
-    assert.deepEqual(seen, [["none", "writer"]]);
-    assert.deepEqual(runner.deliveries, [["a_2", 2]]);
+    assert.deepEqual(seen, []);
+    assert.deepEqual(runner.deliveries, []);
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 2);
     assert.equal(db.agents.a_2?.group_chat_delivered_through, 2);
+    // The skipped post keeps a decision that selects nobody.
+    assert.deepEqual((await chat.state("guild_1")).last_recipient_decision, {
+      through_seq: 2,
+      decisions: [{ seq: 2, recipient_ids: [], source: "tags", names: [] }],
+    });
   });
 
-  test("typesafe_api_failure_delivers_to_everyone", async () => {
-    const { chat } = seedWithRouter(
+  test("a failing Choice sends its own post to everyone and leaves a tagged post to its tag", async () => {
+    let calls = 0;
+    const { db, chat } = seedWithRouter(
       createGroupRouter({
         client: createTypeSafeClient({
           evaluate: async () => {
+            calls += 1;
             throw new Error("TypeSafe HTTP 503");
           },
         }),
       }),
     );
     const runner = new FakeRunner();
+    runner.busy = new Set(["a_1", "a_2"]);
     chat.bind(runner);
     await chat.postUser("guild_1", "@writer handle this.", OPERATOR);
+    await chat.postUser("guild_1", "What do we do next?", OPERATOR);
+    await sleep(50);
+    runner.busy.clear();
+    runner.release();
     await waitDispatch(chat);
     // The tagged writer goes first; the researcher, picked without a tag, runs after it.
     assert.deepEqual(runner.deliveries, [
-      ["a_2", 1],
-      ["a_1", 1],
+      ["a_2", 2],
+      ["a_1", 2],
     ]);
-    assert.equal(chat.lastRecipientDecision?.source, "fallback");
+    assert.deepEqual(runner.addressed, [[1, 2], [2]]);
+    assert.equal(calls, 1, "one Choice for the untagged post, none for the tagged one");
+    const writer = runner.handed.find((delivery) => delivery.agentId === "a_2")?.recipients;
+    assert.equal(writer?.wake_seq, 1, "the run is linked to the message that tags its agent");
+    assert.deepEqual(writer?.decisions.map((item) => [item.seq, item.source, item.recipient_ids]), [
+      [1, "tags", ["a_2"]],
+      [2, "fallback", ["a_1", "a_2"]],
+    ]);
+    assert.equal(db.agents.a_1?.group_chat_delivered_through, 2);
   });
+
+  /** A router whose Choice answers each post by its text, and records the post and context it was asked about. */
+  function scriptedRouter(choose: (latest: string) => string | Error, asked: Array<{ latest: number; context: number[] }> = []) {
+    let inFlight = 0;
+    const stats = { calls: 0, peak: 0 };
+    const router = createGroupRouter({
+      client: createTypeSafeClient({
+        evaluate: async ({ state }) => {
+          const typed = state as { latest: { seq: number; content: string }; context: Array<{ seq: number }> };
+          asked.push({ latest: typed.latest.seq, context: typed.context.map((row) => row.seq) });
+          stats.calls += 1;
+          inFlight += 1;
+          stats.peak = Math.max(stats.peak, inFlight);
+          await sleep(5);
+          inFlight -= 1;
+          const choice = choose(typed.latest.content);
+          if (choice instanceof Error) {
+            throw choice;
+          }
+          return {
+            model: "jev-latest",
+            answers: { recipient: { type: "choice" as const, choice, probabilities: { [choice]: 0.9 }, confidence: 0.9 } },
+          };
+        },
+      }),
+    });
+    return { router, asked, stats };
+  }
+
+  test("each operator post is routed on its own: two questions reach two agents, and a later update for nobody hides neither", async () => {
+    const { router, asked } = scriptedRouter((latest) =>
+      latest.includes("research") ? "researcher" : latest.includes("draft") ? "writer" : "none",
+    );
+    const { db, chat } = seedWithRouter(router);
+    const runner = new FakeRunner();
+    runner.busy = new Set(["a_1", "a_2"]);
+    chat.bind(runner);
+    await chat.postUser("guild_1", "Please research the competitors.", OPERATOR);
+    await chat.postUser("guild_1", "Please draft the announcement.", OPERATOR);
+    await chat.postUser("guild_1", "FYI the launch moved to Friday.", OPERATOR);
+    await sleep(80);
+    assert.deepEqual(runner.deliveries, []);
+    assert.equal(db.agents.a_1?.group_chat_delivered_through, 0, "a selected agent waiting for an instance keeps its cursor");
+    runner.busy.clear();
+    runner.release();
+    await waitDispatch(chat);
+    // An agent picked without a tag runs alone, the older question first.
+    assert.deepEqual(runner.deliveries, [["a_1", 3], ["a_2", 3]]);
+    assert.deepEqual(runner.addressed, [[1], [2]]);
+    // Each post is the Choice's `latest`, with only rows before it as context.
+    assert.deepEqual(asked.sort((left, right) => left.latest - right.latest), [
+      { latest: 1, context: [] },
+      { latest: 2, context: [1] },
+      { latest: 3, context: [1, 2] },
+    ]);
+    assert.deepEqual(runner.handed.map((delivery) => delivery.recipients?.wake_seq), [1, 2]);
+    assert.deepEqual(
+      runner.handed[0]?.recipients?.decisions.map((item) => [item.seq, item.choice, item.recipient_ids]),
+      [[1, "researcher", ["a_1"]]],
+    );
+    assert.equal(db.agents.a_1?.group_chat_delivered_through, 3);
+    assert.equal(db.agents.a_2?.group_chat_delivered_through, 3);
+  });
+
+  test("a post selected for nobody keeps a decision with no recipient and moves every agent past it", async () => {
+    const { router } = scriptedRouter(() => "none");
+    const { db, chat } = seedWithRouter(router);
+    const runner = new FakeRunner();
+    chat.bind(runner);
+    await chat.postUser("guild_1", "FYI the launch moved to Friday.", OPERATOR);
+    await waitDispatch(chat);
+    assert.deepEqual(runner.deliveries, []);
+    assert.equal(db.agents.a_1?.group_chat_delivered_through, 1);
+    assert.equal(db.agents.a_2?.group_chat_delivered_through, 1);
+    const routed = (await chat.state("guild_1")).last_recipient_decision;
+    assert.equal(routed?.through_seq, 1);
+    assert.deepEqual(routed?.decisions.map((item) => [item.seq, item.source, item.choice, item.recipient_ids, item.names]), [
+      [1, "typesafe", "none", [], []],
+    ]);
+  });
+
+  test("a selection is decided once and kept while its agent waits, as new posts arrive and the roster changes", async () => {
+    const { router, stats } = scriptedRouter((latest) => (latest.includes("draft") ? "writer" : "none"));
+    const { db, chat } = seedWithRouter(router);
+    const runner = new FakeRunner();
+    runner.busy = new Set(["a_2"]);
+    chat.bind(runner);
+    await chat.postUser("guild_1", "Please draft the announcement.", OPERATOR);
+    await sleep(40);
+    assert.equal(stats.calls, 1);
+    assert.equal(db.agents.a_1?.group_chat_delivered_through, 1, "the agent the post did not select moves past it");
+    // A member that joins later starts at the current sequence and is offered nothing earlier.
+    db.addAgent("a_3", "guild_1", "editor");
+    await chat.postUser("guild_1", "FYI the launch moved to Friday.", OPERATOR);
+    await sleep(40);
+    assert.equal(stats.calls, 2, "the waiting post is not put to the Choice again");
+    assert.equal(db.agents.a_2?.group_chat_delivered_through, 0);
+    assert.equal(chat.routing.kept("guild_1"), 2, "both posts are kept while the waiting agent is behind them");
+    runner.busy.clear();
+    runner.release();
+    await waitDispatch(chat);
+    assert.deepEqual(runner.deliveries, [["a_2", 2]]);
+    assert.deepEqual(runner.addressed, [[1]]);
+    assert.equal(stats.calls, 2);
+    // Every agent the posts were offered to is past them: nothing is kept.
+    assert.equal(chat.routing.kept("guild_1"), 0);
+  });
+
+  test("a pass starts at most four Choices, two at a time, and the next pass continues past them", async () => {
+    const { router, stats } = scriptedRouter((latest) => (latest.includes("draft") ? "writer" : "none"));
+    const { db, chat } = seedWithRouter(router);
+    const through: number[] = [];
+    const advance = db.advanceGroupCursor.bind(db);
+    db.advanceGroupCursor = async (agentId: string, seq: number) => {
+      if (agentId === "a_1") through.push(seq);
+      return advance(agentId, seq);
+    };
+    const runner = new FakeRunner();
+    for (let index = 1; index <= 5; index += 1) {
+      await chat.postUser("guild_1", index === 5 ? "Please draft question 5." : `Note ${index}.`, OPERATOR);
+    }
+    chat.bind(runner);
+    await chat.wake("guild_1");
+    await waitDispatch(chat);
+    assert.equal(stats.calls, 5, "one Choice per post, however many agents are behind");
+    assert.equal(stats.peak, 2);
+    // The first pass ends just before the fifth post, and the agent no post selects moves that far.
+    assert.deepEqual(through, [4, 5]);
+    assert.deepEqual(runner.deliveries, [["a_2", 5]]);
+    assert.deepEqual(runner.addressed, [[5]]);
+  });
+
+  test("a selection is released on each way its agent's cursor passes the message, and on clear", async () => {
+    const selections = (chat: GroupChat) => chat.routing.kept("guild_1");
+    const outcomes: Array<[string, (runner: FakeRunner) => void]> = [
+      ["completion", () => undefined],
+      ["failure", (runner) => runner.fail_agents.add("a_2")],
+    ];
+    for (const [outcome, arrange] of outcomes) {
+      const { router } = scriptedRouter(() => "writer");
+      const { db, chat } = seedWithRouter(router);
+      const runner = new FakeRunner();
+      arrange(runner);
+      chat.bind(runner);
+      await chat.postUser("guild_1", "Please draft the announcement.", OPERATOR);
+      await waitDispatch(chat);
+      assert.equal(db.agents.a_2?.group_chat_delivered_through, 1, outcome);
+      assert.equal(selections(chat), 0, outcome);
+    }
+    const { router } = scriptedRouter(() => "writer");
+    const { chat } = seedWithRouter(router);
+    const runner = new FakeRunner();
+    runner.busy = new Set(["a_2"]);
+    chat.bind(runner);
+    await chat.postUser("guild_1", "Please draft the announcement.", OPERATOR);
+    await sleep(40);
+    assert.equal(selections(chat), 1);
+    const cleared = await chat.clear("guild_1");
+    assert.equal(cleared.last_recipient_decision, null);
+    assert.equal(selections(chat), 0);
+    runner.release();
+    await waitDispatch(chat);
+    assert.deepEqual(runner.deliveries, []);
+  });
+
+  test("a failed delivery records the messages it was addressed with", async () => {
+    const { db, chat } = seed();
+    const runner = new FakeRunner();
+    runner.fail_agents.add("a_2");
+    runner.busy = new Set(["a_2"]);
+    chat.bind(runner);
+    await chat.postUser("guild_1", "@writer first question.", OPERATOR);
+    await chat.postUser("guild_1", "@researcher unrelated.", OPERATOR);
+    await chat.postUser("guild_1", "@writer second question.", OPERATOR);
+    await sleep(40);
+    runner.busy.clear();
+    runner.release();
+    await waitDispatch(chat);
+    const errors = db.guilds.guild_1?.group_chat_errors as Array<Record<string, unknown>>;
+    assert.deepEqual(errors.map((entry) => [entry.agent_id, entry.seqs]), [["a_2", [1, 3]]]);
+    assert.equal(db.agents.a_2?.group_chat_delivered_through, 3);
+  });
+
   test("tagged_agent_starts_while_another_group_run_is_under_way", async () => {
     const { chat } = seed();
     const runner = new FakeRunner();
@@ -1568,7 +1793,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     assert.deepEqual(runner.deliveries.at(-1), ["a_2", 3]);
   });
 
-  test("group_chat_user_message_includes_replyTo_for_unseen_reply_and_default_history_keeps_window", () => {
+  test("an addressed reply brings its parent from outside the window, and history shows neither", () => {
     const rows = Array.from({ length: 50 }, (_, index) =>
       groupMessageRow(index + 1, {
         content: `m${index + 1}`,
@@ -1578,72 +1803,49 @@ describe("groupchat", { concurrency: 1 }, () => {
           : {}),
       }),
     );
-    const [payload, meta] = groupChatUserMessage({
-      members: [
-        { id: "a_1", name: "researcher" },
-        { id: "a_2", name: "writer" },
-      ],
-      rows,
-      viewerName: "writer",
-      deliveredThrough: 48,
-    });
+    const [payload, meta] = groupChatUserMessage({ rows, viewerId: "a_2", addressedSeqs: [49], wakeSeq: 49 });
     const info = JSON.parse(String(payload.content).slice("Group Chat info: ".length)) as {
-      replyTo?: { seq: number; content: string };
+      addressedMessages: Array<{ seq: number }>;
+      replyParents: unknown[];
+      latestMessage: { seq: number; content?: string };
     };
-    assert.deepEqual(info.replyTo, { seq: 5, sentBy: "user", content: "m5", tagged: [] });
+    assert.deepEqual(info.addressedMessages.map((item) => item.seq), [49]);
+    assert.deepEqual(info.replyParents, [{ seq: 5, sentBy: "user", content: "m5", tagged: [] }]);
+    assert.equal(info.latestMessage.content, "m50");
+    assert.equal(meta.group_seq, 49);
     assert.equal(meta.reply_to_seq, 5);
 
-    const candidates = historyCandidateRows(rows, 48);
+    // History is the context the input does not already carry: no addressed row, parent or latest row.
+    const candidates = historyCandidateRows(rows, [49]);
     assert.deepEqual(
       candidates.slice(0, 5).map((row) => row.seq),
-      [3, 4, 5, 6, 7],
+      [3, 4, 6, 7, 9],
     );
-    const fallback = defaultHistoryRows(rows, 48, CONTEXT_HISTORY_LIMIT);
+    assert.equal(candidates.some((row) => [5, 49, 50].includes(row.seq)), false);
+    const fallback = defaultHistoryRows(rows, [49], CONTEXT_HISTORY_LIMIT);
     assert.deepEqual(
       fallback.map((row) => row.seq),
-      [3, 4, 5, 6, 7, 46, 47, 48, 49, 50],
+      [3, 4, 6, 7, 43, 44, 45, 46, 47, 48],
+    );
+    // A run no message was addressed to keeps the latest row and the context of what it replies to.
+    assert.deepEqual(
+      defaultHistoryRows(rows.slice(0, 49), undefined, CONTEXT_HISTORY_LIMIT).map((row) => row.seq),
+      [3, 4, 5, 6, 7, 45, 46, 47, 48, 49],
     );
   });
 });
 
-describe("wake message", () => {
-  const row = (id: number, author: "user" | "agent", tagged: string[], authorAgentId: string | null = null) => ({
-    id,
-    seq: id,
-    author_type: author,
-    author_agent_id: authorAgentId,
-    tagged_agent_ids: tagged,
+describe("wake seq", () => {
+  test("a run is linked to the latest message that names its agent", () => {
+    assert.equal(wakeSeq([{ seq: 1, direct: true }, { seq: 2, direct: true }, { seq: 3, direct: false }]), 2);
   });
 
-  test("a run woke on the latest row after its cursor that tags it", () => {
-    const rows = [row(1, "user", ["a_desk"]), row(2, "user", ["a_desk"]), row(3, "user", []), row(4, "agent", [], "a_scout")];
-    assert.equal(wakeMessage(rows, "a_desk", 0)?.id, 2);
+  test("without one, it is linked to the latest message the routing selected its agent for", () => {
+    assert.equal(wakeSeq([{ seq: 1, direct: false }, { seq: 4, direct: false }]), 4);
   });
 
-  test("an agent's own tag of itself does not wake it", () => {
-    const rows = [row(1, "agent", ["a_desk"], "a_desk"), row(2, "agent", [], "a_scout")];
-    assert.equal(wakeMessage(rows, "a_desk", 0)?.id, 2);
-  });
-
-  test("without a tag, the latest operator row that tags no agent woke it", () => {
-    const rows = [row(1, "user", []), row(2, "user", ["a_scout"]), row(3, "agent", [], "a_scout")];
-    assert.equal(wakeMessage(rows, "a_desk", 0)?.id, 1);
-  });
-
-  test("otherwise the latest row after the cursor woke it, and nothing does when no row is new", () => {
-    const rows = [row(1, "user", []), row(2, "agent", ["a_scout"], "a_writer")];
-    assert.equal(wakeMessage(rows, "a_desk", 1)?.id, 2);
-    assert.equal(wakeMessage(rows, "a_desk", 2), null);
-  });
-
-  test("an untagged operator reply to an agent's post wakes that agent directly without counting as broadcast", () => {
-    const rows = [
-      row(1, "agent", [], "a_desk"),
-      { ...row(2, "user", []), reply_to_seq: 1 },
-      row(3, "agent", ["a_desk"], "a_scout"),
-    ];
-    assert.equal(wakeMessage(rows.slice(0, 2), "a_desk", 1)?.id, 2);
-    assert.equal(wakeMessage(rows, "a_scout", 1)?.id, 3);
+  test("a run addressed with no message is linked to none", () => {
+    assert.equal(wakeSeq([]), null);
   });
 });
 

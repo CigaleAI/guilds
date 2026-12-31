@@ -1,5 +1,4 @@
 import type { GroupMessageRow } from "../db/group-chat.js";
-import type { GuildAgentRow } from "../db/agents.js";
 
 /** A public message as the recipient rules read it: where it sits, who wrote it, whom it tags, and what it replies to. */
 export type RecipientMessage = Pick<
@@ -8,19 +7,8 @@ export type RecipientMessage = Pick<
 > &
   Partial<Pick<GroupMessageRow, "reply_to_seq">>;
 
-/** A guild member as the recipient rules name it. */
-export type RecipientMember = Pick<GuildAgentRow, "id" | "name">;
-
 /** A target message as reply routing reads it: whether an agent wrote it, and which agent. */
 export type ReplyAuthorRow = Pick<RecipientMessage, "author_type" | "author_agent_id">;
-
-function rowsBySequence<R extends Pick<RecipientMessage, "seq">>(rows: readonly R[]): Map<number, R> {
-  const bySeq = new Map<number, R>();
-  for (const row of rows) {
-    bySeq.set(Number(row.seq), row);
-  }
-  return bySeq;
-}
 
 /**
  * The active member ids a public message directly addresses: the members it tags (leaving out an
@@ -49,60 +37,18 @@ export function addressedAgentIds(
 }
 
 /**
- * The members the messages after `deliveredThrough` directly address: by explicit `@` tag (leaving
- * out an agent's tag of itself), or by an untagged operator reply to that member's post.
+ * Whether a public message leaves its recipients to routing: an operator's post that tags no
+ * agent and replies to no member agent's post. Any other message names its recipients itself, an
+ * agent's post that tags no peer naming none.
  */
-export function taggedRecipientNamesAfter(
-  rows: RecipientMessage[],
-  members: RecipientMember[],
-  deliveredThrough: number,
-): Set<string> {
-  const membersById = new Map(members.map((member) => [member.id, member.name]));
-  const memberIds = new Set(membersById.keys());
-  const bySeq = rowsBySequence(rows);
-  const recipients = new Set<string>();
-  for (const row of rows) {
-    if (row.seq <= deliveredThrough) {
-      continue;
-    }
-    for (const agentId of addressedAgentIds(row, bySeq, memberIds)) {
-      const name = membersById.get(agentId);
-      if (name !== undefined) {
-        recipients.add(name);
-      }
-    }
-  }
-  return recipients;
-}
-
-/**
- * The members the messages after `deliveredThrough` reach: the members a message directly
- * addresses (by `@` tag or untagged reply to an agent's post), or every member for an operator's
- * message that addresses no specific agent.
- */
-export function recipientNamesAfter(
-  rows: RecipientMessage[],
-  members: RecipientMember[],
-  deliveredThrough: number,
-): Set<string> {
-  const membersById = new Map(members.map((member) => [member.id, member.name]));
-  const memberIds = new Set(membersById.keys());
-  const bySeq = rowsBySequence(rows);
-  const recipients = new Set<string>();
-  for (const row of rows) {
-    if (row.seq <= deliveredThrough) {
-      continue;
-    }
-    const direct = addressedAgentIds(row, bySeq, memberIds);
-    const isDirect = row.tagged_agent_ids.length > 0 || direct.length > 0;
-    const recipientIds =
-      row.author_type === "user" && !isDirect ? memberIds : new Set(direct);
-    for (const agentId of recipientIds) {
-      const name = membersById.get(agentId);
-      if (name !== undefined) {
-        recipients.add(name);
-      }
-    }
-  }
-  return recipients;
+export function leavesRecipientsToRouting(
+  row: RecipientMessage,
+  rowsBySeq: ReadonlyMap<number, ReplyAuthorRow>,
+  memberIds: ReadonlySet<string>,
+): boolean {
+  return (
+    row.author_type === "user" &&
+    !row.tagged_agent_ids.length &&
+    !addressedAgentIds(row, rowsBySeq, memberIds).length
+  );
 }

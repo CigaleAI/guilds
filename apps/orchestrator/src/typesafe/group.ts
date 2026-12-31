@@ -5,6 +5,7 @@ import {
   historyStateItem,
   recentGroupRows,
   replyTargetSeqs,
+  requiredInput,
   storedTags,
   surroundingRows,
 } from "../groupchat/history.js";
@@ -64,12 +65,15 @@ export type RecipientClassification = {
   usage?: TypeSafeUsage;
 };
 
-/** The group chat as one agent's history selection reads it: the public rows and that agent. */
+/**
+ * The group chat as one agent's history selection reads it: the public rows, that agent, and for
+ * a group run the seqs of the messages it must consider, which its input carries apart from history.
+ */
 export type HistorySnapshot = {
   rows: GroupMessageRow[];
   agentName: string;
   agentFocus?: string;
-  deliveredThrough?: number;
+  addressedSeqs?: readonly number[];
 };
 
 /** The rows an agent reads, and the Noul of each candidate row TypeSafe ranked, by seq. */
@@ -272,16 +276,21 @@ function selectedSeqs(always: number[], keep: Record<string, number>, limit: num
   return selected;
 }
 
+/** The message the agent acts on: the latest it must consider, or without one the latest candidate row. */
+function actedOnRow(snapshot: HistorySnapshot, window: GroupMessageRow[]): GroupMessageRow | undefined {
+  return requiredInput(snapshot.rows, snapshot.addressedSeqs ?? []).addressed.at(-1) ?? window.at(-1);
+}
+
 export async function selectGroupHistory(
   snapshot: HistorySnapshot,
   client: TypeSafeClient,
 ): Promise<HistorySelection> {
-  const window = historyCandidateRows(snapshot.rows, snapshot.deliveredThrough);
+  const window = historyCandidateRows(snapshot.rows, snapshot.addressedSeqs);
   if (window.length <= CONTEXT_HISTORY_LIMIT) {
     return { rows: window, keep: {} };
   }
-  const latest = window[window.length - 1];
-  const targets = replyTargetSeqs(snapshot.rows, snapshot.deliveredThrough);
+  const latest = actedOnRow(snapshot, window);
+  const targets = replyTargetSeqs(snapshot.rows, snapshot.addressedSeqs);
   const always = alwaysKeptSeqs(window, snapshot.agentName, targets);
   const questions = keepQuestions(window, always);
   const keep: Record<string, number> = {};
@@ -310,7 +319,7 @@ export async function selectGroupHistory(
   const selected = selectedSeqs(always, keep, CONTEXT_HISTORY_LIMIT);
   const rows = window.filter((row) => selected.has(Number(row.seq)));
   const out: HistorySelection = {
-    rows: rows.length ? rows : defaultHistoryRows(window, snapshot.deliveredThrough),
+    rows: rows.length ? rows : defaultHistoryRows(snapshot.rows, snapshot.addressedSeqs),
     keep,
   };
   if (model !== undefined) {
@@ -389,7 +398,7 @@ export function createGroupRouter(options: GroupRouterOptions = {}): GroupRouter
       }
     },
     async history(args) {
-      const fallbackRows = defaultHistoryRows(args.rows, args.deliveredThrough);
+      const fallbackRows = defaultHistoryRows(args.rows, args.addressedSeqs);
       if (!client.configured) {
         return { source: "limit", rows: fallbackRows };
       }

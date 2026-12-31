@@ -2,9 +2,10 @@ import { AgentMessageLimitReached, GroupChatCleared, GroupReplyTargetMissing } f
 import { groupMessageItem, type GroupMessageView } from "../db/views.js";
 import { AsyncEvent, EventQueue, type StreamEvent } from "../lib/event.js";
 import { errorMessage, errorName, writeLog } from "../observability/log.js";
-import { serializeRecipientDecision, type GroupRouter, type RecipientDecision } from "./router.js";
+import { serializeMessageDecision, type GroupRouter, type MessageDecision } from "./router.js";
+import { GroupRouting, type RoutedPrefix } from "./routing.js";
 import { recognizedTags, type GroupTags } from "./tags.js";
-import { recipientNamesAfter, taggedRecipientNamesAfter } from "./recipients.js";
+import { wakeSeq } from "./wake.js";
 import {
   DeliveryBusyError,
   DeliveryDisabledError,
@@ -23,6 +24,7 @@ import { advanceGroupCursor,
   clearGroupMessages,
   getGroupChatState,
   getGroupMessage,
+  listGroupCursors,
   listGroupMessages,
   listPendingGroupAgents,
   postAgentGroupMessage,
@@ -31,13 +33,14 @@ import { advanceGroupCursor,
 import { getGuild, listGuilds } from "../db/guilds.js";
 import { getAgent, listAgents } from "../db/agents.js";
 import { getRun } from "../db/runs.js";
-import type { GroupChatFailure, RecipientRouting } from "../db/schema/index.js";
+import type { GroupChatFailure } from "../db/schema/index.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
 import { newId } from "../lib/ids.js";
 import { positiveIntegerUpTo } from "../lib/numbers.js";
 import { SETTING_LIMITS } from "../lib/setting-limits.js";
 
 const EVENT_QUEUE_LIMIT = 4096;
+
 
 export class GroupChatError extends Error {
   status: number;
@@ -77,6 +80,7 @@ function groupChatDatabase(db: Queryable) {
     clearGroupMessages: bindQuery(db, clearGroupMessages),
     getGuild: bindQuery(db, getGuild),
     listGroupMessages: bindQuery(db, listGroupMessages),
+    listGroupCursors: bindQuery(db, listGroupCursors),
     listAgents: bindQuery(db, listAgents),
     postUserGroupMessage: bindQuery(db, postUserGroupMessage),
     postAgentGroupMessage: bindQuery(db, postAgentGroupMessage),
@@ -134,7 +138,11 @@ export type GuildEvent = StreamEvent<GuildEvents>;
 /** What runs on every guild event once the guild's streams have it. */
 export type GuildEventObserver = (guildId: string, ...event: GuildEvent) => Promise<void>;
 
-type RecipientPick = { decision: RecipientDecision; tagged: Set<string> };
+/** One group run a pass starts: its agent, the snapshot it sees, and the decisions that selected the agent. */
+type PlannedDelivery = { agent: PendingAgent; throughSeq: number; decisions: MessageDecision[] };
+
+/** What one pass decided: the runs to start, whether a selected agent waits for an instance, and whether another pass follows at once. */
+type DispatchPlan = DeliveryStart<PlannedDelivery> & { more: boolean };
 
 type DispatchHandle = {
   promise: Promise<void>;
@@ -156,7 +164,7 @@ export type GroupChatView = {
   active_agents: ActiveAgent[];
   limit_reached: boolean;
   errors: GroupChatStateRow["errors"];
-  last_recipient_decision: (RecipientRouting & { through_seq: number }) | null;
+  last_recipient_decision: RoutedPrefix | null;
 };
 
 /** What a group chat runs with beside its database: whether a guild is being deleted, and the recipient router. */
@@ -173,19 +181,13 @@ export class GroupChat {
   _active = new Map<string, Map<string, ActiveDelivery>>();
   /** Set when something may let a guild's dispatcher start another run. */
   _kicks = new Map<string, AsyncEvent>();
-  _router: GroupRouter;
-  lastRecipientDecision: RecipientDecision | null = null;
-  _recipientCache: {
-    guildId: string;
-    snapshot: number;
-    decision: RecipientDecision;
-    tagged: Set<string>;
-  } | null = null;
+  /** Whom each message selects. */
+  routing: GroupRouting;
 
   constructor(db: GroupChatDatabase, options: GroupChatServices) {
     this.db = db;
     this._is_deleting = options.is_deleting;
-    this._router = options.router;
+    this.routing = new GroupRouting(db, options.router);
   }
 
   bind(runner: GroupRunner): void {
@@ -299,9 +301,7 @@ export class GroupChat {
     if (row === null) {
       throw new GroupChatError(404, "guild not found");
     }
-    if (this._recipientCache?.guildId === guildId) {
-      this._recipientCache = null;
-    }
+    this.routing.clear(guildId);
     const state = this._state_view(row);
     await this.publish(guildId, "group.cleared", state);
     return state;
@@ -511,71 +511,6 @@ export class GroupChat {
     return active;
   }
 
-  async _recipients(
-    guildId: string,
-    pending: PendingAgent[],
-    snapshot: number,
-  ): Promise<RecipientPick> {
-    if (
-      this._recipientCache &&
-      this._recipientCache.guildId === guildId &&
-      this._recipientCache.snapshot === snapshot
-    ) {
-      this.lastRecipientDecision = this._recipientCache.decision;
-      return { decision: this._recipientCache.decision, tagged: this._recipientCache.tagged };
-    }
-    const rows = await this.db.listGroupMessages(guildId, { throughSeq: snapshot });
-    if (!rows.length) {
-      const empty: RecipientDecision = { source: "tags", names: new Set() };
-      this.lastRecipientDecision = empty;
-      this._recipientCache = { guildId, snapshot, decision: empty, tagged: new Set() };
-      return { decision: empty, tagged: new Set() };
-    }
-    const members = await this.db.listAgents(guildId);
-    const tagged = new Set<string>();
-    const fanout = new Set<string>();
-    // A post leaves its author's cursor where it was, so an agent whose only unseen messages are
-    // its own is pending but has nothing to answer: it is no option, and the plan moves it past.
-    const offered = pending.filter((agent) =>
-      rows.some((row) => row.seq > agent.group_chat_delivered_through && row.author_agent_id !== agent.id),
-    );
-    for (const agent of offered) {
-      const name = agent.name;
-      const deliveredThrough = agent.group_chat_delivered_through;
-      if (taggedRecipientNamesAfter(rows, members, deliveredThrough).has(name)) {
-        tagged.add(name);
-      }
-      if (recipientNamesAfter(rows, members, deliveredThrough).has(name)) {
-        fanout.add(name);
-      }
-    }
-    let decision: RecipientDecision;
-    const router = await this._router.forOrg?.(members[0]?.org_id ?? "") ?? this._router;
-    if (!router.configured) {
-      decision = { source: "tags", names: fanout };
-    } else {
-      decision = await router.recipients({
-        rows,
-        members,
-        pending: offered,
-        taggedNames: tagged,
-        ruleNames: fanout,
-      });
-    }
-    this.lastRecipientDecision = decision;
-    this._recipientCache = { guildId, snapshot, decision, tagged };
-    // A `none` verdict creates no run, so this line is its only trace.
-    const summary = serializeRecipientDecision(decision);
-    writeLog(
-      "info",
-      `group recipients through ${snapshot}: source=${decision.source} choice=${decision.choice ?? "-"}` +
-        ` confidence=${decision.confidence === undefined ? "-" : decision.confidence.toFixed(3)}` +
-        ` names=${JSON.stringify(summary.names)}`,
-      { guild_id: guildId, operation: "group.recipients" },
-    );
-    return { decision, tagged };
-  }
-
   /**
    * Starts a run for every pending agent that may start now, and waits until something changes:
    * a post, a run ending, or a busy agent's instance coming free. Each agent has at most one
@@ -588,6 +523,7 @@ export class GroupChat {
       while (more && !this._is_deleting(guildId) && this._runner !== null) {
         more = await this._dispatch_step(guildId, this._runner);
       }
+      await this.routing.release(guildId);
       await this.publish(guildId, "group.idle", await this.state(guildId));
     } catch (error) {
       writeLog(
@@ -621,11 +557,16 @@ export class GroupChat {
       active,
       snapshot,
     );
-    const plan = pending.length
+    const plan: DispatchPlan = pending.length
       ? await this._plan(guildId, pending, snapshot, runner)
-      : { start: [], waitsForRelease: false, pick: null };
-    for (const agent of plan.start) {
-      this._start_delivery(guildId, agent, { snapshot, pick: plan.pick });
+      : { start: [], waitsForRelease: false, more: false };
+    for (const planned of plan.start) {
+      this._start_delivery(guildId, planned);
+    }
+    if (plan.more) {
+      // Messages past this pass wait for the next one; the event loop runs in between.
+      await new Promise((resolve) => setImmediate(resolve));
+      return true;
     }
     if (!active.size && !plan.waitsForRelease) {
       return false;
@@ -635,51 +576,66 @@ export class GroupChat {
     return true;
   }
 
-  /** Moves agents no unseen message picks past the snapshot, and says which picked ones start. */
+  /**
+   * Routes the unseen messages, moves each agent none of them selects to the seq the pass
+   * processed, and says which selected agents start. An agent in a group run keeps its cursor
+   * until that run ends.
+   */
   async _plan(
     guildId: string,
     pending: PendingAgent[],
     snapshot: number,
     runner: GroupRunner,
-  ): Promise<DeliveryStart<PendingAgent> & { pick: RecipientPick }> {
-    const pick = await this._recipients(guildId, pending, snapshot);
-    const actionable = pending.filter((agent) => pick.decision.names.has(agent.name));
+  ): Promise<DispatchPlan> {
+    const route = await this.routing.route(guildId, pending, snapshot);
+    if (route === null) {
+      return { start: [], waitsForRelease: false, more: true };
+    }
+    const active = this._active_for(guildId);
+    const planned = new Map<string, PlannedDelivery>();
     for (const agent of pending) {
-      if (!pick.decision.names.has(agent.name)) {
-        await this.db.advanceGroupCursor(agent.id, snapshot);
+      const decisions = route.decisions.filter(
+        (decision) => decision.seq > agent.group_chat_delivered_through && decision.recipientIds.has(agent.id),
+      );
+      if (decisions.length) {
+        planned.set(agent.id, { agent, throughSeq: route.throughSeq, decisions });
+      } else if (!active.has(agent.id)) {
+        await this.db.advanceGroupCursor(agent.id, route.throughSeq);
       }
     }
+    const actionable = pending.filter((agent) => planned.has(agent.id));
+    const tagged = new Set(
+      actionable
+        .filter((agent) => planned.get(agent.id)?.decisions.some((decision) => decision.direct))
+        .map((agent) => agent.name),
+    );
     const canTake = await Promise.all(actionable.map((agent) => runner.canTakeGroupDelivery(agent.id)));
     const available = new Set(actionable.filter((_, index) => canTake[index]).map((agent) => agent.id));
-    const plan = deliveriesToStart({
-      actionable,
-      tagged: pick.tagged,
-      active: this._active_for(guildId),
-      available,
-    });
-    return { ...plan, pick };
+    const plan = deliveriesToStart({ actionable, tagged, active, available });
+    return {
+      start: plan.start.flatMap((agent) => planned.get(agent.id) ?? []),
+      waitsForRelease: plan.waitsForRelease,
+      more: route.more,
+    };
   }
 
-  _start_delivery(
-    guildId: string,
-    agent: PendingAgent,
-    through: { snapshot: number; pick: RecipientPick | null },
-  ): void {
+  _start_delivery(guildId: string, planned: PlannedDelivery): void {
+    const { agent, throughSeq, decisions } = planned;
     const active = this._active_for(guildId);
     const delivery: ActiveDelivery = {
       id: agent.id,
       name: agent.name,
-      throughSeq: through.snapshot,
+      throughSeq,
       runId: newId("r"),
       interrupted: false,
     };
     active.set(delivery.id, delivery);
-    const recipients = through.pick ? serializeRecipientDecision(through.pick.decision) : null;
+    const addressed = decisions.map((decision) => ({ seq: decision.seq, direct: decision.direct }));
     delivery.task = this._deliver(guildId, {
       agentId: delivery.id,
-      throughSeq: through.snapshot,
-      deliveredThrough: agent.group_chat_delivered_through,
-      recipients,
+      throughSeq,
+      addressed,
+      recipients: { wake_seq: wakeSeq(addressed), decisions: decisions.map(serializeMessageDecision) },
       runId: delivery.runId,
       interrupted: () => delivery.interrupted,
     }).finally(() => {
@@ -746,25 +702,22 @@ export class GroupChat {
         error,
       );
     }
-    await this._delivery_failed(guildId, delivery.agentId, delivery.throughSeq, error);
+    await this._delivery_failed(guildId, delivery, error);
   }
 
-  async _delivery_failed(
-    guildId: string,
-    agentId: string,
-    snapshot: number,
-    cause: unknown,
-  ): Promise<void> {
+  /** Records the failure with the messages the delivery was addressed with, and moves the agent past its snapshot. */
+  async _delivery_failed(guildId: string, delivery: GroupDelivery, cause: unknown): Promise<void> {
     const now = new Date();
     const entry: GroupChatFailure = {
       at: now.toISOString(),
-      agent_id: agentId,
+      agent_id: delivery.agentId,
       operation: "group.delivery",
       error_type: errorName(cause),
       message: errorMessage(cause),
+      seqs: delivery.addressed.map((message) => message.seq),
     };
     await this.db.appendGroupChatError(guildId, entry, now);
-    await this.db.advanceGroupCursor(agentId, snapshot);
+    await this.db.advanceGroupCursor(delivery.agentId, delivery.throughSeq);
     await this.publish(guildId, "group.delivery.failed", entry);
   }
 
@@ -783,13 +736,7 @@ export class GroupChat {
       active_agents: active.map((delivery) => ({ id: delivery.id, name: delivery.name, run_id: delivery.runId })),
       limit_reached: count >= limit,
       errors: row.errors,
-      last_recipient_decision:
-        this._recipientCache && this._recipientCache.guildId === guildId
-          ? {
-              through_seq: this._recipientCache.snapshot,
-              ...serializeRecipientDecision(this._recipientCache.decision),
-            }
-          : null,
+      last_recipient_decision: this.routing.last(guildId),
     };
   }
 }

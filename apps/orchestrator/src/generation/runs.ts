@@ -25,7 +25,7 @@ import {
   DeliveryDisabledError,
   type GroupDelivery,
 } from "../groupchat/delivery.js";
-import { groupChatUserMessage, wakeMessage } from "../groupchat/wake.js";
+import { groupChatUserMessage, wakeSeq } from "../groupchat/wake.js";
 import { newId } from "../lib/ids.js";
 import { sleep } from "../lib/event.js";
 import { scheduleWakeUserMessage } from "../schedules/item.js";
@@ -41,7 +41,7 @@ import {
   RunRequestError,
   type OperationFailure,
 } from "./errors.js";
-import type { RunPreparation } from "./prepare.js";
+import type { GroupRunInput, RunPreparation } from "./prepare.js";
 import {
   preparedPromptHashes,
   preparedRunMetadata,
@@ -194,12 +194,12 @@ export class Runs {
     };
     if (opening === null) {
       const instanceId = start.instanceId ?? (await this.idleDirectInstance(agentId));
-      await create(await this.preparation.prepare(agentId, null, undefined, instanceId));
+      await create(await this.preparation.prepare(agentId, null, instanceId));
     } else {
       const claim = await this.claimDirect(runId, agentId, start.instanceId ?? null);
       try {
         await this.generateClaimed(claim, async (instanceId) => {
-          const prepared = await this.preparation.prepare(agentId, null, undefined, instanceId);
+          const prepared = await this.preparation.prepare(agentId, null, instanceId);
           return () => create(prepared);
         });
       } catch (error) {
@@ -245,22 +245,25 @@ export class Runs {
    * waits for its generation, and completes the delivery.
    */
   async deliverGroupRun(delivery: GroupDelivery): Promise<void> {
-    const { agentId, throughSeq, deliveredThrough, recipients } = delivery;
+    const { agentId, throughSeq, recipients } = delivery;
     const runId = delivery.runId ?? newId("r");
+    const addressedSeqs = delivery.addressed.map((message) => message.seq);
+    const wokeSeq = wakeSeq(delivery.addressed);
     const started = await this.startDelivery({ runId, agentId, pinnedInstanceId: null, scheduleId: null }, async (instanceId) => {
-      const prepared = await this.preparedDelivery(agentId, throughSeq, deliveredThrough, instanceId);
+      const prepared = await this.preparedDelivery(agentId, { throughSeq, addressedSeqs }, instanceId);
       const projected = [
         groupChatUserMessage({
-          members: prepared.members,
           rows: prepared.historyRows,
-          viewerName: prepared.agent.name,
-          deliveredThrough,
+          viewerId: agentId,
+          addressedSeqs,
+          wakeSeq: wokeSeq,
+          recipients: recipients?.decisions.find((decision) => decision.seq === wokeSeq)?.names ?? [],
         }),
       ];
       // An interrupt before admission drops the delivery: no run, and the cursor moves past it.
       if (delivery.interrupted?.()) return null;
       const runMetadata = preparedRunMetadata(prepared, recipients ? { recipients } : null);
-      const woke = wakeMessage(prepared.historyRows, agentId, deliveredThrough);
+      const woke = prepared.historyRows.find((row) => Number(row.seq) === wokeSeq);
       return () =>
         this.db.createGroupRun(
           {
@@ -299,7 +302,7 @@ export class Runs {
     const agentId = schedule.agent_id;
     const seat = { runId, agentId, pinnedInstanceId: schedule.instance_id, scheduleId: schedule.id };
     await this.startDelivery(seat, async (instanceId) => {
-      const prepared = await this.preparedDelivery(agentId, null, undefined, instanceId);
+      const prepared = await this.preparedDelivery(agentId, null, instanceId);
       const instruction = await this.schedules.instructionFor(agentId, schedule);
       const expanded = await this.preparation.routineInstruction(prepared.agent, instruction).catch((error: Error) => {
         if (error instanceof ArtifactError) throw new DeliveryCreateError(error.message);
@@ -441,12 +444,11 @@ export class Runs {
   /** The run a delivery creates, prepared for the claimed `instanceId`; one that cannot be prepared is dropped. */
   private async preparedDelivery(
     agentId: string,
-    throughSeq: number | null,
-    deliveredThrough: number | undefined,
+    group: GroupRunInput | null,
     instanceId: string,
   ): Promise<PreparedRun> {
     try {
-      return await this.preparation.prepare(agentId, throughSeq, deliveredThrough, instanceId);
+      return await this.preparation.prepare(agentId, group, instanceId);
     } catch (error) {
       if (error instanceof PolicyError) {
         throw new DeliveryDisabledError(error.message);

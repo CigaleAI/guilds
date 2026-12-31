@@ -1,5 +1,5 @@
 import type { PendingGroupAgentRow } from "../db/group-chat.js";
-import type { RecipientRouting } from "../db/schema/index.js";
+import type { RunRecipientRouting } from "../db/schema/index.js";
 
 export class DeliveryCreateError extends Error {
   constructor(message: string) {
@@ -30,12 +30,16 @@ export class DeliveryDisabledError extends Error {
   }
 }
 
-/** One group run to start: the agent, the snapshot it sees, and why it was picked. */
+/** A message a group run must consider: where it sits, and whether it names the agent itself, by tag or by replying to it. */
+export type AddressedMessage = { seq: number; direct: boolean };
+
+/** One group run to start: the agent, the snapshot it sees, the messages it must consider, and why each selected it. */
 export type GroupDelivery = {
   agentId: string;
   throughSeq: number;
-  deliveredThrough: number;
-  recipients: RecipientRouting | null;
+  /** The messages the run must consider, in sequence order. */
+  addressed: AddressedMessage[];
+  recipients: RunRecipientRouting | null;
   /** The id the delivery's run is created under, chosen by the dispatcher so an interrupt can name it. */
   runId?: string;
   /** Whether an interrupt reached the delivery: before admission it is dropped, after it its run is cancelled. */

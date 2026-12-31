@@ -47,7 +47,7 @@
       "path": "http/routes.json",
       "source": "recorded HTTP request/response pairs",
       "generator_version": "1",
-      "sha256": "bb7e059608f048a82f4826460e8e55587fe8a21f70bf1fe133fe6730464f3f8d"
+      "sha256": "03b3a2be0b3c7620f18e2cf046cc26d76e1e2ec3d55e5932825ab44be1fffc9a"
     },
     {
       "path": "ids/shape.json",
@@ -113,7 +113,7 @@
       "path": "sse/group.txt",
       "source": "GET /api/guilds/{guild_id}/group-chat/stream",
       "generator_version": "1",
-      "sha256": "7e63adee3979fcdd88eef15836276921514d9d2f00e510662bed05ac1c14af17"
+      "sha256": "215c884b5d3d5cf74598f4d31b9f483e899b65b23c3d702aa3fec3a4d13c7a7c"
     },
     {
       "path": "sse/run-cancel.txt",

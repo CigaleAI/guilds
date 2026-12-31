@@ -463,7 +463,7 @@ test("a candidate removed after the listing is a lost seat, not a missing agent:
 
   await claimNextFromStaleList();
   await assert.rejects(
-    loop.runs.deliverGroupRun({ agentId, throughSeq: 1, deliveredThrough: 0, recipients: null }),
+    loop.runs.deliverGroupRun({ agentId, throughSeq: 1, addressed: [], recipients: null }),
     DeliveryBusyError,
     "the group delivery waits: its cursor does not move",
   );

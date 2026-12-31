@@ -105,6 +105,8 @@ export type GroupChatFailure = {
   operation: string;
   error_type: string;
   message: string;
+  /** The messages the failed delivery was addressed with, by seq. */
+  seqs?: number[];
 };
 
 export const guilds = pgTable(

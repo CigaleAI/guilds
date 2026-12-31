@@ -116,9 +116,8 @@ the reply `scripted-model: released test-a`.
   half minutes at these agents' settings, and drops a stream that is
   silent for five. A held stream starts at once and carries a comment
   every 15 seconds, which shows nowhere in the app.
-- The request does not say which group chat messages are new. The model
-  takes the ones in the run's State, the last 10, less the words the
-  agent's own earlier posts read.
+- The model reads the messages the run must consider from
+  `addressedMessages` in its Group Chat info message.
 - The scripted model shows how runs are given to instances. It does not
   show what a real model does with a mention.
 - The preview's other agents stay on the provider of `PREVIEW_MODEL`.

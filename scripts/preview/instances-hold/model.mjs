@@ -42,40 +42,22 @@ function messageText({ content }) {
   return Array.isArray(content) ? content.map((part) => part.text ?? "").join("") : (content ?? "");
 }
 
-/** The agent's name and the group chat's last messages, as the run's system prompt gives them. */
-function readGroupState(messages) {
-  const system = messageText(messages.find(({ role }) => role === "system") ?? {});
-  const agentName = /^You are (\S+)\. Your id is /m.exec(system)?.[1];
-  const state = /^State: (\{\n[\s\S]*?\n\})\n<\/state>/m.exec(system)?.[1];
-  return { agentName, history: state ? JSON.parse(state).group.history : [] };
+/** The messages a group run must consider, as its Group Chat info message lists them. */
+function addressedMessages(messages) {
+  const wake = messageText(messages.at(-1) ?? {});
+  return JSON.parse(wake.slice(GROUP_WAKE.length - 1)).addressedMessages ?? [];
 }
 
-/**
- * The test words of the messages no earlier run of the agent read, in order. The request does not
- * say which messages are new, but each of the agent's posts names the words its run read, so a post
- * takes the first of each of those words before it. A message sent while a run worked stays unread
- * though that run's post comes after it.
- */
-function unreadWords({ agentName, history }) {
-  const unread = [];
-  for (const { sentBy, content } of history) {
-    const words = content.match(TEST_WORD) ?? [];
-    if (!content.startsWith(SPEAKER)) {
-      unread.push(...words);
-    } else if (sentBy === agentName && content.startsWith(READ)) {
-      for (const word of words.filter((read) => unread.includes(read))) {
-        unread.splice(unread.indexOf(word), 1);
-      }
-    }
-  }
-  return unread;
+/** The test words of the messages the run must consider, in order. */
+function addressedWords(messages) {
+  return addressedMessages(messages).flatMap(({ content }) => content.match(TEST_WORD) ?? []);
 }
 
 function replyToGroupWake(messages, tools) {
   if (!tools.some((tool) => tool.function.name === "group_post")) {
     return textReply("the tool group_post is not offered to me.");
   }
-  const words = unreadWords(readGroupState(messages));
+  const words = addressedWords(messages);
   return { tool: "group_post", arguments: { content: `${READ}${words.join(", ") || "no test- word"}` } };
 }
 
