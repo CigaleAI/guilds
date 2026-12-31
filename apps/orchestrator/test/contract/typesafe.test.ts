@@ -67,8 +67,6 @@ async function routeRows(rows: GroupMessageRow[]) {
     rows,
     members: DESK,
     pending: DESK,
-    taggedNames: new Set(),
-    ruleNames: new Set(DESK.map((member) => member.name)),
   });
 }
 

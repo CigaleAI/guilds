@@ -248,9 +248,6 @@ export class GroupRouting {
       rows: unseen.through(row),
       members: pass.members,
       pending: candidates,
-      taggedNames: new Set(),
-      // Every member the post is offered to: whom it reaches when no Choice decides.
-      ruleNames: new Set(candidates.map((agent) => agent.name)),
     });
     if (this.guilds.get(guildId) !== routing) {
       return;

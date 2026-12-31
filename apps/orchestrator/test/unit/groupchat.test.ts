@@ -330,9 +330,9 @@ class MemoryGroupDB {
 /** A router without a key, as a box without the System One key has: the chat keeps to its tag rules. */
 const TAG_RULES_ROUTER: GroupRouter = {
   configured: false,
-  recipients: async ({ ruleNames, taggedNames }) => ({
+  recipients: async ({ pending }) => ({
     source: "tags",
-    names: new Set(ruleNames ?? taggedNames),
+    names: new Set(pending.map((agent) => agent.name)),
   }),
   history: async ({ rows }) => ({ source: "limit", rows }),
 };

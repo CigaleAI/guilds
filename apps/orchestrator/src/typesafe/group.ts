@@ -32,7 +32,7 @@ import {
 } from "./client.js";
 
 export const NONE_RECIPIENT = "none";
-// Below this the Choice is treated as unclear and the tag rules decide instead
+// Below this the Choice is treated as unclear and every offered agent is woken
 // (the docs' starting point for "route elsewhere").
 export const RECIPIENT_CONFIDENCE_MIN = 0.5;
 // Each option carries the agent's focus plus the head of its Task prompt.
@@ -86,7 +86,7 @@ export type HistorySelection = {
 
 /**
  * What a group router is built from: the TypeSafe client (one over `sources` when unset) and the
- * confidence below which the tag rules decide.
+ * confidence below which every offered agent is woken.
  */
 export type GroupRouterOptions = {
   client?: TypeSafeClient;
@@ -332,18 +332,17 @@ export async function selectGroupHistory(
 }
 
 /**
- * The decision a recipient Choice makes: the tagged agents and the one it picked, or the tagged
- * agents and the tag rules' `ruleNames` when it is less sure than `confidenceMin`.
+ * The decision a recipient Choice makes: the agents it picked, or every `offered` agent when it is
+ * less sure than `confidenceMin`.
  */
 function classifiedDecision(
   classified: RecipientClassification,
-  tagged: Set<string>,
-  ruleNames: Set<string>,
+  offered: string[],
   confidenceMin: number,
 ): RecipientDecision {
   const decision: RecipientDecision = {
     source: "typesafe",
-    names: new Set([...tagged, ...classified.names]),
+    names: new Set(classified.names),
     choice: classified.choice,
     confidence: classified.confidence,
     probabilities: classified.probabilities,
@@ -357,7 +356,7 @@ function classifiedDecision(
   if (classified.confidence < confidenceMin) {
     decision.source = "low_confidence";
     decision.reason = `confidence ${classified.confidence.toFixed(2)} below ${confidenceMin}`;
-    decision.names = new Set([...tagged, ...ruleNames]);
+    decision.names = new Set(offered);
   }
   return decision;
 }
@@ -371,18 +370,15 @@ export function createGroupRouter(options: GroupRouterOptions = {}): GroupRouter
     },
     async recipients(args) {
       const pendingNames = args.pending.map((agent) => agent.name).filter(Boolean);
-      const tagged = args.taggedNames ?? new Set<string>();
-      // What the tag rules alone would deliver: the no-key behaviour.
-      const ruleNames = args.ruleNames ?? tagged;
       if (!client.configured) {
-        return { source: "tags", names: new Set(ruleNames) };
+        return { source: "tags", names: new Set(pendingNames) };
       }
       try {
         const classified = await classifyGroupRecipients(
           { rows: args.rows, members: args.members, pendingNames },
           client,
         );
-        return classifiedDecision(classified, tagged, ruleNames, confidenceMin);
+        return classifiedDecision(classified, pendingNames, confidenceMin);
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         writeLog("warn", "typesafe recipients fallback", {

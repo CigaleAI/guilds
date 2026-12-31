@@ -40,8 +40,6 @@ export type GroupRouter = {
     rows: RoutedMessage[];
     members: RoutedMember[];
     pending: Array<Pick<RoutedMember, "name">>;
-    taggedNames?: Set<string>;
-    ruleNames?: Set<string>;
   }): Promise<RecipientDecision>;
   history(args: {
     rows: GroupMessageRow[];

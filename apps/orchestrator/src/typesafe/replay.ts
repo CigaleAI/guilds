@@ -88,8 +88,6 @@ export async function replayRecipients(
         rows: through,
         members: transcript.members,
         pending,
-        taggedNames: new Set(),
-        ruleNames,
       })
     : { source: "tags" as const, names: ruleNames };
   return {

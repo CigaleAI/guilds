@@ -467,7 +467,7 @@ test("classifyGroupRecipients sends prior rows as context, not as latest", async
   );
 });
 
-test("createGroupRouter falls back to the tag rules when confidence is low", async () => {
+test("createGroupRouter reaches every offered agent when confidence is low", async () => {
   const router = createGroupRouter({
     client: createTypeSafeClient({ evaluate: async () => choiceResult("writer", 0.31) }),
   });
@@ -479,8 +479,6 @@ test("createGroupRouter falls back to the tag rules when confidence is low", asy
     rows: [chatRow(1, "Hmm.")],
     members,
     pending: [{ name: "researcher" }, { name: "writer" }],
-    taggedNames: new Set(),
-    ruleNames: new Set(["researcher", "writer"]),
   });
   assert.equal(decision.source, "low_confidence");
   assert.deepEqual([...decision.names].sort(), ["researcher", "writer"]);
@@ -665,7 +663,6 @@ test("createGroupRouter falls back to everyone and last N when evaluate throws",
     rows,
     members,
     pending: [{ name: "researcher" }, { name: "writer" }],
-    taggedNames: new Set(["writer"]),
   });
   assert.equal(recipients.source, "fallback");
   assert.deepEqual([...recipients.names].sort(), ["researcher", "writer"]);
