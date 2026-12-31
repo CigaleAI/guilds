@@ -4,7 +4,7 @@ import type { AppDeps } from "./deps.js";
 import { currentOrg, currentUser } from "./identity.js";
 import { pipeSse } from "./sse.js";
 
-/** The request's inbox in its organisation: open issues, mentions and unread group chats. */
+/** The request's inbox in its organisation: open issues, open requests and unread group chats. */
 export async function registerNotificationRoutes(
   app: FastifyInstance,
   deps: AppDeps,
@@ -15,12 +15,6 @@ export async function registerNotificationRoutes(
     const user = await currentUser(deps.db, request, deps);
     const org = await currentOrg(deps.db, request, user);
     return notifications.list(String(org.id), user.id);
-  });
-
-  app.post("/api/notifications/read", async (request) => {
-    const user = await currentUser(deps.db, request, deps);
-    const org = await currentOrg(deps.db, request, user);
-    return notifications.markMentionsRead(String(org.id), user.id);
   });
 
   app.get("/api/notifications/stream", async (request, reply) => {

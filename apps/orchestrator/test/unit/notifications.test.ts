@@ -11,7 +11,8 @@ import {
   type NotificationsDatabase,
 } from "../../src/notifications/index.js";
 import type { GroupChatView } from "../../src/groupchat/index.js";
-import type { GroupMessageView } from "../../src/db/views.js";
+import type { InboxRequestRow } from "../../src/db/operator-requests.js";
+import { operatorRequestItem, type GroupMessageView } from "../../src/db/views.js";
 import { overflowStream, sseApp } from "../helpers/sse.js";
 
 type Operator = { user_id: string; name: string; role: string };
@@ -45,13 +46,10 @@ function hub(
     async listDisablingIssues() {
       return [];
     },
-    async listInboxMentions() {
+    async listInboxRequests() {
       return [];
     },
     async listUnreadGroupChats() {
-      return [];
-    },
-    async markInboxMentionsRead() {
       return [];
     },
     ...extras,
@@ -76,6 +74,8 @@ const message: GroupMessageView = {
   author_user_id: null,
   source_run_id: "run_1",
   reply_to_seq: null,
+  request_id: null,
+  answer_to_request_id: null,
   content: "the feed is back",
   tagged: ["ada"],
   tagged_agent_ids: [],
@@ -335,7 +335,7 @@ test("the inbox lists how many messages are unread in each guild", async () => {
   assert.deepEqual(await notifications.list("org_1", "user_ada"), {
     issues: [],
     disabling: [],
-    mentions: [],
+    requests: [],
     unread: [
       { guild_id: "guild_1", count: 3 },
       { guild_id: "guild_2", count: 12 },
@@ -343,32 +343,83 @@ test("the inbox lists how many messages are unread in each guild", async () => {
   });
 });
 
-test("marking mentions read pings that operator", async () => {
-  let orgId = "";
-  let userId = "";
+/** An open request of guild_1 as the inbox query returns it: scout asks ada. */
+function requestRow(overrides: Partial<InboxRequestRow> = {}): InboxRequestRow {
+  return {
+    id: "req_1",
+    org_id: "org_1",
+    guild_id: "guild_1",
+    agent_id: "agent_scout",
+    agent_name: "scout",
+    recipient_user_id: "user_ada",
+    recipient_name: "ada",
+    question: "Which region first?",
+    question_message_id: 70,
+    question_seq: 7,
+    source_run_id: "run_1",
+    tool_call_id: "call_1",
+    state: "open",
+    answer: null,
+    answer_seq: null,
+    closed_by_user_id: null,
+    closed_by_name: null,
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+    closed_at: null,
+    needs_assignment: false,
+    question_in_chat: true,
+    guild_name: "alpha",
+    avatar_shape: "clay:scout",
+    avatar_color: "#1d9bf0",
+    ...overrides,
+  };
+}
+
+test("the inbox lists the open requests that wait on the operator, with the guild and the asking agent", async () => {
   const notifications = hub([], {
-    async markInboxMentionsRead(org, user) {
-      orgId = org;
-      userId = user;
-      return ["guild_1"];
+    async listInboxRequests(orgId, userId) {
+      assert.equal(orgId, "org_1");
+      assert.equal(userId, "user_ada");
+      return [requestRow(), requestRow({ id: "req_2", agent_id: null, avatar_shape: null, avatar_color: null })];
     },
   });
-  const ada = notifications.subscribe("user_ada", "org_1");
-  const bo = notifications.subscribe("user_bo", "org_1");
-  const inbox = await notifications.markMentionsRead("org_1", "user_ada");
-  assert.equal(orgId, "org_1");
-  assert.equal(userId, "user_ada");
-  assert.deepEqual(inbox, { issues: [], disabling: [], mentions: [], unread: [] });
-  assert.equal(ada.size, 1);
-  assert.equal(bo.size, 0);
-  assert.deepEqual(await ada.get(), [NOTIFICATIONS_CHANGED, {}]);
+  const { requests } = await notifications.list("org_1", "user_ada");
+  assert.deepEqual(requests[0], {
+    id: "req_1",
+    guild_id: "guild_1",
+    guild_name: "alpha",
+    state: "open",
+    agent_id: "agent_scout",
+    agent_name: "scout",
+    agent: { id: "agent_scout", name: "scout", avatar_shape: "clay:scout", avatar_color: "#1d9bf0" },
+    recipient_user_id: "user_ada",
+    recipient_name: "ada",
+    needs_assignment: false,
+    question: "Which region first?",
+    question_seq: 7,
+    question_in_chat: true,
+    answer: null,
+    answer_seq: null,
+    closed_by_user_id: null,
+    closed_by_name: null,
+    created_at: "2026-01-01T00:00:00.000Z",
+    closed_at: null,
+  });
+  assert.equal(requests[1]?.agent, null, "a request whose agent is gone names no agent to draw");
 });
 
-test("marking mentions read does not ping when no tagged chat is unread", async () => {
-  const notifications = hub([]);
+test("a request that changes pings the guild's operators", async () => {
+  const notifications = hub([
+    { user_id: "user_ada", name: "ada", role: "admin" },
+    { user_id: "user_bo", name: "bo", role: "operator" },
+  ]);
   const ada = notifications.subscribe("user_ada", "org_1");
-  await notifications.markMentionsRead("org_1", "user_ada");
-  assert.equal(ada.size, 0);
+  const bo = notifications.subscribe("user_bo", "org_1");
+  const outsider = notifications.subscribe("user_cy", "org_1");
+  await notifications.observe("guild_1", "group.request.changed", operatorRequestItem(requestRow()));
+  assert.deepEqual(await ada.get(), [NOTIFICATIONS_CHANGED, {}]);
+  assert.deepEqual(await bo.get(), [NOTIFICATIONS_CHANGED, {}]);
+  assert.equal(outsider.size, 0);
 });
 
 test("the inbox's page of issues gains each disabling issue it left out, newest first", () => {

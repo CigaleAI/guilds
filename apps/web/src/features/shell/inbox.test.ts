@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { MentionNotice, Notifications } from "../../api/types/chat";
+import type { Notifications } from "../../api/types/chat";
 import type { InboxIssue, IssueSeverity } from "../../api/types/issues";
+import type { InboxRequest } from "../../api/types/requests";
+import { inboxRequest } from "../requests/testRequests";
 import {
   disabledAgentsSummary,
   disablingIssueByAgent,
@@ -12,18 +14,8 @@ import {
   inboxCountsByGuild,
 } from "./inbox";
 
-function tag(id: number, guildId: string): MentionNotice {
-  return {
-    id,
-    guild_id: guildId,
-    guild_name: guildId,
-    seq: id,
-    author_type: "agent",
-    author_name: "scout",
-    content: "@operator",
-    created_at: "2026-01-01T00:00:00.000Z",
-    agent: null,
-  };
+function request(id: number, guildId: string): InboxRequest {
+  return inboxRequest(`req_${id}`, { guild_id: guildId, guild_name: guildId });
 }
 
 function openIssue(id: string, guildId: string, severity: IssueSeverity = "medium"): InboxIssue {
@@ -48,51 +40,40 @@ function openIssue(id: string, guildId: string, severity: IssueSeverity = "mediu
   };
 }
 
-test("each guild counts its inbox tags and its open issues apart", () => {
+test("each guild counts its inbox requests and its open issues apart", () => {
   const counts = inboxCountsByGuild(
     {
       issues: [openIssue("i1", "guild_1"), openIssue("i2", "guild_1"), openIssue("i3", "guild_2")],
-      mentions: [tag(1, "guild_1"), tag(2, "guild_3"), tag(3, "guild_3"), tag(4, "guild_3")],
+      requests: [request(1, "guild_1"), request(2, "guild_3"), request(3, "guild_3"), request(4, "guild_3")],
       disabling: [],
       unread: [],
     },
     "low",
   );
-  assert.deepEqual(counts.get("guild_1"), { tags: 1, issues: 2 });
-  assert.deepEqual(counts.get("guild_2"), { tags: 0, issues: 1 });
-  assert.deepEqual(counts.get("guild_3"), { tags: 3, issues: 0 });
+  assert.deepEqual(counts.get("guild_1"), { requests: 1, issues: 2 });
+  assert.deepEqual(counts.get("guild_2"), { requests: 0, issues: 1 });
+  assert.deepEqual(counts.get("guild_3"), { requests: 3, issues: 0 });
   assert.equal(counts.has("guild_4"), false);
 });
 
-test("tags count no guild while no guild has an open issue", () => {
+test("a request counts in its guild when no guild has an open issue", () => {
   const inbox: Notifications = {
     issues: [],
-    mentions: [tag(1, "guild_1"), tag(2, "guild_2")],
+    requests: [request(1, "guild_1"), request(2, "guild_2"), request(3, "guild_2")],
     disabling: [],
     unread: [{ guild_id: "guild_1", count: 5 }],
   };
-  assert.equal(inboxCountsByGuild(inbox, "low").size, 0);
+  const counts = inboxCountsByGuild(inbox, "low");
+  assert.deepEqual(counts.get("guild_1"), { requests: 1, issues: 0 });
+  assert.deepEqual(counts.get("guild_2"), { requests: 2, issues: 0 });
+  assert.equal(inboxCount(inbox, "low"), 3, "each listed request counts once in the badge");
 });
 
-test("one open issue in any guild shows the tags of every guild", () => {
-  const counts = inboxCountsByGuild(
-    {
-      issues: [openIssue("i1", "guild_2")],
-      mentions: [tag(1, "guild_1")],
-      disabling: [],
-      unread: [],
-    },
-    "low",
-  );
-  assert.deepEqual(counts.get("guild_1"), { tags: 1, issues: 0 });
-  assert.deepEqual(counts.get("guild_2"), { tags: 0, issues: 1 });
-});
-
-test("unread chat messages that tag no one are not counted", () => {
+test("unread chat messages are not counted", () => {
   const counts = inboxCountsByGuild(
     {
       issues: [openIssue("i1", "guild_1")],
-      mentions: [tag(1, "guild_1")],
+      requests: [request(1, "guild_1")],
       disabling: [],
       unread: [
         { guild_id: "guild_1", count: 40 },
@@ -101,7 +82,7 @@ test("unread chat messages that tag no one are not counted", () => {
     },
     "low",
   );
-  assert.deepEqual(counts.get("guild_1"), { tags: 1, issues: 1 });
+  assert.deepEqual(counts.get("guild_1"), { requests: 1, issues: 1 });
   assert.equal(counts.has("guild_2"), false);
 });
 
@@ -117,28 +98,30 @@ test("issues below the operator's alert severity count in no guild and not in th
       openIssue("i3", "guild_2", "medium"),
       openIssue("i4", "guild_3", "blocking"),
     ],
-    mentions: [tag(1, "guild_2")],
+    requests: [request(1, "guild_2")],
     disabling: [],
     unread: [],
   };
   const counts = inboxCountsByGuild(inbox, "high");
-  assert.deepEqual(counts.get("guild_1"), { tags: 0, issues: 1 });
-  assert.deepEqual(counts.get("guild_2"), { tags: 1, issues: 0 });
-  assert.deepEqual(counts.get("guild_3"), { tags: 0, issues: 1 });
+  assert.deepEqual(counts.get("guild_1"), { requests: 0, issues: 1 });
+  assert.deepEqual(counts.get("guild_2"), { requests: 1, issues: 0 });
+  assert.deepEqual(counts.get("guild_3"), { requests: 0, issues: 1 });
   assert.equal(inboxCount(inbox, "low"), 5);
   assert.equal(inboxCount(inbox, "high"), 3);
   assert.equal(inboxCount(inbox, "blocking"), 2);
 });
 
-test("with every issue below the alert severity, no guild shows a count", () => {
+test("with every issue below the alert severity, a guild counts its requests alone", () => {
   const inbox: Notifications = {
-    issues: [openIssue("i1", "guild_1", "low")],
-    mentions: [tag(1, "guild_1")],
+    issues: [openIssue("i1", "guild_1", "low"), openIssue("i2", "guild_2", "low")],
+    requests: [request(1, "guild_1")],
     disabling: [],
     unread: [],
   };
-  assert.equal(inboxCountsByGuild(inbox, "medium").size, 0);
-  assert.equal(inboxCount(inbox, "medium"), 1, "the tag still waits in the inbox");
+  const counts = inboxCountsByGuild(inbox, "medium");
+  assert.deepEqual(counts.get("guild_1"), { requests: 1, issues: 0 });
+  assert.equal(counts.has("guild_2"), false);
+  assert.equal(inboxCount(inbox, "medium"), 1, "the request still waits in the inbox");
 });
 
 test("each disabled agent is disabled by its oldest issue in the list", () => {

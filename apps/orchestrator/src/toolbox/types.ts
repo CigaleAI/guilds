@@ -26,6 +26,25 @@ export type GroupChat = {
   ): Promise<string>;
 };
 
+/** A question a run asks one operator of its guild through `group_post`. */
+export type RunQuestion = {
+  runId: string;
+  agentId: string;
+  guildId: string;
+  agentName: string;
+  content: string;
+  /** The operator's name as the agent wrote it. */
+  recipient: string;
+  /** The id of the tool call that asks: the same call asks once. */
+  toolCallId: string;
+};
+
+/** Where a run's questions to operators go. */
+export type RunRequests = {
+  /** Posts the question as an open request, and answers with what the call's result says. */
+  askFromRun(question: RunQuestion): Promise<string>;
+};
+
 export class CancelEvent {
   aborted = false;
   private waiters: Array<() => void> = [];

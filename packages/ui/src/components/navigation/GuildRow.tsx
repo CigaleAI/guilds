@@ -18,8 +18,8 @@ export type GuildRowProps = {
   visibility?: GuildVisibility;
   /** The guild open in the workspace; the only plum row in the sidebar. */
   selected?: boolean;
-  /** Unread messages that tag the operator; shown as a blue count. */
-  tags?: number;
+  /** Requests awaiting an answer; shown as a blue count. */
+  requests?: number;
   /** Open issues agents reported; shown as a red count. */
   issues?: number;
   onSelect?: () => void;
@@ -40,7 +40,7 @@ export function GuildRow({
   maxAgents,
   visibility,
   selected,
-  tags,
+  requests,
   issues,
   onSelect,
   open,
@@ -92,11 +92,11 @@ export function GuildRow({
               <Icon icon={Lock} size={14} label="Private to its operators" />
             </span>
           ) : null}
-          {tags || issues ? (
+          {requests || issues ? (
             <span className="ml-auto flex shrink-0 gap-1">
-              {tags ? (
-                <CountBadge tone="accent" aria-label={`${tags} unread tags`}>
-                  {tags}
+              {requests ? (
+                <CountBadge tone="accent" aria-label={`${requests} requests awaiting an answer`}>
+                  {requests}
                 </CountBadge>
               ) : null}
               {issues ? (

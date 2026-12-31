@@ -22,6 +22,7 @@
     "./api/types/notes": "./src/api/types/notes.ts",
     "./api/types/org": "./src/api/types/org.ts",
     "./api/types/recipes": "./src/api/types/recipes.ts",
+    "./api/types/requests": "./src/api/types/requests.ts",
     "./api/types/runs": "./src/api/types/runs.ts",
     "./api/types/schedules": "./src/api/types/schedules.ts",
     "./api/types/scripts": "./src/api/types/scripts.ts",

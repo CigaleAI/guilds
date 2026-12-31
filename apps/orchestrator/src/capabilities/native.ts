@@ -60,7 +60,7 @@ export const NATIVE_CAPABILITY_GROUPS = [
     id: "chat",
     label: "Group chat",
     description:
-      "Post to the guild group chat. Tag @name to wake a peer or @user for the operator. Untagged posts wake nobody. Turn off so a role cannot post.",
+      "Post to the guild group chat. Tag @name to wake a peer. Untagged posts wake nobody. With request_answer_from, the post asks one operator a question that stays in their Inbox until they answer. Turn off so a role cannot post or ask.",
     tools: ["group_post"],
   },
 ] as const;

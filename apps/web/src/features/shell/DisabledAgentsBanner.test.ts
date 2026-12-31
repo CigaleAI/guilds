@@ -84,11 +84,11 @@ test("the band names the agents of the inbox's disabling issues, whatever its pa
     assert.equal(band(), null, "no band before the inbox loads");
 
     // The blocking issue is absent from the inbox's page of issues.
-    await setInbox({ issues: [], disabling: [disabling], mentions: [], unread: [] });
+    await setInbox({ issues: [], disabling: [disabling], requests: [], unread: [] });
     assert.match(band() ?? "", /scout is disabled until its blocking issue is resolved/);
 
     // A blocking issue on the page of issues alone disables no one the band names.
-    await setInbox({ issues: [disabling], disabling: [], mentions: [], unread: [] });
+    await setInbox({ issues: [disabling], disabling: [], requests: [], unread: [] });
     assert.equal(band(), null);
   } finally {
     if (root) {

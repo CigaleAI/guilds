@@ -44,6 +44,7 @@ import type { RunWakeRow } from "../../src/db/wakes.js";
 import type { ScheduleRow, PlannedWake } from "../../src/db/schedules.js";
 import { Schedules, type ScheduleDatabase } from "../../src/schedules/service.js";
 import { Issues, type IssuesDatabase } from "../../src/issues/index.js";
+import { OperatorRequests, type RequestsDatabase } from "../../src/requests/index.js";
 import { GroupChat, type GroupChatDatabase } from "../../src/groupchat/index.js";
 import { defaultGroupRouter } from "../../src/typesafe/group.js";
 import {
@@ -604,6 +605,10 @@ export class FakeDB extends FakeRuntimeRows {
     return [];
   }
 
+  async listAgentOpenRequests(_agentId: string) {
+    return [];
+  }
+
   async listDueSchedules(_now: Date) {
     return [...this.due_schedules];
   }
@@ -760,6 +765,10 @@ export class RecordingDB extends FakeRuntimeRows {
 
   async listAgents(guildId: string) {
     return guildId === this.agent.guild_id ? [this.agent] : [];
+  }
+
+  async listAgentOpenRequests(_agentId: string) {
+    return [];
   }
 
   async listGroupMessages(guildId: string, options: { throughSeq?: number | null } = {}) {
@@ -1183,6 +1192,7 @@ export function makeLoop(
     is_deleting: (guildId) => loop.isDeletingGuild(guildId),
     router: groupRouter,
   });
+  const requests = new OperatorRequests(db as RequestsDatabase, groupChat);
   const issues = new Issues(db as IssuesDatabase);
   const schedules = new Schedules(db as ScheduleDatabase);
   const scripts = new Scripts(db as ScriptDatabase);
@@ -1193,6 +1203,7 @@ export function makeLoop(
     artifacts,
     files: services.files ?? null,
     group_chat: groupChat,
+    requests,
     issues,
     schedules,
     scripts,
@@ -1208,6 +1219,7 @@ export function makeLoop(
       db: db as GenerationDatabase,
       artifacts,
       groupChat,
+      requests,
       groupRouter,
       issues,
       schedules,

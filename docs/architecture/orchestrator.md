@@ -610,6 +610,7 @@ Core's tables:
 - run_wakes
 - video_jobs
 - group_messages
+- operator_requests
 - group_chat_reads
 - schedules
 - secrets

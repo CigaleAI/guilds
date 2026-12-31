@@ -11,6 +11,7 @@ import {
   type GuildServices,
   type GuildSettingsPatch,
 } from "../guilds/service.js";
+import type { Notifications } from "../notifications/index.js";
 import { OPEN_POLICY } from "../policy/index.js";
 import type { AppDeps, RouteApp } from "./deps.js";
 import { currentOrg, currentUser } from "./identity.js";
@@ -52,7 +53,7 @@ function actorOf(user: UserRow): GuildActor {
 }
 
 /** The organisation's guilds, their settings, and their operators. */
-export async function registerGuildRoutes(app: RouteApp, deps: AppDeps): Promise<void> {
+export async function registerGuildRoutes(app: RouteApp, deps: AppDeps, notifications: Notifications): Promise<void> {
   const { db } = deps;
   const services: GuildServices = {
     db,
@@ -129,9 +130,10 @@ export async function registerGuildRoutes(app: RouteApp, deps: AppDeps): Promise
     async (request) => {
       const user = await currentUser(db, request, deps);
       const guild = await requireAdministeredGuild(db, request.params.guild_id, user.id);
-      return guildItem(
-        await setOperatorRole(db, guild, request.params.user_id, request.body.role),
-      );
+      const changed = await setOperatorRole(db, guild, request.params.user_id, request.body.role);
+      // The roster decides who a request waits on, and which admins one that needs assignment reaches.
+      await notifications.pingOperators(guild.id);
+      return guildItem(changed);
     },
   );
 
@@ -141,7 +143,10 @@ export async function registerGuildRoutes(app: RouteApp, deps: AppDeps): Promise
     async (request) => {
       const user = await currentUser(db, request, deps);
       const guild = await requireAdministeredGuild(db, request.params.guild_id, user.id);
-      return guildItem(await removeOperator(db, guild, request.params.user_id));
+      const changed = await removeOperator(db, guild, request.params.user_id);
+      await notifications.ping([request.params.user_id]);
+      await notifications.pingOperators(guild.id);
+      return guildItem(changed);
     },
   );
 }

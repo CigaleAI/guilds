@@ -12,6 +12,7 @@ import { modelSourceOf, type AgentConfig, type ResolvedAgentConfig, type RunTask
 import { ARTIFACT_TOOLS, FILE_TOOLS, NOTE_TOOLS, SCHEDULE_TOOLS } from "../seed/catalog.js";
 import { listAgents, type AgentRow } from "../db/agents.js";
 import { listGroupMessages } from "../db/group-chat.js";
+import { listAgentOpenRequests } from "../db/operator-requests.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import type { GroupRouter } from "../groupchat/router.js";
 import type { JsonObject } from "../lib/json.js";
@@ -68,6 +69,7 @@ export type RunPreparationDatabase = CodingRepositoriesDatabase & {
   agentLogins: BoundQuery<typeof agentLogins>;
   listAgents: BoundQuery<typeof listAgents>;
   listGroupMessages: BoundQuery<typeof listGroupMessages>;
+  listAgentOpenRequests: BoundQuery<typeof listAgentOpenRequests>;
 };
 
 /** The db/ functions a run is prepared through, on `db`. */
@@ -78,6 +80,7 @@ export function runPreparationDatabase(db: Queryable): RunPreparationDatabase {
     ...codingRepositoriesDatabase(db),
     listAgents: bindQuery(db, listAgents),
     listGroupMessages: bindQuery(db, listGroupMessages),
+    listAgentOpenRequests: bindQuery(db, listAgentOpenRequests),
   };
 }
 
@@ -207,6 +210,7 @@ export class RunPreparation {
       members,
       operators: agent.guild_operators,
       historyRows: history.rows,
+      requests: await db.listAgentOpenRequests(agent.id),
       guildAbout: agent.guild_about,
       guildDescription: agent.guild_description,
       collections: await this.collections(agent),

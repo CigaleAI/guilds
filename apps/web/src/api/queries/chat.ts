@@ -40,20 +40,6 @@ export function useNotifications() {
   });
 }
 
-/** Reads every guild chat that tags this operator: their read cursor moves through each one. */
-export function useMarkTagsRead() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: () => api<Notifications>("/api/notifications/read", { method: "POST" }),
-    onSuccess: (inbox) => {
-      client.setQueryData(chatKeys.notifications, inbox);
-      void client.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === "guild" && query.queryKey[2] === "group-chat",
-      });
-    },
-  });
-}
-
 /**
  * Posts to the group chat; `@name` in the text tags agents and operators. `interrupt` also stops
  * the group runs the message targets.

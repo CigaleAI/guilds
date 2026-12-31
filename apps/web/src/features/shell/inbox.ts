@@ -8,7 +8,7 @@ import { reachesSeverity } from "../../app/issues";
 
 /** Tab icon while the inbox count is empty, loading, or failed. */
 const plainFavicon = "/favicon.svg";
-/** Tab icon while the inbox has unread tags or open issues the operator is alerted to. */
+/** Tab icon while the inbox has requests or open issues the operator is alerted to. */
 const unreadFavicon = "/favicon-unread.svg";
 
 /** The inbox's open issues the operator is alerted to: those at least as severe as `floor`. */
@@ -16,12 +16,12 @@ export function alertingIssues(inbox: Notifications, floor: IssueSeverity): Inbo
   return inbox.issues.filter((issue) => reachesSeverity(issue.severity, floor));
 }
 
-/** Items waiting in the inbox: unread tags plus the open issues at least as severe as `floor`. */
+/** Items waiting in the inbox: each listed request plus the open issues at least as severe as `floor`. */
 export function inboxCount(inbox: Notifications, floor: IssueSeverity): number {
-  return inbox.mentions.length + alertingIssues(inbox, floor).length;
+  return inbox.requests.length + alertingIssues(inbox, floor).length;
 }
 
-/** Items waiting in the operator's inbox: unread tags plus the open issues they are alerted to. */
+/** Items waiting in the operator's inbox: its requests plus the open issues they are alerted to. */
 export function useInboxCount(): number | undefined {
   const { data } = useNotifications();
   const { user } = useIdentity();
@@ -53,29 +53,28 @@ export function useInboxFavicon(): void {
   }, []);
 }
 
-/** A guild's entries in the inbox: unread tags and open issues. */
-export type GuildInboxCounts = { tags: number; issues: number };
+/** A guild's entries in the inbox: the requests listed there and its open issues. */
+export type GuildInboxCounts = { requests: number; issues: number };
 
 /**
- * The inbox's tags and its issues at least as severe as `floor`, counted by guild id; a guild
- * with neither is absent. Empty while no guild has such an issue.
+ * The inbox's requests and its issues at least as severe as `floor`, counted by guild id; a guild
+ * with neither is absent.
  */
 export function inboxCountsByGuild(
   inbox: Notifications | undefined,
   floor: IssueSeverity,
 ): Map<string, GuildInboxCounts> {
   const counts = new Map<string, GuildInboxCounts>();
-  const issues = inbox ? alertingIssues(inbox, floor) : [];
-  if (!inbox || !issues.length) return counts;
+  if (!inbox) return counts;
   const countsOf = (guildId: string): GuildInboxCounts => {
     const found = counts.get(guildId);
     if (found) return found;
-    const created = { tags: 0, issues: 0 };
+    const created = { requests: 0, issues: 0 };
     counts.set(guildId, created);
     return created;
   };
-  for (const notice of inbox.mentions) countsOf(notice.guild_id).tags += 1;
-  for (const issue of issues) countsOf(issue.guild_id).issues += 1;
+  for (const request of inbox.requests) countsOf(request.guild_id).requests += 1;
+  for (const issue of alertingIssues(inbox, floor)) countsOf(issue.guild_id).issues += 1;
   return counts;
 }
 

@@ -1,9 +1,8 @@
 import type { InferSelectModel } from "drizzle-orm";
 import { tableColumns } from "./columns.js";
 import { RowMissing } from "./errors.js";
-import { markGroupChatSeen } from "./group-chat.js";
 import { type Queryable, stamp } from "./pg.js";
-import { agents, groupMessages, guildIssues, guilds } from "./schema/index.js";
+import { agents, guildIssues, guilds } from "./schema/index.js";
 
 type Agent = InferSelectModel<typeof agents>;
 
@@ -18,15 +17,6 @@ export type GuildIssueRow = IssueRow & {
 
 export type InboxIssueRow = GuildIssueRow & {
   guild_name: InferSelectModel<typeof guilds>["name"];
-};
-
-export type InboxMentionRow = Pick<
-  InferSelectModel<typeof groupMessages>,
-  "id" | "guild_id" | "seq" | "author_type" | "author_name" | "author_agent_id" | "content" | "created_at"
-> & {
-  guild_name: InferSelectModel<typeof guilds>["name"];
-  avatar_shape: Agent["avatar_shape"] | null;
-  avatar_color: Agent["avatar_color"] | null;
 };
 
 export type NewIssue = {
@@ -210,63 +200,4 @@ export async function listInboxIssues(
     [orgId, userId, limit],
   );
   return result.rows;
-}
-
-// Public messages tagging this user, in guilds they operate, that are past
-// their read cursor for that guild. Newest first.
-export async function listInboxMentions(
-  pool: Queryable,
-  orgId: string,
-  userId: string,
-  limit: number,
-): Promise<InboxMentionRow[]> {
-  const result = await pool.query<InboxMentionRow>(
-    `SELECT m.id, m.guild_id, m.seq, m.author_type, m.author_name, m.author_agent_id,
-            m.content, m.created_at, p.name AS guild_name, a.avatar_shape, a.avatar_color
-     FROM guild_operators go
-     JOIN guilds p ON p.id = go.guild_id
-     JOIN group_messages m ON m.guild_id = go.guild_id
-     LEFT JOIN group_chat_reads r ON r.guild_id = go.guild_id AND r.user_id = go.user_id
-     LEFT JOIN agents a ON a.id = m.author_agent_id
-     WHERE go.org_id = $1
-       AND go.user_id = $2
-       AND m.seq > COALESCE(r.seen_through_seq, 0)
-       AND m.tagged_user_ids @> jsonb_build_array($2::text)
-     ORDER BY m.created_at DESC, m.id DESC
-     LIMIT $3`,
-    [orgId, userId, limit],
-  );
-  return result.rows;
-}
-
-// Guilds where this operator has an unread tag. Marks each chat read through
-// its current sequence so those tags leave the inbox.
-export async function markInboxMentionsRead(
-  pool: Queryable,
-  orgId: string,
-  userId: string,
-  now: Date,
-): Promise<string[]> {
-  const result = await pool.query<{ guild_id: string; group_chat_seq: number }>(
-    `SELECT DISTINCT p.id AS guild_id, p.group_chat_seq
-     FROM guild_operators go
-     JOIN guilds p ON p.id = go.guild_id
-     JOIN group_messages m ON m.guild_id = go.guild_id
-     LEFT JOIN group_chat_reads r ON r.guild_id = go.guild_id AND r.user_id = go.user_id
-     WHERE go.org_id = $1
-       AND go.user_id = $2
-       AND m.seq > COALESCE(r.seen_through_seq, 0)
-       AND m.tagged_user_ids @> jsonb_build_array($2::text)`,
-    [orgId, userId],
-  );
-  const guildIds: string[] = [];
-  for (const row of result.rows) {
-    await markGroupChatSeen(
-      pool,
-      { guild_id: row.guild_id, user_id: userId, seen_through_seq: row.group_chat_seq },
-      now,
-    );
-    guildIds.push(row.guild_id);
-  }
-  return guildIds;
 }

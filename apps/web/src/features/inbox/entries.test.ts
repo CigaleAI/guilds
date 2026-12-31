@@ -1,22 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Notifications } from "../../api/types/chat";
+import { inboxRequest } from "../requests/testRequests";
 import { entryGround, inboxEntries } from "./entries";
 
 const inbox: Notifications = {
-  mentions: [
-    {
-      id: 1,
-      guild_id: "guild_1",
-      guild_name: "Research",
-      seq: 4,
-      author_type: "agent",
-      author_name: "scout",
-      content: "@operator which source?",
-      created_at: "2026-01-01T10:00:00.000Z",
-      agent: null,
-    },
-  ],
+  requests: [inboxRequest("req_1")],
   issues: [
     {
       id: "issue_1",
@@ -42,19 +31,19 @@ const inbox: Notifications = {
   unread: [{ guild_id: "guild_1", count: 9 }],
 };
 
-test("All lists tags and issues together, newest first", () => {
+test("All lists requests and issues together, newest first", () => {
   const entries = inboxEntries(inbox, "all", "all");
   assert.deepEqual(
     entries.map((entry) => entry.kind),
-    ["issue", "tag"],
+    ["issue", "request"],
   );
 });
 
-test("Tags lists the messages that tag the operator only", () => {
-  const entries = inboxEntries(inbox, "tags", "all");
+test("Requests lists the requests only", () => {
+  const entries = inboxEntries(inbox, "requests", "all");
   assert.deepEqual(
     entries.map((entry) => entry.kind),
-    ["tag"],
+    ["request"],
   );
 });
 
@@ -70,16 +59,16 @@ test("an inbox not loaded yet lists nothing", () => {
   assert.deepEqual(inboxEntries(undefined, "all", "all"), []);
 });
 
-test("a tag card sits on a blue wash and an issue card on a red one", () => {
-  assert.equal(entryGround.tag, "bg-signal-wash");
+test("a request card sits on a blue wash and an issue card on a red one", () => {
+  assert.equal(entryGround.request, "bg-signal-wash");
   assert.equal(entryGround.issue, "bg-alert-wash");
 });
 
-test("a severity lists the issues of that level and no tag", () => {
+test("a severity lists the issues of that level and no request", () => {
   assert.deepEqual(
     inboxEntries(inbox, "all", "high").map((entry) => entry.kind),
     ["issue"],
   );
   assert.deepEqual(inboxEntries(inbox, "all", "blocking"), []);
-  assert.deepEqual(inboxEntries(inbox, "tags", "high"), []);
+  assert.deepEqual(inboxEntries(inbox, "requests", "high"), []);
 });

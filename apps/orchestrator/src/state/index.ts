@@ -3,6 +3,8 @@ import type { CatalogCollection } from "../artifacts/collections.js";
 import type { StateRepository } from "../coding/repositories.js";
 import type { GuildAgentRow } from "../db/agents.js";
 import type { GuildOperatorRow } from "../db/guilds.js";
+import type { AgentOpenRequestRow } from "../db/operator-requests.js";
+import { iso } from "../db/views.js";
 import type { SecretRef } from "../db/schema/index.js";
 import { collectDirectoryListing, type DirectoryNotes } from "../directories/index.js";
 import { CONTEXT_HISTORY_LIMIT, defaultHistoryRows, groupChatHistory } from "../groupchat/history.js";
@@ -18,11 +20,18 @@ export type StateMember = Pick<GuildAgentRow, "name"> & Partial<Pick<GuildAgentR
 /** A guild operator as State lists it: their name and role. */
 export type StateOperator = Pick<GuildOperatorRow, "name" | "role">;
 
-/** The guild as State shows it: its members, its operators, the recent group chat, and its about and description when set. */
+/** A question the agent asked an operator that is still open: its request id, the operator asked, where and when it was posted, and its text. */
+export type StateRequest = { id: string; askedOf: string; seq: number; askedAt: string; content: string };
+
+/**
+ * The guild as State shows it: its members, its operators, the recent group chat, the agent's
+ * open requests when it has any, and the guild's about and description when set.
+ */
 export type StateGroup = {
   members: StateMember[];
   operators: StateOperator[];
   history: ReturnType<typeof groupChatHistory>;
+  requests?: StateRequest[];
   about?: string;
   description?: string;
 };
@@ -63,6 +72,8 @@ export type RunStateInputs = {
   members: Array<Pick<GuildAgentRow, "name" | "focus">>;
   operators?: GuildOperatorRow[];
   historyRows: RoutedMessage[];
+  /** The agent's open operator requests, oldest first. */
+  requests?: AgentOpenRequestRow[];
   guildAbout?: string;
   guildDescription?: string;
   /** The collections the agent can read, as the artifact store's State catalog lists them. */
@@ -94,12 +105,25 @@ function stateCollection(item: CatalogCollection): StateCollection {
   };
 }
 
+function stateRequest(row: AgentOpenRequestRow): StateRequest {
+  return {
+    id: row.id,
+    askedOf: row.recipient_name,
+    seq: Number(row.question_seq),
+    askedAt: iso(row.created_at),
+    content: row.question,
+  };
+}
+
 function stateGroup(options: RunStateInputs): StateGroup {
   const group: StateGroup = {
     members: options.members.map(stateMember),
     operators: (options.operators ?? []).map(({ name, role }) => ({ name, role })),
     history: groupChatHistory(defaultHistoryRows(options.historyRows, undefined, CONTEXT_HISTORY_LIMIT)),
   };
+  if (options.requests?.length) {
+    group.requests = options.requests.map(stateRequest);
+  }
   const about = (options.guildAbout ?? "").trim();
   if (about) {
     group.about = about;

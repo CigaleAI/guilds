@@ -9,6 +9,7 @@ import {
   isIssueNotice,
   isLiveDelta,
   isMessageNotice,
+  isOperatorRequest,
   isRunMessage,
   isSessionFailure,
   isStudioMessageCommit,
@@ -31,7 +32,29 @@ const groupMessage = {
   tagged: ["Ada"],
   tagged_agent_ids: [],
   tagged_user_ids: ["u1"],
+  request_id: null,
+  answer_to_request_id: null,
   created_at: "2026-01-01T00:00:00Z",
+};
+
+const operatorRequest = {
+  id: "req_1",
+  guild_id: "g1",
+  state: "open",
+  agent_id: "a1",
+  agent_name: "Scout",
+  recipient_user_id: "u1",
+  recipient_name: "Ada",
+  needs_assignment: false,
+  question: "Which source?",
+  question_seq: 4,
+  question_in_chat: true,
+  answer: null,
+  answer_seq: null,
+  closed_by_user_id: null,
+  closed_by_name: null,
+  created_at: "2026-01-01T00:00:00Z",
+  closed_at: null,
 };
 
 const chatState = {
@@ -77,6 +100,41 @@ const studioMessage = {
 test("isGroupMessage admits a committed group message", () => {
   assert.equal(isGroupMessage(groupMessage), true);
   assert.equal(isGroupMessage({ ...groupMessage, reply_to_seq: 2 }), true);
+  assert.equal(isGroupMessage({ ...groupMessage, request_id: "req_1" }), true);
+  assert.equal(isGroupMessage({ ...groupMessage, answer_to_request_id: "req_1" }), true);
+});
+
+test("isGroupMessage refuses one that does not say whether it asks or answers a request", () => {
+  assert.equal(isGroupMessage({ ...groupMessage, request_id: undefined }), false);
+  assert.equal(isGroupMessage({ ...groupMessage, answer_to_request_id: 3 }), false);
+});
+
+test("isOperatorRequest admits a request in each state", () => {
+  assert.equal(isOperatorRequest(operatorRequest), true);
+  assert.equal(
+    isOperatorRequest({
+      ...operatorRequest,
+      state: "answered",
+      answer: "The filing",
+      answer_seq: 6,
+      closed_by_user_id: "u1",
+      closed_by_name: "Ada",
+      closed_at: "2026-01-01T01:00:00Z",
+    }),
+    true,
+  );
+  assert.equal(
+    isOperatorRequest({ ...operatorRequest, state: "withdrawn", agent_id: null }),
+    true,
+  );
+});
+
+test("isOperatorRequest refuses another state, a missing question, or a flag that is not one", () => {
+  assert.equal(isOperatorRequest({ ...operatorRequest, state: "closed" }), false);
+  assert.equal(isOperatorRequest({ ...operatorRequest, question: undefined }), false);
+  assert.equal(isOperatorRequest({ ...operatorRequest, needs_assignment: "no" }), false);
+  assert.equal(isOperatorRequest({ ...operatorRequest, question_seq: "4" }), false);
+  assert.equal(isOperatorRequest(null), false);
 });
 
 test("isGroupMessage refuses one with a missing tag list or another author type", () => {

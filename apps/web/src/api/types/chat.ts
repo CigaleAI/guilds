@@ -1,5 +1,6 @@
 import type { AgentBrief } from "./agents";
 import type { InboxIssue } from "./issues";
+import type { InboxRequest } from "./requests";
 
 /**
  * Shapes of the orchestrator's JSON API for the group chat and the inbox, as the app reads them.
@@ -47,23 +48,15 @@ export type GroupMessage = {
   tagged: string[];
   tagged_agent_ids: string[];
   tagged_user_ids: string[];
+  /** The request this post asks, when it is an agent's question to an operator. */
+  request_id: string | null;
+  /** The request this post answers, when it is the operator's answer; only the server sets it. */
+  answer_to_request_id: string | null;
   created_at: string;
 };
 
 /** A group chat post; `reply_to_seq` answers an earlier message, and `interrupt` stops the group runs it targets. */
 export type GroupMessageInput = { content: string; interrupt?: boolean; reply_to_seq?: number };
-
-export type MentionNotice = {
-  id: number;
-  guild_id: string;
-  guild_name: string;
-  seq: number;
-  author_type: "user" | "agent";
-  author_name: string;
-  content: string;
-  created_at: string;
-  agent: AgentBrief | null;
-};
 
 /** Group chat messages past the operator's read cursor in one guild. */
 export type UnreadChat = {
@@ -76,7 +69,11 @@ export type Notifications = {
   issues: InboxIssue[];
   /** Every open blocking issue that disables an agent in those guilds, the oldest first. */
   disabling: InboxIssue[];
-  mentions: MentionNotice[];
+  /**
+   * The open requests that wait on the operator, the oldest first: those addressed to them in the
+   * guilds they operate, and those that need assignment in the guilds they administer.
+   */
+  requests: InboxRequest[];
   /** Every guild the operator can see with messages they have not read. */
   unread: UnreadChat[];
 };

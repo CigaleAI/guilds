@@ -61,7 +61,7 @@ export const Uses: Story = {
         label="Inbox filter"
         options={[
           { value: "all", label: "All" },
-          { value: "tags", label: "Tags", count: 8 },
+          { value: "requests", label: "Requests", count: 8 },
           { value: "issues", label: "Issues", count: 14 },
         ]}
       />

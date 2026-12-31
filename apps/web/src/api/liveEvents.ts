@@ -6,6 +6,7 @@
 import type { AgentBrief, AgentChange } from "./types/agents";
 import type { DeliveryError, GroupChatState, GroupMessage, MessageNotice } from "./types/chat";
 import { issueSeverities, type IssueNotice, type IssueSeverity } from "./types/issues";
+import type { OperatorRequest } from "./types/requests";
 import type {
   LiveDelta,
   MessagePayload,
@@ -103,7 +104,26 @@ export function isGroupMessage(data: unknown): data is GroupMessage {
     hasFields(data, ["author_name", "content", "created_at"], isString) &&
     hasFields(data, ["author_agent_id", "source_run_id"], isStringOrNull) &&
     isNumberOrNull(data.reply_to_seq) &&
-    hasFields(data, ["tagged", "tagged_agent_ids", "tagged_user_ids"], isStringList)
+    hasFields(data, ["tagged", "tagged_agent_ids", "tagged_user_ids"], isStringList) &&
+    hasFields(data, ["request_id", "answer_to_request_id"], isStringOrNull)
+  );
+}
+
+function isRequestState(value: unknown): value is OperatorRequest["state"] {
+  return value === "open" || value === "answered" || value === "withdrawn";
+}
+
+export function isOperatorRequest(data: unknown): data is OperatorRequest {
+  return (
+    isJsonObject(data) &&
+    isRequestState(data.state) &&
+    hasFields(data, ["id", "guild_id", "agent_name", "recipient_name", "question"], isString) &&
+    hasFields(data, ["created_at"], isString) &&
+    hasFields(data, ["agent_id", "recipient_user_id", "answer", "closed_at"], isStringOrNull) &&
+    hasFields(data, ["closed_by_user_id", "closed_by_name"], isStringOrNull) &&
+    hasFields(data, ["needs_assignment", "question_in_chat"], isBoolean) &&
+    isNumber(data.question_seq) &&
+    isNumberOrNull(data.answer_seq)
   );
 }
 
@@ -234,6 +254,7 @@ export type GuildEvents = {
   "group.delivery.started": unknown;
   "group.delivery.finished": unknown;
   "group.delivery.failed": unknown;
+  "group.request.changed": OperatorRequest;
   "guild.issues.changed": unknown;
   "guild.artifacts.changed": unknown;
   "agent.routines.changed": AgentChange;
@@ -248,6 +269,7 @@ export const guildEventGuards: PayloadGuards<GuildEvents> = {
   "group.delivery.started": isAnyPayload,
   "group.delivery.finished": isAnyPayload,
   "group.delivery.failed": isAnyPayload,
+  "group.request.changed": isOperatorRequest,
   "guild.issues.changed": isAnyPayload,
   "guild.artifacts.changed": isAnyPayload,
   "agent.routines.changed": isAgentChange,

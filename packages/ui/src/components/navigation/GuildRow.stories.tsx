@@ -39,18 +39,18 @@ export const Rows: Story = {
   ),
 };
 
-/** Unread tags show as a blue count and open issues as a red one, at the end of the row. */
+/** Requests awaiting an answer show as a blue count and open issues as a red one, at the end of the row. */
 export const Counts: Story = {
   render: () => (
     <>
-      <GuildRow name="X-Replies" agentCount={2} maxAgents={15} defaultOpen={false} tags={3} />
+      <GuildRow name="X-Replies" agentCount={2} maxAgents={15} defaultOpen={false} requests={3} />
       <GuildRow
         name="Degen-capital"
         agentCount={4}
         maxAgents={15}
         selected
         defaultOpen={false}
-        tags={12}
+        requests={12}
         issues={2}
       />
       <GuildRow

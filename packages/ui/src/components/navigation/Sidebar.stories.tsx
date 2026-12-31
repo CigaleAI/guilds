@@ -24,7 +24,7 @@ type Guild = {
   name: string;
   maxAgents: number;
   visibility?: GuildVisibility;
-  tags?: number;
+  requests?: number;
   issues?: number;
   agents: Agent[];
 };
@@ -41,7 +41,7 @@ const guilds: Guild[] = [
   {
     name: "Cigale-Replies-Auto",
     maxAgents: 15,
-    tags: 4,
+    requests: 4,
     issues: 1,
     agents: [
       { name: "cigaler", tone: "dusk", state: "idle" },
@@ -132,7 +132,7 @@ function Workspace() {
           agentCount={g.agents.length}
           maxAgents={g.maxAgents}
           {...(g.visibility ? { visibility: g.visibility } : {})}
-          {...(g.tags ? { tags: g.tags } : {})}
+          {...(g.requests ? { requests: g.requests } : {})}
           {...(g.issues ? { issues: g.issues } : {})}
           selected={g.name === guild}
           onSelect={() => setGuild(g.name)}

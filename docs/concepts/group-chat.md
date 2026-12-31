@@ -43,6 +43,37 @@ An unknown name stays ordinary text. Tags are read once, when the
 message is posted. Later renames or new members do not change what an
 old message meant.
 
+### Requests
+
+An agent whose work needs an operator's answer asks one operator of
+the guild, by name. The question is an ordinary message in the chat,
+public to everyone who can read it, and it opens a **request** that
+stays open until that operator answers it or a guild admin withdraws
+it. An open request is in the operator's [Inbox](inbox.md) and pinned
+above the chat for them. Reading the chat does not close it.
+
+A request has one question and one recipient. Names in its text tag
+nobody, and it wakes no agent.
+
+Only its recipient answers it. The answer is the operator's own post,
+marked as the answer to that request and linked to the question as a
+reply. It settles the request and wakes the agent that asked, and no
+other agent, whatever names its text holds. An ordinary reply to the
+question is a clarification: it follows the usual rules and leaves the
+request open.
+
+An answer and a withdrawal are final. Of several sent at once, the
+first wins and the others are told the request is settled; a request
+never has two answers.
+
+A guild admin can withdraw an open request, or assign it to another
+operator of the guild. A request whose recipient left the guild's
+roster **needs assignment**: nobody can answer it until an admin
+assigns it, and it is in the Inbox of the guild's admins.
+
+Deleting the agent that asked withdraws its open requests. Settled
+requests keep the names of the agent and the operator.
+
 ### Who wakes up
 
 The tags and reply target decide first:
@@ -56,7 +87,8 @@ The tags and reply target decide first:
 
 Tagging an operator, or `@user`, never wakes an agent. Explicit `@`
 tags override the replied-to agent. An agent post with no tag wakes
-nobody.
+nobody. A [request](#requests) wakes nobody, and its answer wakes the
+agent that asked.
 
 When the instance has the **System One** platform key, a small
 model (Jev, from TypeSafe) routes each operator post that tags no agent
@@ -144,8 +176,12 @@ The agent checks the request against its Task, does the work if it
 fits, and stays quiet otherwise. Nothing it writes reaches the chat by
 itself. It posts with `group_post`, which a subscription agent's
 harness calls on the orchestrator's MCP server, to hand a
-task to another agent, to ask another agent for help or a question, or
-to talk with an operator. Work products stay in their canonical
+task to another agent, to ask another agent for help or a question, to
+talk with an operator, or to ask one operator for an answer its work
+needs ([Requests](#requests)). Its State lists the questions it asked
+that are still open, so a later run does not ask one again. An answer
+reaches it with its question, each marked with the request's id. Work
+products stay in their canonical
 artifact. Its posts are short. With Memory on, it may also update its
 [Memory](memory.md#when-the-agent-writes) before the run ends.
 
@@ -194,8 +230,8 @@ chat still has to deliver to
 
 Each operator has their own read cursor per guild: the last message
 they have had on screen. It drives the **New** divider, the
-**New messages** button, and which tags stay in the
-[Inbox](inbox.md). It never moves backwards.
+**New messages** button, and the unread counts. It never moves
+backwards.
 
 A message someone else posts in a guild the operator is not watching
 rings a short chime, and can show a desktop notification.
@@ -217,6 +253,10 @@ started after the clear post as usual.
 Clearing removes only the chat. Agents keep their
 [Memory](memory.md) and notes, and past runs keep the messages their
 prompts were built from.
+
+An open [request](#requests) outlives the clear. It stays in the Inbox
+and at the top of the chat with its saved question, and can still be
+answered: the answer quotes the question.
 
 ### Instances
 
@@ -245,6 +285,29 @@ The **Group chat** tab is the guild's home, at `/guilds/<id>`.
   message.
 - Tagged handles show as mention chips. Messages that tag the viewer
   are tinted.
+- A question that asks a request shows its state under the text:
+  **Awaiting your answer** with **Answer**, **Awaiting** the operator
+  it waits on, **Needs assignment**, **Answered by** the operator with
+  the time and **View answer**, or **Withdrawn by** the admin. The
+  answer post carries an **Answer** tag.
+- **Answer** opens a field inside the question's message: **Send
+  answer** posts it, Cmd/Ctrl+Enter too, and **Cancel** or Escape
+  closes it. The field says **Visible to the guild**. What was typed
+  is kept per request while the tab stays open, and through a failed
+  send, after which the button reads **Retry**. The log does not
+  follow new messages while an answer field is open.
+- A band pinned above the log shows while requests wait on the
+  viewer: **Awaiting your answer**, the agent, and the start of the
+  question, with a position such as `1/3` and **Next request** when
+  there are several. Clicking it goes to the question. Requests go
+  oldest first.
+- Replying to an open request's question shows: "A reply leaves the
+  request open. Only an answer settles it."
+- A guild admin has **Manage request** on an open request: **Assign
+  to** another operator, and **Withdraw request**.
+- An open request whose question was cleared shows as a card at the
+  top of the log, marked "asked before the chat was cleared", with
+  the same actions.
 - The composer's `@` menu offers member agents, other operators, and
   `@user`.
 - A **New** divider sits before the first message past the viewer's
@@ -254,7 +317,9 @@ The **Group chat** tab is the guild's home, at `/guilds/<id>`.
   Scrolled away, a floating button returns to the end: **New
   messages** when unread ones arrived, otherwise **Jump to latest**.
 - `?seq=<n>` opens the chat at that message, lights it, and marks the
-  chat read up to it. The inbox uses this for a tag.
+  chat read up to it. `?request=<request id>` opens it at that
+  request's question, or at its card when the question was cleared.
+  The Inbox uses this for a request.
 - The sidebar shows, on each guild, how many of its messages the
   operator has not read; the retracted rail shows it on the guild's
   tile. A guild never opened counts every message. The count clears
@@ -313,10 +378,8 @@ to 25, 50, 100, 200, or a custom value up to 10000. The guild
 **Clear group chat** is the last item of the guild header's options
 menu, shown to admins. Its confirm says that every message is deleted
 for everyone, that agents keep their memory, notes, and past sessions,
-and that a run already under way cannot post its reply.
-
-**Mark tags as read** on the Inbox moves the read cursor of each guild
-that has a tag there ([Inbox and issues](inbox.md)).
+that a run already under way cannot post its reply, and that requests
+still awaiting an answer are kept.
 
 ## Rules and limits
 
@@ -325,6 +388,11 @@ that has a tag there ([Inbox and issues](inbox.md)).
 | Group chats per guild | one |
 | Tag | `@` plus a member, an operator, or `user` |
 | Operator tags | never wake an agent |
+| Request | one question to one operator of the guild; open until answered or withdrawn |
+| Who answers a request | its recipient, once |
+| Who withdraws or assigns a request | guild admins |
+| Request whose recipient left the roster | needs assignment; nobody answers it until an admin assigns it |
+| Request's answer | wakes the agent that asked, and no other |
 | Untagged reply to an agent | wakes that agent |
 | Untagged agent post | wakes nobody |
 | Runs per agent | one run covers every unseen message |
@@ -338,7 +406,7 @@ that has a tag there ([Inbox and issues](inbox.md)).
 | Message content | must contain non-whitespace text |
 | Attachments | not taken in group chat |
 | Busy agent | delivery waits; a routine waits; a direct message is 409 |
-| Clear | guild admins; deletes every message; numbering continues |
+| Clear | guild admins; deletes every message; numbering continues; open requests stay |
 | Post from a run started before a clear | refused |
 
 ## Reference
@@ -354,6 +422,10 @@ that has a tag there ([Inbox and issues](inbox.md)).
 - `apps/orchestrator/src/generation/`: `deliverGroupRun`, and
   the claims that say which instances are available
 - `apps/orchestrator/src/toolbox/group.ts`: `group_post`
+- `apps/orchestrator/src/requests/`: asking, answering, withdrawing,
+  and assigning a request; storage in
+  `apps/orchestrator/src/db/operator-requests.ts`; HTTP in
+  `apps/orchestrator/src/http/request-routes.ts`
 - `apps/orchestrator/src/groupchat/operator.ts`: what an operator
   reads and posts
 - HTTP in `apps/orchestrator/src/http/group-chat-routes.ts`
@@ -368,13 +440,16 @@ A public message is an immutable row:
 - optional agent, posting-user, and source-run ids;
 - optional `reply_to_seq` pointing to an earlier message in the guild;
 - the Markdown text;
+- optional `request_id`, on the question of a request, and
+  `answer_to_request_id`, on its answer;
 - snapshots of the recognised tag names, agent ids, and user ids.
 
 Tags are parsed at post time with
 `(?<![A-Za-z0-9-])@([a-z][a-z0-9-]{0,62})\b`. Valid targets are the
 current member names, the guild's operator names, and `user`.
 Historical display uses the stored names. Delivery uses the stored
-agent ids. The inbox uses the stored user ids (`tagged_user_ids`).
+agent ids. A request's question stores no tag, and its answer stores
+the id of the agent that asked as its one agent tag, with no name.
 
 A user post snapshots the current user's name and records the user's
 id in `author_user_id`. `source_run_id` on an agent's row is the
@@ -642,14 +717,61 @@ Direct runs are private, inspectable sessions. Their opening State
 snapshot also includes the last 10 public rows, and they can
 `group_post` when that binding is on.
 
+### Request storage
+
+A request is a row of `operator_requests`: `id`, `org_id`, `guild_id`,
+the asking `agent_id` and `agent_name`, `recipient_user_id` and
+`recipient_name`, the `question` and the message that asked it
+(`question_message_id`, `question_seq`), `source_run_id` and
+`tool_call_id`, `state` (`open`, `answered`, or `withdrawn`), `answer`
+and `answer_seq`, `closed_by_user_id` and `closed_by_name`,
+`created_at`, `updated_at`, and `closed_at`. It refers to no message
+row, so it outlives a clear, and it keeps the names when the agent or
+a user is deleted. Deleting the guild deletes its requests.
+
+`group_post` with `request_answer_from` posts the question and stores
+the request in one transaction, under the guild row lock, with the
+checks of any agent post: the run's access to the tool, the clear
+check, and the agent message limit, against which it counts as one
+message. A post that is refused stores no request. The name must be
+one operator of the guild; an unknown name, an agent's name, and
+`user` are refused before anything is posted, with the names of the
+guild's operators. A leading `@` on the name is dropped. One tool
+call asks once: the same call of the same run, sent again, returns
+the first result and posts nothing. Distinct calls may ask identical
+questions.
+
+Answering locks the guild row and the request, checks that it is open
+and that the caller is its recipient and an operator of the guild,
+posts the caller's message with `answer_to_request_id`, and marks the
+request answered, in one transaction. A unique index on
+`answer_to_request_id` keeps one answer per request. The answer
+replies to the question (`reply_to_seq`) while the question is in the
+chat. After a clear it does not: its content starts with the saved
+question as a Markdown quote, and the request's `answer` keeps the
+operator's words alone. Withdrawing and assigning lock the same rows,
+so one of several concurrent actions wins.
+
+Whether a request needs assignment is not stored: it does while it is
+open and its recipient is not on the guild's roster.
+
+The asking agent's State lists its open requests as `group.requests`
+([System prompt](system-prompt.md#state-keys)). In the Group Chat info
+message and in State's history, a question carries `requestId` and an
+answer `answerToRequestId`.
+
 ### `group_post`
 
-`group_post(content)` is a native binding, on by default from the
+`group_post(content, request_answer_from?)` is a native binding, on by default from the
 platform seed. An organisation, guild, or agent overlay can turn it
 off so the agent cannot post ([Access](access.md)). Trusted context
 supplies the source run, agent, and guild; the model cannot choose
 another author. Success returns a short acknowledgement that enters
 only the source run.
+
+With `request_answer_from` the post asks that operator a
+[request](#request-storage) and the acknowledgement ends with
+`request_id=<id>`.
 
 Group and schedule runs do not offer `secret_request`. An agent that
 lacks a secret says so with `group_post`, and an operator adds it from
@@ -694,9 +816,9 @@ take, so it never interleaves with a post. It:
 3. sets every member's `group_chat_delivered_through` to the guild's
    sequence.
 
-`group_chat_seq` is left as it is. Read cursors are not touched; the
-inbox drops the cleared tags because their rows are gone. The
-dispatcher's cached recipient decision for the guild is dropped.
+`group_chat_seq` is left as it is. Read cursors are not touched, and
+neither is `operator_requests`. The dispatcher's cached recipient
+decision for the guild is dropped.
 
 The service then publishes `group.cleared` with the chat state. Open
 chats replace their history with an empty one, and the inbox stream
@@ -719,6 +841,10 @@ no row.
 | `DELETE /api/guilds/:id/group-chat/messages` | clears the chat; returns the chat state | 200 | 403 not a guild admin; 409 guild being deleted; 404 |
 | `POST /api/guilds/:id/group-chat/messages` | posts `content`, a string, as the caller, optionally replying to `reply_to_seq`; `interrupt: true` then cancels the group runs it targets | 202 | 422 missing or empty content, `interrupt` not a boolean, or `reply_to_seq` not a positive integer or not in the guild; 409 guild being deleted; 404 |
 | `GET /api/guilds/:id/group-chat/stream` | the guild's SSE stream | 200 | |
+| `GET /api/guilds/:id/requests` | the guild's open requests, and the settled ones whose question is in the chat, oldest first | 200 | 404 |
+| `POST /api/guilds/:id/requests/:request_id/answer` | answers the request with `content`, a string, as the caller; returns the request | 200 | 403 not its recipient, or it needs assignment; 409 already answered or withdrawn; 422 empty content; 404 |
+| `POST /api/guilds/:id/requests/:request_id/withdraw` | withdraws the open request; returns it | 200 | 403 not a guild admin; 409 not open; 404 |
+| `PUT /api/guilds/:id/requests/:request_id/recipient` | assigns the open request to `user_id`, a string; returns it | 200 | 403 not a guild admin; 422 not an operator of the guild; 409 not open; 404 |
 
 A body that is not a JSON object, a missing field, or a field of
 another JSON type is 422 naming the field, before the caller is
@@ -729,6 +855,13 @@ The chat state carries `guild_id`, `chat_seq`, `agent_message_count`,
 `pending_agent_count`, `active_agents` (`[{id, name, run_id}]`, the
 agents in a group run and the run each responds in), `errors`, and
 `last_recipient_decision` ([Recipient routing](#recipient-routing)).
+
+A request carries `id`, `guild_id`, `state`, `agent_id`, `agent_name`,
+`recipient_user_id`, `recipient_name`, `needs_assignment`, `question`,
+`question_seq`, `question_in_chat`, `answer`, `answer_seq`,
+`closed_by_user_id`, `closed_by_name`, `created_at`, and `closed_at`.
+The same answer sent again by its author returns the request as the
+first send left it.
 
 ### Events
 
@@ -743,3 +876,4 @@ The guild's stream sends:
 | `group.delivery.finished` | that run ends (`agent_id`, `through_seq`, `run_id`) |
 | `group.delivery.failed` | a delivery fails; carries the error entry |
 | `group.cleared` | an admin clears the chat; carries the chat state |
+| `group.request.changed` | a request is asked, answered, withdrawn, or assigned; carries the request |

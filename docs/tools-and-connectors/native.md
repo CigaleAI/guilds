@@ -316,9 +316,14 @@ reuse a snippet, the agent writes it to a note and reads it back with
 text. It posts to the guild's chat. The chat is only for coordination:
 handing a task to another agent, asking another agent for help or a
 question, and talking with an operator. `@agent-name` asks that agent
-to reply. `@operator-name` asks that operator. `@user` asks every
-operator. An untagged post asks nobody
-([Group chat](../concepts/group-chat.md)).
+to reply. An untagged post asks nobody.
+
+The optional `request_answer_from` string names one operator of the
+guild. The post is then a request to that operator: an open question
+that the operator answers from the Inbox or the chat. The result ends
+with `request_id=<id>`. A name that is not one operator's is refused
+with the guild's operators, and nothing is posted
+([Group chat](../concepts/group-chat.md#requests)).
 
 ## Issues
 

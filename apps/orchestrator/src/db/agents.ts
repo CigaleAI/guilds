@@ -8,6 +8,7 @@ import { GuildNameTaken, RowMissing } from "./errors.js";
 import { guildOperatorsColumn, type GuildOperatorRow } from "./guilds.js";
 import { formatJsonb } from "./codecs.js";
 import { machineWorkspaceMib, type MachineQueryRow } from "./machines.js";
+import { withdrawAgentRequests } from "./operator-requests.js";
 import { type Queryable, stamp, withTransaction } from "./pg.js";
 import {
   agents,
@@ -314,6 +315,8 @@ export async function deleteAgent(pool: Queryable, agentId: string): Promise<voi
                  WHERE g.secret_id = s.id AND (g.agent_id IS NULL OR g.agent_id <> $1))`,
       [agentId],
     );
+    // A question whose asker is gone can no longer be answered to anyone.
+    await withdrawAgentRequests(client, agentId, new Date());
     await client.query(`DELETE FROM agents WHERE id = $1`, [agentId]);
     await client.query(`DELETE FROM usage_counters WHERE scope = 'agent' AND scope_id = $1`, [
       agentId,

@@ -712,6 +712,9 @@ describe("generation", { concurrency: 1 }, () => {
           ? { id: "a_1", instance_id: "a_1", name: "researcher", guild_name: "research", org_slug: "acme", config: AGENT_CONFIG, ...AGENT_MACHINE }
           : null;
       },
+      async listAgentOpenRequests() {
+        return [];
+      },
       async deleteAgent(agentId: string) {
         purged.push(agentId);
       },

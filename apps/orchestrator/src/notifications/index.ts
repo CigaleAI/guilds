@@ -1,27 +1,19 @@
-import { iso, type GroupMessageView } from "../db/views.js";
+import { operatorRequestItem, type GroupMessageView, type OperatorRequestView } from "../db/views.js";
 import { issueItem, type IssueItem } from "../issues/index.js";
 import { EventQueue, type StreamEvent } from "../lib/event.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import { getGuild, listGuildViewerIds } from "../db/guilds.js";
-import {
-  getIssue,
-  listDisablingIssues,
-  listInboxIssues,
-  listInboxMentions,
-  markInboxMentionsRead,
-  type InboxIssueRow,
-  type InboxMentionRow,
-} from "../db/issues.js";
+import { getIssue, listDisablingIssues, listInboxIssues, type InboxIssueRow } from "../db/issues.js";
 import { listUnreadGroupChats, type UnreadGroupChatRow } from "../db/group-chat.js";
+import { listInboxRequests, type InboxRequestRow } from "../db/operator-requests.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
 import type { GuildEvent } from "../groupchat/index.js";
 
 // An operator's inbox is a view over existing rows, not a table of its own:
-// open issues in the guilds they operate, the blocking ones among them that disable an agent, messages tagging them that are past
-// their group-chat read cursor, and how many messages sit past that cursor in
-// each guild they can see. Resolving the issue, advancing that guild's read
-// cursor, or clearing its group chat is what clears an entry. Marking tags as
-// read advances the cursor on every guild that currently has a tag in the inbox.
+// open issues in the guilds they operate, the blocking ones among them that disable an agent,
+// the open requests that wait on them, and how many messages sit past their group-chat read
+// cursor in each guild they can see. Resolving an issue clears it; answering, withdrawing or
+// reassigning a request clears it. Reading a chat clears neither.
 
 export const NOTIFICATIONS_CHANGED = "notifications.changed";
 /** A public message was posted in a guild the viewer can see; the data names it. */
@@ -29,7 +21,6 @@ export const NOTIFICATIONS_MESSAGE = "notifications.message";
 /** An agent reported an issue in a guild the viewer operates; the data is the issue. */
 export const NOTIFICATIONS_ISSUE = "notifications.issue";
 export const INBOX_ISSUE_LIMIT = 200;
-export const INBOX_MENTION_LIMIT = 100;
 /** How much of a message a stream notice carries, enough for a preview. */
 export const NOTICE_PREVIEW_LENGTH = 300;
 const EVENT_QUEUE_LIMIT = 256;
@@ -43,9 +34,8 @@ function notificationsDatabase(db: Queryable) {
     listGuildViewerIds: bindQuery(db, listGuildViewerIds),
     listDisablingIssues: bindQuery(db, listDisablingIssues),
     listInboxIssues: bindQuery(db, listInboxIssues),
-    listInboxMentions: bindQuery(db, listInboxMentions),
+    listInboxRequests: bindQuery(db, listInboxRequests),
     listUnreadGroupChats: bindQuery(db, listUnreadGroupChats),
-    markInboxMentionsRead: bindQuery(db, markInboxMentionsRead),
   };
 }
 
@@ -54,11 +44,8 @@ export type NotificationsDatabase = ReturnType<typeof notificationsDatabase>;
 /** An agent as the inbox names it: its id, name and look. */
 export type AgentBrief = Pick<AgentRow, "id" | "name" | "avatar_shape" | "avatar_color">;
 
-/** A message tagging the operator past their read cursor, with its guild and its author agent's look. */
-export type MentionNotice = Pick<
-  InboxMentionRow,
-  "id" | "guild_id" | "guild_name" | "seq" | "author_type" | "author_name" | "content"
-> & { created_at: string; agent: AgentBrief | null };
+/** An open request that waits on the operator, with its guild's name and the asking agent's look; null once the agent is gone. */
+export type InboxRequest = OperatorRequestView & Pick<InboxRequestRow, "guild_name"> & { agent: AgentBrief | null };
 
 /** What a stream learns about a committed message: whose it is and where, the start of it, and its author agent's look. */
 export type MessageNotice = Pick<GroupMessageView, "seq" | "author_type" | "author_name"> & {
@@ -72,14 +59,18 @@ export type InboxIssue = IssueItem & Pick<InboxIssueRow, "guild_name">;
 
 /**
  * An operator's inbox: the newest open issues of the guilds they operate with every open blocking
- * issue that disables an agent there, those disabling issues on their own, the messages tagging them past their read cursor, and each
- * guild they can see with messages they have not read.
+ * issue that disables an agent there, those disabling issues on their own, the open requests that
+ * wait on them, and each guild they can see with messages they have not read.
  */
 export type Inbox = {
   issues: InboxIssue[];
   /** Each open blocking issue that disables an agent, the oldest first; none is left out. */
   disabling: InboxIssue[];
-  mentions: MentionNotice[];
+  /**
+   * The open requests addressed to the operator in the guilds they operate, and those that need
+   * assignment in the guilds they administer, the oldest first; none is left out.
+   */
+  requests: InboxRequest[];
   unread: UnreadGroupChatRow[];
 };
 
@@ -131,20 +122,14 @@ export function inboxIssue(row: InboxIssueRow): InboxIssue {
   return { ...issueItem(row), guild_name: row.guild_name };
 }
 
-export function mentionItem(row: InboxMentionRow): MentionNotice {
+export function inboxRequest(row: InboxRequestRow): InboxRequest {
   return {
-    id: row.id,
-    guild_id: row.guild_id,
+    ...operatorRequestItem(row),
     guild_name: row.guild_name,
-    seq: row.seq,
-    author_type: row.author_type,
-    author_name: row.author_name,
-    content: row.content,
-    created_at: iso(row.created_at),
-    agent: row.author_agent_id
+    agent: row.agent_id
       ? agentBrief({
-          id: row.author_agent_id,
-          name: row.author_name,
+          id: row.agent_id,
+          name: row.agent_name,
           avatar_shape: row.avatar_shape,
           avatar_color: row.avatar_color,
         })
@@ -175,27 +160,18 @@ export class Notifications {
   constructor(public db: NotificationsDatabase) {}
 
   async list(orgId: string, userId: string): Promise<Inbox> {
-    const [issues, disabling, mentions, unread] = await Promise.all([
+    const [issues, disabling, requests, unread] = await Promise.all([
       this.db.listInboxIssues(orgId, userId, INBOX_ISSUE_LIMIT),
       this.db.listDisablingIssues(orgId, userId),
-      this.db.listInboxMentions(orgId, userId, INBOX_MENTION_LIMIT),
+      this.db.listInboxRequests(orgId, userId),
       this.db.listUnreadGroupChats(orgId, userId),
     ]);
     return {
       issues: withEveryDisablingIssue(issues, disabling).map(inboxIssue),
       disabling: disabling.map(inboxIssue),
-      mentions: mentions.map(mentionItem),
+      requests: requests.map(inboxRequest),
       unread,
     };
-  }
-
-  /** Advances this operator's read cursor through each guild that currently has a tag in their inbox. */
-  async markMentionsRead(orgId: string, userId: string): Promise<Inbox> {
-    const guildIds = await this.db.markInboxMentionsRead(orgId, userId, new Date());
-    if (guildIds.length) {
-      await this.ping([userId]);
-    }
-    return this.list(orgId, userId);
   }
 
   subscribe(userId: string, orgId: string): Queue {
@@ -281,10 +257,23 @@ export class Notifications {
     await this.ping(operatorIds);
   }
 
+  /** Tells the guild's operators that their inbox changed. */
+  async pingOperators(guildId: string): Promise<void> {
+    if (!this._subs.size) {
+      return;
+    }
+    const guild = await this.db.getGuild(guildId);
+    await this.ping(guild ? guild.operators.map((operator) => operator.user_id) : []);
+  }
+
   /** Maps a guild event to the inboxes it changes. */
   async observe(guildId: string, ...[event, data]: GuildEvent): Promise<void> {
     if (event === "group.message.committed") {
       await this._announceMessage(guildId, data);
+      return;
+    }
+    if (event === "group.request.changed") {
+      await this.pingOperators(guildId);
       return;
     }
     if (event === "group.cleared") {
@@ -297,8 +286,7 @@ export class Notifications {
     if (data.action === "create" && data.issue_id !== undefined) {
       await this._announceIssue(guildId, data.issue_id);
     } else {
-      const guild = await this.db.getGuild(guildId);
-      await this.ping(guild ? guild.operators.map((operator) => operator.user_id) : []);
+      await this.pingOperators(guildId);
     }
   }
 }

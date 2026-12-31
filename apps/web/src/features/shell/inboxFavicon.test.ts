@@ -4,20 +4,9 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Window } from "happy-dom";
 import type { Root } from "react-dom/client";
 import type { Identity } from "../../api/identity";
-import type { MentionNotice, Notifications } from "../../api/types/chat";
+import type { Notifications } from "../../api/types/chat";
 import type { InboxIssue, IssueSeverity } from "../../api/types/issues";
-
-const mention: MentionNotice = {
-  id: 1,
-  guild_id: "guild_1",
-  guild_name: "Guild",
-  seq: 1,
-  author_type: "user",
-  author_name: "Ada",
-  content: "@operator",
-  created_at: "2026-01-01T00:00:00.000Z",
-  agent: null,
-};
+import { inboxRequest } from "../requests/testRequests";
 
 /** The operator, alerted to issues of high severity and above. */
 const identity: Identity = {
@@ -134,18 +123,18 @@ test("the tab icon follows the inbox while the shell is mounted, and turns plain
     });
     assert.equal(icon(), "/favicon.svg");
 
-    await setInbox({ issues: [], mentions: [mention], disabling: [], unread: [] });
+    await setInbox({ issues: [], requests: [inboxRequest("req_1")], disabling: [], unread: [] });
     assert.equal(icon(), "/favicon-unread.svg");
 
-    await setInbox({ issues: [], mentions: [], disabling: [], unread: [] });
+    await setInbox({ issues: [], requests: [], disabling: [], unread: [] });
     assert.equal(icon(), "/favicon.svg");
 
-    await setInbox({ issues: [openIssue("medium")], mentions: [], disabling: [], unread: [] });
+    await setInbox({ issues: [openIssue("medium")], requests: [], disabling: [], unread: [] });
     assert.equal(icon(), "/favicon.svg", "an issue below the operator's alert severity");
 
     await setInbox({
       issues: [openIssue("medium"), openIssue("high")],
-      mentions: [],
+      requests: [],
       disabling: [],
       unread: [],
     });

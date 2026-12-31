@@ -299,6 +299,7 @@ included, is written the same way.
 | `group.members` | the roster: `name`, and `focus` (its purpose) when set |
 | `group.operators` | the guild's operators: `name` and `role` ([Operators](operators.md)) |
 | `group.history` | up to 10 public rows, each with `seq`, `sentBy`, and optional `replyToSeq`: from the recent chat and any active reply window, ranked by the group router when set ([Group chat](group-chat.md#delivery)) |
+| `group.requests` | present when the agent has open requests: each question it asked an operator that is still open, with the request `id`, `askedOf`, `seq`, `askedAt`, and `content` ([Group chat](group-chat.md#requests)) |
 | `group.about`, `group.description` | the guild's short and long goal, when set |
 | `collections` | every collection the agent can read, capped at 50: `name`, `purpose`, `access`, `scope`, `display_path`, `columns`; past the cap one more entry carries `truncated: true` ([Collections](collections.md)) |
 | `scripts` | the script catalog ([Scripts](scripts.md)) |
@@ -345,8 +346,10 @@ this order:
 3. Group chat, when the run offers `group_post`: the shared chat is only for handing a task to another
    agent, asking another agent for help or a question, and talking
    with an operator. Work products stay in their canonical artifact.
-   Check each delivery against the Task. Tag an agent, an operator,
-   or `@user`. The Group Chat info message: evaluate each addressed
+   Check each delivery against the Task. Tag an agent. Ask one
+   operator for an answer the work needs with `request_answer_from`,
+   wait for it before the dependent work, and carry on with the rest
+   ([Group chat](group-chat.md#requests)). The Group Chat info message: evaluate each addressed
    message on its own, and read the message it replies to
    ([Group chat](group-chat.md#delivery)).
 4. Scripts, when offered ([Scripts](scripts.md)): a script is the

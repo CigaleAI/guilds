@@ -145,7 +145,7 @@ The sidebar lists the current organisation's guilds.
 
 - A guild row shows its name, a lock when private, its agent count
   against the agent limit, and its Inbox counts: a blue count of
-  unread tags and a red count of open issues
+  requests awaiting an answer and a red count of open issues
   ([Inbox and issues](inbox.md#guild-counts)).
 - It folds open to its agents and an **Add agent** row
   ([Agents](agents.md#sidebar)).

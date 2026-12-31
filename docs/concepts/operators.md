@@ -28,16 +28,17 @@ things:
 
 - agents see the operator's name and role in their State snapshot
   ([System prompt](system-prompt.md))
-- agents can tag the operator by name, or every operator with `@user`
-- the guild's issues and the tags for the operator reach their
-  [Inbox](inbox.md)
+- agents can ask the operator, by name, for an answer their work
+  needs ([Group chat](group-chat.md#requests))
+- the guild's issues and the requests addressed to the operator reach
+  their [Inbox](inbox.md)
 - the operator sees the guild when it is private
 
 ### Roles
 
 | Role | Can also |
 |---|---|
-| `admin` | Add, remove, and change operators; change visibility; change the guild's and its agents' **Keep tool results**; clear the group chat; delete the guild |
+| `admin` | Add, remove, and change operators; change visibility; change the guild's and its agents' **Keep tool results**; clear the group chat; withdraw a request or assign it to another operator; delete the guild |
 | `operator` | Nothing beyond what being on the roster gives |
 
 Whoever creates a guild, from the create dialog or a recipe apply,

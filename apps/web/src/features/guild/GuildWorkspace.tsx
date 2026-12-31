@@ -307,17 +307,18 @@ function GuildTabs({ guildId, inspecting }: GuildTabsProps) {
 /** The guild's index page: its group chat. */
 export function GuildChatPage() {
   const { guildId } = useParams({ from: "/guilds/$guildId" });
-  const { seq } = useSearch({ from: "/guilds/$guildId/" });
+  const { seq, request } = useSearch({ from: "/guilds/$guildId/" });
   const guild = useGuild(guildId);
   const agents = useGuildAgents(guildId);
   const state = useGroupChatState(guildId);
   return guild.data ? (
     <GroupChat
-      key={seq ?? "end"}
+      key={request ?? seq ?? "end"}
       guild={guild.data}
       agents={agents.data ?? []}
       state={state.data}
       {...(seq !== undefined ? { focusSeq: seq } : {})}
+      {...(request !== undefined ? { focusRequestId: request } : {})}
     />
   ) : null;
 }

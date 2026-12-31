@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from "react";
 import {
@@ -18,10 +19,16 @@ import { useOrgMembers } from "../../api/queries/org";
 import type { Guild } from "../../api/types/guilds";
 import type { Agent } from "../../api/types/agents";
 import type { GroupChatState, GroupMessage } from "../../api/types/chat";
+import type { OperatorRequest } from "../../api/types/requests";
 import { agentLook } from "../../app/agents";
 import { isoTime, messageTime } from "../../app/format";
 import { useIdentity } from "../../app/identity";
 import { downloadLinkedFile } from "../files/download";
+import { ClearedQuestion } from "../requests/ClearedQuestion";
+import { useOpenAnswer } from "../requests/openAnswer";
+import { RequestBanner } from "../requests/RequestBanner";
+import { RequestControls } from "../requests/RequestControls";
+import { awaitsAnswerFrom } from "../requests/requests";
 import {
   Button,
   IconButton,
@@ -37,11 +44,13 @@ import {
   isHandle,
   LabelledDivider,
   Icon,
+  Tag,
   cn,
   personTone,
   type SendOutcome,
 } from "@guildsrun/ui";
 import type { MentionCandidate } from "@guildsrun/ui";
+import { useChatRequests } from "./chatRequests";
 import { GroupQueue, useWaitsFor } from "./GroupQueue";
 import { queueGroupMessage } from "./messageQueue";
 
@@ -49,9 +58,41 @@ type GroupChatProps = {
   guild: Guild;
   agents: readonly Agent[];
   state: GroupChatState | undefined;
-  /** A message to open the chat at, lit, such as the one that tagged the operator. */
+  /** A message to open the chat at, lit. */
   focusSeq?: number;
+  /** A request to open the chat at: its question lit, and its answer field ready for the operator asked. */
+  focusRequestId?: string;
 };
+
+/**
+ * What the log lights: a message, or a request whose question the chat no longer holds; neither
+ * when nothing is lit.
+ */
+type Lit = { seq?: number; requestId?: string };
+
+/** Where a request's question is lit: its message, or its saved text once the chat was cleared. */
+function questionPlace(request: OperatorRequest): Lit {
+  return request.question_in_chat ? { seq: request.question_seq } : { requestId: request.id };
+}
+
+/** What is lit: where the operator last jumped, else what the chat was opened at. */
+function litPlace(
+  jumped: Lit | null,
+  focusRequest: OperatorRequest | undefined,
+  focusSeq: number | undefined,
+): Lit {
+  if (jumped) return jumped;
+  if (focusRequest) return questionPlace(focusRequest);
+  return focusSeq === undefined ? {} : { seq: focusSeq };
+}
+
+/** The request of an id among the guild's loaded requests; undefined without an id or a match. */
+function requestOf(
+  byId: ReadonlyMap<string, OperatorRequest>,
+  id: string | null | undefined,
+): OperatorRequest | undefined {
+  return id ? byId.get(id) : undefined;
+}
 
 /** How close to the end the log must be to count as "at the bottom". */
 const bottomSlack = 48;
@@ -90,11 +131,13 @@ function ReplyQuote({ seq, target, viewerName, onSelect }: ReplyQuoteProps) {
 type ReplyBannerProps = {
   target: GroupMessage;
   viewerName: string;
+  /** The target is the question of an open request, which a reply does not settle. */
+  leavesRequestOpen: boolean;
   onCancel: () => void;
 };
 
 /** The message pinned above the composer while the operator writes a reply to it. */
-function ReplyBanner({ target, viewerName, onCancel }: ReplyBannerProps) {
+function ReplyBanner({ target, viewerName, leavesRequestOpen, onCancel }: ReplyBannerProps) {
   const author = messageAuthorLabel(target, viewerName);
   return (
     <div className="mb-2 flex items-start gap-2 rounded-xl bg-well px-3 py-2 text-sm">
@@ -104,6 +147,11 @@ function ReplyBanner({ target, viewerName, onCancel }: ReplyBannerProps) {
           Replying to {author} · seq {target.seq}
         </p>
         <p className="line-clamp-1 break-words text-fg-2">{target.content}</p>
+        {leavesRequestOpen ? (
+          <p className="text-xs text-muted">
+            A reply leaves the request open. Only an answer settles it.
+          </p>
+        ) : null}
       </div>
       <IconButton
         icon={X}
@@ -234,13 +282,25 @@ function RespondingAgents({ agents, state, onOpenAgent }: RespondingAgentsProps)
   ));
 }
 
-function scrollLogToSeq(el: HTMLDivElement | null, seq: number): boolean {
+/** Brings what the selector names a third of the way down the log; false when the log does not hold it. */
+function scrollLogTo(el: HTMLDivElement | null, selector: string): boolean {
   if (!el) return false;
-  const target = el.querySelector<HTMLElement>(`[data-seq="${seq}"]`);
+  const target = el.querySelector<HTMLElement>(selector);
   if (!target) return false;
   el.scrollTop +=
     target.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 3;
   return true;
+}
+
+function scrollLogToSeq(el: HTMLDivElement | null, seq: number): boolean {
+  return scrollLogTo(el, `[data-seq="${seq}"]`);
+}
+
+/** Brings a request's question into view: its message, or its saved text once the chat was cleared. */
+function scrollLogToRequest(el: HTMLDivElement | null, request: OperatorRequest): boolean {
+  return request.question_in_chat
+    ? scrollLogToSeq(el, request.question_seq)
+    : scrollLogTo(el, `[data-request="${CSS.escape(request.id)}"]`);
 }
 
 type MessageBubbleProps = {
@@ -252,6 +312,8 @@ type MessageBubbleProps = {
   onOpenAgent: (agentId: string, runId?: string) => void;
   onStartReply: (seq: number) => void;
   onJumpToSeq: (seq: number) => void;
+  /** The request this post asks, under the question: where it stands, and its answer field. */
+  requestStatus?: ReactNode;
 };
 
 function MessageBubble({
@@ -263,6 +325,7 @@ function MessageBubble({
   onOpenAgent,
   onStartReply,
   onJumpToSeq,
+  requestStatus,
 }: MessageBubbleProps) {
   const time = messageTime(message.created_at);
   const dateTime = isoTime(message.created_at);
@@ -292,6 +355,11 @@ function MessageBubble({
         onReply={() => onStartReply(message.seq)}
         {...(quote ? { replyTo: quote } : {})}
       >
+        {message.answer_to_request_id !== null ? (
+          <Tag tone="tinted" font="sans" className="mb-1">
+            Answer
+          </Tag>
+        ) : null}
         {body}
       </OperatorMessage>
     );
@@ -311,6 +379,7 @@ function MessageBubble({
       bubble="surface"
       onReply={() => onStartReply(message.seq)}
       {...(quote ? { replyTo: quote } : {})}
+      {...(requestStatus ? { footer: requestStatus } : {})}
       {...(agentId && runId ? { onInspectRun: () => onOpenAgent(agentId, runId) } : {})}
       {...(agentId ? { onOpenAgent: () => onOpenAgent(agentId) } : {})}
     >
@@ -319,19 +388,37 @@ function MessageBubble({
   );
 }
 
+/**
+ * Opens the log at a request once its question is rendered: brings the question into view, and
+ * counts the chat read up to it when the chat holds it.
+ */
+function useOpenAtRequest(
+  log: RefObject<HTMLDivElement | null>,
+  request: OperatorRequest | undefined,
+  markReadThrough: (seq: number) => void,
+): void {
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    if (!request || opened.current || !scrollLogToRequest(log.current, request)) return;
+    opened.current = true;
+    if (request.question_in_chat) markReadThrough(request.question_seq);
+  }, [log, request, markReadThrough]);
+}
+
 /** The guild's public conversation: agents post on paper, people in their own colour. */
-export function GroupChat({ guild, agents, state, focusSeq }: GroupChatProps) {
+export function GroupChat({ guild, agents, state, focusSeq, focusRequestId }: GroupChatProps) {
   const { user, org } = useIdentity();
   const members = useOrgMembers(org.id);
   const messages = useGroupMessages(guild.id);
+  const requests = useChatRequests(guild, user.id);
   const post = usePostGroupMessage(guild.id);
   const log = useRef<HTMLDivElement>(null);
   const composerArea = useRef<HTMLDivElement>(null);
-  const atBottom = useRef(focusSeq === undefined);
+  const atBottom = useRef(focusSeq === undefined && focusRequestId === undefined);
   const focused = useRef(false);
   const [away, setAway] = useState(false);
   const [replyState, setReplyState] = useState<{ guildId: string; seq: number } | null>(null);
-  const [jumpedSeq, setJumpedSeq] = useState<number | null>(null);
+  const [jumped, setJumped] = useState<Lit | null>(null);
   const { markIfRead, markReadThrough, unread } = useGroupChatRead(
     guild.id,
     messages.data,
@@ -353,13 +440,18 @@ export function GroupChat({ guild, agents, state, focusSeq }: GroupChatProps) {
     replyState && replyState.guildId === guild.id
       ? (messageBySeq.get(replyState.seq) ?? null)
       : null;
-  const litSeq = jumpedSeq ?? focusSeq;
+  const replyRequest = requestOf(requests.byId, replyTarget?.request_id);
+  const focusRequest = requestOf(requests.byId, focusRequestId);
+  const { answering, startAnswer, closeAnswer } = useOpenAnswer(focusRequest, user.id);
+  const lit = litPlace(jumped, focusRequest, focusSeq);
+  const answeringId = answering?.requestId;
 
-  // Follow the conversation while the operator is at the end of it.
+  // Follow the conversation while the operator is at the end of it and is not writing an answer:
+  // the question they answer stays where it is.
   useLayoutEffect(() => {
     const el = log.current;
-    if (el && atBottom.current) el.scrollTop = el.scrollHeight;
-  }, [messages.data?.length, state?.dispatching, state?.active_agents.length]);
+    if (el && atBottom.current && answeringId === undefined) el.scrollTop = el.scrollHeight;
+  }, [messages.data?.length, state?.dispatching, state?.active_agents.length, answeringId]);
 
   // Opened at a message: bring it into view once, and count the chat read up to it.
   useLayoutEffect(() => {
@@ -380,8 +472,20 @@ export function GroupChat({ guild, agents, state, focusSeq }: GroupChatProps) {
 
   const jumpToSeq = (seq: number) => {
     if (!scrollLogToSeq(log.current, seq)) return;
-    setJumpedSeq(seq);
+    setJumped({ seq });
   };
+
+  /**
+   * Brings the operator to a request's question and lights it, with its answer field ready when
+   * the request waits on them.
+   */
+  const openRequest = (request: OperatorRequest) => {
+    if (!scrollLogToRequest(log.current, request)) return;
+    setJumped(questionPlace(request));
+    if (awaitsAnswerFrom(request, user.id)) startAnswer(request.id);
+  };
+
+  useOpenAtRequest(log, messages.data ? focusRequest : undefined, markReadThrough);
 
   const startReply = (seq: number) => {
     setReplyState({ guildId: guild.id, seq });
@@ -438,31 +542,52 @@ export function GroupChat({ guild, agents, state, focusSeq }: GroupChatProps) {
     );
   };
 
-  const renderMessage = (message: GroupMessage) => (
-    <div
-      key={message.seq}
-      data-seq={message.seq}
-      className={cn(
-        "flex flex-col rounded-2xl",
-        message.seq === litSeq && "ring-2 ring-signal",
-        message.tagged_user_ids.includes(user.id) && "bg-t-sig p-1.5",
-      )}
-    >
-      <MessageBubble
-        message={message}
-        replied={message.reply_to_seq !== null ? messageBySeq.get(message.reply_to_seq) : undefined}
-        viewer={user}
-        agentById={agentById}
-        colorByName={colorByName}
-        onOpenAgent={openAgent}
-        onStartReply={startReply}
-        onJumpToSeq={jumpToSeq}
-      />
-    </div>
+  /** A request under its question: where it stands, and its answer field while it is the one open. */
+  const renderRequest = (request: OperatorRequest) => (
+    <RequestControls
+      request={request}
+      viewerId={user.id}
+      manageWith={requests.manageWith}
+      answer={answeringId === request.id ? answering : null}
+      onAnswer={() => startAnswer(request.id)}
+      onCloseAnswer={closeAnswer}
+      chatSeqs={messageBySeq}
+      onJumpToSeq={jumpToSeq}
+    />
   );
+
+  const renderMessage = (message: GroupMessage) => {
+    const request = requestOf(requests.byId, message.request_id);
+    return (
+      <div
+        key={message.seq}
+        data-seq={message.seq}
+        className={cn(
+          "flex flex-col rounded-2xl",
+          message.seq === lit.seq && "ring-2 ring-signal",
+          message.tagged_user_ids.includes(user.id) && "bg-t-sig p-1.5",
+        )}
+      >
+        <MessageBubble
+          message={message}
+          replied={
+            message.reply_to_seq !== null ? messageBySeq.get(message.reply_to_seq) : undefined
+          }
+          viewer={user}
+          agentById={agentById}
+          colorByName={colorByName}
+          onOpenAgent={openAgent}
+          onStartReply={startReply}
+          onJumpToSeq={jumpToSeq}
+          {...(request ? { requestStatus: renderRequest(request) } : {})}
+        />
+      </div>
+    );
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <RequestBanner requests={requests.awaiting} onOpen={openRequest} />
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={log}
@@ -502,23 +627,35 @@ export function GroupChat({ guild, agents, state, focusSeq }: GroupChatProps) {
                   </Button>
                 }
               />
-            ) : messages.data.length === 0 ? (
-              <EmptyState
-                icon={MessageSquare}
-                title="No messages yet"
-                description="Post to the guild. Tag an agent with @ to wake it."
-              />
             ) : (
-              messages.data.map((message) =>
-                message.seq === firstUnseen ? (
-                  <div key={message.seq} className="flex flex-col gap-5">
-                    <LabelledDivider label="New" />
-                    {renderMessage(message)}
-                  </div>
-                ) : (
-                  renderMessage(message)
-                ),
-              )
+              <>
+                {requests.cleared.map((request) => (
+                  <ClearedQuestion
+                    key={request.id}
+                    request={request}
+                    lit={request.id === lit.requestId}
+                  >
+                    {renderRequest(request)}
+                  </ClearedQuestion>
+                ))}
+                {messages.data.length === 0 && requests.cleared.length === 0 ? (
+                  <EmptyState
+                    icon={MessageSquare}
+                    title="No messages yet"
+                    description="Post to the guild. Tag an agent with @ to wake it."
+                  />
+                ) : null}
+                {messages.data.map((message) =>
+                  message.seq === firstUnseen ? (
+                    <div key={message.seq} className="flex flex-col gap-5">
+                      <LabelledDivider label="New" />
+                      {renderMessage(message)}
+                    </div>
+                  ) : (
+                    renderMessage(message)
+                  ),
+                )}
+              </>
             )}
 
             <RespondingAgents agents={agents} state={state} onOpenAgent={openAgent} />
@@ -551,6 +688,7 @@ export function GroupChat({ guild, agents, state, focusSeq }: GroupChatProps) {
             <ReplyBanner
               target={replyTarget}
               viewerName={user.name}
+              leavesRequestOpen={replyRequest?.state === "open"}
               onCancel={() => setReplyState(null)}
             />
           ) : null}

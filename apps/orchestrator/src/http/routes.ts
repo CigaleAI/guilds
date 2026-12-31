@@ -27,6 +27,7 @@ import { registerOAuthRoutes } from "./oauth-routes.js";
 import { registerOrgConnectorRoutes } from "./org-connector-routes.js";
 import { registerOrgRoutes } from "./org-routes.js";
 import { registerRecipeRoutes } from "./recipe-routes.js";
+import { registerRequestRoutes } from "./request-routes.js";
 import { registerRunRoutes } from "./run-routes.js";
 import { registerSandboxRoutes } from "./sandbox-routes.js";
 import { registerScheduleRoutes } from "./schedule-routes.js";
@@ -61,8 +62,9 @@ export async function registerDomainRoutes(app: RouteApp, deps: RouteDeps): Prom
   });
   await registerUserRoutes(app, deps);
   await registerOrgRoutes(app, deps);
-  await registerGuildRoutes(app, deps);
+  await registerGuildRoutes(app, deps, notifications);
   await registerGroupChatRoutes(app, deps, notifications);
+  await registerRequestRoutes(app, deps);
   await registerNotificationRoutes(app, deps, notifications);
   await registerScheduleRoutes(app, deps);
   await registerScriptRoutes(app, deps);

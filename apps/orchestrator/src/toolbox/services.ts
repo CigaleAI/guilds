@@ -11,7 +11,7 @@ import type { Scripts } from "../scripts/catalog.js";
 import type { VideoService } from "../videos/service.js";
 import type { Wakes } from "../wakes/service.js";
 import type { ToolArtifacts } from "./artifacts.js";
-import type { GroupChat } from "./types.js";
+import type { GroupChat, RunRequests } from "./types.js";
 
 /** What the tools call, built once where the loop is composed; null for a service the caller has none of. */
 export type ToolServices = {
@@ -20,6 +20,8 @@ export type ToolServices = {
   /** The shared files, reached with the run's `artifact_actor`. */
   files: ArtifactFiles | null;
   group_chat: GroupChat | null;
+  /** Where `group_post` sends a question to an operator. */
+  requests: RunRequests | null;
   issues: Issues | null;
   schedules: Schedules | null;
   scripts: Scripts | null;

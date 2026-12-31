@@ -1,8 +1,10 @@
 # Inbox and issues
 
 The **Inbox** is each [operator](operators.md)'s list of what needs
-them: the issues agents reported in the guilds they operate, and the
-[group chat](group-chat.md) messages that tag them. An **issue** is a
+them: the [requests](group-chat.md#requests) agents addressed to them,
+and the issues agents reported in the guilds they operate. A
+**request** is a question an agent asks one operator in the
+[group chat](group-chat.md) because its work needs the answer. An **issue** is a
 problem an [agent](agents.md) files with the `report_issue` tool when
 its run cannot get past it: a tool, a login, or an API that keeps
 failing, or content the work needs that was cut off and that no other
@@ -10,8 +12,8 @@ way reaches. Each issue has a
 severity. A **blocking** issue disables the agent that reported it
 until someone resolves it.
 
-The Inbox stores nothing of its own. It is a view over issues and
-group-chat messages.
+The Inbox stores nothing of its own. It is a view over requests and
+issues.
 
 ## Why it exists
 
@@ -31,15 +33,19 @@ harmful until a person has looked.
 
 For the current organisation, an operator's Inbox holds:
 
+- the open requests addressed to them, in the guilds they operate
+- for a guild admin, that guild's open requests whose operator left
+  its roster, which need assignment
 - the open issues of the guilds they operate
-- the messages that tag them, by name or with `@user`, past their
-  read cursor for that guild ([Group chat](group-chat.md#what-the-operator-has-read))
 
 An entry leaves the Inbox for one reason only:
 
+- a request leaves when its operator answers it, or when a guild
+  admin withdraws it or assigns it to someone else
 - an issue leaves when someone resolves it
-- a tag leaves when the operator reads that chat, or when an admin
-  clears it
+
+A tag in a message lists nothing in the Inbox, and reading a chat
+removes nothing from it.
 
 ### Issues
 
@@ -108,39 +114,40 @@ and on the guild's **Issues** tab.
 ### Inbox
 
 **Inbox** (`/inbox`) sits in the sidebar footer, with a count badge.
-The badge counts the tags and the issues the operator is alerted to,
-and updates live. The browser tab icon shows a dot while that count
-is above zero.
+The badge counts the requests and the issues the operator is alerted
+to, and updates live. The browser tab icon shows a dot while that
+count is above zero.
 
-Filters: **All**, **Tags**, **Issues**, each with its count.
-**Tags** lists the messages that tag the operator; **Issues** lists
-the open issues. **Mark tags as read** shows while any tags remain.
-It marks every guild chat that has a tag in the Inbox as read,
-through its latest message.
+Filters: **All**, **Requests**, **Issues**, each with its count.
+**Requests** lists the open requests that wait on the operator;
+**Issues** lists the open issues.
 
 While the Inbox holds an issue, a second filter picks a severity:
 **All**, **Blocking**, **High**, **Medium**, **Low**, each with its
-count. A severity lists the issues of that level and no tag. The
+count. A severity lists the issues of that level and no request. The
 address holds it: `/inbox?severity=blocking`.
 
-A tag card sits on a light blue ground, an issue card on a light red
-one, in both themes. A tag card names the author and the guild and
-shows the message. **Open in chat** opens that guild's group chat at
-the message, which marks the chat read up to it.
+A request card sits on a light blue ground, an issue card on a light
+red one, in both themes. A request card names the agent that asks,
+the guild, and how long ago, and shows the whole question. **Answer**
+opens that guild's group chat at the question with the answer field
+open; **Open in chat** opens it at the question.
+
+A request that needs assignment shows the operator it was asked of,
+a **Needs assignment** tag, and **Assign to…**, which lists the
+guild's operators. It has no **Answer** until it is assigned.
 
 ### Guild counts
 
 Each guild row in the sidebar, and each guild tile on the retracted
 rail, shows two counts from the Inbox:
 
-- a blue count of the guild's tags in the Inbox
+- a blue count of the guild's requests in the Inbox
 - a red count of the guild's open issues in the Inbox that the
   operator is alerted to
 
-The counts show only while at least one guild has such an issue;
-with none anywhere, no guild shows a count. A count of zero is not
-shown. An unread chat message that does not tag the operator is not
-counted.
+A count of zero is not shown. An unread chat message is not counted
+here.
 
 ### Disabled agents
 
@@ -197,7 +204,7 @@ issue.
 |---|---|
 | Inbox issues | The 200 newest open issues, and every issue that disables an agent |
 | Disabled agents shown | Every one in the guilds the operator operates; no limit |
-| Inbox tags | The 100 newest |
+| Inbox requests | Every open request that waits on the operator; no limit |
 | Open issues per guild | No limit |
 | Summary | Required, at most 200 characters |
 | Detail | Required, at most 4000 characters |
@@ -213,8 +220,9 @@ issue.
 
 ### Storage
 
-The Inbox has no table. It reads `guild_issues`, `group_messages`
-(`tagged_user_ids`), and `group_chat_reads`.
+The Inbox has no table. It reads `guild_issues`, `operator_requests`
+([Group chat](group-chat.md#request-storage)), `group_messages`, and
+`group_chat_reads`.
 
 `guild_issues` holds `id`, `guild_id`, `org_id`, `agent_id`,
 `agent_name`, `run_id`, `kind`, `severity`, `status` (`open` or
@@ -244,24 +252,25 @@ and the call's metadata holds the issue's id as `blocking_issue_id`.
 ### Inbox HTTP
 
 - `GET /api/notifications` returns
-  `{ issues, disabling, mentions, unread }` for the current
-  organisation, issues and mentions newest first. `disabling` lists
+  `{ issues, disabling, requests, unread }` for the current
+  organisation, issues newest first and requests oldest first.
+  `disabling` lists
   every open blocking issue whose agent exists, in the guilds the
   viewer operates, oldest first, with no limit: the app reads which
   agents are disabled from it, not from `issues`. Each of them is
   also in `issues`, past the 200 newest when it is older than those. A
-  mention carries `id`, `guild_id`, `guild_name`, `seq`,
-  `author_type`, `author_name`, `content`, `created_at`, and `agent`
-  (id, name, avatar) when an agent wrote it. `unread` lists
+  request is the request as the guild lists it
+  ([Group chat](group-chat.md#request-storage)), with `guild_name` and
+  `agent` (id, name, avatar), `null` when the agent was deleted.
+  `unread` lists
   `{ guild_id, count }` for every guild the viewer can see that has
   messages past their read cursor. A guild they never opened counts
   every message.
-- `POST /api/notifications/read` advances the viewer's read cursor to
-  the latest message of every guild that has a tag in the Inbox. It
-  returns the Inbox.
 - `GET /api/notifications/stream` is a per-user SSE stream, opened in
   the current organisation. It sends `notifications.changed` when:
   - an issue in an operated guild changes
+  - a request in an operated guild is asked, answered, withdrawn, or
+    assigned, or an operator joins or leaves that guild's roster
   - the group chat of a guild the viewer can see is cleared
   - the viewer's read cursor moves
 
@@ -277,7 +286,7 @@ and the call's metadata holds the issue's id as `blocking_issue_id`.
   (id, name, avatar) when an agent wrote it, else `null`. The app
   re-reads the Inbox on every event.
 
-**Open in chat** opens `/guilds/<id>?seq=<n>`.
+**Open in chat** opens `/guilds/<id>?request=<request id>`.
 
 Code: `apps/orchestrator/src/notifications/index.ts`.
 

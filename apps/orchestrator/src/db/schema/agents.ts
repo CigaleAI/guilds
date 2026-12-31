@@ -545,9 +545,16 @@ export const groupMessages = pgTable(
     tagged_user_ids: jsonb("tagged_user_ids").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     author_user_id: text("author_user_id"),
     reply_to_seq: bigint("reply_to_seq", { mode: "number" }),
+    /** The operator request this message asks. */
+    request_id: text("request_id"),
+    /** The operator request this message answers. */
+    answer_to_request_id: text("answer_to_request_id"),
   },
   (table) => [
     unique("group_messages_guild_id_seq_key").on(table.guild_id, table.seq),
+    uniqueIndex("group_messages_answer_to_request_key")
+      .on(table.answer_to_request_id)
+      .where(sql`${table.answer_to_request_id} IS NOT NULL`),
     check("group_messages_author_type_check", sql`${table.author_type} IN ('user', 'agent')`),
     foreignKey({
       columns: [table.guild_id],

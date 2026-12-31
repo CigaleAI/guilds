@@ -26,7 +26,7 @@ after(async () => {
   await dropIsolatedDatabase(dbName);
 });
 
-test("an operator's inbox holds open issues and unread tags from the guilds they operate", { timeout: 60_000 }, async () => {
+test("an operator's inbox holds open issues and unread counts from the guilds they operate, and no tags", { timeout: 60_000 }, async () => {
   process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
   const databaseUrl = await createIsolatedDatabase(dbName);
   const database = await connect(databaseUrl);
@@ -79,7 +79,7 @@ test("an operator's inbox holds open issues and unread tags from the guilds they
     assert.equal(response.statusCode, 200, response.body);
     return response.json() as {
       issues: Array<{ id: string; guild_name: string; summary: string }>;
-      mentions: Array<{ seq: number; guild_name: string; author_name: string; content: string }>;
+      requests: Array<{ id: string }>;
       unread: Array<{ guild_id: string; count: number }>;
     };
   };
@@ -122,19 +122,11 @@ test("an operator's inbox holds open issues and unread tags from the guilds they
     assert.deepEqual(notAnOperator.tagged_user_ids, []);
 
     const teammateInbox = await inbox(TEAMMATE);
-    assert.deepEqual(
-      teammateInbox.mentions.map((row) => [row.seq, row.guild_name, row.author_name]),
-      [
-        [everyone.seq, "watch-room", "operator"],
-        [named.seq, "watch-room", "operator"],
-      ],
-    );
+    assert.deepEqual(teammateInbox.requests, [], "a tag asks no request, so it lists nothing in the inbox");
     assert.deepEqual(teammateInbox.unread, [{ guild_id: guildId, count: 3 }]);
     const ownerInbox = await inbox(OWNER);
-    assert.deepEqual(ownerInbox.mentions, [], "posting reads your own chat");
-    assert.deepEqual(ownerInbox.unread, [], "and leaves nothing unread");
+    assert.deepEqual(ownerInbox.unread, [], "posting reads your own chat");
     const bystanderInbox = await inbox(BYSTANDER);
-    assert.deepEqual(bystanderInbox.mentions, []);
     assert.deepEqual(
       bystanderInbox.unread,
       [{ guild_id: guildId, count: 3 }],
@@ -148,47 +140,16 @@ test("an operator's inbox holds open issues and unread tags from the guilds they
       payload: { seen_through_seq: named.seq },
     });
     assert.equal(readFirst.statusCode, 200);
-    const readOne = await inbox(TEAMMATE);
-    assert.deepEqual(
-      readOne.mentions.map((row) => row.seq),
-      [everyone.seq],
-    );
-    assert.deepEqual(readOne.unread, [{ guild_id: guildId, count: 2 }]);
+    assert.deepEqual((await inbox(TEAMMATE)).unread, [{ guild_id: guildId, count: 2 }]);
     await app.inject({
       method: "PUT",
       url: `/api/guilds/${guildId}/group-chat/read`,
       headers: { ...TEAMMATE, ...json },
       payload: { seen_through_seq: notAnOperator.seq },
     });
-    const readAll = await inbox(TEAMMATE);
-    assert.deepEqual(readAll.mentions, []);
-    assert.deepEqual(readAll.unread, [], "a chat read to its end is not unread");
-
-    const taggedAgain = await post("@teammate-inbox ping");
-    const followUp = await post("no tag here");
-    const taggedInbox = await inbox(TEAMMATE);
-    assert.deepEqual(
-      taggedInbox.mentions.map((row) => row.seq),
-      [taggedAgain.seq],
-    );
-    assert.deepEqual(taggedInbox.unread, [{ guild_id: guildId, count: 2 }], "an untagged message is unread too");
-    const marked = await app.inject({
-      method: "POST",
-      url: "/api/notifications/read",
-      headers: TEAMMATE,
-    });
-    assert.equal(marked.statusCode, 200, marked.body);
-    assert.deepEqual(marked.json().mentions, []);
-    assert.deepEqual(marked.json().unread, [], "marking tags read reads the whole tagged chat");
-    assert.deepEqual((await inbox(TEAMMATE)).mentions, []);
-    const chat = await app.inject({
-      method: "GET",
-      url: `/api/guilds/${guildId}/group-chat`,
-      headers: TEAMMATE,
-    });
-    assert.equal(chat.statusCode, 200, chat.body);
-    assert.equal(chat.json().seen_through_seq, followUp.seq, "the tagged chat is read through now");
-    assert.deepEqual((await inbox(OWNER)).mentions, [], "another operator's cursor is unchanged");
+    assert.deepEqual((await inbox(TEAMMATE)).unread, [], "a chat read to its end is not unread");
+    const retired = await app.inject({ method: "POST", url: "/api/notifications/read", headers: TEAMMATE });
+    assert.equal(retired.statusCode, 404, "the inbox has no tags to mark as read");
 
     const issue = await insertIssue(db,
       {
@@ -213,14 +174,6 @@ test("an operator's inbox holds open issues and unread tags from the guilds they
     );
     assert.equal((await inbox(OWNER)).issues.length, 1);
     assert.deepEqual((await inbox(BYSTANDER)).issues, [], "only operators get a guild's issues");
-    const stillOpen = await app.inject({
-      method: "POST",
-      url: "/api/notifications/read",
-      headers: TEAMMATE,
-    });
-    assert.equal(stillOpen.statusCode, 200, stillOpen.body);
-    assert.equal(stillOpen.json().issues.length, 1, "marking tags as read leaves issues open");
-
     const resolved = await app.inject({
       method: "PATCH",
       url: `/api/guilds/${guildId}/issues/${String(issue.id)}`,

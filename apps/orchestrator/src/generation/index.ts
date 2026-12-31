@@ -50,6 +50,7 @@ import { ToolCalls } from "./tool-calls.js";
 import { RunVideos } from "./videos.js";
 import { RunWakes } from "./wakes.js";
 import { toolServices, type ToolServices } from "../toolbox/services.js";
+import { operatorRequests, type OperatorRequests } from "../requests/index.js";
 import { WorkspaceLimits } from "./workspace.js";
 import type { GenerationArtifacts } from "./prepare.js";
 
@@ -97,6 +98,8 @@ export type GenerationLoopDeps = Omit<GenerationLoopServices, "artifacts"> & {
   credentials: ModelCredentialsProvider;
   /** The chat the loop delivers group runs from; it asks the loop whether a guild is being deleted. */
   groupChat: GroupChat;
+  /** The questions agents ask operators, posted through `groupChat`. */
+  requests: OperatorRequests;
   groupRouter: GroupRouter;
   issues: Issues;
   schedules: Schedules;
@@ -120,6 +123,7 @@ export class GenerationLoop implements GroupRunner {
   notes: NotesStore;
   mcp: ConnectorPool;
   groupChat: GroupChat;
+  requests: OperatorRequests;
   issues: Issues;
   schedules: Schedules;
   scripts: Scripts;
@@ -172,6 +176,7 @@ export class GenerationLoop implements GroupRunner {
     this.instances = new InstanceLifecycle({ db, machines: this.machines, generations: this.generations, runtimes: this.runtimes });
     const { groupRouter } = services;
     this.groupChat = services.groupChat;
+    this.requests = services.requests;
     this.groupChat.bind(this);
     // An issue that changes may enable an agent with chat left to read: its guild's dispatcher looks again.
     this.groupChat.observe(async (guildId, ...[event]) => {
@@ -399,7 +404,12 @@ export class GenerationLoop implements GroupRunner {
           );
         }
         await this.notes.deleteAgent(agent.org_slug, agent.guild_name, agent.name);
+        const asked = await this.db.listAgentOpenRequests(agentId);
         await this.db.deleteAgent(agentId);
+        // Deleting the agent withdrew its open requests.
+        for (const request of asked) {
+          await this.requests.published({ guild_id: agent.guild_id, id: request.id });
+        }
       } finally {
         this.generations.releaseAgent(agentId);
       }
@@ -753,6 +763,7 @@ export function generationLoop(
     is_deleting: (guildId) => loop.isDeletingGuild(guildId),
     router: groupRouter,
   });
+  const requests = operatorRequests(db, groupChat);
   const database = generationDatabase(db);
   const events = new RunEventBus(database);
   const issues = guildIssues(db);
@@ -766,6 +777,7 @@ export function generationLoop(
     artifacts,
     files: services.files ?? null,
     group_chat: groupChat,
+    requests,
     issues,
     schedules,
     scripts,
@@ -782,6 +794,7 @@ export function generationLoop(
       artifacts,
       credentials,
       groupChat,
+      requests,
       groupRouter,
       issues,
       schedules,

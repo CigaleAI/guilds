@@ -40,7 +40,7 @@ and a copy button.
 | Not-found page: **Nothing lives at this address**, with **Back to your guilds** | any unknown path | this page |
 | Sidebar: **Inbox**, **Builder**, **Recipes**, **Tables** | every page | [Inbox and issues](../concepts/inbox.md), [Guild builder](../concepts/guild-builder.md), [Recipes](../concepts/recipes.md), [Collections](../concepts/collections.md) |
 | Red band above the page: the agents a blocking issue disables, with **Review** | every page, while one is disabled | [Inbox and issues](../concepts/inbox.md#disabled-agents) |
-| Sidebar: guild rows, each with its unread tag and open issue counts | every page | [Guilds](../concepts/guilds.md), [Inbox and issues](../concepts/inbox.md) |
+| Sidebar: guild rows, each with its request and open issue counts | every page | [Guilds](../concepts/guilds.md), [Inbox and issues](../concepts/inbox.md) |
 | Sidebar: agent rows and **Add agent** | every page | [Agents](../concepts/agents.md) |
 | Collapsed rail (⌘B / Ctrl+B): the same entries, guild tag and issue badges, and **Settings** | every page | [Guilds](../concepts/guilds.md) |
 | Account menu: **Organisation** switch, **Theme**, **Message chime**, **Chime sound**, **Desktop notifications** (when the browser supports them), **Settings**, **Admin**, **Sign out** | every page | [Organisations](../concepts/organisations.md), [Users](../concepts/users.md), [Inbox and issues](../concepts/inbox.md) |

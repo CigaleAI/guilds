@@ -29,7 +29,7 @@ export type GroupChatStateRow = {
 
 export type ActivityGroupMessageRow = Omit<
   GroupMessageRow,
-  "guild_id" | "tagged_agent_ids" | "tagged_user_ids"
+  "guild_id" | "tagged_agent_ids" | "tagged_user_ids" | "request_id" | "answer_to_request_id"
 >;
 
 export type PendingGroupAgentRow = Pick<
@@ -66,6 +66,8 @@ export type NewUserGroupMessage = {
   authorName?: string | undefined;
   authorUserId?: string | null | undefined;
   replyToSeq?: number | null | undefined;
+  /** The operator request the message answers. */
+  answerToRequestId?: string | null | undefined;
 };
 
 export type NewAgentGroupMessage = {
@@ -77,6 +79,17 @@ export type NewAgentGroupMessage = {
   taggedNames: string[];
   taggedAgentIds: string[];
   taggedUserIds: string[];
+  /** The operator request the message asks; it is stored with the message. */
+  request?: AskedRequest | undefined;
+};
+
+/** The request an agent's message asks: its id, its organisation, the operator asked, and the tool call that asked. */
+export type AskedRequest = {
+  id: string;
+  orgId: string;
+  recipientUserId: string;
+  recipientName: string;
+  toolCallId: string;
 };
 
 const GROUP_MESSAGE_COLUMNS = tableColumns(groupMessages);
@@ -326,6 +339,63 @@ export async function appendGroupChatError(
   return result.rows[0]?.group_chat_errors ?? [];
 }
 
+/**
+ * Inserts an operator's message at the guild's next sequence and resets the agent message count,
+ * on a transaction that holds the guild's row lock. A reply's target must be in the guild.
+ */
+export async function insertUserGroupMessage(
+  client: Queryable,
+  message: NewUserGroupMessage,
+  now: Date,
+): Promise<GroupMessageRow | null> {
+  const replyToSeq = message.replyToSeq ?? null;
+  if (replyToSeq !== null) {
+    const target = await client.query<{ seq: number }>(
+      `SELECT seq FROM group_messages WHERE guild_id = $1 AND seq = $2`,
+      [message.guildId, replyToSeq],
+    );
+    if (!target.rows[0]) {
+      throw new GroupReplyTargetMissing(replyToSeq);
+    }
+  }
+  const seqResult = await client.query<{ group_chat_seq: number }>(
+    `UPDATE guilds
+     SET group_chat_seq = group_chat_seq + 1,
+         group_agent_message_count = 0,
+         updated_at = $2
+     WHERE id = $1
+     RETURNING group_chat_seq`,
+    [message.guildId, stamp(now)],
+  );
+  const seq = seqResult.rows[0]?.group_chat_seq;
+  if (seq === undefined) {
+    throw new RowMissing("group chat sequence update failed");
+  }
+  const inserted = await client.query<GroupMessageRow>(
+    `INSERT INTO group_messages (
+       guild_id, seq, author_type, author_name,
+       author_agent_id, author_user_id, source_run_id, content, tagged_names,
+       tagged_agent_ids, tagged_user_ids, reply_to_seq, answer_to_request_id, created_at
+     )
+     VALUES ($1, $2, 'user', $7, NULL, $9, NULL, $3, $4::jsonb, $5::jsonb, $8::jsonb, $10, $11, $6)
+     RETURNING ${GROUP_MESSAGE_COLUMNS}`,
+    [
+      message.guildId,
+      seq,
+      message.content,
+      formatJsonb(message.taggedNames),
+      formatJsonb(message.taggedAgentIds),
+      stamp(now),
+      message.authorName ?? "user",
+      formatJsonb(message.taggedUserIds),
+      message.authorUserId ?? null,
+      replyToSeq,
+      message.answerToRequestId ?? null,
+    ],
+  );
+  return inserted.rows[0] ?? null;
+}
+
 export async function postUserGroupMessage(
   pool: Queryable,
   message: NewUserGroupMessage,
@@ -339,51 +409,7 @@ export async function postUserGroupMessage(
     if (!guild.rows[0]) {
       return null;
     }
-    const replyToSeq = message.replyToSeq ?? null;
-    if (replyToSeq !== null) {
-      const target = await client.query<{ seq: number }>(
-        `SELECT seq FROM group_messages WHERE guild_id = $1 AND seq = $2`,
-        [message.guildId, replyToSeq],
-      );
-      if (!target.rows[0]) {
-        throw new GroupReplyTargetMissing(replyToSeq);
-      }
-    }
-    const seqResult = await client.query<{ group_chat_seq: number }>(
-      `UPDATE guilds
-       SET group_chat_seq = group_chat_seq + 1,
-           group_agent_message_count = 0,
-           updated_at = $2
-       WHERE id = $1
-       RETURNING group_chat_seq`,
-      [message.guildId, stamp(now)],
-    );
-    const seq = seqResult.rows[0]?.group_chat_seq;
-    if (seq === undefined) {
-      throw new RowMissing("group chat sequence update failed");
-    }
-    const inserted = await client.query<GroupMessageRow>(
-      `INSERT INTO group_messages (
-         guild_id, seq, author_type, author_name,
-         author_agent_id, author_user_id, source_run_id, content, tagged_names,
-         tagged_agent_ids, tagged_user_ids, reply_to_seq, created_at
-       )
-       VALUES ($1, $2, 'user', $7, NULL, $9, NULL, $3, $4::jsonb, $5::jsonb, $8::jsonb, $10, $6)
-       RETURNING ${GROUP_MESSAGE_COLUMNS}`,
-      [
-        message.guildId,
-        seq,
-        message.content,
-        formatJsonb(message.taggedNames),
-        formatJsonb(message.taggedAgentIds),
-        stamp(now),
-        message.authorName ?? "user",
-        formatJsonb(message.taggedUserIds),
-        message.authorUserId ?? null,
-        replyToSeq,
-      ],
-    );
-    return inserted.rows[0] ?? null;
+    return insertUserGroupMessage(client, message, now);
   });
 }
 
@@ -434,9 +460,9 @@ export async function postAgentGroupMessage(
       `INSERT INTO group_messages (
          guild_id, seq, author_type, author_name,
          author_agent_id, source_run_id, content, tagged_names,
-         tagged_agent_ids, tagged_user_ids, created_at
+         tagged_agent_ids, tagged_user_ids, request_id, created_at
        )
-       VALUES ($1, $2, 'agent', $3, $4, $5, $6, $7::jsonb, $8::jsonb, $10::jsonb, $9)
+       VALUES ($1, $2, 'agent', $3, $4, $5, $6, $7::jsonb, $8::jsonb, $10::jsonb, $11, $9)
        RETURNING ${GROUP_MESSAGE_COLUMNS}`,
       [
         message.guildId,
@@ -449,10 +475,47 @@ export async function postAgentGroupMessage(
         formatJsonb(message.taggedAgentIds),
         stamp(now),
         formatJsonb(message.taggedUserIds),
+        message.request?.id ?? null,
       ],
     );
+    const posted = inserted.rows[0] ?? null;
+    await insertAskedRequest(client, { message, posted }, now);
     // The post does not move its author's cursor: only the dispatcher does, to the snapshot a
     // delivery was given. Another instance of the author may still owe a reply to what came before.
-    return inserted.rows[0] ?? null;
+    return posted;
   });
+}
+
+/** An agent's message and the row it was posted as; null when the guild is gone. */
+type PostedAgentMessage = { message: NewAgentGroupMessage; posted: GroupMessageRow | null };
+
+/** Stores the request a just-posted message asks, when it asks one, in the transaction that posted it. */
+async function insertAskedRequest(client: Queryable, post: PostedAgentMessage, now: Date): Promise<void> {
+  const { message, posted } = post;
+  const request = message.request;
+  if (posted === null || request === undefined) {
+    return;
+  }
+  await client.query(
+    `INSERT INTO operator_requests (
+       id, org_id, guild_id, agent_id, agent_name, recipient_user_id, recipient_name,
+       question, question_message_id, question_seq, source_run_id, tool_call_id,
+       state, created_at, updated_at
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'open', $13, $13)`,
+    [
+      request.id,
+      request.orgId,
+      message.guildId,
+      message.agentId,
+      message.authorName,
+      request.recipientUserId,
+      request.recipientName,
+      message.content,
+      posted.id,
+      posted.seq,
+      message.sourceRunId,
+      request.toolCallId,
+      stamp(now),
+    ],
+  );
 }

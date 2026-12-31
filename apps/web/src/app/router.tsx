@@ -184,17 +184,18 @@ const guildRoute = createRoute({
   component: GuildWorkspace,
 });
 
-/** The message the group chat opens at. */
-type GuildChatSearch = { seq?: number };
+/** Where the group chat opens: at a message, or at a request's question. */
+type GuildChatSearch = { seq?: number; request?: string };
 
 const guildChatRoute = createRoute({
   getParentRoute: () => guildRoute,
   path: "/",
   component: GuildChatPage,
-  /** `seq` opens the chat at that message, such as the one that tagged the operator. */
+  /** `seq` opens the chat at that message; `request` at that request's question, as the Inbox does. */
   validateSearch: (search: JsonObject): GuildChatSearch => {
     const seq = searchIndex(search.seq);
-    return seq === undefined ? {} : { seq };
+    const request = searchText(search.request);
+    return { ...(seq === undefined ? {} : { seq }), ...(request === undefined ? {} : { request }) };
   },
 });
 

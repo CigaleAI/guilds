@@ -2,10 +2,10 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../../cn";
 
 export type InboxItemProps = Omit<ComponentProps<"button">, "children" | "title"> & {
-  /** The reporting agent or the author who tagged you, at 32px. */
+  /** The reporting agent or the agent that asks you, at 32px. */
   avatar: ReactNode;
   title: ReactNode;
-  /** Where it comes from, such as "Degen-capital · issue" or "Degen-capital · mention". */
+  /** Where it comes from, such as "Degen-capital · issue" or "Degen-capital · request". */
   meta: ReactNode;
   /** Time since it arrived, such as "6h". */
   age: string;
@@ -13,7 +13,7 @@ export type InboxItemProps = Omit<ComponentProps<"button">, "children" | "title"
   selected?: boolean;
 };
 
-/** An inbox entry: an open issue in a guild you operate, or a group-chat message that tags you. */
+/** An inbox entry: an open issue in a guild you operate, or a request an agent addressed to you. */
 export function InboxItem({
   avatar,
   title,

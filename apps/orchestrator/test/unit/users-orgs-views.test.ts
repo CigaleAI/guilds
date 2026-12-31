@@ -237,6 +237,8 @@ test("run and message views match R0 fixtures", () => {
       author_user_id: null,
       source_run_id: null,
       reply_to_seq: null,
+      request_id: null,
+      answer_to_request_id: null,
       content: "hello @ada",
       tagged_names: ["ada"],
       tagged_agent_ids: [],

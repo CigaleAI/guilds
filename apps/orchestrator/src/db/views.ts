@@ -1,6 +1,7 @@
 import { numberOrNull } from "../lib/numbers.js";
 import { formatColumnTimestamp } from "./codecs.js";
 import type { GroupMessageRow } from "./group-chat.js";
+import type { OperatorRequestRow } from "./operator-requests.js";
 import type { MessageRow, RunRow, RunSummaryRow } from "./runs.js";
 import type { RunConfigSnapshot, RunMetadata, RunTurnChange } from "./schema/index.js";
 
@@ -131,6 +132,8 @@ export type GroupMessageView = Pick<
   | "source_run_id"
   | "content"
   | "reply_to_seq"
+  | "request_id"
+  | "answer_to_request_id"
 > & {
   tagged: string[];
   tagged_agent_ids: string[];
@@ -149,9 +152,56 @@ export function groupMessageItem(row: GroupMessageRow): GroupMessageView {
     source_run_id: row.source_run_id,
     content: row.content,
     reply_to_seq: row.reply_to_seq,
+    request_id: row.request_id,
+    answer_to_request_id: row.answer_to_request_id,
     tagged: row.tagged_names,
     tagged_agent_ids: row.tagged_agent_ids,
     tagged_user_ids: row.tagged_user_ids,
     created_at: iso(row.created_at),
+  };
+}
+
+/** An operator request as the API and the guild's stream send it. */
+export type OperatorRequestView = Pick<
+  OperatorRequestRow,
+  | "id"
+  | "guild_id"
+  | "state"
+  | "agent_id"
+  | "agent_name"
+  | "recipient_user_id"
+  | "recipient_name"
+  | "needs_assignment"
+  | "question"
+  | "question_seq"
+  | "question_in_chat"
+  | "answer"
+  | "answer_seq"
+  | "closed_by_user_id"
+  | "closed_by_name"
+> & {
+  created_at: string;
+  closed_at: string | null;
+};
+
+export function operatorRequestItem(row: OperatorRequestRow): OperatorRequestView {
+  return {
+    id: row.id,
+    guild_id: row.guild_id,
+    state: row.state,
+    agent_id: row.agent_id,
+    agent_name: row.agent_name,
+    recipient_user_id: row.recipient_user_id,
+    recipient_name: row.recipient_name,
+    needs_assignment: row.needs_assignment,
+    question: row.question,
+    question_seq: row.question_seq,
+    question_in_chat: row.question_in_chat,
+    answer: row.answer,
+    answer_seq: row.answer_seq,
+    closed_by_user_id: row.closed_by_user_id,
+    closed_by_name: row.closed_by_name,
+    created_at: iso(row.created_at),
+    closed_at: isoOrNull(row.closed_at),
   };
 }

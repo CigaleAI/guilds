@@ -31,9 +31,12 @@ export function GuildRail({ onExpand }: GuildRailProps) {
               ? {
                   badge: (
                     <span className="flex flex-col items-end gap-0.5">
-                      {counts.tags ? (
-                        <RingCount tone="signal" aria-label={`${counts.tags} unread tags`}>
-                          {counts.tags}
+                      {counts.requests ? (
+                        <RingCount
+                          tone="signal"
+                          aria-label={`${counts.requests} requests awaiting an answer`}
+                        >
+                          {counts.requests}
                         </RingCount>
                       ) : null}
                       {counts.issues ? (

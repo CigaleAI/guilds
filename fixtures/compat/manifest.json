@@ -47,7 +47,7 @@
       "path": "http/routes.json",
       "source": "recorded HTTP request/response pairs",
       "generator_version": "1",
-      "sha256": "03b3a2be0b3c7620f18e2cf046cc26d76e1e2ec3d55e5932825ab44be1fffc9a"
+      "sha256": "1602597b926fb73077eb280f3466a774eb437ba9c4bd50559db25e203549f472"
     },
     {
       "path": "ids/shape.json",
@@ -71,13 +71,13 @@
       "path": "prompts/compose.txt",
       "source": "src/prompts composeSystemPrompt",
       "generator_version": "1",
-      "sha256": "c2036c54fcab19f3fa1a68a08c80cef9af62a405f2447b6606515cb63fc711a9"
+      "sha256": "776dcc270c4303c5802f749ec62ec8904158e2ddbcb8e7689cc4612f3797972c"
     },
     {
       "path": "prompts/hashes.json",
       "source": "src/prompts promptHash",
       "generator_version": "1",
-      "sha256": "fabcae9adff4bdb6f863bad3d987fefda8ecfc83dc062dfbab9ce5d45701cc63"
+      "sha256": "26c484853077977eb55b43bc1f2de0f5d2d6ed55b2235d918b9cf60b73a5fdfa"
     },
     {
       "path": "prompts/hydrate.json",
@@ -113,7 +113,7 @@
       "path": "sse/group.txt",
       "source": "GET /api/guilds/{guild_id}/group-chat/stream",
       "generator_version": "1",
-      "sha256": "215c884b5d3d5cf74598f4d31b9f483e899b65b23c3d702aa3fec3a4d13c7a7c"
+      "sha256": "d2b6064034109279494662f8c5a54d9336c680eae247cfc708023dba7d340e51"
     },
     {
       "path": "sse/run-cancel.txt",
@@ -143,7 +143,7 @@
       "path": "views/run-message.json",
       "source": "orchestrator.db:message_item",
       "generator_version": "1",
-      "sha256": "676087b00120c27a52369a267fc8b0129d31d8e0ca67c87025771f2a0cd91f9c"
+      "sha256": "6eb7c786297fbaa6e0a30322080c0c07d3a843c31c4984a8f3acbbd4a9f8508a"
     },
     {
       "path": "ws/browser.json",

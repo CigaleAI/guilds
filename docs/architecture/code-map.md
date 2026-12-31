@@ -93,6 +93,7 @@ A repository that extends core holds this one as a submodule
 | `policy/` | `OrgPolicy` and the checks core runs against it |
 | `avatars/` | SVG avatars in seven styles: six from [DiceBear](https://www.dicebear.com/) and the clay default (`clay.ts`); `looks.ts` assigns a guild a mascot set and each builder role a look |
 | `issues/` | Guild issues from `report_issue`, their severities, and the statuses an operator sets, each announced to the guild (`operator.ts`). An open blocking issue disables its agent (`db/blocking-issues.ts`) |
+| `requests/` | `OperatorRequests`: the questions agents ask operators in the group chat, and their answer, withdrawal, and assignment |
 | `notifications/` | The inbox view and its per-user stream |
 | `usage/` | Usage counter keys, deltas, and tree (`index.ts`), the 30-day series (`daily.ts`), and the organisation, guild, and agent listings and the organisation's trend (`view.ts`) |
 | `studio/` | Prompt Studio: sessions, the coach's tools, drafts and edits, focus pins, the activity ledger, and the runs and routines the inspector reads (`inspector.ts`) ([Prompt Studio](../concepts/prompt-studio.md)) |

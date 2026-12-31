@@ -22,6 +22,7 @@ import { guildKeys } from "./queries/guildKeys";
 import { issueKeys } from "./queries/issues";
 import { noteKeys } from "./queries/notes";
 import { recipeKeys } from "./queries/recipes";
+import { requestKeys, showRequest } from "./queries/requests";
 import { reconcileRun, restartPendingRead, runKeys } from "./queries/runs";
 import { scheduleKeys } from "./queries/scheduleKeys";
 import { scriptKeys } from "./queries/scripts";
@@ -87,8 +88,8 @@ export function useEventStream(url: string | null, options: StreamOptions): void
 const guildEvents = Object.keys(guildEventGuards);
 
 /**
- * Keeps a guild's chat, agents, open issues, files and routines current: committed messages are
- * added to the cached history, a cleared chat empties it, chat state changes re-read the state and who is generating, a file
+ * Keeps a guild's chat, requests, agents, open issues, files and routines current: committed messages are
+ * added to the cached history, a changed request replaces the cached one, a cleared chat empties it, chat state changes re-read the state and who is generating, a file
  * change refreshes every file read, and a routine or script change refreshes that agent's.
  */
 export function useGuildStream(guildId: string): void {
@@ -113,12 +114,17 @@ export function useGuildStream(guildId: string): void {
       );
       void client.invalidateQueries({ queryKey: chatKeys.chatState(guildId) });
     },
-    "group.cleared": (state) => showClearedGroupChat(client, guildId, state),
+    // A cleared chat no longer holds the questions of its open requests, which stay answerable.
+    "group.cleared": (state) => {
+      showClearedGroupChat(client, guildId, state);
+      void client.invalidateQueries({ queryKey: requestKeys.guildRequests(guildId) });
+    },
     "group.limit_reached": showChatState,
     "group.idle": showChatState,
     "group.delivery.started": refreshChatState,
     "group.delivery.finished": refreshChatState,
     "group.delivery.failed": refreshChatState,
+    "group.request.changed": (request) => showRequest(client, request),
     "guild.issues.changed": () =>
       void client.invalidateQueries({ queryKey: issueKeys.issues(guildId) }),
     "guild.artifacts.changed": () =>
@@ -135,6 +141,7 @@ export function useGuildStream(guildId: string): void {
     onOpen: () => {
       void client.invalidateQueries({ queryKey: chatKeys.chatMessages(guildId) });
       void client.invalidateQueries({ queryKey: chatKeys.chatState(guildId) });
+      void client.invalidateQueries({ queryKey: requestKeys.guildRequests(guildId) });
       void client.invalidateQueries({ queryKey: agentKeys.agents(guildId) });
     },
     onEvent: (name, data) => dispatchLiveEvent(guildEventGuards, handlers, name, data),
@@ -152,7 +159,7 @@ export type InboxAnnouncements = {
 };
 
 /**
- * Keeps the inbox current: its counts, and the tag and issue counts of each guild. Bursts of
+ * Keeps the inbox current: its counts, and the request and issue counts of each guild. Bursts of
  * changes collapse into one refetch. A message posted in a guild the operator can see, and an
  * issue reported in one they operate, also reach `announcements`.
  */

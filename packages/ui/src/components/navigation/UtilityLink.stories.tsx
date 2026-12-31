@@ -9,7 +9,7 @@ const meta: Meta<typeof UtilityLink> = {
     icon: Inbox,
     tone: "plum",
     title: "Inbox",
-    subtitle: "Issues and tags for you",
+    subtitle: "Requests and issues for you",
     count: 26,
   },
   decorators: [
@@ -34,7 +34,7 @@ export const Tools: Story = {
         icon={Inbox}
         tone="plum"
         title="Inbox"
-        subtitle="Issues and tags for you"
+        subtitle="Requests and issues for you"
         count={26}
       />
       <UtilityLink

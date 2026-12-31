@@ -1,5 +1,5 @@
 import { AgentMessageLimitReached, GroupChatCleared, GroupReplyTargetMissing } from "../db/errors.js";
-import { groupMessageItem, type GroupMessageView } from "../db/views.js";
+import { groupMessageItem, type GroupMessageView, type OperatorRequestView } from "../db/views.js";
 import { AsyncEvent, EventQueue, type StreamEvent } from "../lib/event.js";
 import { errorMessage, errorName, writeLog } from "../observability/log.js";
 import { serializeMessageDecision, type GroupRouter, type MessageDecision } from "./router.js";
@@ -29,7 +29,7 @@ import { advanceGroupCursor,
   listPendingGroupAgents,
   postAgentGroupMessage,
   postUserGroupMessage,
-  updateGroupAgentMessageLimit, type GroupChatStateRow, type GroupMessageRow } from "../db/group-chat.js";
+  updateGroupAgentMessageLimit, type AskedRequest, type GroupChatStateRow, type GroupMessageRow } from "../db/group-chat.js";
 import { getGuild, listGuilds } from "../db/guilds.js";
 import { getAgent, listAgents } from "../db/agents.js";
 import { getRun } from "../db/runs.js";
@@ -114,6 +114,24 @@ export type ScriptsChanged = { agent_id: string; action: string; name?: string }
  */
 export type ArtifactsChanged = { path: string; scope?: "agent" | "files"; agent_id?: string };
 
+/**
+ * An agent's post from one of its runs. With `request`, the post asks an operator that question:
+ * the names in its text select nobody, and the request is stored with the message.
+ */
+export type RunPost = {
+  runId: string;
+  agentId: string;
+  guildId: string;
+  agentName: string;
+  content: string;
+  request?: AskedRequest;
+};
+
+/** What became of a run's post: the message it committed, or the tool error that says why nothing was posted. */
+export type RunPostOutcome = { posted: GroupMessageView } | { refused: string };
+
+const NO_TAGS: GroupTags = { names: [], agentIds: [], userIds: [] };
+
 /** An issue that was created, resolved or reopened, and the agent that reported it when one did. */
 export type IssuesChanged = { action: string; issue_id?: string; agent_id?: string };
 
@@ -126,6 +144,7 @@ export type GuildEvents = {
   "group.delivery.started": DeliveryStarted;
   "group.delivery.finished": DeliveryFinished;
   "group.delivery.failed": GroupChatFailure;
+  "group.request.changed": OperatorRequestView;
   "guild.issues.changed": IssuesChanged;
   "guild.artifacts.changed": ArtifactsChanged;
   "agent.routines.changed": RoutinesChanged;
@@ -352,7 +371,7 @@ export class GroupChat {
       throw new GroupChatError(404, "guild not found");
     }
     const message = groupMessageItem(row);
-    await this._after_commit(guildId, message);
+    await this.committed(guildId, message);
     return message;
   }
 
@@ -379,6 +398,13 @@ export class GroupChat {
     agentName: string,
     content: string,
   ): Promise<string> {
+    const outcome = await this.postRunMessage({ runId, agentId, guildId, agentName, content });
+    return "refused" in outcome ? outcome.refused : `posted id=${outcome.posted.id} seq=${outcome.posted.seq}`;
+  }
+
+  /** Commits an agent's post from its run under the chat's posting rules, and wakes delivery. */
+  async postRunMessage(post: RunPost): Promise<RunPostOutcome> {
+    const { runId, agentId, guildId, agentName, content } = post;
     if (this._is_deleting(guildId)) {
       throw new Error("guild is being deleted");
     }
@@ -386,7 +412,7 @@ export class GroupChat {
     if (!text) {
       throw new Error("content must contain non-whitespace text");
     }
-    const tags = await this._tags(guildId, text);
+    const tags = post.request ? NO_TAGS : await this._tags(guildId, text);
     const run = await this.db.getRun(runId);
     if (run === null || run.agent_id !== agentId) {
       throw new Error("source run is not available");
@@ -407,15 +433,16 @@ export class GroupChat {
           taggedNames: tags.names,
           taggedAgentIds: tags.agentIds,
           taggedUserIds: tags.userIds,
+          request: post.request,
         },
         new Date(),
       );
     } catch (error) {
       if (error instanceof AgentMessageLimitReached) {
-        return limitError(error.limit);
+        return { refused: limitError(error.limit) };
       }
       if (error instanceof GroupChatCleared) {
-        return CLEARED_ERROR;
+        return { refused: CLEARED_ERROR };
       }
       throw error;
     }
@@ -423,8 +450,8 @@ export class GroupChat {
       throw new Error("guild is not available");
     }
     const message = groupMessageItem(row);
-    await this._after_commit(guildId, message);
-    return `posted id=${message.id} seq=${message.seq}`;
+    await this.committed(guildId, message);
+    return { posted: message };
   }
 
   async _interrupt_targets(guildId: string, message: GroupMessageView): Promise<string[]> {
@@ -461,7 +488,8 @@ export class GroupChat {
     return recognizedTags(text, members, guild ? guild.operators : []);
   }
 
-  async _after_commit(guildId: string, message: GroupMessageView): Promise<void> {
+  /** Tells the guild's streams of a message just committed, and wakes its delivery. */
+  async committed(guildId: string, message: GroupMessageView): Promise<void> {
     await this.publish(guildId, "group.message.committed", message);
     const state = await this.state(guildId);
     if (state.limit_reached) {

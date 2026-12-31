@@ -4,6 +4,7 @@
  */
 import { deleteAgent, getAgent, listAgents } from "../db/agents.js";
 import { deleteGuild, getGuild } from "../db/guilds.js";
+import { listAgentOpenRequests } from "../db/operator-requests.js";
 import { listDeletingAgents, markAgentDeleting } from "../db/instances.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
 import {
@@ -58,6 +59,7 @@ function loopDatabase(db: Queryable) {
     reopenRun: bindQuery(db, reopenRun),
     completeGroupDelivery: bindQuery(db, completeGroupDelivery),
     deleteAgent: bindQuery(db, deleteAgent),
+    listAgentOpenRequests: bindQuery(db, listAgentOpenRequests),
     deleteGuild: bindQuery(db, deleteGuild),
     getPendingRunWake: bindQuery(db, getPendingRunWake),
     markAgentDeleting: bindQuery(db, markAgentDeleting),

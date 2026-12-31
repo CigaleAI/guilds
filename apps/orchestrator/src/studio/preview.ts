@@ -12,6 +12,7 @@ import { modelSourceOf, type RunMcpConnection } from "../db/schema/index.js";
 import { listAgents, type AgentPlaceRow, type AgentRow } from "../db/agents.js";
 import { listBindingsCovering } from "../db/bindings.js";
 import { listGroupMessages } from "../db/group-chat.js";
+import { listAgentOpenRequests } from "../db/operator-requests.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
 import { previewConnectorState } from "../mcp/pool.js";
 import { collectRunState } from "../state/index.js";
@@ -40,6 +41,7 @@ export function previewDatabase(db: Queryable) {
     connectionTools: bindQuery(db, connectionTools),
     listAgents: bindQuery(db, listAgents),
     listGroupMessages: bindQuery(db, listGroupMessages),
+    listAgentOpenRequests: bindQuery(db, listAgentOpenRequests),
     ...codingRepositoriesDatabase(db),
   };
 }
@@ -134,6 +136,7 @@ async function projectState(
     members,
     operators: agent.guild_operators,
     historyRows: historyRows.slice(-CONTEXT_HISTORY_LIMIT),
+    requests: await deps.db.listAgentOpenRequests(agentId),
     guildAbout: agent.guild_about,
     guildDescription: agent.guild_description,
     collections,

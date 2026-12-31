@@ -27,6 +27,7 @@ import { OrgError } from "../organisations/service.js";
 import { PolicyError } from "../policy/index.js";
 import { RecipeConflictError, RecipeError } from "../recipes/errors.js";
 import { RegistryError } from "../registry/index.js";
+import { RequestError } from "../requests/index.js";
 import { ScheduleError } from "../schedules/cron.js";
 import { ScriptError } from "../scripts/validation.js";
 import { SecretAccessError } from "../secrets/access.js";
@@ -155,6 +156,7 @@ const REFUSALS = [
   ArtifactError,
   RunRequestError,
   GroupChatError,
+  RequestError,
   ScheduleError,
   ScriptError,
   IssueError,

@@ -123,8 +123,11 @@ export const STATE_INTRO =
   "the longer guild goal when set. `group.members` lists every agent in this " +
   "guild and its purpose (`focus`); use those names when tagging. " +
   "`group.operators` lists the people the guild works for; use those names when " +
-  "tagging. `group.history` is up to 10 public rows, each " +
+  "asking one of them for an answer. `group.history` is up to 10 public rows, each " +
   "with `seq`, `sentBy` (the member or operator who wrote it), and `replyToSeq` when it replies to an earlier message. " +
+  "`group.requests`, when present, lists the questions you asked an operator that are still " +
+  "open: the request `id`, the operator asked (`askedOf`), the `seq` of your message, when you " +
+  "asked (`askedAt`), and its text. " +
   "`collections` lists the collections this agent " +
   "can read (capped at 50): name, purpose, `access` (read or write), `scope` " +
   "(`guild` for a table of this guild, `org` for an organisation table), display " +

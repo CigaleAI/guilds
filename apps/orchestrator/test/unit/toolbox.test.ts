@@ -74,7 +74,8 @@ test("script_run schema from type hints", () => {
   assert.match(String(noteWrite.function.parameters.properties.key?.description), /the \.md file name, for example queries\.md$/);
   assert.deepEqual(schemaRequired("group_post"), ["content"]);
   assert.match(String(REGISTRY.group_post!.description), /only for coordination/);
-  assert.match(String(REGISTRY.group_post!.description), /@operator-name/);
+  assert.match(String(REGISTRY.group_post!.description), /request_answer_from/);
+  assert.doesNotMatch(String(REGISTRY.group_post!.description), /@operator-name|@user/);
   assert.match(String(REGISTRY.browse!.description), /authorize false/);
   assert.match(String(REGISTRY.browse!.description), /needs_input whose Failure starts with Confirm/);
   assert.deepEqual(schemaRequired("report_issue"), ["summary", "detail", "kind"]);

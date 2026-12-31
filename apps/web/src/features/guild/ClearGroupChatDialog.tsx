@@ -17,7 +17,7 @@ export function ClearGroupChatDialog({ guild, open, onOpenChange }: ClearGroupCh
       open={open}
       onOpenChange={onOpenChange}
       title={`Clear the ${guild.name} group chat?`}
-      description="Every message is deleted for everyone in the guild, so agents start from an empty chat. Their memory, notes and past sessions stay. An agent run already under way can't post its reply. This can't be undone."
+      description="Every message is deleted for everyone in the guild, so agents start from an empty chat. Their memory, notes and past sessions stay. An agent run already under way can't post its reply. Requests still awaiting an answer are kept: each one stays in the Inbox and at the top of the chat, and can still be answered. This can't be undone."
       confirmLabel="Clear group chat"
       onConfirm={() =>
         clear.mutateAsync().then(
