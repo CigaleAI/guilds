@@ -595,6 +595,7 @@
             "created_at": "<ts:+00:00-us>",
             "updated_at": "<ts:+00:00-us>",
             "max_file_mib": 30,
+            "tool_result_max_bytes": 65536,
             "role": "owner"
           }
         ]
@@ -628,6 +629,7 @@
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
           "max_file_mib": 30,
+          "tool_result_max_bytes": 65536,
           "role": "owner"
         }
       }
@@ -657,6 +659,7 @@
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
           "max_file_mib": 30,
+          "tool_result_max_bytes": 65536,
           "role": "owner"
         }
       }
@@ -688,6 +691,7 @@
           "created_at": "<ts:+00:00-us>",
           "updated_at": "<ts:+00:00-us>",
           "max_file_mib": 30,
+          "tool_result_max_bytes": 65536,
           "role": "owner"
         }
       }

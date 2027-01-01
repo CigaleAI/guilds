@@ -112,6 +112,8 @@ export type OrgItem = {
   updated_at: string;
   /** The largest shared file the organisation stores, in MiB. */
   max_file_mib: number;
+  /** The byte cap a tool result of the organisation's runs is cut at, unless its tool or connector has one of its own. */
+  tool_result_max_bytes: number;
   role?: string;
 };
 
@@ -123,6 +125,7 @@ export function orgItem(row: OrgRow & { role?: string }): OrgItem {
     created_at: iso(row.created_at),
     updated_at: iso(row.updated_at),
     max_file_mib: row.max_file_mib,
+    tool_result_max_bytes: row.tool_result_max_bytes,
     ...(row.role ? { role: row.role } : {}),
   };
 }

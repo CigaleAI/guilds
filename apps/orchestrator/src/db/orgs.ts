@@ -113,7 +113,7 @@ export async function listOrgsForUser(
   userId: string,
 ): Promise<OrgMembershipRow[]> {
   const result = await pool.query<OrgMembershipRow>(
-    `SELECT o.id, o.name, o.slug, o.created_at, o.updated_at, o.max_file_mib, m.role
+    `SELECT o.id, o.name, o.slug, o.created_at, o.updated_at, o.max_file_mib, o.tool_result_max_bytes, m.role
      FROM org_members m
      JOIN orgs o ON o.id = m.org_id
      WHERE m.user_id = $1
@@ -125,7 +125,7 @@ export async function listOrgsForUser(
 
 export async function listOrgs(pool: Queryable): Promise<OrgRow[]> {
   const result = await pool.query<OrgRow>(
-    `SELECT id, name, slug, created_at, updated_at, max_file_mib
+    `SELECT id, name, slug, created_at, updated_at, max_file_mib, tool_result_max_bytes
      FROM orgs
      ORDER BY created_at, name`,
   );
@@ -138,7 +138,7 @@ export async function getMembership(
   userId: string,
 ): Promise<OrgMembershipRow | null> {
   const result = await pool.query<OrgMembershipRow>(
-    `SELECT o.id, o.name, o.slug, o.created_at, o.updated_at, o.max_file_mib, m.role
+    `SELECT o.id, o.name, o.slug, o.created_at, o.updated_at, o.max_file_mib, o.tool_result_max_bytes, m.role
      FROM org_members m
      JOIN orgs o ON o.id = m.org_id
      WHERE m.org_id = $1 AND m.user_id = $2`,
@@ -157,7 +157,7 @@ export async function insertOrg(
     const result = await client.query<OrgRow>(
       `INSERT INTO orgs (id, name, slug, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $4)
-       RETURNING id, name, slug, created_at, updated_at, max_file_mib`,
+       RETURNING id, name, slug, created_at, updated_at, max_file_mib, tool_result_max_bytes`,
       [org.orgId, org.name, org.slug, stamp(now)],
     );
     const row = result.rows[0] ?? null;
@@ -189,7 +189,7 @@ export async function updateOrg(
          max_file_mib = COALESCE($5, max_file_mib),
          updated_at = $4
      WHERE id = $1
-     RETURNING id, name, slug, created_at, updated_at, max_file_mib`,
+     RETURNING id, name, slug, created_at, updated_at, max_file_mib, tool_result_max_bytes`,
     [orgId, options.name ?? null, options.slug ?? null, stamp(now), options.maxFileMib ?? null],
   );
   return result.rows[0] ?? null;

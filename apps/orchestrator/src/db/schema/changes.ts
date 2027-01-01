@@ -88,7 +88,7 @@ export const configChanges = pgTable(
     org_id: text("org_id").notNull(),
     guild_id: text("guild_id"),
     agent_id: text("agent_id"),
-    target_kind: text("target_kind", { enum: ["routine", "access", "guild_text", "collection", "note", "file"] }).notNull(),
+    target_kind: text("target_kind", { enum: ["routine", "access", "guild_text", "collection", "note", "file", "tool_result_limit"] }).notNull(),
     target_id: text("target_id").notNull(),
     operation: text("operation", { enum: ["create", "update", "delete"] }).notNull(),
     summary: text("summary").notNull(),
@@ -105,7 +105,7 @@ export const configChanges = pgTable(
   (table) => [
     check(
       "config_changes_target_kind_check",
-      sql`${table.target_kind} IN ('routine', 'access', 'guild_text', 'collection', 'note', 'file')`,
+      sql`${table.target_kind} IN ('routine', 'access', 'guild_text', 'collection', 'note', 'file', 'tool_result_limit')`,
     ),
     check("config_changes_operation_check", sql`${table.operation} IN ('create', 'update', 'delete')`),
     check("config_changes_actor_type_check", sql`${table.actor_type} IN ('user', 'agent', 'run')`),

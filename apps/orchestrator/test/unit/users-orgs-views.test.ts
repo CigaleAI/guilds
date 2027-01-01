@@ -150,9 +150,11 @@ test("org and member items", () => {
     created_at: "2026-09-15T00:00:00+00:00",
     updated_at: "2026-09-15T00:00:00+00:00",
     max_file_mib: 30,
+    tool_result_max_bytes: 65536,
   });
   assert.equal(org.role, "owner");
   assert.equal(org.max_file_mib, 30);
+  assert.equal(org.tool_result_max_bytes, 65536);
   const member = memberItem({
     user_id: "user_manu",
     name: "manu",

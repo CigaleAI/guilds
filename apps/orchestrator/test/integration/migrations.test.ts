@@ -40,6 +40,7 @@ const readOnlyRepositoriesDb = uniqueDbName("agent_platform_migrate_read_only_re
 const imageModelDb = uniqueDbName("agent_platform_migrate_image_model");
 const videoJobsDb = uniqueDbName("agent_platform_migrate_video_jobs");
 const promptNamesDb = uniqueDbName("agent_platform_migrate_prompt_names");
+const toolResultLimitsDb = uniqueDbName("agent_platform_migrate_tool_result_limits");
 
 after(async () => {
   await dropIsolatedDatabase(freshDb);
@@ -64,6 +65,7 @@ after(async () => {
   await dropIsolatedDatabase(readOnlyRepositoriesDb);
   await dropIsolatedDatabase(scriptingDb);
   await dropIsolatedDatabase(promptNamesDb);
+  await dropIsolatedDatabase(toolResultLimitsDb);
 });
 
 test("each migration is recorded once however often the chain is applied", async () => {
@@ -1584,6 +1586,74 @@ test("the prompt names migration keeps an agent's Prompt, its versions, and the 
     await assert.rejects(
       pool.query("UPDATE public.studio_drafts SET resource_kind = 'agent_task'"),
       /studio_drafts_resource_kind_check/,
+    );
+  } finally {
+    await pool.end();
+  }
+});
+
+test("the tool result limits migration starts every organisation at 64 KB and keeps each limit in its range and with its connector", async () => {
+  const pool = await createPool(await createIsolatedDatabase(toolResultLimitsDb), reportPoolError);
+  try {
+    const folder = chainBefore("0049_tool_result_limits");
+    await migrate(drizzle(pool), { migrationsFolder: folder, migrationsSchema: "public", migrationsTable: "__drizzle_migrations" });
+    const now = new Date().toISOString();
+    await pool.query("INSERT INTO public.orgs (id, name, slug, created_at, updated_at) VALUES ('org_old', 'Old', 'old', $1, $1)", [now]);
+
+    await applyMigrations(pool);
+    await pool.query("INSERT INTO public.orgs (id, name, slug, created_at, updated_at) VALUES ('org_new', 'New', 'new', $1, $1)", [now]);
+    const orgs = await pool.query<{ id: string; tool_result_max_bytes: number }>("SELECT id, tool_result_max_bytes FROM public.orgs ORDER BY id");
+    assert.deepEqual(orgs.rows, [
+      { id: "org_new", tool_result_max_bytes: 65536 },
+      { id: "org_old", tool_result_max_bytes: 65536 },
+    ]);
+    for (const refused of [65535, 262145]) {
+      await assert.rejects(
+        pool.query("UPDATE public.orgs SET tool_result_max_bytes = $1 WHERE id = 'org_old'", [refused]),
+        /orgs_tool_result_max_bytes_range/,
+      );
+    }
+    await pool.query("UPDATE public.orgs SET tool_result_max_bytes = 262144 WHERE id = 'org_old'");
+
+    await pool.query(
+      `INSERT INTO public.connectors (id, slug, tool_prefix, manifest, source, installed_at, updated_at)
+       VALUES ('mcp_github', 'github', 'github', '{}', 'core', $1, $1)`,
+      [now],
+    );
+    const insert = (org: string, kind: string, id: string, server: string | null, bytes: number) =>
+      pool.query(
+        `INSERT INTO public.org_tool_result_limits (org_id, catalog_kind, catalog_id, mcp_server_id, max_bytes, updated_at, updated_by_id, updated_by_name)
+         VALUES ($1, $2, $3, $4, $5, $6, 'user_1', 'operator')`,
+        [org, kind, id, server, bytes, now],
+      );
+    await insert("org_old", "native_tool", "note_get", null, 65536);
+    await insert("org_old", "mcp", "mcp_github", "mcp_github", 4096);
+    await insert("org_old", "mcp_tool", "github__list_issues", "mcp_github", 262144);
+    await insert("org_new", "native_tool", "note_get", null, 131072);
+    await assert.rejects(insert("org_old", "native_tool", "note_get", null, 131072), /org_tool_result_limits_pkey/);
+    await assert.rejects(insert("org_old", "native_tool", "note_find", null, 65535), /org_tool_result_limits_max_bytes_range/);
+    await assert.rejects(insert("org_old", "mcp_tool", "github__get_issue", "mcp_github", 4095), /org_tool_result_limits_max_bytes_range/);
+    await assert.rejects(insert("org_old", "mcp_tool", "github__get_issue", "mcp_github", 262145), /org_tool_result_limits_max_bytes_range/);
+    await assert.rejects(insert("org_old", "mcp_tool", "github__get_issue", null, 8192), /org_tool_result_limits_server_check/);
+    await assert.rejects(insert("org_old", "native_tool", "note_find", "mcp_github", 65536), /org_tool_result_limits_server_check/);
+    await assert.rejects(insert("org_old", "script", "report", null, 65536), /org_tool_result_limits_catalog_kind_check/);
+
+    await pool.query("DELETE FROM public.connectors WHERE id = 'mcp_github'");
+    const kept = await pool.query<{ org_id: string; catalog_id: string }>(
+      "SELECT org_id, catalog_id FROM public.org_tool_result_limits ORDER BY org_id",
+    );
+    assert.deepEqual(kept.rows, [
+      { org_id: "org_new", catalog_id: "note_get" },
+      { org_id: "org_old", catalog_id: "note_get" },
+    ], "removing a connector removes its limit and its tools' limits");
+    await pool.query("DELETE FROM public.orgs WHERE id = 'org_old'");
+    const left = await pool.query("SELECT 1 FROM public.org_tool_result_limits");
+    assert.equal(left.rowCount, 1, "deleting an organisation deletes its limits");
+
+    await pool.query(
+      `INSERT INTO public.config_changes (id, org_id, target_kind, target_id, operation, summary, actor_type, actor_id, actor_name, created_at)
+       VALUES ('cchg_1', 'org_new', 'tool_result_limit', 'note_get', 'update', 'Set', 'user', 'user_1', 'operator', $1)`,
+      [now],
     );
   } finally {
     await pool.end();

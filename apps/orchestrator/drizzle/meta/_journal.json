@@ -337,6 +337,13 @@
       "when": 1797638400000,
       "tag": "0048_prompt_names",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797642000000,
+      "tag": "0049_tool_result_limits",
+      "breakpoints": true
     }
   ]
 }

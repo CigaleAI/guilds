@@ -161,6 +161,7 @@ The `orgs` table:
 | `slug` | Unique (`orgs_slug_key`). The server checks `^[a-z][a-z0-9-]{0,62}$` |
 | `default_model` | The default model, `{provider}/{model}`, or null ([Model keys](model-keys.md)) |
 | `max_file_mib` | The largest shared file, in MiB: 1 to 256 (`orgs_max_file_mib_range`), 30 by default |
+| `tool_result_max_bytes` | The [tool result limit](../tools-and-connectors/tools-in-a-run.md#the-tool-result-limit), in bytes: 65536 to 262144 (`orgs_tool_result_max_bytes_range`), 65536 by default |
 | `created_at`, `updated_at` | Timestamps |
 
 `org_members` holds `org_id`, `user_id`, `role` (`owner`, `admin`, or
@@ -186,11 +187,12 @@ Cross-organisation reads and writes return 404.
 
 `:id` is the organisation id. A caller who is not a member gets 404.
 A route the caller's role does not allow is also 404. Every field
-below is a string, except `max_file_mib`, a number; a field of
-another type is 422 naming it.
+below is a string, except `max_file_mib` and
+`tool_result_max_bytes`, numbers; a field of another type is 422
+naming it.
 
 - `GET /api/orgs`: the user's organisations, each with its
-  `max_file_mib` and their `role`.
+  `max_file_mib`, its `tool_result_max_bytes`, and their `role`.
 - `POST /api/orgs`: `name` and `slug`. Anyone on `compat-cookie`, the
   instance admin otherwise, and 404 to anyone else whatever they send.
   The caller becomes its owner. 201. 422

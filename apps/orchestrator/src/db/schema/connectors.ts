@@ -516,6 +516,52 @@ export const bindings = pgTable(
   ],
 );
 
+/**
+ * The byte cap an organisation sets for the results of one catalog entry, named as a binding names
+ * it: a native tool, a connector, or one tool of a connector. A connector's row and a connector
+ * tool's hold the connector, and go when it is removed.
+ */
+export const orgToolResultLimits = pgTable(
+  "org_tool_result_limits",
+  {
+    org_id: text("org_id").notNull(),
+    catalog_kind: text("catalog_kind", { enum: ["native_tool", "mcp", "mcp_tool"] }).notNull(),
+    catalog_id: text("catalog_id").notNull(),
+    mcp_server_id: text("mcp_server_id"),
+    max_bytes: integer("max_bytes").notNull(),
+    updated_at: timestamptz("updated_at").notNull(),
+    updated_by_id: text("updated_by_id").notNull(),
+    updated_by_name: text("updated_by_name").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.org_id, table.catalog_kind, table.catalog_id] }),
+    check(
+      "org_tool_result_limits_catalog_kind_check",
+      sql`${table.catalog_kind} IN ('native_tool', 'mcp', 'mcp_tool')`,
+    ),
+    check(
+      "org_tool_result_limits_server_check",
+      sql`(${table.catalog_kind} = 'native_tool') = (${table.mcp_server_id} IS NULL)`,
+    ),
+    check(
+      "org_tool_result_limits_max_bytes_range",
+      sql`${table.max_bytes} <= 262144
+          AND ${table.max_bytes} >= CASE WHEN ${table.catalog_kind} = 'native_tool' THEN 65536 ELSE 4096 END`,
+    ),
+    foreignKey({
+      columns: [table.org_id],
+      foreignColumns: [orgs.id],
+      name: "org_tool_result_limits_org_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.mcp_server_id],
+      foreignColumns: [connectors.id],
+      name: "org_tool_result_limits_mcp_server_id_fkey",
+    }).onDelete("cascade"),
+    index("org_tool_result_limits_by_server").on(table.mcp_server_id),
+  ],
+);
+
 export const orgModelProviders = pgTable(
   "org_model_providers",
   {

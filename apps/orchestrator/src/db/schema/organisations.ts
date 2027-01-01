@@ -45,6 +45,10 @@ export const users = pgTable(
   ],
 );
 
+/** The byte cap an organisation's tool results are cut at until it sets a higher one, and the most it sets. */
+export const DEFAULT_TOOL_RESULT_MAX_BYTES = 64 * 1024;
+export const TOOL_RESULT_MAX_BYTES_CEILING = 256 * 1024;
+
 export const orgs = pgTable(
   "orgs",
   {
@@ -57,10 +61,13 @@ export const orgs = pgTable(
     default_model: text("default_model"),
     /** The largest shared file the organisation stores, in MiB. */
     max_file_mib: integer("max_file_mib").notNull().default(30),
+    /** The byte cap a tool result of the organisation's runs is cut at, unless its tool or connector has one of its own. */
+    tool_result_max_bytes: integer("tool_result_max_bytes").notNull().default(DEFAULT_TOOL_RESULT_MAX_BYTES),
   },
   (table) => [
     unique("orgs_slug_key").on(table.slug),
     check("orgs_max_file_mib_range", sql`${table.max_file_mib} BETWEEN 1 AND 256`),
+    check("orgs_tool_result_max_bytes_range", sql`${table.tool_result_max_bytes} BETWEEN 65536 AND 262144`),
   ],
 );
 

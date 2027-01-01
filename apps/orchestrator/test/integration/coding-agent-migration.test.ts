@@ -98,6 +98,12 @@ async function rewindPromptNamesMigration(pool: Parameters<typeof applyMigration
 }
 
 async function rewindSubscriptionOnlyMigration(pool: Parameters<typeof applyMigrations>[0]): Promise<void> {
+  await pool.query("DROP TABLE public.org_tool_result_limits");
+  await pool.query("ALTER TABLE public.orgs DROP COLUMN tool_result_max_bytes");
+  await pool.query("ALTER TABLE public.config_changes DROP CONSTRAINT config_changes_target_kind_check");
+  await pool.query(
+    "ALTER TABLE public.config_changes ADD CONSTRAINT config_changes_target_kind_check CHECK (target_kind IN ('routine', 'access', 'guild_text', 'collection', 'note', 'file'))",
+  );
   await rewindPromptNamesMigration(pool);
   await pool.query("DROP TABLE public.operator_requests");
   await pool.query("ALTER TABLE public.group_messages DROP COLUMN request_id, DROP COLUMN answer_to_request_id");
