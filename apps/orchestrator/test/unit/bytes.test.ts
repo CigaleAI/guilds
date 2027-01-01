@@ -14,3 +14,15 @@ test("capBytes cuts the text to the byte limit and marks the cut", () => {
   assert.equal(Buffer.byteLength(text, "utf8"), 20);
   assert.equal(truncated, true);
 });
+
+test("capBytes drops a character the cut falls inside, so the text stays under the limit", () => {
+  for (const character of ["é", "€", "😀"]) {
+    for (let lead = 0; lead < 4; lead += 1) {
+      const [text, truncated] = capBytes("a".repeat(lead) + character.repeat(40), 32);
+      assert.equal(truncated, true);
+      assert.ok(Buffer.byteLength(text) <= 32, `${character} after ${lead}: ${Buffer.byteLength(text)} bytes`);
+      assert.ok(!text.includes("\uFFFD"), "no character is cut in two");
+      assert.ok(text.endsWith("\n[truncated]"));
+    }
+  }
+});
