@@ -204,7 +204,11 @@ above.
 [tool result limit](docs/tools-and-connectors/tools-in-a-run.md#the-tool-result-limit)
 of the agent's organisation, 64 KB until it sets a higher one, with a
 limit of its own for any native tool, connector, or connector tool the
-organisation names. A generation reads the limits when it starts. The
+organisation names. Its owners and admins set them, with
+`tool_result_max_bytes` on `PATCH /api/orgs/:org_id` and the routes
+under `/api/orgs/:org_id/tool-result-limits`, and each change is
+recorded in the configuration change log under the target kind
+`tool_result_limit`. A generation reads the limits when it starts. The
 `TOOL_RESULT_MAX_BYTES` environment variable is removed and no longer
 read. A cut result ends on a whole character and is at or under its cap
 with its `[truncated]` marker, and each tool message's metadata records
@@ -215,11 +219,14 @@ table `org_tool_result_limits`, and every organisation starts at 65536.
 A box that set `TOOL_RESULT_MAX_BYTES` to another value removes it from
 its Compose file or `.env`, and sets each organisation's limit after the
 upgrade. A limit goes up from 64 KB and never under it; a connector's
-and a connector tool's go down to 4 KB.
+and a connector tool's go down to 4 KB; none passes 256 KB.
 
 **Breaking for extensions.** `toolResultMaxBytes` leaves `AppConfig`
 and the toolbox, `OrgRow` holds `tool_result_max_bytes`, and a `ToolRun`
-holds `result_caps`.
+holds `result_caps`. `updateOrgSettings` takes its services, the
+membership, the patch, and the actor. The organisation policy's limits
+gain `maxToolResultBytes`, the highest limit an organisation sets: 256 KB
+when a policy leaves it out, and never above it.
 
 **Added.** An agent asks one operator for an answer its work needs:
 `group_post` takes `request_answer_from`, the operator's name, and the

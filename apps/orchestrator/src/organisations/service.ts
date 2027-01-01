@@ -10,23 +10,29 @@ import {
   updateOrg,
   type OrgCreatedHook,
   type OrgMembershipRow,
+  type OrgRowPatch,
 } from "../db/orgs.js";
-import { isUniqueViolation, type Queryable } from "../db/pg.js";
+import { recordChangeIfAny } from "../db/config-changes.js";
+import { isUniqueViolation, type Queryable, withTransaction } from "../db/pg.js";
 import { getUser, getUserByName } from "../db/users.js";
 import { assertNotSoleGuildAdmin } from "../guilds/operators.js";
+import type { ChangeActor } from "../lib/change-actor.js";
 import { newId } from "../lib/ids.js";
 import type { NotesStore } from "../notes/store.js";
+import { assertToolResultLimitAllowed, type OrgPolicy } from "../policy/index.js";
 import {
   canManageMembers,
   canManageOwners,
   canManageSettings,
   memberItem,
   orgItem,
+  orgToolResultLimitChange,
   SEED_ORG_ID,
   validateMaxFileMib,
   validateOrgName,
   validateRole,
   validateSlug,
+  validateToolResultMaxBytes,
   type OrgItem,
   type OrgMemberItem,
   type OrgRole,
@@ -47,7 +53,10 @@ export class OrgError extends Error {
 export type OrgDraft = { name: string; slug: string; ownerId: string };
 
 /** The settings an organisation patch changes; an absent field stays as it is. */
-export type OrgPatch = { name?: string; slug?: string; max_file_mib?: number };
+export type OrgPatch = { name?: string; slug?: string; max_file_mib?: number; tool_result_max_bytes?: number };
+
+/** What an organisation's settings are changed with: the database, the notes store its folder sits in, and its policy. */
+export type OrgSettingsServices = { db: Queryable; notes: NotesStore; policy: OrgPolicy };
 
 /** The user a member is added as: by id, or by name with an optional leading `@`. */
 export type MemberRef = { userId: string } | { name: string };
@@ -130,25 +139,45 @@ export async function createOrg(
   }
 }
 
+/** The values a patch sets, each checked; null for a setting the patch leaves as it is. */
+function validateOrgPatch(patch: OrgPatch): Required<OrgRowPatch> {
+  return {
+    name: patch.name === undefined ? null : validateOrgName(patch.name),
+    slug: patch.slug === undefined ? null : validateSlug(patch.slug),
+    maxFileMib: patch.max_file_mib === undefined ? null : validateMaxFileMib(patch.max_file_mib),
+    toolResultMaxBytes:
+      patch.tool_result_max_bytes === undefined ? null : validateToolResultMaxBytes(patch.tool_result_max_bytes),
+  };
+}
+
 /**
- * Renames an organisation or changes its slug, for an owner or admin; a new slug moves the
- * organisation's notes folder with it.
+ * Changes an organisation's name, slug, largest file, or tool result limit, for an owner or admin.
+ * A new slug moves the organisation's notes folder with it. A tool result limit above the one the
+ * organisation's policy allows is refused, and a change of it is logged against `actor`.
  */
 export async function updateOrgSettings(
-  db: Queryable,
-  notes: NotesStore,
+  services: OrgSettingsServices,
   membership: OrgMembershipRow,
   patch: OrgPatch,
+  actor: ChangeActor,
 ): Promise<OrgItem> {
+  const { db, notes, policy } = services;
   if (!canManageSettings(membership.role)) {
     throw new OrgError(404, NOT_FOUND);
   }
-  const name = patch.name === undefined ? null : validateOrgName(patch.name);
-  const slug = patch.slug === undefined ? null : validateSlug(patch.slug);
-  const maxFileMib = patch.max_file_mib === undefined ? null : validateMaxFileMib(patch.max_file_mib);
+  const values = validateOrgPatch(patch);
+  const { slug, toolResultMaxBytes } = values;
+  if (toolResultMaxBytes !== null) {
+    await assertToolResultLimitAllowed(policy, membership.id, toolResultMaxBytes);
+  }
+  const change = orgToolResultLimitChange(membership.id, membership.tool_result_max_bytes, toolResultMaxBytes);
   let row;
   try {
-    row = await updateOrg(db, membership.id, new Date(), { name, slug, maxFileMib });
+    row = await withTransaction(db, async (client) => {
+      const updated = await updateOrg(client, membership.id, new Date(), values);
+      await recordChangeIfAny(client, actor, updated === null ? null : change);
+      return updated;
+    });
   } catch (error) {
     throw isUniqueViolation(error) ? new OrgError(409, "organisation slug already exists") : error;
   }

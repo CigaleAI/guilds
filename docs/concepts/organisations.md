@@ -138,6 +138,7 @@ messages and notes stay.
 | Organisation name | Required, at most 80 characters, no control characters |
 | Slug | Lowercase letter first, then lowercase letters, digits, and hyphens; 63 characters at most; unique on the box |
 | Largest file | A whole number of MiB from 1 to 256; 30 until set ([Files](files.md)) |
+| Tool result limit | From 64 KB to 256 KB, or the lower ceiling the policy gives; 64 KB until set ([Tools in a run](../tools-and-connectors/tools-in-a-run.md#the-tool-result-limit)) |
 | Who creates an organisation | Anyone on `compat-cookie`; the instance admin otherwise; API only |
 | First machine | One `standard` machine named `default` |
 | Guild names | Unique in the organisation |
@@ -198,11 +199,16 @@ naming it.
   The caller becomes its owner. 201. 422
   for an invalid name or slug. 409 when the slug exists.
 - `GET /api/orgs/:id`: the organisation with the caller's `role`.
-- `PATCH /api/orgs/:id`: any of `name`, `slug`, and `max_file_mib`,
-  for owners and admins. 422 for an invalid value, a `max_file_mib`
-  that is not a whole number from 1 to 256 included. 409 when the slug exists. A new
-  slug moves the organisation's host notes folder `orgs/<slug>` when
-  the new one does not exist yet.
+- `PATCH /api/orgs/:id`: any of `name`, `slug`, `max_file_mib`, and
+  `tool_result_max_bytes`, for owners and admins. 422 for an invalid
+  value, a `max_file_mib` that is not a whole number from 1 to 256
+  included, or a `tool_result_max_bytes` that is not a whole number
+  from 65536 to 262144 included. 409 when the slug exists, and 409
+  `<source> limit reached: tool result bytes` for a
+  `tool_result_max_bytes` above the policy's `maxToolResultBytes`. A
+  new slug moves the organisation's host notes folder `orgs/<slug>`
+  when the new one does not exist yet. A change of
+  `tool_result_max_bytes` is recorded in `config_changes`.
 - `GET /api/orgs/:id/members`: every member with `user_id`, `name`,
   `image`, `color`, `role`, and `created_at`.
 - `POST /api/orgs/:id/members`: `user_id`, or the user's `name`, and
@@ -248,13 +254,15 @@ blocked. Each limit is one cap, or none:
 | `maxConcurrentRuns` | Generations at once |
 | `monthlyCoachRuns` | Studio and Builder generations a month, counted together |
 | `maxMcpServers` | Remote MCP servers the organisation adds of its own |
+| `maxToolResultBytes` | The highest [tool result limit](../tools-and-connectors/tools-in-a-run.md#the-tool-result-limit) the organisation sets, in bytes; 262144 when left out, and never above it |
 | `monthlyConnectorCalls` | Calls a month on a connector's platform login, by connector slug |
 | `coach` | Max output tokens, max tool calls, and max input tokens of one Studio or one Builder generation |
 
 A refusal is 409 `<source> limit reached: <cap>`. A blocked
 organisation gets the policy's own refusal on creating an agent or
-starting a generation. Core's policy caps nothing, blocks no one, and
-gives `coach` the Studio and Builder defaults.
+starting a generation. Core's policy caps nothing, blocks no one,
+gives `maxToolResultBytes` 262144, and gives `coach` the Studio and
+Builder defaults.
 
 ### Deletion
 

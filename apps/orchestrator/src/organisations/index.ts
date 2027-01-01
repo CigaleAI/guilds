@@ -1,5 +1,8 @@
 import { NAME_RE } from "../lib/names.js";
+import type { ConfigChange } from "../db/config-changes.js";
 import type { OrgMemberRow, OrgRow } from "../db/orgs.js";
+import { DEFAULT_TOOL_RESULT_MAX_BYTES, TOOL_RESULT_MAX_BYTES_CEILING } from "../db/schema/index.js";
+import { formatKilobytes } from "../lib/bytes.js";
 import { iso } from "../db/views.js";
 
 export const ORG_HEADER = "X-Guilds-Org";
@@ -65,6 +68,33 @@ export function validateMaxFileMib(mib: number): number {
     );
   }
   return mib;
+}
+
+/** An organisation's tool result limit in bytes, checked: a whole number from 64 KB to 256 KB. */
+export function validateToolResultMaxBytes(bytes: number): number {
+  if (!Number.isInteger(bytes) || bytes < DEFAULT_TOOL_RESULT_MAX_BYTES || bytes > TOOL_RESULT_MAX_BYTES_CEILING) {
+    throw new OrgValidationError(
+      `tool_result_max_bytes must be a whole number from ${DEFAULT_TOOL_RESULT_MAX_BYTES} to ${TOOL_RESULT_MAX_BYTES_CEILING}`,
+    );
+  }
+  return bytes;
+}
+
+/**
+ * The change-log entry for an organisation's tool result limit set from `before` to `after`
+ * bytes; null when `after` is absent or changes nothing.
+ */
+export function orgToolResultLimitChange(orgId: string, before: number, after: number | null): ConfigChange | null {
+  if (after === null || after === before) {
+    return null;
+  }
+  return {
+    orgId,
+    targetKind: "tool_result_limit",
+    targetId: orgId,
+    operation: "update",
+    summary: `Set the tool result limit to ${formatKilobytes(after)}`,
+  };
 }
 
 export function validateRole(role: string): OrgRole {

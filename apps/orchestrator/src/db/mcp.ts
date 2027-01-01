@@ -531,6 +531,22 @@ export async function isListedMcpTool(
   return Boolean(result.rowCount);
 }
 
+/** The server, among those the organisation can see, that lists a tool under this namespaced name; null when none does. */
+export async function getListedMcpToolServerId(
+  pool: Queryable,
+  namespacedName: string,
+  orgId: string | null,
+): Promise<string | null> {
+  const result = await pool.query<Pick<McpToolRow, "mcp_server_id">>(
+    `SELECT t.mcp_server_id FROM mcp_tools t JOIN connectors s ON s.id = t.mcp_server_id
+     WHERE t.namespaced_name = $1 AND (s.owner_org_id IS NULL OR s.owner_org_id = $2)
+     ORDER BY t.mcp_server_id
+     LIMIT 1`,
+    [namespacedName, orgId],
+  );
+  return result.rows[0]?.mcp_server_id ?? null;
+}
+
 export async function listMcpTools(pool: Queryable, connectionId: string): Promise<McpToolRow[]> {
   const result = await pool.query<McpToolRow>(
     `SELECT id, connection_id, mcp_server_id, remote_name, namespaced_name,

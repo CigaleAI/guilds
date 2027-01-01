@@ -33,6 +33,7 @@ import { ScriptError } from "../scripts/validation.js";
 import { SecretAccessError } from "../secrets/access.js";
 import { SecretError } from "../secrets/service.js";
 import { StudioError } from "../studio/errors.js";
+import { ToolResultLimitError } from "../tool-result-limits/index.js";
 import { UserError } from "../users/directory.js";
 import { UserValidationError } from "../users/index.js";
 import { isJsonValue, isObjectNode, type JsonValue } from "../lib/json.js";
@@ -163,6 +164,7 @@ const REFUSALS = [
   AttachmentError,
   SecretError,
   BindingError,
+  ToolResultLimitError,
   ConnectionError,
   ConnectError,
   OperatorCallError,

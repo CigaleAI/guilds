@@ -21,3 +21,8 @@ export function capBytes(text: string, maxBytes: number): [string, boolean] {
   }
   return [encoded.subarray(0, end).toString("utf8") + TRUNCATION_MARKER, true];
 }
+
+/** A size as a person reads it: in KB when it is a whole number of them, else in bytes. */
+export function formatKilobytes(bytes: number): string {
+  return bytes % 1024 === 0 ? `${bytes / 1024} KB` : `${bytes} bytes`;
+}

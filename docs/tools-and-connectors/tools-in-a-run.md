@@ -241,7 +241,8 @@ raw result is never stored.
 
 ### The tool result limit
 
-The byte cap of a call is a limit of the agent's organisation:
+The byte cap of a call is a limit of the agent's organisation, which
+its owners and admins set:
 
 1. the limit the organisation sets for the tool: a native tool the
    binding catalog holds, or one tool of a connector;
@@ -254,8 +255,20 @@ browser tools, `image_generate`, `video_generate`, `report_issue`, a
 script offered under its own name, and a harness's own tools. A
 script run through `script_run` takes `script_run`'s.
 
+A limit belongs to the organisation: guilds and agents set none.
+Native tools are built for results of 64 KB: the version a Memory
+write needs after a conflict comes at the end of one. So the
+organisation's limit and a native tool's go up from 64 KB and never
+under it. A connector's limit, and a connector tool's, can go down to
+4 KB. No limit passes 256 KB, or the lower ceiling the organisation
+policy gives.
+
 A generation reads the limits when it starts, so a change applies
 from the next generation of every run.
+
+A larger limit costs tokens on every later turn: a result stays in
+the run's prompt, and a run whose input passes its agent's token
+budget ends ([Runs](../concepts/runs.md#limits-that-end-a-run)).
 
 The cap measures the result's text, in bytes of UTF-8. A cut result
 ends on a whole character and, with its `\n[truncated]` marker, is at
@@ -272,6 +285,8 @@ whatever the cap.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Tool result limit | 64 KB | The byte cap on one tool result, after redaction: the organisation's, or the one it sets for the tool or its connector ([The tool result limit](#the-tool-result-limit)) |
+| A native tool's limit | none | From 64 KB to 256 KB |
+| A connector's or a connector tool's limit | none | From 4 KB to 256 KB |
 | Low-budget line | N ≤ 8 | Remaining calls at which the wrap-up line appears |
 | Connector list age | 10 minutes | A stored tool list older than this is listed again at run start |
 
@@ -284,3 +299,60 @@ and after the cut, without the trailer. The result of an interrupted
 call records no `max_bytes`. A
 `script_run` call also records `exit_code`. A tool may add its own
 fields, such as `browse`'s `status` and `browser_usage`.
+
+### Tool result limits
+
+`orgs.tool_result_max_bytes` holds the organisation's limit: an
+integer from 65536 to 262144, 65536 by default.
+
+`org_tool_result_limits` holds one row per organisation and catalog
+entry: `org_id`, `catalog_kind` (`native_tool`, `mcp`, or
+`mcp_tool`), `catalog_id` as a [binding](../concepts/access.md#bindings)
+names it, `mcp_server_id` for a connector's row and a connector
+tool's, `max_bytes`, `updated_at`, `updated_by_id`, and
+`updated_by_name`. `max_bytes` is at most 262144, and at least 65536
+for a native tool and 4096 for a connector or a connector tool.
+Deleting the organisation deletes its rows. Removing a connector
+deletes the rows with its `mcp_server_id`. A limit names a connector
+tool by its namespaced name, so it stays when the connector's tools
+are listed again.
+
+```text
+PATCH  /api/orgs/:org_id                                    { tool_result_max_bytes }
+GET    /api/orgs/:org_id/tool-result-limits                 { default, limits: [{ catalog_kind, catalog_id, max_bytes }] }
+PUT    /api/orgs/:org_id/tool-result-limits/:kind/:id       { max_bytes }
+DELETE /api/orgs/:org_id/tool-result-limits/:kind/:id
+```
+
+- `PATCH` is the organisation's settings route
+  ([Organisations](../concepts/organisations.md#http)).
+- `GET` answers any member of the organisation. `default` is the
+  organisation's limit.
+- `PUT` sets the limit of one entry and answers it. `:kind` is
+  `native_tool`, `mcp`, or `mcp_tool`, and `:id` the entry's
+  `catalog_id`: a native tool the binding catalog holds, the id of a
+  connector the organisation sees, or the namespaced name of a tool
+  such a connector lists. Any other entry is 404.
+- `DELETE` removes the entry's limit and is 204, or 404 when it has
+  none.
+- `PATCH`, `PUT`, and `DELETE` take an owner or admin, and are 404
+  for anyone else.
+- A value that is not a whole number in its range is 422 with the
+  range.
+- A value above the organisation policy's `maxToolResultBytes` is 409
+  `<source> limit reached: tool result bytes`
+  ([Organisations](../concepts/organisations.md#policy)).
+
+Each change is a `config_changes` row of target kind
+`tool_result_limit`: against the organisation's id for its own limit,
+and against the entry's `catalog_id` for an entry's.
+
+The results of Studio's and the Builder's own tools, and of a
+connector tool an operator calls from the app, are cut at fixed caps
+of their own.
+
+Code: `apps/orchestrator/src/tool-result-limits/` (the rules and the
+changes), `apps/orchestrator/src/generation/result-caps.ts` (the caps
+of a generation), `apps/orchestrator/src/toolbox/result-caps.ts` (the
+cap of a call), `apps/orchestrator/src/lib/bytes.ts` (the cut),
+`apps/orchestrator/src/http/tool-result-limit-routes.ts`.

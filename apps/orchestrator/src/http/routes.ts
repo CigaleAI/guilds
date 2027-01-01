@@ -26,6 +26,7 @@ import { registerNotificationRoutes } from "./notification-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { registerOrgConnectorRoutes } from "./org-connector-routes.js";
 import { registerOrgRoutes } from "./org-routes.js";
+import { registerToolResultLimitRoutes } from "./tool-result-limit-routes.js";
 import { registerRecipeRoutes } from "./recipe-routes.js";
 import { registerRequestRoutes } from "./request-routes.js";
 import { registerRunRoutes } from "./run-routes.js";
@@ -80,6 +81,7 @@ export async function registerDomainRoutes(app: RouteApp, deps: RouteDeps): Prom
   await registerArtifactAccessRoutes(app, deps);
   await registerSecretRoutes(app, deps);
   await registerBindingRoutes(app, deps);
+  await registerToolResultLimitRoutes(app, deps);
   await registerConnectionRoutes(app, deps);
   await registerOAuthRoutes(app, deps);
   await registerInstanceRoutes(app, deps);

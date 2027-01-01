@@ -320,6 +320,7 @@ change, in the same transaction as the write:
 | `collection` | **Delete all** removes at least one record, a collection is deleted, a column is renamed or removed, or a row of its access list is added, changed, or removed |
 | `note` | a row of a note's access list is added, changed, or removed ([Access](access.md#access-lists)) |
 | `file` | a row of a file's access list is added, changed, or removed |
+| `tool_result_limit` | an organisation's tool result limit changes, or its limit for a native tool, a connector, or a connector tool is set or removed ([Tools in a run](../tools-and-connectors/tools-in-a-run.md#tool-result-limits)) |
 
 A write that changes nothing logs nothing.
 
@@ -327,7 +328,7 @@ A write that changes nothing logs nothing.
 |---|---|
 | `id` | the change id (`cchg_…`) |
 | `org_id`, `guild_id`, `agent_id` | where the target sits; the guild and organisation follow from the agent or guild |
-| `target_kind`, `target_id` | the target: a schedule id, a catalog id (tool or connector), a guild id, a collection id, or a note's or a file's artifact id |
+| `target_kind`, `target_id` | the target: a schedule id, a catalog id (tool or connector), a guild id, an organisation id, a collection id, or a note's or a file's artifact id |
 | `operation` | `create`, `update`, or `delete` |
 | `summary` | one line in words, such as `Paused "Morning digest"` |
 | `actor_type`, `actor_id`, `actor_name` | `user`, `agent`, or `run`, and who |

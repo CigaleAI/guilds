@@ -173,8 +173,13 @@ export async function insertOrg(
   });
 }
 
-/** An organisation's new name, slug, and largest file; an absent or null one keeps its value. */
-export type OrgRowPatch = { name?: string | null; slug?: string | null; maxFileMib?: number | null };
+/** An organisation's new name, slug, largest file, and tool result limit; an absent or null one keeps its value. */
+export type OrgRowPatch = {
+  name?: string | null;
+  slug?: string | null;
+  maxFileMib?: number | null;
+  toolResultMaxBytes?: number | null;
+};
 
 export async function updateOrg(
   pool: Queryable,
@@ -187,10 +192,18 @@ export async function updateOrg(
      SET name = COALESCE($2, name),
          slug = COALESCE($3, slug),
          max_file_mib = COALESCE($5, max_file_mib),
+         tool_result_max_bytes = COALESCE($6, tool_result_max_bytes),
          updated_at = $4
      WHERE id = $1
      RETURNING id, name, slug, created_at, updated_at, max_file_mib, tool_result_max_bytes`,
-    [orgId, options.name ?? null, options.slug ?? null, stamp(now), options.maxFileMib ?? null],
+    [
+      orgId,
+      options.name ?? null,
+      options.slug ?? null,
+      stamp(now),
+      options.maxFileMib ?? null,
+      options.toolResultMaxBytes ?? null,
+    ],
   );
   return result.rows[0] ?? null;
 }

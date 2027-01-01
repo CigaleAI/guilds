@@ -372,6 +372,7 @@ Each item opens where its access is changed:
 | Never a switch | `report_issue`, the browser tools |
 | Who writes an organisation's switch | Any member of the organisation |
 | Who writes a guild's or an agent's switch | Any member of the organisation who can see the guild |
+| Who sets a tool's or a connector's result limit | The organisation's owners and admins, for the whole organisation ([Tools in a run](../tools-and-connectors/tools-in-a-run.md#the-tool-result-limit)) |
 | An agent's mode on a note, a collection, or a file | Its own row when it has one; otherwise the better of its guild's row and the organisation's row; no row is no access |
 | `none` | Agent rows only |
 | What decides who reaches a note or a file | Its access list alone |
@@ -473,6 +474,10 @@ outside the native registry is 422 `unknown native tool: NAME`.
 Deleting a connection, agent, or guild cascades the
 bindings that point at it. Deleting an organisation's own MCP server
 removes the bindings that name it.
+
+A [tool result limit](../tools-and-connectors/tools-in-a-run.md#tool-result-limits)
+names its entry by the same `catalog_kind` and `catalog_id`, for the
+organisation alone.
 
 ```text
 PUT    /api/bindings     { catalog_kind, catalog_id, scope, scope_id, enabled, connection_id? }

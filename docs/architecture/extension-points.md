@@ -115,8 +115,10 @@ and `trusted-header`. Paths below are under
   (`maxMachines`), instances-per-machine (`maxAgentsPerMachine`), and
   concurrent-run caps; the monthly Studio and
   Builder quota and their generation budgets; the organisation's own
-  MCP servers; and monthly calls on a connector's platform login by
-  slug. `OPEN_POLICY` caps nothing, and every organisation runs
+  MCP servers; monthly calls on a connector's platform login by
+  slug; and the highest tool result limit the organisation sets
+  (`maxToolResultBytes`, 256 KB when left out and never above it).
+  `OPEN_POLICY` caps nothing, and every organisation runs
   under the instance's own ceiling (`MAX_CONCURRENT_GENERATIONS`).
   Core checks every cap against the policy it is given. A refusal
   names the limits' `source` (`<source> limit reached: agents`).

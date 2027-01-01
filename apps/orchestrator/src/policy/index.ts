@@ -6,7 +6,12 @@ import {
   countOrgSubscriptionAgents,
 } from "../db/orgs.js";
 import { bindQuery, type Queryable } from "../db/pg.js";
-import { modelSourceOf, type AgentConfig, type CoachRunLimits } from "../db/schema/index.js";
+import {
+  modelSourceOf,
+  TOOL_RESULT_MAX_BYTES_CEILING,
+  type AgentConfig,
+  type CoachRunLimits,
+} from "../db/schema/index.js";
 import { MAX_INSTANCES_PER_AGENT } from "../db/instances.js";
 import { countMachineInstances } from "../db/machines.js";
 import { claimMonthlyStudioBuilderRun } from "../db/usage.js";
@@ -43,6 +48,8 @@ export type OrgLimits = {
   monthlyCoachRuns: number | null;
   /** Remote MCP servers the organisation adds of its own. */
   maxMcpServers: number | null;
+  /** The highest tool result limit the organisation sets, in bytes; 256 KB when left out, and never above it. */
+  maxToolResultBytes?: number;
   /** Calls a month on a connector's platform login, by connector slug; a slug absent is uncapped. */
   monthlyConnectorCalls: Readonly<Record<string, number>>;
   coach: Record<CoachKind, CoachRunLimits>;
@@ -92,6 +99,7 @@ export const UNLIMITED: OrgLimits = {
   maxConcurrentRuns: null,
   monthlyCoachRuns: null,
   maxMcpServers: null,
+  maxToolResultBytes: TOOL_RESULT_MAX_BYTES_CEILING,
   monthlyConnectorCalls: {},
   coach: COACH_RUN_LIMITS,
 };
@@ -103,6 +111,19 @@ export function instancesPerAgent(limits: Pick<OrgLimits, "maxInstancesPerAgent"
     return 1;
   }
   return max === null ? MAX_INSTANCES_PER_AGENT : Math.min(max, MAX_INSTANCES_PER_AGENT);
+}
+
+/** The highest tool result limit the limits allow, in bytes: core's ceiling when unsaid, and never above it. */
+export function toolResultCeiling(limits: Pick<OrgLimits, "maxToolResultBytes">): number {
+  return Math.min(limits.maxToolResultBytes ?? TOOL_RESULT_MAX_BYTES_CEILING, TOOL_RESULT_MAX_BYTES_CEILING);
+}
+
+/** Refuses a tool result limit of `bytes` above the one the organisation's policy allows. */
+export async function assertToolResultLimitAllowed(policy: OrgPolicy, orgId: string, bytes: number): Promise<void> {
+  const { limits } = await policy.standing(orgId);
+  if (bytes > toolResultCeiling(limits)) {
+    throw new LimitError(limits.source, "tool result bytes");
+  }
 }
 
 /** Core's policy: nothing is capped and every organisation may work. */

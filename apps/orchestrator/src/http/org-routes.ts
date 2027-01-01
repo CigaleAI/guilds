@@ -13,6 +13,8 @@ import {
   type MemberRef,
   type OrgPatch,
 } from "../organisations/service.js";
+import { userActor } from "../lib/change-actor.js";
+import { OPEN_POLICY } from "../policy/index.js";
 import type { AppDeps, RouteApp } from "./deps.js";
 import { HttpError } from "./errors.js";
 import { currentUser, type IdentityRequest } from "./identity.js";
@@ -22,11 +24,15 @@ import { OrgParams } from "./params.js";
 /** A new organisation: its name and its slug. */
 const OrgDraftSchema = Type.Object({ name: Type.String(), slug: Type.String() });
 
-/** A change to an organisation's name, slug, or largest shared file in MiB; a field left out keeps its value. */
+/**
+ * A change to an organisation's name, slug, largest shared file in MiB, or tool result limit in
+ * bytes; a field left out keeps its value.
+ */
 const OrgPatchSchema = Type.Object({
   name: Type.Optional(Type.String()),
   slug: Type.Optional(Type.String()),
   max_file_mib: Type.Optional(Type.Number()),
+  tool_result_max_bytes: Type.Optional(Type.Number()),
 });
 
 /** A user added to an organisation, by name or by id, with their role (`member` when left out). */
@@ -44,6 +50,7 @@ const MemberParams = Type.Object({ org_id: Type.String(), user_id: Type.String()
 /** The request's organisations, their settings, and their members. */
 export async function registerOrgRoutes(app: RouteApp, deps: AppDeps): Promise<void> {
   const { db, notes } = deps;
+  const policy = deps.policy ?? OPEN_POLICY;
 
   /** The request's membership of the organisation the route names. */
   async function membershipOf(request: FastifyRequest, orgId: string) {
@@ -89,14 +96,15 @@ export async function registerOrgRoutes(app: RouteApp, deps: AppDeps): Promise<v
     "/api/orgs/:org_id",
     { schema: { params: OrgParams, body: OrgPatchSchema } },
     async (request) => {
-      const { membership } = await membershipOf(request, request.params.org_id);
-      const { name, slug, max_file_mib } = request.body;
+      const { user, membership } = await membershipOf(request, request.params.org_id);
+      const { name, slug, max_file_mib, tool_result_max_bytes } = request.body;
       const patch: OrgPatch = {
         ...(name === undefined ? {} : { name }),
         ...(slug === undefined ? {} : { slug }),
         ...(max_file_mib === undefined ? {} : { max_file_mib }),
+        ...(tool_result_max_bytes === undefined ? {} : { tool_result_max_bytes }),
       };
-      return updateOrgSettings(db, notes, membership, patch);
+      return updateOrgSettings({ db, notes, policy }, membership, patch, userActor(user));
     },
   );
 
