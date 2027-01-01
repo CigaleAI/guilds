@@ -101,6 +101,8 @@ How the product works, for the operator. Start with
   capabilities
 - [Group chat](concepts/group-chat.md) — tags, recipients, wake
   triggers, posting
+- [Objectives](concepts/objectives.md) — one piece of work a guild
+  tracks from the ask to the outcome
 - [Routines](concepts/routines.md) — wake an agent on a schedule
 
 **Where agents run**

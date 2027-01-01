@@ -63,6 +63,21 @@ export const NATIVE_CAPABILITY_GROUPS = [
       "Post to the guild group chat. Tag @name to wake a peer. Untagged posts wake nobody. With request_answer_from, the post asks one operator a question that stays in their Inbox until they answer. Turn off so a role cannot post or ask.",
     tools: ["group_post"],
   },
+  {
+    id: "objectives",
+    label: "Objectives",
+    description:
+      "The guild's objectives: an outcome the guild works toward over several runs, with a brief of what is asked, a spec, a state, links, and a record of every change. Every agent of the guild that keeps the tools reads and writes them, and a post or a question to an operator can be linked to one. A role's Prompt says when it opens one and who accepts an outcome. On from the platform; an agent that keeps any of the tools still reads objective text in what that tool returns, so turn all of them off to keep a role out of objectives.",
+    tools: [
+      "objective_create",
+      "objective_list",
+      "objective_get",
+      "objective_brief_write",
+      "objective_spec_write",
+      "objective_update",
+      "objective_note",
+    ],
+  },
 ] as const;
 
 export const ALWAYS_OFFERED_TOOLS = [

@@ -234,8 +234,15 @@ export type BindingTarget = { kind: CatalogKind; id: string };
 /** The byte cap an organisation sets for the results of one catalog item. */
 export type ToolResultLimit = { catalog_kind: CatalogKind; catalog_id: string; max_bytes: number };
 
-/** An organisation's tool result limits: its own, `default`, and each it sets for a catalog item. */
-export type ToolResultLimits = { default: number; limits: ToolResultLimit[] };
+/**
+ * An organisation's tool result limits: its own, `default`, each it sets for a catalog item, and in
+ * `fixed` the cap of each item that takes no limit because its cap is fixed.
+ */
+export type ToolResultLimits = {
+  default: number;
+  limits: ToolResultLimit[];
+  fixed: ToolResultLimit[];
+};
 
 /** A limit to set for a catalog item, in bytes. */
 export type ToolResultLimitChange = { target: BindingTarget; maxBytes: number };

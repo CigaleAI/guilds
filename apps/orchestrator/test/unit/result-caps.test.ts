@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { generationResultCaps } from "../../src/generation/result-caps.js";
+import { OBJECTIVE_TOOLS } from "../../src/seed/catalog.js";
 import { toolResultCap } from "../../src/toolbox/result-caps.js";
 
 const KB = 1024;
@@ -63,4 +64,12 @@ test("a native tool a connection lists under its name keeps the organisation's l
   );
   assert.equal(toolResultCap(caps, "note_get"), 64 * KB);
   assert.equal(toolResultCap(caps, "notion_search"), 8 * KB);
+});
+
+test("an objective tool's result is cut at the highest cap, whatever limits the run holds", () => {
+  const caps = { organisation: 64 * KB, tools: new Map([["objective_get", 96 * KB]]) };
+  for (const name of OBJECTIVE_TOOLS) {
+    assert.equal(toolResultCap(caps, name), 256 * KB, name);
+  }
+  assert.equal(toolResultCap(caps, "objective_report"), 64 * KB, "a name that is no objective tool's takes the run's limit");
 });

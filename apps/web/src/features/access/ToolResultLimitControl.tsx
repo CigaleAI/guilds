@@ -20,6 +20,7 @@ import {
 } from "@guildsrun/ui";
 import {
   effectiveLimit,
+  fixedLimit,
   limitBytes,
   limitCaption,
   limitFloorKb,
@@ -56,7 +57,7 @@ export function useToolResultLimitOf(owner: AccessOwner): ToolResultLimitOf {
         orgId={owner.id}
         limits={limits.data}
         target={target}
-        settable={setsLimits && place.inCatalog}
+        settable={setsLimits && place.inCatalog && fixedLimit(limits.data, target) === null}
         {...(place.connectorId ? { connectorId: place.connectorId } : {})}
       />
     ) : null;
@@ -69,7 +70,7 @@ type ToolResultLimitControlProps = {
   target: BindingTarget;
   /** The connector that lists the tool, whose limit the tool takes when it has none of its own. */
   connectorId?: string;
-  /** The viewer may set the limit: an owner or admin, on an item that takes one of its own. */
+  /** The viewer may set the limit: an owner or admin, on an item that takes one of its own and has no fixed cap. */
   settable: boolean;
 };
 

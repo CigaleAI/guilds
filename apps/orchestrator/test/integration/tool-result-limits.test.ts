@@ -9,6 +9,7 @@ import { insertUser } from "../../src/db/users.js";
 import { NotesStore } from "../../src/notes/store.js";
 import { agentSchedules } from "../../src/schedules/service.js";
 import { agentScripts } from "../../src/scripts/catalog.js";
+import { OBJECTIVE_TOOLS } from "../../src/seed/catalog.js";
 import { connect } from "../../src/seed/connect.js";
 import { HEX_MASTER_KEY, tempDir } from "../helpers/env.js";
 import { templatesRoot } from "../helpers/fixtures.js";
@@ -19,6 +20,8 @@ const dbName = uniqueDbName("agent_platform_tool_result_limits");
 const JSON_HEADERS = { "content-type": "application/json" };
 const HOME = { "X-Guilds-User": "user_operator", "X-Guilds-Org": "org_home" };
 const KB = 1024;
+/** The tools whose cap is fixed, as the limits view lists them: the objective tools, at the highest cap. */
+const FIXED = OBJECTIVE_TOOLS.map((name) => ({ catalog_kind: "native_tool", catalog_id: name, max_bytes: 256 * KB }));
 
 after(async () => {
   await dropIsolatedDatabase(dbName);
@@ -65,7 +68,7 @@ test("an organisation's owners and admins set its tool result limit and a limit 
     // The organisation's own limit, on its settings route.
     const org = await app.inject({ method: "GET", url: "/api/orgs/org_home", headers: HOME });
     assert.equal(org.json().tool_result_max_bytes, 64 * KB, "an organisation starts at 64 KB");
-    assert.deepEqual((await list(MEMBER)).json(), { default: 64 * KB, limits: [] }, "a member reads the limits");
+    assert.deepEqual((await list(MEMBER)).json(), { default: 64 * KB, limits: [], fixed: FIXED }, "a member reads the limits");
     for (const refused of [64 * KB - 1, 256 * KB + 1, 100_000.5]) {
       const answer = await patchOrg(HOME, { tool_result_max_bytes: refused });
       assert.equal(answer.statusCode, 422, `${refused}: ${answer.body}`);
@@ -143,6 +146,7 @@ test("an organisation's owners and admins set its tool result limit and a limit 
         { catalog_kind: "mcp_tool", catalog_id: "crm_search", max_bytes: 8 * KB },
         { catalog_kind: "native_tool", catalog_id: "note_get", max_bytes: 96 * KB },
       ],
+      fixed: FIXED,
     });
     const stored = await db.query<{ catalog_id: string; mcp_server_id: string | null; updated_by_id: string; updated_by_name: string }>(
       "SELECT catalog_id, mcp_server_id, updated_by_id, updated_by_name FROM org_tool_result_limits ORDER BY catalog_id",

@@ -4,11 +4,13 @@ import { DEFAULT_TOOL_RESULT_MAX_BYTES, TOOL_RESULT_MAX_BYTES_CEILING } from "..
 import type { ToolResultLimitKey, ToolResultLimitRow } from "../db/tool-result-limits.js";
 import { formatKilobytes } from "../lib/bytes.js";
 import { NATIVE_TOOLS } from "../seed/catalog.js";
+import { hasFixedResultCap } from "../toolbox/result-caps.js";
 
 /**
  * The tool result limits an organisation sets for catalog entries: a native tool the binding
  * catalog holds, a connector, or one tool of a connector. A native tool is built for results of
  * 64 KB, so its limit goes up from there; a connector's and a connector tool's go down to 4 KB.
+ * A native tool whose cap is fixed takes none.
  */
 
 /** The least a connector's limit, and a connector tool's, may be, in bytes. */
@@ -43,6 +45,23 @@ export function isCatalogNativeTool(name: string): boolean {
   return NATIVE_TOOLS.some((tool) => tool === name);
 }
 
+/**
+ * Whether the native tool `name` has a fixed cap: an objective tool, whose results are cut at the
+ * highest cap whatever the organisation sets, so it takes no limit.
+ */
+export function hasFixedToolResultCap(kind: CatalogKind, name: string): boolean {
+  return kind === "native_tool" && hasFixedResultCap(name);
+}
+
+/** The native tools whose cap is fixed, each with its cap, as the API shows them. */
+export function fixedToolResultCaps(): ToolResultLimitItem[] {
+  return NATIVE_TOOLS.filter(hasFixedResultCap).map((name) => ({
+    catalog_kind: "native_tool",
+    catalog_id: name,
+    max_bytes: TOOL_RESULT_MAX_BYTES_CEILING,
+  }));
+}
+
 /** A limit in bytes for an entry of `kind`, checked: a whole number in the kind's range. */
 export function validateToolResultLimit(kind: CatalogKind, bytes: number): number {
   const floor = toolResultFloor(kind);
@@ -58,8 +77,11 @@ export function validateToolResultLimit(kind: CatalogKind, bytes: number): numbe
 /** A limit as the API shows it: its entry and its cap. */
 export type ToolResultLimitItem = Pick<ToolResultLimitRow, "catalog_kind" | "catalog_id" | "max_bytes">;
 
-/** An organisation's limits as the API shows them: its own, and each it sets for a catalog entry. */
-export type ToolResultLimitsView = { default: number; limits: ToolResultLimitItem[] };
+/**
+ * An organisation's limits as the API shows them: its own, each it sets for a catalog entry, and
+ * the cap of each entry that takes no limit because its cap is fixed.
+ */
+export type ToolResultLimitsView = { default: number; limits: ToolResultLimitItem[]; fixed: ToolResultLimitItem[] };
 
 export function toolResultLimitItem(row: ToolResultLimitRow): ToolResultLimitItem {
   return { catalog_kind: row.catalog_kind, catalog_id: row.catalog_id, max_bytes: row.max_bytes };

@@ -60,6 +60,34 @@
         "enabled": true
       },
       {
+        "catalog_id": "objective_brief_write",
+        "enabled": true
+      },
+      {
+        "catalog_id": "objective_create",
+        "enabled": true
+      },
+      {
+        "catalog_id": "objective_get",
+        "enabled": true
+      },
+      {
+        "catalog_id": "objective_list",
+        "enabled": true
+      },
+      {
+        "catalog_id": "objective_note",
+        "enabled": true
+      },
+      {
+        "catalog_id": "objective_spec_write",
+        "enabled": true
+      },
+      {
+        "catalog_id": "objective_update",
+        "enabled": true
+      },
+      {
         "catalog_id": "record_add",
         "enabled": true
       },
@@ -174,6 +202,13 @@
       "secret_store",
       "secret_request",
       "group_post",
+      "objective_create",
+      "objective_list",
+      "objective_get",
+      "objective_brief_write",
+      "objective_spec_write",
+      "objective_update",
+      "objective_note",
       "wake_after",
       "wake_cancel"
     ],
@@ -208,6 +243,13 @@
       "secret_store",
       "secret_request",
       "group_post",
+      "objective_create",
+      "objective_list",
+      "objective_get",
+      "objective_brief_write",
+      "objective_spec_write",
+      "objective_update",
+      "objective_note",
       "wake_after",
       "wake_cancel"
     ],
@@ -372,7 +414,7 @@
     "orgs": 1,
     "org_members": 1,
     "connectors": 16,
-    "bindings": 31,
+    "bindings": 38,
     "secrets": 0
   }
 }

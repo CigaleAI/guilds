@@ -17,7 +17,7 @@
       "path": "bindings/resolution.json",
       "source": "src/access resolution walk",
       "generator_version": "1",
-      "sha256": "355d7fecf6ec96f1b12f5bb1eea095e9be8d3736cc8cfdc9d9021ccfcbeff4a7"
+      "sha256": "e8b673ef76da896cfe8428e41d72b0b0532f886ac9b10889a77d0a9e577efa99"
     },
     {
       "path": "codecs/timestamps.json",
@@ -47,7 +47,7 @@
       "path": "http/routes.json",
       "source": "recorded HTTP request/response pairs",
       "generator_version": "1",
-      "sha256": "6d0f1f42cacb84ab4efd9dde4724391247292a4103b8037839ebd0cfd6bdac86"
+      "sha256": "4822f7390376eefae70e4e470e682c50ad081ab0f8fc0ae5c15629970f4106dd"
     },
     {
       "path": "ids/shape.json",
@@ -101,7 +101,7 @@
       "path": "seed/manifest.json",
       "source": "clean-database seed rows: system, dev, runtime bootstrap",
       "generator_version": "1",
-      "sha256": "d27218b7c4c484835b32e6dff755ccf53e21579d7aa245a4b7f23da019bc3351"
+      "sha256": "16cbacf3bae21b7e1b984e0556c56bf84d6b76cac20bfc10d9e96d8ce741cf33"
     },
     {
       "path": "sse/channel-split-run.txt",

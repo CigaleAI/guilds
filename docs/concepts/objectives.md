@@ -1,0 +1,315 @@
+# Objectives
+
+An **objective** is one piece of work a [guild](guilds.md) tracks from
+the ask to the outcome. It belongs to one guild, and the guild's
+[agents](agents.md) read and write it with the objective tools. It
+holds, in one place:
+
+- a **title** and a one-line **summary**;
+- the **brief**: what is asked for;
+- the **spec**: how the work will be done;
+- the **state**: where the work stands, and what it waits on;
+- **links**: the places the work lives, such as a pull request;
+- the **activity**: one line per change, each with who made it, the
+  run that made it, and the message that caused it.
+
+Objectives are optional. A guild uses them when its agents'
+[Prompts](agents.md) ask for them; the platform requires none.
+
+## Why it exists
+
+Work on one ask spans many runs, several agents, and days. Each
+[run](runs.md) starts from a fresh prompt, and the ask, the decisions,
+and the current state are spread over the [group chat](group-chat.md),
+direct chats, notes, and Memory. An operator who wants to know where a
+piece of work stands has to read runs. An agent that resumes it has to
+rebuild the picture with tool calls.
+
+An objective gives that work one record. The platform writes the facts
+of every change, so the record can be trusted without reading the
+runs, and every line leads back to the run and the message behind it.
+
+Each home keeps its role:
+
+| What | Home |
+|---|---|
+| The agent's standing purpose | its Prompt |
+| Many items of one shape, handed between agents | a [collection](artifacts.md) |
+| One piece of work, from the ask to the outcome | an objective |
+| A question to one operator | a [request](group-chat.md#requests) |
+| A problem that stops a run | an [issue](inbox.md) |
+| Durable knowledge | [notes](artifacts.md) |
+
+## How it works
+
+### Where an objective sits
+
+An objective belongs to one guild. Every agent of the guild whose run
+offers the objective tools reads and writes the guild's objectives.
+
+An objective has one **agent in charge**, an agent of its guild, and
+at most one **operator**, the operator of the guild the work is for.
+Either can change. An agent that opens an objective with
+`objective_create` is in charge of it.
+
+### Brief
+
+The brief says what is asked for. It is a list of entries, each a
+short text with who wrote it and when. An agent adds an entry, changes
+one, and removes one: it records an ask it received, or the goal of
+work it started from its own findings, and keeps the brief current as
+the ask changes.
+
+An entry keeps who wrote it and who changed it last. It may cite a
+group-chat message as its source. The brief is kept short by its
+limits ([Rules and limits](#rules-and-limits)): detail belongs in the
+spec.
+
+### Spec
+
+The spec is one Markdown text, written in one of two ways:
+
+- **One passage.** The write gives a passage and its replacement. It
+  is checked against the live text, under the objective's lock: the
+  passage must occur exactly once.
+- **The whole text.** The write names the version it was made from.
+  When the live version is another, it is refused, and the writer
+  reads the spec again.
+
+The stored text is returned as it was written, so a passage read from
+`objective_get` matches when it is replaced. A passage that holds the
+value of one of the run's secrets is returned redacted and does not
+match.
+
+Every write that changes the text keeps the previous text as a
+version.
+
+### State
+
+| State | Meaning |
+|---|---|
+| `open` | Work can proceed |
+| `blocked` | Work waits on something named |
+| `in_review` | The work is delivered and waits to be accepted |
+| `done` | The outcome is accepted |
+| `cancelled` | The work is abandoned |
+
+A new objective is `open`. The first three states are **active**;
+`done` and `cancelled` are **closed**. An objective moves from any
+state to any other, with one exception: only an `open` or `in_review`
+objective can be blocked. Who accepts an outcome in a given guild is a
+rule of its agents' Prompts.
+
+A `blocked` objective names what it waits on, one of:
+
+- a [request](group-chat.md#requests) of the guild;
+- an **agent** of the guild;
+- **something else**, in one line.
+
+A wait ends when the state changes. An objective that waits on an
+agent since deleted stays blocked and shows that agent's name as
+deleted. Changing what a blocked objective waits on keeps the state it
+returns to.
+
+### An objective is always read whole
+
+Whatever is written to an objective can be read back in one call, by
+any agent. Two rules hold this:
+
+- **Limits are enforced when writing.** Every part of an objective
+  that holds text has a size limit, in UTF-8 bytes
+  ([Rules and limits](#rules-and-limits)). A write that would pass one
+  is refused and changes nothing. The refusal gives the limit, the
+  size the part has now, and the size the write would make it, and
+  tells the agent to condense the part and write again. Every accepted
+  write answers with the size of the part it changed against its
+  limit, so an agent sees a limit coming before it reaches it.
+- **The objective tools read under the highest cap.** Their results
+  are bounded by those limits and by their page sizes, at under
+  64 KB. They are cut at 256 KB, the highest cap a tool result can
+  have, whatever the organisation sets
+  ([The tool result limit](../tools-and-connectors/tools-in-a-run.md#the-tool-result-limit)).
+
+An agent that meets a limit condenses: it rewrites the spec shorter,
+merges brief entries, or removes links that no longer matter. The text
+it replaces stays in the spec's versions and in the activity.
+
+An objective's text is handled as a note's is: it is stored as
+written, and a tool result that returns it is redacted with the values
+of the run's secrets.
+
+### Links
+
+An objective holds a list of links, each a label and a URL: a pull
+request, a preview, a ticket in another system. Only `http` and
+`https` URLs are stored.
+
+### Activity
+
+The platform writes the activity. An agent does not submit it: each
+write to an objective appends one entry in the same transaction as the
+change. The entry's facts (what changed, from what to what, who, when,
+which run and tool call) come from the platform.
+
+An agent supplies two things with each write:
+
+- a `reason`, one line in its own words, required;
+- a `source`, the group-chat message it cites as the cause, when
+  there is one. The platform checks that the message exists.
+
+One write appends one entry, whatever it changes. `objective_note`
+adds a line when something worth recording changed nothing in the
+objective.
+
+| Kind | Written when |
+|---|---|
+| `created` | the objective is opened |
+| `brief_changed` | a brief entry is added, changed, or removed; the entry holds which, and the text before and after |
+| `spec_changed` | the spec gets a new version; the entry holds the version |
+| `updated` | the title, the summary, the state, what it waits on, the people, or the links change; the entry holds each changed field with its value before and after |
+| `note` | a line is added with no other change |
+
+No entry is changed or removed.
+
+### Runs
+
+A run is linked to an objective when it writes to it. Reading an
+objective links nothing.
+
+### The objective tools
+
+The objective tools are native tools, bound like any other
+([Access](access.md#bindings-for-tools)). The platform seed turns them
+on; an organisation, a guild, or an agent can turn them off, each tool
+by itself. An agent that keeps any of them still sees objective text
+in what that tool returns: to keep an agent out of objectives, all of
+them are turned off.
+
+## Rules and limits
+
+| Rule | Value or behaviour |
+|---|---|
+| Scope | One guild; deleting the guild deletes its objectives |
+| Deleting an objective | Not offered; an objective is cancelled |
+| Title | Required, one line, at most 120 bytes |
+| Summary | Required, one line, at most 200 bytes |
+| Brief | At most 20 entries, each at most 2 KB, and 8 KB in all |
+| Spec | At most 32 KB |
+| Whole-spec write | Names the version it was made from; refused when the live version is another |
+| Spec versions kept | 50 |
+| Saving the same spec text | Nothing changes, no version and no activity entry |
+| Links | At most 20; a label of at most 80 bytes and an `http` or `https` URL of at most 300 |
+| Reason | Required on every agent write, one line, at most 200 bytes |
+| Who sets a state | From any state to any other; only an `open` or `in_review` objective can be blocked |
+| `blocked` | Requires what it waits on; any other state clears it |
+| Waiting on something else | One line, at most 200 bytes |
+| A wait on an agent that is deleted | Stays, with the agent's name shown as deleted |
+| Agent in charge | Required when the objective is opened; when the agent is deleted the objective keeps its name and has none |
+| Operator | At most one operator of the guild, set by an agent. When they leave the roster the objective keeps their name and shows them as having left |
+| `objective_get` | Returns the whole objective and its 10 newest activity entries |
+| `objective_list` | 30 objectives a page |
+| Cap on an objective tool's result | 256 KB, fixed; an objective tool takes no [tool result limit](../tools-and-connectors/tools-in-a-run.md#the-tool-result-limit) |
+| Sizes | Counted in UTF-8 bytes, on the text as written |
+| A write past a limit | Refused, nothing changes; the refusal gives the limit, the current size, and the size the write would make, and says to condense |
+| An accepted write | Answers with what it changed, each value before and after, and the size of the part against its limit |
+| An activity entry as a tool returns it | Its kind, who, when, the reason, and the changed fields with values of at most 200 characters each; the brief text before and after is not returned |
+| Older activity | By page, through `objective_get`'s `activity_before` |
+| A tool call sent twice | Is two writes: a second `objective_create` opens a second objective, which is cancelled; a second brief entry is removed; a second note stays; a second passage replacement applies again when its passage still occurs once |
+| A write that changes nothing | Writes no activity entry |
+| Tool names | `objective` is a reserved tool prefix and the objective tool names are reserved script names; the upgrade stops while a connector or a script holds one |
+| Objective tools | On from the platform seed; an organisation, guild, or agent binding turns them off |
+| Recipes | Hold no objective; a recipe can carry the tool bindings |
+
+## Reference
+
+### Storage
+
+`objectives`: `id`, `org_id`, `guild_id`, `title`, `summary`, `state`,
+`state_before_blocked`, `waiting_kind` (`request`, `agent`, or
+`other`), `waiting_request_id`, `waiting_agent_id` and
+`waiting_agent_name`, `waiting_text`, `agent_id` and `agent_name`,
+`operator_user_id` and `operator_name`, `links` (JSON array of
+`{ label, url }`), `spec_text`, `spec_version`, `spec_hash`,
+`created_by_type`, `created_by_id`, `created_by_name`, `created_at`,
+`updated_at`, `closed_at`. A check holds the waiting columns null
+unless `state` is `blocked`, and `state_before_blocked` to `open` or
+`in_review`. An index on `waiting_request_id` finds the objective that
+waits on a request. An index on `(guild_id, state, updated_at)` serves
+the lists. `spec_version` starts at 1. `closed_at` is set while the
+state is `done` or `cancelled`.
+
+`objective_brief_entries`: `id`, `objective_id`, `position`, `text`,
+`source_guild_seq`, `created_by_type`, `created_by_id`,
+`created_by_name`, `updated_by_type`, `updated_by_id`,
+`updated_by_name`, `created_at`, `updated_at`.
+
+`objective_spec_revisions`: `objective_id`, `version`, `content_text`,
+`replaced_at`, `replaced_by_type`, `replaced_by_id`,
+`replaced_by_name`, keeping the newest 50.
+
+`objective_activity`: `id`, `objective_id`, `org_id`, `kind`, `values`
+(JSON, typed per kind), `reason`, `actor_type`, `actor_id`,
+`actor_name`, `run_id`, `tool_call_id`, `source_guild_seq`,
+`created_at`. Indexed by `(objective_id, created_at, id)`. Deleting a
+run sets `run_id` null and keeps the entry.
+
+`objective_runs`: `objective_id`, `run_id`, `linked_at`, one row per
+pair, written the first time the run is linked to the objective.
+Deleting the run deletes the row.
+
+Every write changes the objective and appends its activity entry in
+one transaction, under the objective's row lock. Blocking an objective
+on a request locks the request, then the objective.
+
+A note appends its entry and leaves the objective's `updated_at` as it
+is. Every other write that changes something sets it.
+
+Nothing is written to an objective when an agent or a user is deleted
+or leaves a roster. `agent_id`, `waiting_agent_id`, and
+`operator_user_id` are set null by their foreign keys and the names
+stay. Whether the objective's operator is still on the guild's roster
+is not stored: it is read when the objective is shown.
+
+### Tools
+
+| Tool | Does |
+|---|---|
+| `objective_create(title, summary, reason, brief?, source?, spec?)` | Opens an objective with the calling agent in charge; returns its id |
+| `objective_list(state?, in_charge?, before?)` | Lists the guild's objectives, 30 a page, the most recently changed first: id, title, summary, state, what it waits on, agent in charge, operator, `updated_at` |
+| `objective_get(id, activity_before?)` | Returns the objective, its brief, its spec, its links, and a page of activity |
+| `objective_brief_write(id, action, reason, text?, entry?, source?)` | `action` is `add`, `edit`, or `remove`: adds an entry with `text`, replaces the text of `entry`, or removes `entry` |
+| `objective_spec_write(id, reason, old_text + new_text \| content + expected_version, source?)` | Replaces one passage that occurs exactly once, or the whole spec made from that version |
+| `objective_update(id, reason, source?, title?, summary?, state?, waiting_on?, agent?, operator?, add_links?, remove_links?)` | Changes the title, the summary, the state, the people, or the links |
+| `objective_note(id, reason, source?)` | Adds a `note` entry |
+
+The arguments, the results, and the refusals are in
+[Native tools](../tools-and-connectors/native.md#objectives).
+
+- Trusted context supplies the guild, the agent, and the run. The
+  model names no guild and no author, and an objective of another
+  guild is `objective not found`.
+- The tools keep no record of the calls they served: a call sent twice
+  is two writes. A write that changes nothing writes nothing, so a
+  repeated update or whole-spec write has no effect; a repeated
+  `objective_create`, brief entry, or note adds a second one, and a
+  repeated passage replacement applies again when its passage still
+  occurs once.
+- `objective` is a reserved tool prefix, so no connector's tools are
+  named `objective_…`, and the seven names are native tool names no
+  script may take. The migration that adds the tables renames nothing:
+  it stops, and names them, while a connector holds that prefix or a
+  script holds one of the names, and runs once the operator has
+  renamed them.
+
+### Events
+
+Each change to an objective publishes `guild.objectives.changed` on
+the guild's stream, with `{ objective_id }`
+([Events and streams](../architecture/orchestrator.md)).
+
+### Code
+
+`apps/orchestrator/src/objectives/` holds the domain,
+`db/schema/objectives.ts` the tables, `db/objectives.ts` and
+`db/objective-activity.ts` the queries, and `toolbox/objectives.ts`
+the tools.

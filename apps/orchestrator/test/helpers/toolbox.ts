@@ -47,6 +47,7 @@ export function toolFixture(fields: ToolFixtureFields): ToolFixture {
     group_chat = null,
     requests = null,
     issues = null,
+    objectives = null,
     schedules = null,
     scripts = null,
     db = null,
@@ -63,7 +64,7 @@ export function toolFixture(fields: ToolFixtureFields): ToolFixture {
     ...run
   } = fields;
   return {
-    services: { notes, artifacts, files, group_chat, requests, issues, schedules, scripts, db, events, browse, images, videos, wakes },
+    services: { notes, artifacts, files, group_chat, requests, issues, objectives, schedules, scripts, db, events, browse, images, videos, wakes },
     run: createToolRun({ instance_id: primaryInstanceId(run.agent_id), ...run }),
     hooks: { track_command, ensure_browser, cdp_target, before_command, secret_store },
   };

@@ -255,6 +255,10 @@ browser tools, `image_generate`, `video_generate`, `report_issue`, a
 script offered under its own name, and a harness's own tools. A
 script run through `script_run` takes `script_run`'s.
 
+The objective tools take no limit. Their results are cut at 256 KB,
+whatever the organisation sets, so an objective is always read whole
+([Objectives](../concepts/objectives.md#an-objective-is-always-read-whole)).
+
 A limit belongs to the organisation: guilds and agents set none.
 Native tools are built for results of 64 KB: the version a Memory
 write needs after a conflict comes at the end of one. So the
@@ -290,6 +294,7 @@ whatever the cap.
 | --- | --- | --- |
 | Tool result limit | 64 KB | The byte cap on one tool result, after redaction: the organisation's, or the one it sets for the tool or its connector ([The tool result limit](#the-tool-result-limit)) |
 | A native tool's limit | none | From 64 KB to 256 KB |
+| An objective tool's cap | 256 KB | Fixed; the tool takes no limit |
 | A connector's or a connector tool's limit | none | From 4 KB to 256 KB |
 | Low-budget line | N ≤ 8 | Remaining calls at which the wrap-up line appears |
 | Connector list age | 10 minutes | A stored tool list older than this is listed again at run start |
@@ -323,7 +328,7 @@ are listed again.
 
 ```text
 PATCH  /api/orgs/:org_id                                    { tool_result_max_bytes }
-GET    /api/orgs/:org_id/tool-result-limits                 { default, limits: [{ catalog_kind, catalog_id, max_bytes }] }
+GET    /api/orgs/:org_id/tool-result-limits                 { default, limits: [{ catalog_kind, catalog_id, max_bytes }], fixed: [{ catalog_kind, catalog_id, max_bytes }] }
 PUT    /api/orgs/:org_id/tool-result-limits/:kind/:id       { max_bytes }
 DELETE /api/orgs/:org_id/tool-result-limits/:kind/:id
 ```
@@ -331,7 +336,8 @@ DELETE /api/orgs/:org_id/tool-result-limits/:kind/:id
 - `PATCH` is the organisation's settings route
   ([Organisations](../concepts/organisations.md#http)).
 - `GET` answers any member of the organisation. `default` is the
-  organisation's limit.
+  organisation's limit. `fixed` lists each entry that takes no limit,
+  with the cap its results are cut at: the objective tools, at 262144.
 - `PUT` sets the limit of one entry and answers it. `:kind` is
   `native_tool`, `mcp`, or `mcp_tool`, and `:id` the entry's
   `catalog_id`: a native tool the binding catalog holds, the id of a
@@ -343,6 +349,8 @@ DELETE /api/orgs/:org_id/tool-result-limits/:kind/:id
   for anyone else.
 - A value that is not a whole number in its range is 422 with the
   range.
+- `PUT` for an entry whose cap is fixed is 422
+  `NAME takes no limit: its results are cut at a fixed 256 KB`.
 - A value above the organisation policy's `maxToolResultBytes` is 409
   `<source> limit reached: tool result bytes`
   ([Organisations](../concepts/organisations.md#policy)).

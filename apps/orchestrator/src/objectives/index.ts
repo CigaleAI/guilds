@@ -6,6 +6,7 @@ import {
   listObjectiveRuns,
   listRunObjectives,
   type NewObjectiveActivity,
+  type ObjectiveActivityRow,
 } from "../db/objective-activity.js";
 import {
   deleteBriefEntry,
@@ -41,11 +42,11 @@ import {
   type ObjectiveOperator,
   type BriefChange,
   type ObjectiveUpdate,
-  type PlannedBrief,
 } from "./changes.js";
 import { ObjectiveError } from "./errors.js";
 import { OBJECTIVE_LIMITS, assertWithinBytes, byteLength, countAgainstLimit, sizeAgainstLimit } from "./limits.js";
-import { validateLine, validateLink, validateText } from "./validation.js";
+import { briefSize } from "./format.js";
+import { decodeTimeCursor, encodeCursor, validateLine, validateLink, validateText } from "./validation.js";
 
 /** The db/ functions objectives are read and written through, on `db`. */
 function objectivesDatabase(db: Queryable) {
@@ -119,22 +120,29 @@ export type ObjectiveWriteOutcome = {
   sizes: string[];
 };
 
+/** A page of an objective's activity, and the cursor of the page after it. */
+export type ActivityPage = { entries: ObjectiveActivityRow[]; next: string | null };
+
+/** The objectives a page keeps: those in `states`, those `agentId` is in charge of, before the cursor `before`. */
+export type ObjectivePageFilter = { states?: readonly ObjectiveRow["state"][]; agentId?: string; before?: string };
+
+/** A page of a guild's objectives, and the cursor of the page after it. */
+export type ObjectivePage = { objectives: ObjectiveRow[]; next: string | null };
+
 /** The rows a write locks, in the order it locks them: the request it makes the objective wait on, then the objective. */
 type WriteLocks = { key: ObjectiveKey; requestId: string | null };
 
 /** The rows a write holds locked: the objective, and the request when it locked one that exists. */
 type Locked = { objective: ObjectiveRow; request: WaitedRequestRow | null };
 
+/** Who makes a write, and when. */
+type WriteStamp = { writer: ObjectiveWriter; now: Date };
+
 /** What a write changes: the values of its activity entry and the sizes it answers with; null when it changes nothing. */
 type Applied = { values: ObjectiveActivityValues; sizes: string[] } | null;
 
 /** One write's change, made on the transaction that holds its locks. */
 type Apply = (tx: ObjectivesDatabase, locked: Locked, now: Date) => Promise<Applied>;
-
-/** The size of a brief against its limits, as an accepted write answers with it. */
-function briefSize(brief: Pick<PlannedBrief, "bytes" | "entries">): string {
-  return `${sizeAgainstLimit("brief", brief.bytes, OBJECTIVE_LIMITS.briefBytes)} in ${brief.entries} of ${OBJECTIVE_LIMITS.briefEntries} entries`;
-}
 
 /** The values of a `brief_changed` entry. */
 function briefValues(
@@ -171,6 +179,36 @@ export class Objectives {
       throw new ObjectiveError(404, "objective not found");
     }
     return objective;
+  }
+
+  /**
+   * A page of the objective's activity, newest first: at most `limit` entries before the cursor
+   * `before`, and the cursor that reads the page after it, null on the last.
+   */
+  async activityPage(objectiveId: string, before: string | undefined, limit: number): Promise<ActivityPage> {
+    const [at, id] = before === undefined ? [] : decodeTimeCursor("activity_before", before, 2);
+    const bound = at === undefined || id === undefined ? null : { at, id, sameInstant: false };
+    const rows = await this.db.listObjectiveActivity(objectiveId, { before: bound, limit: limit + 1 });
+    const entries = rows.slice(0, limit);
+    const last = entries.at(-1);
+    return { entries, next: rows.length > limit && last ? encodeCursor([last.created_at, last.id]) : null };
+  }
+
+  /**
+   * A page of the guild's objectives that `filter` keeps, the most recently changed first: at most
+   * `limit` before the cursor `before`, and the cursor that reads the page after it, null on the last.
+   */
+  async page(guildId: string, filter: ObjectivePageFilter, limit: number): Promise<ObjectivePage> {
+    const [updatedAt, id] = filter.before === undefined ? [] : decodeTimeCursor("before", filter.before, 2);
+    const rows = await this.db.listObjectives(guildId, {
+      ...(filter.states ? { states: filter.states } : {}),
+      ...(filter.agentId === undefined ? {} : { agentId: filter.agentId }),
+      ...(updatedAt === undefined || id === undefined ? {} : { before: { updatedAt, id } }),
+      limit: limit + 1,
+    });
+    const objectives = rows.slice(0, limit);
+    const last = objectives.at(-1);
+    return { objectives, next: rows.length > limit && last ? encodeCursor([last.updated_at, last.id]) : null };
   }
 
   /** Opens an objective from `draft`, with its `created` entry, and returns it. */
@@ -224,7 +262,7 @@ export class Objectives {
       if (plan === null) {
         return null;
       }
-      const sizes = [briefSize(plan)];
+      const sizes = [briefSize(plan.bytes, plan.entries)];
       if (plan.action === "remove") {
         await tx.deleteBriefEntry(plan.entry.id);
         return { values: briefValues("remove", plan.entry.id, plan.entry.text, null), sizes };
@@ -246,7 +284,7 @@ export class Objectives {
   /** Replaces the one passage of the live spec that is `oldText` with `newText`. */
   async replaceSpecPassage(key: ObjectiveKey, oldText: string, newText: string, origin: ObjectiveOrigin): Promise<ObjectiveWriteOutcome> {
     return this.write({ key, requestId: null }, origin, (tx, { objective }, now) =>
-      this.saveSpec(tx, objective, replacePassage(objective.spec_text, oldText, newText), origin.writer, now),
+      this.saveSpec(tx, objective, replacePassage(objective.spec_text, oldText, newText), { writer: origin.writer, now }),
     );
   }
 
@@ -263,7 +301,7 @@ export class Objectives {
           { message: "version conflict", spec_version: objective.spec_version },
         );
       }
-      return this.saveSpec(tx, objective, content, origin.writer, now);
+      return this.saveSpec(tx, objective, content, { writer: origin.writer, now });
     });
   }
 
@@ -272,20 +310,20 @@ export class Objectives {
     tx: ObjectivesDatabase,
     objective: ObjectiveRow,
     text: string,
-    writer: ObjectiveWriter,
-    now: Date,
+    by: WriteStamp,
   ): Promise<Applied> {
     if (text === objective.spec_text) {
       return null;
     }
     const spec = validateSpec(text, objective.spec_text);
     const version = objective.spec_version + 1;
+    const { writer, now } = by;
     await tx.insertSpecRevision(objective, writer, now);
     await tx.pruneSpecRevisions(objective.id, OBJECTIVE_LIMITS.specRevisions);
     await tx.updateObjective(objective, { spec_text: spec, spec_version: version, spec_hash: specHash(spec) }, now);
     return {
       values: { kind: "spec_changed", version, bytes: byteLength(spec) },
-      sizes: [sizeAgainstLimit("spec", byteLength(spec), OBJECTIVE_LIMITS.specBytes), `spec version: ${version}`],
+      sizes: [sizeAgainstLimit("spec", byteLength(spec), OBJECTIVE_LIMITS.specBytes)],
     };
   }
 

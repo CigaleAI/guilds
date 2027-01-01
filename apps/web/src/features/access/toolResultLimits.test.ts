@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { ToolResultLimits } from "../../api/types/access";
 import {
   effectiveLimit,
+  fixedLimit,
   limitBytes,
   limitCaption,
   limitKb,
@@ -19,6 +20,7 @@ const limits: ToolResultLimits = {
     { catalog_kind: "mcp", catalog_id: "mcp_notion", max_bytes: 16 * KB },
     { catalog_kind: "mcp_tool", catalog_id: "notion_fetch", max_bytes: 4 * KB },
   ],
+  fixed: [{ catalog_kind: "native_tool", catalog_id: "objective_get", max_bytes: 256 * KB }],
 };
 
 test("an item runs under its own limit, then its connector's, then the organisation's", () => {
@@ -50,6 +52,14 @@ test("an item runs under its own limit, then its connector's, then the organisat
     maxBytes: 128 * KB,
     source: "organisation",
   });
+});
+
+test("an item whose cap is fixed runs under that cap, whatever the organisation sets", () => {
+  const target = { kind: "native_tool", id: "objective_get" } as const;
+  assert.equal(fixedLimit(limits, target), 256 * KB);
+  assert.equal(fixedLimit(limits, { kind: "native_tool", id: "note_get" }), null);
+  assert.deepEqual(effectiveLimit(limits, target), { maxBytes: 256 * KB, source: "fixed" });
+  assert.equal(limitCaption(effectiveLimit(limits, target)), "Results up to 256 KB, fixed for this tool");
 });
 
 test("an item's own limit is the one set for its kind and name", () => {

@@ -12,11 +12,15 @@ import {
   type ToolResultLimitKey,
 } from "../db/tool-result-limits.js";
 import type { UserRow } from "../db/users.js";
+import { TOOL_RESULT_MAX_BYTES_CEILING } from "../db/schema/index.js";
+import { formatKilobytes } from "../lib/bytes.js";
 import { userActor } from "../lib/change-actor.js";
 import { serverVisible } from "../mcp/visibility.js";
 import { requireMembership, requireOrgManager } from "../organisations/service.js";
 import { assertToolResultLimitAllowed, type OrgPolicy } from "../policy/index.js";
 import {
+  fixedToolResultCaps,
+  hasFixedToolResultCap,
   isCatalogNativeTool,
   limitCatalogKind,
   toolResultLimitChange,
@@ -49,6 +53,9 @@ async function resolveEntryConnector(
     if (!isCatalogNativeTool(id)) {
       throw new ToolResultLimitError(404, ENTRY_NOT_FOUND);
     }
+    if (hasFixedToolResultCap(kind, id)) {
+      throw new ToolResultLimitError(422, `${id} takes no limit: its results are cut at a fixed ${formatKilobytes(TOOL_RESULT_MAX_BYTES_CEILING)}`);
+    }
     return null;
   }
   const serverId = kind === "mcp" ? id : await getListedMcpToolServerId(db, id, orgId);
@@ -63,7 +70,7 @@ async function resolveEntryConnector(
 export async function listOrgToolResultLimits(db: Queryable, user: UserRow, orgId: string): Promise<ToolResultLimitsView> {
   const membership = await requireMembership(db, orgId, user.id);
   const rows = await listToolResultLimits(db, membership.id);
-  return { default: membership.tool_result_max_bytes, limits: rows.map(toolResultLimitItem) };
+  return { default: membership.tool_result_max_bytes, limits: rows.map(toolResultLimitItem), fixed: fixedToolResultCaps() };
 }
 
 /**

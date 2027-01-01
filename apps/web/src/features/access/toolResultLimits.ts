@@ -4,8 +4,8 @@ import type { BindingTarget, CatalogKind, ToolResultLimits } from "../../api/typ
 export const TOOL_RESULT_DEFAULT_KB = 64;
 export const TOOL_RESULT_CEILING_KB = 256;
 
-/** Where the limit an item runs under comes from: its own, its connector's, or the organisation's. */
-export type LimitSource = "tool" | "connector" | "organisation";
+/** Where the limit an item runs under comes from: its own, its connector's, the organisation's, or a cap fixed for the item. */
+export type LimitSource = "tool" | "connector" | "organisation" | "fixed";
 
 /** The limit a catalog item runs under, and where it comes from. */
 export type EffectiveLimit = { maxBytes: number; source: LimitSource };
@@ -18,15 +18,27 @@ export function ownLimit(limits: ToolResultLimits, target: BindingTarget): numbe
   return found?.max_bytes ?? null;
 }
 
+/** The cap fixed for the item, which then takes no limit; null when it has none. */
+export function fixedLimit(limits: ToolResultLimits, target: BindingTarget): number | null {
+  const found = limits.fixed.find(
+    (limit) => limit.catalog_kind === target.kind && limit.catalog_id === target.id,
+  );
+  return found?.max_bytes ?? null;
+}
+
 /**
- * The limit an item runs under: its own, else for a connector's tool its connector's, `connectorId`,
- * else the organisation's.
+ * The limit an item runs under: the cap fixed for it, else its own, else for a connector's tool
+ * its connector's, `connectorId`, else the organisation's.
  */
 export function effectiveLimit(
   limits: ToolResultLimits,
   target: BindingTarget,
   connectorId?: string,
 ): EffectiveLimit {
+  const fixed = fixedLimit(limits, target);
+  if (fixed !== null) {
+    return { maxBytes: fixed, source: "fixed" };
+  }
   const own = ownLimit(limits, target);
   if (own !== null) {
     return { maxBytes: own, source: target.kind === "mcp" ? "connector" : "tool" };
@@ -49,6 +61,7 @@ const sourceWords: Record<LimitSource, string> = {
   tool: "set on the tool",
   connector: "set on the connector",
   organisation: "the organisation's",
+  fixed: "fixed for this tool",
 };
 
 /** The line under an item that says the limit it runs under and where it comes from. */

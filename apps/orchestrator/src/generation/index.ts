@@ -50,6 +50,8 @@ import { ToolCalls } from "./tool-calls.js";
 import { RunVideos } from "./videos.js";
 import { RunWakes } from "./wakes.js";
 import { toolServices, type ToolServices } from "../toolbox/services.js";
+import { guildObjectives, type Objectives } from "../objectives/index.js";
+import { runObjectives } from "../objectives/run.js";
 import { operatorRequests, type OperatorRequests } from "../requests/index.js";
 import { WorkspaceLimits } from "./workspace.js";
 import type { GenerationArtifacts } from "./prepare.js";
@@ -100,6 +102,8 @@ export type GenerationLoopDeps = Omit<GenerationLoopServices, "artifacts"> & {
   groupChat: GroupChat;
   /** The questions agents ask operators, posted through `groupChat`. */
   requests: OperatorRequests;
+  /** The guilds' objectives, whose changes are published through `groupChat`. */
+  objectives: Objectives;
   groupRouter: GroupRouter;
   issues: Issues;
   schedules: Schedules;
@@ -124,6 +128,7 @@ export class GenerationLoop implements GroupRunner {
   mcp: ConnectorPool;
   groupChat: GroupChat;
   requests: OperatorRequests;
+  objectives: Objectives;
   issues: Issues;
   schedules: Schedules;
   scripts: Scripts;
@@ -177,6 +182,7 @@ export class GenerationLoop implements GroupRunner {
     const { groupRouter } = services;
     this.groupChat = services.groupChat;
     this.requests = services.requests;
+    this.objectives = services.objectives;
     this.groupChat.bind(this);
     // An issue that changes may enable an agent with chat left to read: its guild's dispatcher looks again.
     this.groupChat.observe(async (guildId, ...[event]) => {
@@ -764,6 +770,7 @@ export function generationLoop(
     router: groupRouter,
   });
   const requests = operatorRequests(db, groupChat);
+  const objectives = guildObjectives(db, groupChat);
   const database = generationDatabase(db);
   const events = new RunEventBus(database);
   const issues = guildIssues(db);
@@ -779,6 +786,7 @@ export function generationLoop(
     group_chat: groupChat,
     requests,
     issues,
+    objectives: runObjectives(db, objectives),
     schedules,
     scripts,
     events,
@@ -795,6 +803,7 @@ export function generationLoop(
       credentials,
       groupChat,
       requests,
+      objectives,
       groupRouter,
       issues,
       schedules,

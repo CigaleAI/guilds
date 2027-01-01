@@ -325,6 +325,77 @@ with `request_id=<id>`. A name that is not one operator's is refused
 with the guild's operators, and nothing is posted
 ([Group chat](../concepts/group-chat.md#requests)).
 
+## Objectives
+
+Seven tools read and write the [objectives](../concepts/objectives.md)
+of the run's guild. They are on by default, and the operator turns
+each off like any other native tool. Trusted context supplies the
+guild, the agent, and the run: a call names no guild and no author.
+
+| Tool | Parameters | Does |
+|---|---|---|
+| `objective_create` | `title`, `summary`, `reason` (required), `brief`, `source`, `spec` | Opens an objective with the calling agent in charge. `brief` is the first entry of the brief. Answers `created objective id=<id>`, then the size of each part against its limit |
+| `objective_list` | `state`, `in_charge`, `before` | Lists the guild's objectives as JSON, 30 a page, the most recently changed first: `objectives`, each with `id`, `title`, `summary`, `state`, `waiting_on`, `in_charge`, `operator`, and `updated_at`, and `next_before` |
+| `objective_get` | `id` (required), `activity_before` | Returns the objective as text: its fields, its links, every brief entry, the 10 newest activity entries, and last its spec |
+| `objective_brief_write` | `id`, `action`, `reason` (required), `text`, `entry`, `source` | `action` is `add`, `edit`, or `remove`: adds an entry with `text`, replaces the text of `entry`, or removes `entry` |
+| `objective_spec_write` | `id`, `reason` (required), `old_text` and `new_text`, or `content` and `expected_version`, `source` | Replaces one passage of the spec, or the whole spec |
+| `objective_update` | `id`, `reason` (required), `source`, `title`, `summary`, `state`, `waiting_on`, `agent`, `operator`, `add_links`, `remove_links` | Changes the title, the summary, the state, the people, or the links; what is left out stays |
+| `objective_note` | `id`, `reason` (required), `source` | Adds a `note` entry to the activity: the reason is the note |
+
+- `reason` is one line in the agent's own words, at most 200 bytes. It
+  is kept in the objective's activity. A blank one is refused.
+- `source` is the `seq` of a message of the guild's chat. An unknown
+  one is refused: `source: this guild's chat has no message with seq N`.
+- `state` of `objective_list` is `active`, `closed`, `all`, or one
+  state; `all` when left out. `in_charge` is the name of an agent of
+  the guild. `before` is the `next_before` of the page before, null on
+  the last page.
+- `state` of `objective_update` is `open`, `blocked`, `in_review`,
+  `done`, or `cancelled`. `blocked` needs `waiting_on`, and only an
+  `open` or `in_review` objective can be blocked. `waiting_on` without
+  `blocked` is refused unless the objective is blocked already.
+- `waiting_on` is an object with exactly one of `request_id`, `agent`
+  (the name of an agent of the guild), and `text` (one line, at most
+  200 bytes).
+- `agent` and `operator` are names, of an agent of the guild and of an
+  operator of the guild, with or without a leading `@`. A name that is
+  neither is refused with the guild's agents or operators. A tool sets
+  the operator and does not clear them.
+- `add_links` is a list of `{ label, url }`; a link whose URL the
+  objective holds takes the new label. `remove_links` is a list of
+  URLs; one the objective does not hold is ignored. A URL that is not
+  `http` or `https` is refused.
+- `objective_spec_write` takes one of its two pairs. `old_text` that
+  occurs zero times or more than once is refused and says which:
+  `old_text occurs 2 times in the spec; it must occur exactly once`.
+  With `content`, an `expected_version` that is not the live version
+  is refused with the live version:
+  `the spec is at version 4, not 3. Read the objective again and write from version 4.`
+  The live text again changes nothing, whatever version it names.
+- `objective_get` ends with the spec as it was written, from the line
+  after `spec: <size>, as written from the next line to the end`. When
+  older activity exists, the result gives the `activity_before` that
+  reads it. An activity entry shows its kind, who, when, the reason,
+  and the changed fields, each value up to 200 characters; the text of
+  a brief entry before and after a change is not returned.
+- An accepted write answers with `objective <id>`, what it changed,
+  each value before and after (`state: done → in_review`), and the
+  size of each part it changed against its limit
+  (`spec: 30.1 of 32 KB`). A write that changes nothing answers
+  `nothing changed` and writes no activity entry.
+- A write past a limit is refused and changes nothing:
+  `spec would be 35.2 KB; the limit is 32 KB and it is 30.1 KB now. Condense the spec and write again.`
+  The limits are in
+  [Objectives](../concepts/objectives.md#rules-and-limits).
+- Sizes are UTF-8 bytes of the text as written. A size in KB is
+  rounded up to one decimal.
+- An objective of another guild is `ERROR: objective not found`.
+- The tools keep no record of the calls they served: a call sent twice
+  is two writes.
+- The results are cut at 256 KB, whatever
+  [tool result limit](tools-in-a-run.md#the-tool-result-limit) the
+  organisation sets.
+
 ## Issues
 
 `report_issue` files, on the guild, a problem the run cannot get past:

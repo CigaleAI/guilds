@@ -86,6 +86,13 @@
     "secret_store",
     "secret_request",
     "group_post",
+    "objective_create",
+    "objective_list",
+    "objective_get",
+    "objective_brief_write",
+    "objective_spec_write",
+    "objective_update",
+    "objective_note",
     "wake_after",
     "wake_cancel"
   ],

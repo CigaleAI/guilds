@@ -107,7 +107,11 @@ async function withLimits(mount: Mount, check: (page: Page) => Promise<void>) {
       requests.push({ method, path: url.pathname, body: String(init?.body ?? "") });
       const root = "/api/orgs/o1/tool-result-limits";
       if (url.pathname === root && method === "GET") {
-        return Response.json({ default: 128 * KB, limits: stored });
+        return Response.json({
+          default: 128 * KB,
+          limits: stored,
+          fixed: [{ catalog_kind: "native_tool", catalog_id: "objective_get", max_bytes: 256 * KB }],
+        });
       }
       const [kind, id] = url.pathname.slice(root.length + 1).split("/");
       if (!url.pathname.startsWith(`${root}/`) || !kind || !id) {
@@ -160,6 +164,11 @@ async function withLimits(mount: Mount, check: (page: Page) => Promise<void>) {
           "div",
           { id: "outside" },
           limitOf({ kind: "native_tool", id: "browser_open" }, { inCatalog: false }),
+        ),
+        createElement(
+          "div",
+          { id: "fixed" },
+          limitOf({ kind: "native_tool", id: "objective_get" }, { inCatalog: true }),
         ),
       );
     }
@@ -254,6 +263,8 @@ test("an owner sets a tool's limit and returns it to its connector's", async () 
       "a tool the binding catalog does not hold takes no limit of its own",
     );
     assert.equal(document.querySelectorAll("#tool button").length, 1, "a tool without its own limit has none to remove");
+    assert.match(inside("fixed"), /Results up to 256 KB, fixed for this tool/);
+    assert.equal(document.querySelectorAll("#fixed button").length, 0, "a tool whose cap is fixed takes no limit");
 
     await page.pressIn("tool", "Set limit");
     await page.until(() => page.text().includes("Tool result limit of notion_fetch"), "the dialog opens");

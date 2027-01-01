@@ -113,3 +113,17 @@ export function decodeCursor(parameter: string, value: string, count: number): s
   }
   throw refusal;
 }
+
+const COLUMN_TIMESTAMP = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}(:?\d{2})?)$/;
+
+/**
+ * The parts of a cursor that places a row by its time: `count` parts, the first an instant as a
+ * column holds it. One this box did not write is refused, naming `parameter`.
+ */
+export function decodeTimeCursor(parameter: string, value: string, count: number): string[] {
+  const parts = decodeCursor(parameter, value, count);
+  if (!COLUMN_TIMESTAMP.test(parts[0] ?? "")) {
+    throw new ObjectiveError(422, `${parameter} is not a cursor this box returned`);
+  }
+  return parts;
+}

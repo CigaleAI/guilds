@@ -34,6 +34,16 @@ export const SCHEDULE_TOOLS = [
   "schedule_delete",
 ] as const;
 
+export const OBJECTIVE_TOOLS = [
+  "objective_create",
+  "objective_list",
+  "objective_get",
+  "objective_brief_write",
+  "objective_spec_write",
+  "objective_update",
+  "objective_note",
+] as const;
+
 export const WAKE_TOOLS = ["wake_after", "wake_cancel"] as const;
 
 // secret_request is offered on direct runs only; the operator answers it in that chat.
@@ -45,6 +55,7 @@ export const NATIVE_TOOLS = [
   ...SCHEDULE_TOOLS,
   ...SECRET_TOOLS,
   "group_post",
+  ...OBJECTIVE_TOOLS,
   ...WAKE_TOOLS,
 ] as const;
 
@@ -82,6 +93,7 @@ export const PLATFORM_NATIVE_TOOLS = [
   "memory_write",
   ...SECRET_TOOLS,
   "group_post",
+  ...OBJECTIVE_TOOLS,
   ...WAKE_TOOLS,
 ] as const;
 

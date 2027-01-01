@@ -44,6 +44,8 @@ import type { RunWakeRow } from "../../src/db/wakes.js";
 import type { ScheduleRow, PlannedWake } from "../../src/db/schedules.js";
 import { Schedules, type ScheduleDatabase } from "../../src/schedules/service.js";
 import { Issues, type IssuesDatabase } from "../../src/issues/index.js";
+import { Objectives, type ObjectivesDatabase } from "../../src/objectives/index.js";
+import { RunObjectives, type RunObjectivesDatabase } from "../../src/objectives/run.js";
 import { OperatorRequests, type RequestsDatabase } from "../../src/requests/index.js";
 import { GroupChat, type GroupChatDatabase } from "../../src/groupchat/index.js";
 import { defaultGroupRouter } from "../../src/typesafe/group.js";
@@ -1212,6 +1214,7 @@ export function makeLoop(
     router: groupRouter,
   });
   const requests = new OperatorRequests(db as RequestsDatabase, groupChat);
+  const objectives = new Objectives(db as ObjectivesDatabase, (work) => work(db as ObjectivesDatabase), groupChat);
   const issues = new Issues(db as IssuesDatabase);
   const schedules = new Schedules(db as ScheduleDatabase);
   const scripts = new Scripts(db as ScriptDatabase);
@@ -1224,6 +1227,7 @@ export function makeLoop(
     group_chat: groupChat,
     requests,
     issues,
+    objectives: new RunObjectives(objectives, db as RunObjectivesDatabase),
     schedules,
     scripts,
     db: db as ToolboxDatabase,
@@ -1239,6 +1243,7 @@ export function makeLoop(
       artifacts,
       groupChat,
       requests,
+      objectives,
       groupRouter,
       issues,
       schedules,

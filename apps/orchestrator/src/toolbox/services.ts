@@ -6,6 +6,7 @@ import type { BrowseService } from "../browse/service.js";
 import type { ImageService } from "../images/service.js";
 import type { Issues } from "../issues/index.js";
 import type { NotesStore } from "../notes/store.js";
+import type { RunObjectives } from "../objectives/run.js";
 import type { Schedules } from "../schedules/service.js";
 import type { Scripts } from "../scripts/catalog.js";
 import type { VideoService } from "../videos/service.js";
@@ -23,6 +24,8 @@ export type ToolServices = {
   /** Where `group_post` sends a question to an operator. */
   requests: RunRequests | null;
   issues: Issues | null;
+  /** Reads and writes the objectives of the run's guild. */
+  objectives: RunObjectives | null;
   schedules: Schedules | null;
   scripts: Scripts | null;
   /** Where the tools keep the run's state: its pinned scripts, its harness task, and the agent's harness logins. */

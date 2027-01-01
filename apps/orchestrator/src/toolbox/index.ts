@@ -21,6 +21,15 @@ import { fileDelete, fileFetch, fileFind, filePut } from "./file.js";
 import { imageGenerate } from "./image.js";
 import { videoGenerate } from "./video.js";
 import { memoryWrite } from "./memory.js";
+import {
+  objectiveBriefWrite,
+  objectiveCreate,
+  objectiveGet,
+  objectiveList,
+  objectiveNote,
+  objectiveSpecWrite,
+  objectiveUpdate,
+} from "./objectives.js";
 import { reportIssue } from "./report.js";
 import { scheduleCreateCron, scheduleCreateWindow, scheduleDelete, scheduleList, schedulePause, scheduleResume, scheduleUpdate } from "./schedule.js";
 import { scriptCreate, scriptDelete, scriptList, scriptRead, scriptRun } from "./script.js";
@@ -54,6 +63,13 @@ register(imageGenerate);
 register(videoGenerate);
 register(memoryWrite);
 register(groupPost);
+register(objectiveCreate);
+register(objectiveList);
+register(objectiveGet);
+register(objectiveBriefWrite);
+register(objectiveSpecWrite);
+register(objectiveUpdate);
+register(objectiveNote);
 register(reportIssue);
 register(scriptCreate);
 register(scriptList);
