@@ -32,7 +32,7 @@ Each member has one role:
 | Role | Can |
 |---|---|
 | `owner` | Everything an admin can, plus add, promote, demote, and remove owners |
-| `admin` | Change the organisation's name, slug, and largest file, add and remove members and admins, change their roles, manage machines, model keys, and every secret |
+| `admin` | Change the organisation's name, slug, largest file, and tool result limits, add and remove members and admins, change their roles, manage machines, model keys, and every secret |
 | `member` | Read the organisation's settings, use every guild they can see, and manage secrets granted inside guilds they can see |
 
 Every member lists every secret of the organisation as metadata,
@@ -105,8 +105,11 @@ tabs (`?tab=`), in this order, with any an extension adds placed among
 them:
 
 - **General**: the user's own profile ([Users](users.md)), then the
-  organisation's name and slug and its **Largest file (MiB)**, the
-  largest [file](files.md) an agent shares or an operator uploads
+  organisation's name and slug, its **Largest file (MiB)**, the
+  largest [file](files.md) an agent shares or an operator uploads,
+  and its **Tool result limit (KB)**, from 64 to 256, the most one
+  tool result of a run holds
+  ([The tool result limit](../tools-and-connectors/tools-in-a-run.md#the-tool-result-limit))
 - **Members**: every member with their role
 - **Machines**: [Machines](machines.md)
 - **Model keys**: [Model keys](model-keys.md)

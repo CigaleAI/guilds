@@ -15,6 +15,7 @@ import type {
   OrgInput,
   ProfileChanges,
 } from "../types/org";
+import type { BindingTarget, ToolResultLimit, ToolResultLimitChange, ToolResultLimits } from "../types/access";
 
 /**
  * Query keys of the organisation, its members and the operator's profile. Identity is fixed for the
@@ -23,6 +24,7 @@ import type {
  */
 export const orgKeys = {
   orgMembers: (orgId: string) => ["org", orgId, "members"] as const,
+  toolResultLimits: (orgId: string) => ["org", orgId, "tool-result-limits"] as const,
   identity: ["identity"] as const,
   orgUsage: ["usage", "org"] as const,
   usageTrend: (orgId: string, userId: string) => ["usage", "trend", orgId, userId] as const,
@@ -74,13 +76,50 @@ export function useRemoveMember(orgId: string) {
   });
 }
 
-/** Changes the organisation's name, slug, or largest shared file; owners and admins only. */
+/** Changes the organisation's name, slug, largest shared file, or tool result limit; owners and admins only. */
 export function useUpdateOrg(orgId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: OrgInput) =>
       api<Org>(`/api/orgs/${encodeURIComponent(orgId)}`, { method: "PATCH", body: input }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: orgKeys.identity }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: orgKeys.identity });
+      void client.invalidateQueries({ queryKey: orgKeys.toolResultLimits(orgId) });
+    },
+  });
+}
+
+/** The path of the organisation's limit for one catalog item. */
+function toolResultLimitPath(orgId: string, target: BindingTarget): string {
+  return `/api/orgs/${encodeURIComponent(orgId)}/tool-result-limits/${target.kind}/${encodeURIComponent(target.id)}`;
+}
+
+/** The organisation's tool result limits; read only while `enabled`. */
+export function useToolResultLimits(orgId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: orgKeys.toolResultLimits(orgId),
+    queryFn: () => api<ToolResultLimits>(`/api/orgs/${encodeURIComponent(orgId)}/tool-result-limits`),
+    enabled,
+  });
+}
+
+/** Sets the organisation's limit for one catalog item; owners and admins only. */
+export function useSetToolResultLimit(orgId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ target, maxBytes }: ToolResultLimitChange) =>
+      api<ToolResultLimit>(toolResultLimitPath(orgId, target), { method: "PUT", body: { max_bytes: maxBytes } }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: orgKeys.toolResultLimits(orgId) }),
+  });
+}
+
+/** Removes the organisation's limit for one catalog item, which then takes the limit above it; owners and admins only. */
+export function useRemoveToolResultLimit(orgId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (target: BindingTarget) =>
+      api<undefined>(toolResultLimitPath(orgId, target), { method: "DELETE" }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: orgKeys.toolResultLimits(orgId) }),
   });
 }
 

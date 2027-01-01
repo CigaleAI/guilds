@@ -5,6 +5,7 @@ import type { FlowCall } from "../runs/runFlowModel";
 import {
   callArguments,
   callMetadata,
+  cutNotice,
   openingView,
   returnedData,
   toolCallFacts,
@@ -73,6 +74,7 @@ test("a tool lists how it ran", () => {
     duration_ms: 1200,
     output_filter: "tail",
     exit_code: 0,
+    max_bytes: 8192,
     original_bytes: 9000,
     stored_bytes: 4000,
     remaining_tool_calls: 12,
@@ -84,9 +86,24 @@ test("a tool lists how it ran", () => {
     ["Output filter", "tail"],
     ["Exit code", "0"],
     ["Bytes", "9000 → 4000 stored"],
+    ["Result limit", "8192 bytes"],
     ["Tool calls left", "12"],
     ["Committed", "2026-05-01T12:00:00Z"],
   ]);
+});
+
+test("a result that was cut says the cap it was cut at and its size before the cut", () => {
+  assert.equal(cutNotice({ truncated: false, max_bytes: 65536, original_bytes: 10 }), null);
+  assert.equal(cutNotice({}), null);
+  assert.equal(
+    cutNotice({ truncated: true, max_bytes: 65536, original_bytes: 200000, stored_bytes: 65536 }),
+    "Cut at its tool result limit of 64 KB: 200000 bytes before the cut.",
+  );
+  assert.equal(
+    cutNotice({ truncated: true, original_bytes: 9000, stored_bytes: 4000 }),
+    "Cut by the output pipeline: 9000 bytes before the cut, 4000 stored.",
+    "a result that records no cap says its size before and after",
+  );
 });
 
 test("a call's metadata is empty before its result", () => {

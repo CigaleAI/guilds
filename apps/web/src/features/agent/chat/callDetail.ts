@@ -1,5 +1,6 @@
 import type { CallProgress } from "../../../api/toolProgress";
 import type { StepMessage, StepMetadata } from "../../../api/types/runs";
+import { formatSize } from "../../../app/format";
 import { harnessLabel } from "../harness";
 import type { FlowCall } from "../runs/runFlowModel";
 import {
@@ -49,6 +50,18 @@ function storedBytes(meta: StepMetadata): string {
     : `${meta.original_bytes} → ${numberText(meta.stored_bytes)} stored`;
 }
 
+/**
+ * What a result that was cut says of the cut: the cap it was cut at and its size before. A result
+ * that records no cap says its size before and after. Null for a result that was not cut.
+ */
+export function cutNotice(meta: StepMetadata): string | null {
+  if (meta.truncated !== true) return null;
+  const before = numberText(meta.original_bytes);
+  return meta.max_bytes === undefined
+    ? `Cut by the output pipeline: ${before} bytes before the cut, ${numberText(meta.stored_bytes)} stored.`
+    : `Cut at its tool result limit of ${formatSize(meta.max_bytes)}: ${before} bytes before the cut.`;
+}
+
 /** What the Metadata view lists about a call; facts without a value are left out. */
 export function toolCallFacts(call: FlowCall): CallFact[] {
   const meta = callMetadata(call);
@@ -60,6 +73,7 @@ export function toolCallFacts(call: FlowCall): CallFact[] {
     ["Output filter", meta.output_filter ?? ""],
     ["Exit code", numberText(meta.exit_code)],
     ["Bytes", storedBytes(meta)],
+    ["Result limit", meta.max_bytes === undefined ? "" : `${meta.max_bytes} bytes`],
     ["Tool calls left", numberText(meta.remaining_tool_calls)],
     ["Committed", call.result?.created_at ?? ""],
   ];

@@ -7,7 +7,7 @@ import type { Identity } from "../../api/identity";
 const org = {
   created_at: "2026-01-01T00:00:00.000Z",
   updated_at: "2026-01-01T00:00:00.000Z",
-  max_file_mib: 30,
+  max_file_mib: 30, tool_result_max_bytes: 65536,
   role: "owner",
 } as const;
 

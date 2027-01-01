@@ -42,6 +42,7 @@ import { useServerConnect } from "./ConnectDialogs";
 import { OrgServerDialog } from "./OrgServerDialog";
 import { scopeCopy } from "./scopeCopy";
 import { ServerCard } from "./ServerCard";
+import { useToolResultLimitOf, type ToolResultLimitOf } from "./ToolResultLimitControl";
 
 type ToolsPane = "builtin" | "connections";
 
@@ -84,7 +85,9 @@ type AccessToolsProps = {
 
 /**
  * What a scope's agents can use: integrations and native tools. Each switch sets the scope's own binding over what it inherits from wider scopes,
- * organisation and the platform; runs take the tools as they are when they start.
+ * organisation and the platform; runs take the tools as they are when they start. At the
+ * organisation's scope each tool and connector also shows the tool result limit it runs under,
+ * which owners and admins set.
  */
 export function AccessTools({
   owner,
@@ -103,6 +106,7 @@ export function AccessTools({
 
   const instance = useInstance();
   const busy = setBinding.isPending || bulk.isPending || connect.busy;
+  const limitOf = useToolResultLimitOf(owner);
 
   const failed = (title: string) => (error: Error) =>
     toast({ kind: "error", title, description: error.message });
@@ -170,25 +174,26 @@ export function AccessTools({
               disabled: busy,
             }
           : {})}
-        {...(display.bindable && canResetFirst(item)
-          ? {
-              actions: (
-                <IconButton
-                  icon={RotateCcw}
-                  label={`Reset ${item.name} to what ${copy.subject} inherits`}
-                  variant="ghost"
-                  size={28}
-                  disabled={busy}
-                  onClick={() =>
-                    bulk.mutate(
-                      { targets: [target], enabled: "inherit" },
-                      { onError: failed(`Couldn't reset ${item.name}`) },
-                    )
-                  }
-                />
-              ),
-            }
-          : {})}
+        actions={
+          <>
+            {limitOf(target, { inCatalog: !isCapabilityNativeTool(item.name) })}
+            {display.bindable && canResetFirst(item) ? (
+              <IconButton
+                icon={RotateCcw}
+                label={`Reset ${item.name} to what ${copy.subject} inherits`}
+                variant="ghost"
+                size={28}
+                disabled={busy}
+                onClick={() =>
+                  bulk.mutate(
+                    { targets: [target], enabled: "inherit" },
+                    { onError: failed(`Couldn't reset ${item.name}`) },
+                  )
+                }
+              />
+            ) : null}
+          </>
+        }
       />
     );
   };
@@ -224,6 +229,7 @@ export function AccessTools({
             )
           }
           onConnect={connect.start}
+          limitOf={limitOf}
         />
       ) : (
         <Pane
@@ -268,6 +274,8 @@ type IntegrationsPaneProps = {
   ) => void;
   onBulk: (server: McpServerAccess, names: string[], enabled: BindingsChange["enabled"]) => void;
   onConnect: (server: McpServerAccess) => void;
+  /** The tool result limit a server or one of its tools runs under; null where the scope shows none. */
+  limitOf: ToolResultLimitOf;
 };
 
 /**
@@ -282,6 +290,7 @@ function IntegrationsPane({
   onToggle,
   onBulk,
   onConnect,
+  limitOf,
 }: IntegrationsPaneProps) {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<McpServerAccess | null>(null);
@@ -323,6 +332,10 @@ function IntegrationsPane({
             onBulk={(names, enabled) => onBulk(server, names, enabled)}
             onConnect={() => onConnect(server)}
             onDisconnect={(connectionId) => setDisconnecting({ server, connectionId })}
+            limit={limitOf({ kind: "mcp", id: server.id }, { inCatalog: true })}
+            toolLimit={(name) =>
+              limitOf({ kind: "mcp_tool", id: name }, { connectorId: server.id, inCatalog: true })
+            }
           />
         ))}
       </div>

@@ -27,10 +27,12 @@ import {
 } from "@guildsrun/ui";
 import { AccessSecrets } from "../access/AccessSecrets";
 import { AccessTools } from "../access/AccessTools";
+import { limitKb, TOOL_RESULT_CEILING_KB, TOOL_RESULT_DEFAULT_KB } from "../access/toolResultLimits";
 import { ModelProviders } from "../models/ModelProviders";
 import { handlePattern } from "../../app/names";
 import { MachinesTab } from "../machines/MachinesTab";
 import { MembersTab } from "./MembersTab";
+import { changesOrg, orgFormProblems, orgInput, type OrgForm } from "./orgSettings";
 import { canManageMembers } from "./members";
 import { UsageTrendCharts } from "./UsageTrendCharts";
 
@@ -267,32 +269,27 @@ function ProfileSettings() {
   );
 }
 
-/** Why a largest file size in MiB cannot be saved; undefined when it can. */
-function maxFileProblem(mib: number): string | undefined {
-  return Number.isInteger(mib) && mib >= 1 && mib <= 256 ? undefined : "A whole number from 1 to 256.";
-}
-
-/** The organisation worked in: which one, and its name, slug and largest shared file, which owners and admins change. */
+/** The organisation worked in: which one, and its name, slug, largest shared file and tool result limit, which owners and admins change. */
 function OrganisationSettings() {
   const { org, orgs } = useIdentity();
   const update = useUpdateOrg(org.id);
-  const [name, setName] = useState(org.name);
-  const [slug, setSlug] = useState(org.slug);
-  const [maxFileMib, setMaxFileMib] = useState(String(org.max_file_mib));
+  const [form, setForm] = useState<OrgForm>({
+    name: org.name,
+    slug: org.slug,
+    maxFileMib: String(org.max_file_mib),
+    toolResultKb: limitKb(org.tool_result_max_bytes),
+  });
+  const set = (patch: Partial<OrgForm>) => setForm((current) => ({ ...current, ...patch }));
   const canManage = org.role === "owner" || org.role === "admin";
-  const maxFile = Number(maxFileMib);
-  const maxFileError = maxFileProblem(maxFile);
-  const slugError = handlePattern.test(slug.trim())
-    ? undefined
-    : "Lowercase letters, digits and hyphens, starting with a letter.";
+  const problems = orgFormProblems(form);
+  const input = orgInput(form);
 
   const saveOrg = (event: FormEvent) => {
     event.preventDefault();
-    if (slugError || maxFileError || !name.trim()) return;
-    update.mutate(
-      { name: name.trim(), slug: slug.trim(), max_file_mib: maxFile },
-      { onSuccess: () => toast({ kind: "success", title: "Organisation saved" }) },
-    );
+    if (input === null) return;
+    update.mutate(input, {
+      onSuccess: () => toast({ kind: "success", title: "Organisation saved" }),
+    });
   };
 
   return (
@@ -315,8 +312,8 @@ function OrganisationSettings() {
             required
             maxLength={80}
             disabled={!canManage}
-            value={name}
-            onChange={(event) => setName(event.currentTarget.value)}
+            value={form.name}
+            onChange={(event) => set({ name: event.currentTarget.value })}
           />
           <TextField
             tone="surface"
@@ -324,9 +321,9 @@ function OrganisationSettings() {
             mono
             required
             disabled={!canManage}
-            value={slug}
-            onChange={(event) => setSlug(event.currentTarget.value)}
-            {...(slugError ? { error: slugError } : {})}
+            value={form.slug}
+            onChange={(event) => set({ slug: event.currentTarget.value })}
+            {...(problems.slug ? { error: problems.slug } : {})}
           />
           <TextField
             tone="surface"
@@ -338,9 +335,23 @@ function OrganisationSettings() {
             step={1}
             required
             disabled={!canManage}
-            value={maxFileMib}
-            onChange={(event) => setMaxFileMib(event.currentTarget.value)}
-            {...(maxFileError ? { error: maxFileError } : {})}
+            value={form.maxFileMib}
+            onChange={(event) => set({ maxFileMib: event.currentTarget.value })}
+            {...(problems.maxFileMib ? { error: problems.maxFileMib } : {})}
+          />
+          <TextField
+            tone="surface"
+            label="Tool result limit (KB)"
+            hint="The most one tool result of a run holds; a tool or a connector can have its own under Tools. A larger limit costs tokens on every later turn, and can end a run on its agent's token budget."
+            type="number"
+            min={TOOL_RESULT_DEFAULT_KB}
+            max={TOOL_RESULT_CEILING_KB}
+            step="any"
+            required
+            disabled={!canManage}
+            value={form.toolResultKb}
+            onChange={(event) => set({ toolResultKb: event.currentTarget.value })}
+            {...(problems.toolResultKb ? { error: problems.toolResultKb } : {})}
           />
         </div>
         {update.isError ? (
@@ -352,16 +363,14 @@ function OrganisationSettings() {
           <Button
             type="submit"
             className="self-start"
-            disabled={
-              update.isPending ||
-              (name.trim() === org.name && slug.trim() === org.slug && maxFile === org.max_file_mib)
-            }
+            disabled={update.isPending || input === null || !changesOrg(org, input)}
           >
             Save
           </Button>
         ) : (
           <p className="text-sm text-muted">
-            Owners and admins change the organisation's name, slug and largest file.
+            Owners and admins change the organisation's name, slug, largest file and tool result
+            limit.
           </p>
         )}
       </form>

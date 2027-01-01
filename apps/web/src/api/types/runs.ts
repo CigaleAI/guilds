@@ -317,6 +317,8 @@ export type ToolResultMetadata = {
   duration_ms: number;
   output_filter: string;
   truncated: boolean;
+  /** The byte cap the result was cut at; absent on a result no cap was read for. */
+  max_bytes?: number;
   original_bytes: number;
   stored_bytes: number;
   error: string | null;

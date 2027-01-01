@@ -40,11 +40,13 @@ export type Org = {
   updated_at: string;
   /** The largest shared file the organisation stores, in MiB. */
   max_file_mib: number;
+  /** The byte cap a tool result of the organisation's runs is cut at, unless its tool or connector has one of its own. */
+  tool_result_max_bytes: number;
   role: OrgRole;
 };
 
-/** An organisation's new name, slug, and largest shared file. */
-export type OrgInput = Pick<Org, "name" | "slug" | "max_file_mib">;
+/** An organisation's new name, slug, largest shared file, and tool result limit. */
+export type OrgInput = Pick<Org, "name" | "slug" | "max_file_mib" | "tool_result_max_bytes">;
 
 export type UsageTotals = {
   input_tokens: number;

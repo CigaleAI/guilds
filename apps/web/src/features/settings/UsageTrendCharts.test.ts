@@ -9,7 +9,7 @@ import type { Org, UsageDayCounts, UsageTotals, UsageTrend } from "../../api/typ
 const now = "2026-01-01T00:00:00.000Z";
 
 function organisation(id: string): Org {
-  return { id, name: id, slug: id, created_at: now, updated_at: now, max_file_mib: 30, role: "owner" };
+  return { id, name: id, slug: id, created_at: now, updated_at: now, max_file_mib: 30, tool_result_max_bytes: 65536, role: "owner" };
 }
 
 function identityIn(orgId: string): Identity {

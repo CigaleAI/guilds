@@ -18,6 +18,7 @@ import type { JsonTreeValue } from "../runs/toolFormat";
 import {
   callArguments,
   callMetadata,
+  cutNotice,
   openingView,
   returnedData,
   toolCallFacts,
@@ -174,16 +175,11 @@ type ResultPaneProps = { call: FlowCall; run: CallRun };
 
 /** The result, under the error the tool failed with and how the output pipeline cut it. */
 function ResultPane({ call, run }: ResultPaneProps) {
-  const meta = callMetadata(call);
+  const cut = cutNotice(callMetadata(call));
   return (
     <div className="flex flex-col gap-2">
       {call.error ? <Banner tone="error" title="The tool failed" meta={call.error} /> : null}
-      {meta.truncated === true ? (
-        <p className="text-xs text-muted">
-          Truncated by the output pipeline: {String(meta.original_bytes)} bytes →{" "}
-          {String(meta.stored_bytes)} stored.
-        </p>
-      ) : null}
+      {cut ? <p className="text-xs text-muted">{cut}</p> : null}
       <ResultBody call={call} run={run} />
     </div>
   );

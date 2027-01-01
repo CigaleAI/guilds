@@ -231,6 +231,15 @@ export type AccessOwner = { scope: "agent" | "guild" | "org"; id: string };
 /** A catalog item a binding switches: a native tool, a connector, or one of a connector's tools. */
 export type BindingTarget = { kind: CatalogKind; id: string };
 
+/** The byte cap an organisation sets for the results of one catalog item. */
+export type ToolResultLimit = { catalog_kind: CatalogKind; catalog_id: string; max_bytes: number };
+
+/** An organisation's tool result limits: its own, `default`, and each it sets for a catalog item. */
+export type ToolResultLimits = { default: number; limits: ToolResultLimit[] };
+
+/** A limit to set for a catalog item, in bytes. */
+export type ToolResultLimitChange = { target: BindingTarget; maxBytes: number };
+
 /**
  * One item switched for an owner; `resetFirst` when the owner's own binding holds no login, so it
  * is dropped first and nothing more is written when what the owner then inherits matches.

@@ -37,6 +37,10 @@ type ServerCardProps = {
   onDisconnect: (connectionId: string) => void;
   /** Removes one of the organisation's own servers; absent for the rest. */
   onRemove?: () => void;
+  /** The tool result limit the server runs under; null where the scope shows none. */
+  limit: ReactNode;
+  /** The tool result limit one of the server's tools runs under; null where the scope shows none. */
+  toolLimit: (toolName: string) => ReactNode;
 };
 
 /** One connected-tools server at the scope being edited: its login, a Test call, its On/Off, and its tools behind a toggle. */
@@ -50,6 +54,8 @@ export function ServerCard({
   onConnect,
   onDisconnect,
   onRemove,
+  limit,
+  toolLimit,
 }: ServerCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
@@ -83,6 +89,7 @@ export function ServerCard({
         switchDisabled={busy}
         actions={
           <ServerActions
+            limit={limit}
             server={server}
             busy={busy}
             canTest={canTest}
@@ -128,6 +135,7 @@ export function ServerCard({
             onToolEnabled={onToolEnabled}
             onBulk={onBulk}
             onTest={setTesting}
+            toolLimit={toolLimit}
           />
         ) : null}
       </IntegrationCard>
@@ -208,6 +216,8 @@ type ServerActionsProps = {
   onDisconnect: (connectionId: string) => void;
   /** Removes one of the organisation's own servers; undefined for the rest. */
   onRemove: (() => void) | undefined;
+  /** The tool result limit the server runs under; null where the scope shows none. */
+  limit: ReactNode;
 };
 
 /** A server card's buttons: a Test call, the scope's own sign-in or its disconnect, and removing an org's own server. */
@@ -221,9 +231,11 @@ function ServerActions({
   onConnect,
   onDisconnect,
   onRemove,
+  limit,
 }: ServerActionsProps) {
   return (
     <>
+      {limit}
       <Button
         variant="outline"
         size="md"
@@ -278,6 +290,8 @@ type ServerToolsProps = {
   onToolEnabled: (toolName: string, enabled: boolean) => void;
   onBulk: (toolNames: string[], enabled: boolean | "inherit") => void;
   onTest: (tool: McpToolAccess) => void;
+  /** The tool result limit a tool runs under; null where the scope shows none. */
+  toolLimit: (toolName: string) => ReactNode;
 };
 
 /** An expanded card's tools: filtered by name and state, switched one by one or all at once. */
@@ -293,6 +307,7 @@ function ServerTools({
   onToolEnabled,
   onBulk,
   onTest,
+  toolLimit,
 }: ServerToolsProps) {
   const active = server.tools.filter((tool) => tool.enabled).length;
   const listed = filterTools(server.tools, query, filter);
@@ -369,6 +384,7 @@ function ServerTools({
               {...(origin ? { origin } : {})}
               onEnabledChange={(enabled) => onToolEnabled(tool.name, enabled)}
               disabled={busy}
+              actions={toolLimit(tool.name)}
               {...(canTest ? { onNameClick: () => onTest(tool) } : {})}
             />
           );

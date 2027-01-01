@@ -257,6 +257,15 @@ Every scope's **Tools** has two sub-tabs:
   **Wake-ups**, **Secrets**, **Browser**, **Issues**, and **Other**),
   each family collapsible.
 
+At the organisation's scope, under **Settings › Tools**, each tool
+and each server also shows the
+[tool result limit](../tools-and-connectors/tools-in-a-run.md#the-tool-result-limit)
+it runs under and where that comes from: the tool, its connector, or
+the organisation. For owners and admins, **Set limit** gives a native
+tool the binding catalog holds, a server, or one of a server's tools a
+limit of its own, in KB, and **Use default** removes it. A guild's
+and an agent's **Tools** show no limit.
+
 Each switchable item is an on/off switch captioned with where its
 state comes from: inherited from a wider scope, or set at this one.
 A switch writes this scope's own binding. When removing this scope's

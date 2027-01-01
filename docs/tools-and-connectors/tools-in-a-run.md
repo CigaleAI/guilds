@@ -274,6 +274,10 @@ The cap measures the result's text, in bytes of UTF-8. A cut result
 ends on a whole character and, with its `\n[truncated]` marker, is at
 or under the cap. The trailer is added after the cut.
 
+In a transcript, the result of an opened tool call that was cut says
+the limit it was cut at and its size before the cut, and the call's
+metadata lists the limit.
+
 For a harness's own tools the cap bounds what the run records. The
 harness has already given its model the whole result.
 

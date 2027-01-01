@@ -212,7 +212,11 @@ recorded in the configuration change log under the target kind
 `TOOL_RESULT_MAX_BYTES` environment variable is removed and no longer
 read. A cut result ends on a whole character and is at or under its cap
 with its `[truncated]` marker, and each tool message's metadata records
-the cap as `max_bytes`.
+the cap as `max_bytes`. In the app, **Settings › General** holds the
+organisation's **Tool result limit (KB)**, **Settings › Tools** shows
+on each tool and connector the limit it runs under with **Set limit**
+and **Use default**, and a cut result in a transcript says the limit it
+was cut at and its size before the cut.
 
 **Upgrade.** Migration `0049` adds `orgs.tool_result_max_bytes` and the
 table `org_tool_result_limits`, and every organisation starts at 65536.
