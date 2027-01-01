@@ -6,7 +6,7 @@ import { NO_HIDDEN_GUILDS } from "../../src/artifacts/types.js";
 import { writeBinding } from "../../src/access/bindings.js";
 import { addAgent } from "../../src/agents/service.js";
 import { systemActor } from "../helpers/agents.js";
-import { writeAgentTask } from "../../src/artifacts/task.js";
+import { writeAgentTask } from "../../src/artifacts/prompt.js";
 import { agentActor, operatorActor } from "../../src/artifacts/actors.js";
 import { displayPathFor, noteDisplayPath, recordDisplayPath } from "../../src/artifacts/paths.js";
 import { getMcpServerBySlug } from "../../src/connectors/servers.js";
@@ -47,7 +47,7 @@ import {
 import { studioGetAgentContext, studioGetGuidelines } from "../../src/studio/prompt-tools.js";
 import { studioEditRoutine, studioListRoutines } from "../../src/studio/routine-tools.js";
 import { studioGetRun, studioListRuns } from "../../src/studio/run-tools.js";
-import { studioCreateTaskDraft, studioListTaskRevisions } from "../../src/studio/task-tools.js";
+import { studioCreateTaskDraft, studioListTaskRevisions } from "../../src/studio/agent-prompt-tools.js";
 import type { StudioToolCall, StudioToolDeps } from "../../src/studio/tools.js";
 import { encryptPayload } from "../../src/credentials/crypto.js";
 import { newId } from "../../src/lib/ids.js";

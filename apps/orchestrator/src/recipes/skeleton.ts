@@ -1,7 +1,7 @@
 import { writeBinding } from "../access/bindings.js";
 import { addAgent } from "../agents/service.js";
 import { addInstance, setInstanceState } from "../db/instances.js";
-import { writeAgentTask } from "../artifacts/task.js";
+import { writeAgentTask } from "../artifacts/prompt.js";
 import { validateAgentConfig, validateAgentConfigToStore } from "../agents/validation.js";
 import { operatorActor } from "../artifacts/actors.js";
 import { createCollection } from "../artifacts/collections.js";

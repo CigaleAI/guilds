@@ -1,6 +1,6 @@
 import { Type, type Static } from "typebox";
 import type { ArtifactStore } from "../artifacts/store.js";
-import { agentTaskShownTo } from "../artifacts/task.js";
+import { agentTaskShownTo } from "../artifacts/prompt.js";
 import type { ArtifactActor } from "../artifacts/types.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import type { Queryable } from "../db/pg.js";

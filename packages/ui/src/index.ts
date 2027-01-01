@@ -123,7 +123,7 @@ export * from "./components/content/JsonTree";
 export * from "./components/content/Markdown";
 export * from "./components/content/OfferedTools";
 export * from "./components/content/PromptSections";
-export * from "./components/content/TaskEditor";
+export * from "./components/content/PromptEditor";
 export * from "./components/content/diff";
 export * from "./components/content/embeds";
 export * from "./components/content/mentions";

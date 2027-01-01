@@ -26,7 +26,7 @@ import {
   Icon,
 } from "@guildsrun/ui";
 import type { TaskEditorMode } from "@guildsrun/ui";
-import { taskDraftAfterSave, taskEdit, type TaskDraft } from "./taskContext";
+import { taskDraftAfterSave, taskEdit, type TaskDraft } from "./promptContext";
 import { LatestChange } from "../../notes/LatestChange";
 
 const currentVersion = "current";

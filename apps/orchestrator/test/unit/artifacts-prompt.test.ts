@@ -7,7 +7,7 @@ import { agentActor } from "../../src/artifacts/actors.js";
 import type { EmbedSource } from "../../src/artifacts/embeds.js";
 import { ArtifactError } from "../../src/artifacts/errors.js";
 import { artifactStore } from "../../src/artifacts/store.js";
-import { expandTaskEmbeds, resolveTaskContent, taskSnapshot } from "../../src/artifacts/task.js";
+import { expandTaskEmbeds, resolveTaskContent, taskSnapshot } from "../../src/artifacts/prompt.js";
 import { EMBED_BUDGET } from "../../src/artifacts/types.js";
 import type { Queryable } from "../../src/db/pg.js";
 import { noteRowAt } from "../helpers/artifacts.js";

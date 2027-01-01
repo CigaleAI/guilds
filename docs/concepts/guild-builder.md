@@ -194,7 +194,7 @@ The coach's system message is
 `prompt-placement.md` (the design rules and where each kind of text
 belongs, stated once for both coaches), `writing.md`
 (how every document the coach writes reads: ELI5, structured, each
-thing once, short), `task-shape.md` (the shape every Task takes), and
+thing once, short), `prompt-shape.md` (the shape every Task takes), and
 `agent-prompt.md`
 (what every agent already reads, with the live Guidelines template,
 the Task and State intros, and the Memory rules inlined). The rules

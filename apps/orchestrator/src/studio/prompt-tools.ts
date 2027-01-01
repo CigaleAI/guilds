@@ -4,7 +4,7 @@
 import { Type, type Static } from "typebox";
 import type { AgentConfig } from "../db/schema/index.js";
 import type { JsonObject } from "../lib/json.js";
-import { agentTaskShownTo } from "../artifacts/task.js";
+import { agentTaskShownTo } from "../artifacts/prompt.js";
 import { composeAgentSystemPrompt, hydrateStanding, promptHash, schemasOffer } from "../prompts/index.js";
 import { studioChoice, studioTool } from "./arguments.js";
 import { STUDIO_DEFAULT_CONTEXT_SECTIONS, STUDIO_TOTAL_RETURNED_BYTES } from "./constants.js";

@@ -13,7 +13,7 @@ import {
   hashTaskContent,
   resolveTaskContent,
   taskDisplayPath,
-} from "../artifacts/task.js";
+} from "../artifacts/prompt.js";
 import {
   deleteAgent as deleteAgentRow,
   getAgent,

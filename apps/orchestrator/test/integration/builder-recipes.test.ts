@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { addAgent } from "../../src/agents/service.js";
 import { systemActor, OPERATOR_ACTOR } from "../helpers/agents.js";
-import { writeAgentTask } from "../../src/artifacts/task.js";
+import { writeAgentTask } from "../../src/artifacts/prompt.js";
 import { buildApp } from "../../src/app.js";
 import { AdmissionCoordinator } from "../../src/admission/coordinator.js";
 import { BuilderService } from "../../src/builder/index.js";

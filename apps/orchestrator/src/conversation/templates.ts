@@ -17,7 +17,7 @@ import { ConversationError } from "./errors.js";
 export const SHARED_CONTENT_TRUST = "content-trust.md";
 export const SHARED_PROMPT_PLACEMENT = "prompt-placement.md";
 export const SHARED_WRITING = "writing.md";
-export const SHARED_TASK_SHAPE = "task-shape.md";
+export const SHARED_TASK_SHAPE = "prompt-shape.md";
 export const SHARED_AGENT_PROMPT = "agent-prompt.md";
 export const AGENT_GUIDELINES_TEMPLATE = "../prompts/system.md";
 export const BUILDER_SYSTEM_TEMPLATE = "../builder/system.md";

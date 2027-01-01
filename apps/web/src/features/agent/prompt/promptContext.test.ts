@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { taskDraftAfterSave, taskEdit } from "./taskContext";
+import { taskDraftAfterSave, taskEdit } from "./promptContext";
 
 test("a Task without a draft shows the saved text, unchanged", () => {
   const task = { path: "task.md", content: "Plan", version: 3 };

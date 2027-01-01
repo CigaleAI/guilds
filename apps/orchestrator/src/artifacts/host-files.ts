@@ -3,7 +3,7 @@ import { ArtifactError } from "./errors.js";
 import { MEMORY_KEY, memoryDisplayPath, normalizeNoteKey, noteDisplayPath, parseDisplayPath, TASK_KEY } from "./paths.js";
 import { listFileChanges, listLatestFileChanges, type ChangeTarget, type FileChangeView } from "../db/file-changes.js";
 import type { AccessGrant, ArtifactActor } from "./types.js";
-import { taskDisplayPath, writeAgentTask } from "./task.js";
+import { taskDisplayPath, writeAgentTask } from "./prompt.js";
 import { formatColumnTimestamp } from "../db/codecs.js";
 import { getAgentTask, listAgentTaskRevisions, type AgentRow } from "../db/agents.js";
 import type { Queryable } from "../db/pg.js";

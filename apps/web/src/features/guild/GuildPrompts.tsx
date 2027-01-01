@@ -29,7 +29,7 @@ import {
   toast,
 } from "@guildsrun/ui";
 import { AgentTask } from "../agent/prompt/AgentPrompt";
-import { taskEdit, type TaskDraft } from "../agent/prompt/taskContext";
+import { taskEdit, type TaskDraft } from "../agent/prompt/promptContext";
 import { useTriggerRoutine, type RoutineTrigger } from "../agent/routine/useTriggerRoutine";
 import { instructionMax } from "../agent/routine/RoutineForm";
 

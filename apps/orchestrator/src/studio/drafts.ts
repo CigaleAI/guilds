@@ -2,7 +2,7 @@ import { collectTaskEmbeds } from "../artifacts/embeds.js";
 import { ArtifactError } from "../artifacts/errors.js";
 import type { ArtifactStore } from "../artifacts/store.js";
 import { operatorActor } from "../artifacts/actors.js";
-import { agentTask, expandTaskText, publishAgentTask, taskDisplayPath } from "../artifacts/task.js";
+import { agentTask, expandTaskText, publishAgentTask, taskDisplayPath } from "../artifacts/prompt.js";
 import { WRITE_MAX_BYTES } from "../artifacts/types.js";
 import { newId } from "../lib/ids.js";
 import { composeAgentSystemPrompt, hydrateStanding, promptHash, schemasOffer } from "../prompts/index.js";
@@ -19,7 +19,7 @@ import { previewCurrentState, previewRepositoryCaps, projectOfferedToolSchemas, 
 import { withLockedSession } from "./session-lock.js";
 import type { StudioToolCall } from "./tools.js";
 import { resolveSourceGuildAgent, sourceGuildAgents } from "./source-guild.js";
-import type { CreateTaskDraftArguments } from "./task-tools.js";
+import type { CreateTaskDraftArguments } from "./agent-prompt-tools.js";
 import { excerptBytes } from "./system.js";
 import { getAgent, getAgentTask, listAgents, type AgentRow } from "../db/agents.js";
 import { nextConversationSeq } from "../db/conversations.js";

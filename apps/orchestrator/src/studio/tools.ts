@@ -19,7 +19,7 @@ import type { PreviewDeps } from "./preview.js";
 import { studioGetAgentContext, studioGetGuidelines } from "./prompt-tools.js";
 import { studioEditRoutine, studioListRoutines } from "./routine-tools.js";
 import { studioGetRun, studioListRuns } from "./run-tools.js";
-import { studioCreateTaskDraft, studioListTaskRevisions } from "./task-tools.js";
+import { studioCreateTaskDraft, studioListTaskRevisions } from "./agent-prompt-tools.js";
 
 /** The services every Studio tool reads and writes through, the same for every call. */
 export type StudioToolDeps = {

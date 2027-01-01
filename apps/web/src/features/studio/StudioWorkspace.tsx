@@ -38,7 +38,7 @@ import { StudioChat } from "./StudioChat";
 import { StudioContext, useStudio, type StudioView } from "./StudioContext";
 import { ProposalPanel } from "./ProposalCards";
 import { OverviewTab } from "./tabs/OverviewTab";
-import { openDraft } from "./tabs/TaskTabs";
+import { openDraft } from "./tabs/PromptTabs";
 import { ToolsSection } from "./tools/ToolsSection";
 
 /** Below this width the inspector and the coach take turns. */

@@ -1,5 +1,5 @@
 import { agentActor } from "../artifacts/actors.js";
-import { agentTask } from "../artifacts/task.js";
+import { agentTask } from "../artifacts/prompt.js";
 import { ArtifactError } from "../artifacts/errors.js";
 import type { ArtifactActor } from "../artifacts/types.js";
 import type { ArtifactStore } from "../artifacts/store.js";

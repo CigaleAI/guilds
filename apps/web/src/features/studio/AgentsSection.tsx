@@ -19,7 +19,7 @@ import { HistoryTab } from "./tabs/HistoryTab";
 import { MemoryTab } from "./tabs/MemoryTab";
 import { RoutinesTab } from "./tabs/RoutinesTab";
 import { ScriptsTab } from "./tabs/ScriptsTab";
-import { DraftTab, openDraft, PromptTab } from "./tabs/TaskTabs";
+import { DraftTab, openDraft, PromptTab } from "./tabs/PromptTabs";
 import { VersionsTab } from "./tabs/VersionsTab";
 import { warningLabel } from "./warnings";
 

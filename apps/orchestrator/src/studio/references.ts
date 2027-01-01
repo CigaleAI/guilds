@@ -1,7 +1,7 @@
 import type { ArtifactActor } from "../artifacts/types.js";
 import type { ArtifactRow } from "../db/artifacts.js";
 import type { ArtifactStore, CollectionView } from "../artifacts/store.js";
-import { taskDisplayPath, taskEmbedRun, type TaskEmbedRun } from "../artifacts/task.js";
+import { taskDisplayPath, taskEmbedRun, type TaskEmbedRun } from "../artifacts/prompt.js";
 import { listAgents, type AgentRow } from "../db/agents.js";
 import type { Queryable } from "../db/pg.js";
 import { listGuildCollections } from "../artifacts/guild-tables.js";

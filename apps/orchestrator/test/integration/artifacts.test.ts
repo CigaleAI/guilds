@@ -2,7 +2,7 @@ import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import type pg from "pg";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { writeAgentTask } from "../../src/artifacts/task.js";
+import { writeAgentTask } from "../../src/artifacts/prompt.js";
 import { artifactStore, type ArtifactStore, artifactView, rowDisplayPath } from "../../src/artifacts/store.js";
 import { agentActor, operatorActor } from "../../src/artifacts/actors.js";
 import { changesAt } from "../helpers/artifacts.js";

@@ -1,7 +1,7 @@
 import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { writeAgentTask } from "../../src/artifacts/task.js";
+import { writeAgentTask } from "../../src/artifacts/prompt.js";
 import type { Database } from "../../src/db/client.js";
 import { connect } from "../../src/seed/connect.js";
 import { agentScripts } from "../../src/scripts/catalog.js";

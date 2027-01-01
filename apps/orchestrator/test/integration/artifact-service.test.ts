@@ -30,7 +30,7 @@ import {
   taskEmbedRun,
   taskSnapshot,
   writeAgentTask,
-} from "../../src/artifacts/task.js";
+} from "../../src/artifacts/prompt.js";
 import { EMBED_BUDGET } from "../../src/artifacts/types.js";
 import { addAgent } from "../../src/agents/service.js";
 import { systemActor } from "../helpers/agents.js";

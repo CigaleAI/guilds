@@ -29,7 +29,7 @@ import { connectMcp } from "../../src/db/mcp.js";
 import { listSchedules } from "../../src/db/schedules.js";
 import { listBindingsCovering } from "../../src/db/bindings.js";
 import { getByDisplayPath } from "../../src/artifacts/notes.js";
-import { writeAgentTask } from "../../src/artifacts/task.js";
+import { writeAgentTask } from "../../src/artifacts/prompt.js";
 import { artifactStore } from "../../src/artifacts/store.js";
 import { operatorActor } from "../../src/artifacts/actors.js";
 

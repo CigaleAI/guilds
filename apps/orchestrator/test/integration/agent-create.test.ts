@@ -6,7 +6,7 @@ import { after, before, test } from "node:test";
 import { addAgent } from "../../src/agents/service.js";
 import { getMemoryRow } from "../../src/artifacts/memory.js";
 import { artifactStore } from "../../src/artifacts/store.js";
-import { taskDisplayPath } from "../../src/artifacts/task.js";
+import { taskDisplayPath } from "../../src/artifacts/prompt.js";
 import type { Database } from "../../src/db/client.js";
 import { getAgent, markHarnessLogin } from "../../src/db/agents.js";
 import { GuildNameTaken } from "../../src/db/errors.js";

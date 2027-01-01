@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { TaskEditor, type InsertKind, type TaskEditorProps } from "./TaskEditor";
+import { TaskEditor, type InsertKind, type TaskEditorProps } from "./PromptEditor";
 
 const meta: Meta<typeof TaskEditor> = {
   title: "Components/Content/TaskEditor",

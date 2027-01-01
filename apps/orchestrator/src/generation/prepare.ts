@@ -40,7 +40,7 @@ import { RunRequestError } from "./errors.js";
 import type { AgentMachines } from "./machines.js";
 import { runOffer, type PreparedRun, type RunOffer } from "./snapshot.js";
 import { collectionCatalog, type CatalogCollection } from "../artifacts/collections.js";
-import { agentTask, expandTaskText, taskSnapshot } from "../artifacts/task.js";
+import { agentTask, expandTaskText, taskSnapshot } from "../artifacts/prompt.js";
 import type { ArtifactStore } from "../artifacts/store.js";
 import { toolArtifacts, type ToolArtifacts } from "../toolbox/artifacts.js";
 
