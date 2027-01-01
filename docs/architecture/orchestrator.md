@@ -64,7 +64,6 @@ variable, and boot stops.
 - `MAX_CONCURRENT_GENERATIONS` (default 0, no ceiling)
 - `MAX_INSTANCES_PER_AGENT` (default 1, at most 8: instances one agent
   may have under core's policy)
-- `TOOL_RESULT_MAX_BYTES` (default 65536)
 - `HARNESSES_OFF` (coding harnesses this box does not offer,
   separated by commas or spaces; an unknown name stops boot)
 - `HOST` (default `0.0.0.0`)
@@ -131,7 +130,8 @@ Configurable only in tests:
 - MCP tools/call timeout = 90 seconds
 - adapter HTTP timeout = 30 seconds
 - TypeSafe call timeout = 8 seconds, 2 retries with backoff
-- `TOOL_RESULT_MAX_BYTES` default = 65536
+- tool result limit = 64 KB, unless the organisation sets another
+  ([Tools in a run](../tools-and-connectors/tools-in-a-run.md#the-tool-result-limit))
 - machine size = 1 CPU and 2Gi on a standard machine, 2 CPU and
   4Gi on a code machine, and the machine's `cpu` and `memory_mib` on
   a custom one (0.5 to 8 CPUs in steps of 0.25, 512 to 8192 MiB)

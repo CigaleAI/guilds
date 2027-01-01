@@ -219,6 +219,39 @@ test("format_execution includes nonzero exit code", () => {
   );
 });
 
+test("a tool's result is cut at the cap its run holds for the tool, else at the organisation's, and records the cap", async () => {
+  const printed = "é".repeat(4000);
+  const ctx = toolFixture({
+    run_id: "r_1",
+    agent_id: "a_1",
+    guild_id: "guild_1",
+    sandbox: null,
+    secrets: {},
+    result_caps: { organisation: 2048, tools: new Map([["notion_fetch", 1024]]) },
+    dynamic_tools: {
+      weekly_report: { ...REGISTRY.script_list!, name: "weekly_report", handler: async () => printed },
+      notion_fetch: { ...REGISTRY.script_list!, name: "notion_fetch", handler: async () => printed },
+    },
+  });
+  const call = (name: string) => ({ id: `call_${name}`, type: "function" as const, function: { name, arguments: "{}" } });
+  const [own, ownMeta] = await invokeTool(ctx.services, { ...ctx.run, dynamic_tools: {} }, ctx.hooks, call("no_such_tool"));
+  assert.equal(ownMeta.max_bytes, 2048, "a call that names no tool records the organisation's cap");
+  assert.equal(ownMeta.truncated, false);
+  assert.ok(own.content.startsWith("ERROR: "));
+
+  const [offered, offeredMeta] = await invokeTool(ctx.services, ctx.run, ctx.hooks, call("weekly_report"));
+  assert.equal(offeredMeta.max_bytes, 2048, "a script offered under its own name takes the organisation's limit");
+  assert.equal(offeredMeta.truncated, true);
+  assert.equal(offeredMeta.original_bytes, 8000);
+  assert.equal(offeredMeta.stored_bytes, Buffer.byteLength(offered.content));
+  assert.ok(offeredMeta.stored_bytes <= 2048);
+  assert.ok(offered.content.endsWith("é\n[truncated]"), "the cut ends on a whole character");
+
+  const [capped, cappedMeta] = await invokeTool(ctx.services, ctx.run, ctx.hooks, call("notion_fetch"));
+  assert.equal(cappedMeta.max_bytes, 1024, "a tool the run holds a cap for is cut at it");
+  assert.ok(Buffer.byteLength(capped.content) <= 1024);
+});
+
 test("invoke_script_run stores payload and exit_code", async () => {
   const scripts = new Scripts(new MemoryScriptDB());
   await scripts.create(

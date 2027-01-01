@@ -578,8 +578,9 @@ export class HarnessLoop {
   }
 
   /**
-   * Keeps the result of a call the harness made as its tool row, after the call's own row when the
-   * log announced it only with its result; a result for no call it made is dropped.
+   * Keeps the result of a call the harness made as its tool row, redacted with `secrets` and cut at
+   * the cap the turn's run holds, after the call's own row when the log announced it only with its
+   * result; a result for no call it made is dropped.
    */
   private async keepResult(
     gen: SubscriptionGeneration,
@@ -596,7 +597,10 @@ export class HarnessLoop {
       return;
     }
     turn.pending.delete(id);
-    const [payload, metadata] = harnessToolRecord(step.result, pending.call, Date.now() - pending.seen, secrets);
+    const [payload, metadata] = harnessToolRecord(step.result, pending.call, Date.now() - pending.seen, {
+      secrets,
+      result_caps: turn.grant.tools.run.result_caps,
+    });
     await this.services.events.commitMessage(gen.runId, payload, {
       generation: gen.generation,
       ...metadata,

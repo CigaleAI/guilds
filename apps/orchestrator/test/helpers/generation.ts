@@ -344,6 +344,9 @@ export class FakeDB extends FakeRuntimeRows {
   llm_histories: Array<Array<Record<string, unknown>>> = [];
   active_secret_agent_ids: string[] = [];
   bindings: Array<Record<string, unknown>> = [];
+  /** The organisation's tool result limit, and the limits it sets for catalog entries. */
+  toolResultMaxBytes = 65536;
+  toolResultLimits: Array<{ catalog_kind: "native_tool" | "mcp" | "mcp_tool"; catalog_id: string; max_bytes: number }> = [];
   secrets: Array<Record<string, unknown>> = [];
   mcp_connection: Record<string, unknown> | null = null;
   mcp_server: Record<string, unknown> | null = null;
@@ -430,6 +433,14 @@ export class FakeDB extends FakeRuntimeRows {
 
   async listBindingsCovering(_options?: unknown) {
     return this.bindings;
+  }
+
+  async getOrgToolResultMaxBytes(_orgId: string) {
+    return this.toolResultMaxBytes;
+  }
+
+  async listToolResultLimits(_orgId: string) {
+    return this.toolResultLimits;
   }
 
   async listAgentSecrets(options: { guildId: string; agentId: string }) {
@@ -777,6 +788,14 @@ export class RecordingDB extends FakeRuntimeRows {
       rows = rows.filter((row) => Number(row.seq) <= options.throughSeq!);
     }
     return rows;
+  }
+
+  async getOrgToolResultMaxBytes(_orgId: string) {
+    return 65536;
+  }
+
+  async listToolResultLimits(_orgId: string) {
+    return [];
   }
 
   async listBindingsCovering(_options?: unknown) {

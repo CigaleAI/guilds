@@ -29,7 +29,6 @@ export type AppConfig = {
   harnessMcpPort: number;
   /** The URL a sandbox reaches that server at, without a trailing slash; each agent's path follows it. */
   harnessMcpUrl: string;
-  toolResultMaxBytes: number;
   publicBaseUrl: string;
   trustedHeaderName: string;
   trustedProxySecret: string;
@@ -308,7 +307,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, extension: Conf
     host: env.HOST ?? "0.0.0.0",
     port: Number(env.PORT ?? "8080"),
     ...readHarnessMcp(env),
-    toolResultMaxBytes: Number(env.TOOL_RESULT_MAX_BYTES ?? "65536"),
     publicBaseUrl,
     trustedHeaderName: readTrimmed(env, "TRUSTED_HEADER_EMAIL") || "X-Forwarded-Email",
     trustedProxySecret,

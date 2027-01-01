@@ -15,10 +15,10 @@ import {
   processOutput,
   remainingAfter,
   stampToolResult,
-  toolResultMaxBytes,
   type ToolHooks,
   type ToolRun,
 } from "../toolbox/index.js";
+import { toolResultCap } from "../toolbox/result-caps.js";
 import type { ToolServices } from "../toolbox/services.js";
 import type { ActiveGenerations } from "./active-generations.js";
 import { GenerationBlocked, GenerationCancelled } from "./errors.js";
@@ -287,23 +287,27 @@ export class ToolCalls {
 
   /** One call's result: from its connection when the run offers it as a connection tool, else from the native tool. */
   private async callTool(call: ToolCall, tools: GenerationTools, owner: AgentRow | null): Promise<ToolRecord> {
-    const { run, hooks, connections, secrets } = tools;
+    const { run, hooks, connections } = tools;
     const name = call.function.name;
     const offered = run.offered_tools === null || run.offered_tools.has(name) || name in run.dynamic_tools;
     const target = connections.get(name);
     if (offered && target !== undefined) {
-      return this.callConnectionTool(call, target, owner, secrets);
+      return this.callConnectionTool(call, target, owner, tools);
     }
     return invokeTool(this.services.tools, run, hooks, call);
   }
 
-  /** Calls `remoteName` on the connection; a failure is the call's result, as the model reads it, and is logged. */
+  /**
+   * Calls `remoteName` on the connection, its result redacted and cut as the generation's `tools`
+   * keep it; a failure is the call's result, as the model reads it, and is logged.
+   */
   private async callConnectionTool(
     call: ToolCall,
     target: ConnectionTarget,
     owner: AgentRow | null,
-    secrets: Record<string, string>,
+    tools: GenerationTools,
   ): Promise<ToolRecord> {
+    const { secrets } = tools;
     const name = call.function.name;
     const callId = call.id;
     const started = performance.now();
@@ -312,7 +316,7 @@ export class ToolCalls {
       writeLog("warn", "a connection's tool call failed", answer.fields);
     }
     const raw = answer.ok ? answer.text : `ERROR: ${answer.message}`;
-    const [content, pipeline] = processOutput(raw, identityOutput, secrets, toolResultMaxBytes());
+    const [content, pipeline] = processOutput(raw, identityOutput, secrets, toolResultCap(tools.run.result_caps, name));
     const error = pipeline.error || (answer.ok ? null : redact(answer.message, secrets));
     return [
       { role: "tool", tool_call_id: callId, content },
@@ -322,6 +326,7 @@ export class ToolCalls {
         duration_ms: Math.trunc(performance.now() - started),
         output_filter: "identity",
         truncated: pipeline.truncated,
+        max_bytes: pipeline.max_bytes,
         original_bytes: pipeline.original_bytes,
         stored_bytes: pipeline.stored_bytes,
         error,

@@ -13,6 +13,7 @@ import type { ToolCall, ToolMessage, ToolResultMetadata } from "../db/schema/ind
 import { isJsonObject, type JsonObject } from "../lib/json.js";
 import { writeLog } from "../observability/log.js";
 import { identityOutput, processOutput } from "./output.js";
+import { toolResultCap } from "./result-caps.js";
 import { browse } from "./browse.js";
 import { browserClick, browserEval, browserFill, browserNavigate, browserScreenshot, browserScroll, browserSnapshot, browserType } from "./browser.js";
 import { groupPost } from "./group.js";
@@ -100,7 +101,7 @@ export function parseArguments(call: ToolCall): JsonObject {
 
 /**
  * Runs the model's `call` with the tool it names, and returns its result as the model reads it:
- * filtered, redacted with the run's secrets, and cut to `TOOL_RESULT_MAX_BYTES`, with its metadata.
+ * filtered, redacted with the run's secrets, and cut to the cap the run holds for the tool, with its metadata.
  */
 export async function invokeTool(
   services: ToolServices,
@@ -157,7 +158,8 @@ function toolResult(
   outcome: CallOutcome,
 ): [ToolMessage, ToolResultMetadata] {
   const outputFilter = outcome.tool?.output_filter ?? identityOutput;
-  const [content, pipeline] = processOutput(outcome.raw, outputFilter, run.secrets, toolResultMaxBytes());
+  const maxBytes = toolResultCap(run.result_caps, call.function.name);
+  const [content, pipeline] = processOutput(outcome.raw, outputFilter, run.secrets, maxBytes);
   const payload: ToolMessage = { role: "tool", tool_call_id: call.id, content };
   const metadata: ToolResultMetadata = {
     ...(outcome.invocation?.metadata ?? {}),
@@ -166,6 +168,7 @@ function toolResult(
     duration_ms: Math.trunc(performance.now() - started),
     output_filter: outcome.tool?.filter_name ?? "identity",
     truncated: pipeline.truncated,
+    max_bytes: pipeline.max_bytes,
     original_bytes: pipeline.original_bytes,
     stored_bytes: pipeline.stored_bytes,
     error: pipeline.error ?? outcome.error,
@@ -174,10 +177,6 @@ function toolResult(
     metadata.exit_code = outcome.invocation?.exit_code ?? null;
   }
   return [payload, metadata];
-}
-
-export function toolResultMaxBytes(env: NodeJS.ProcessEnv = process.env): number {
-  return Number(env.TOOL_RESULT_MAX_BYTES ?? "65536");
 }
 
 export {

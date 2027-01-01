@@ -58,6 +58,5 @@ export function requiredConfigKeys(): (keyof AppConfig)[] {
     "authMode",
     "host",
     "port",
-    "toolResultMaxBytes",
   ];
 }

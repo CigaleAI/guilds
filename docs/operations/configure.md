@@ -22,7 +22,7 @@ Compose file names itself:
 - The Compose file sets these, and `.env` cannot change them:
   `DATABASE_URL`, `OPENSANDBOX_URL`, `NOTES_ROOT`, `WORKSPACE_ROOT`,
   `ATTACHMENTS_ROOT`, `CONNECTORS_ROOT` (each under `STATE_ROOT`),
-  `TOOL_RESULT_MAX_BYTES` (`65536`), `HOST`, `PORT`, and
+  `HOST`, `PORT`, and
   `HARNESS_MCP_HOST` (`0.0.0.0` inside the container).
 - The Compose file reads these from the shell first, then from
   `.env`: `STATE_ROOT`, `SECRETS_MASTER_KEY`, `POSTGRES_PASSWORD`,

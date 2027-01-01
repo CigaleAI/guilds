@@ -11,7 +11,7 @@ import type {
 import { HARNESS_MCP_SERVER, HARNESS_MCP_TOOL_PREFIX } from "../coding/harnesses.js";
 import type { JsonObject } from "../lib/json.js";
 import { redact } from "../secrets/index.js";
-import { identityOutput, processOutput, toolResultMaxBytes } from "../toolbox/index.js";
+import { identityOutput, processOutput, type ToolRun } from "../toolbox/index.js";
 import { parseClaudeCodeEvents, type ClaudeCodeMessage } from "./parse-claude-code.js";
 import { parseAntigravityEvents, type AntigravityText, type AntigravityToolUse } from "./parse-antigravity.js";
 import { parseCodexEvents, type CodexToolItem } from "./parse-codex.js";
@@ -420,20 +420,22 @@ function harnessToolFailure(result: HarnessToolResult): string {
 
 /**
  * The row of `result`, the result of `call`, a call of one of its harness's own tools that took
- * `durationMs`: its output redacted with `secrets` and capped as a tool's output is, the call's
- * failure, redacted too, as a failed tool's row records it, and its command's exit code.
+ * `durationMs`: its output redacted with the secrets of `run` and cut at the cap of its
+ * organisation, the call's failure, redacted too, as a failed tool's row records it, and its
+ * command's exit code.
  */
 export function harnessToolRecord(
   result: HarnessToolResult,
   call: ToolCall,
   durationMs: number,
-  secrets: Record<string, string>,
+  run: Pick<ToolRun, "secrets" | "result_caps">,
 ): HarnessToolRecord {
+  const { secrets } = run;
   const [content, output] = processOutput(
     result.output ?? NOT_TEXT_OUTPUT,
     identityOutput,
     secrets,
-    toolResultMaxBytes(),
+    run.result_caps.organisation,
   );
   const failure = result.failed ? redact(harnessToolFailure(result), secrets) : null;
   return [

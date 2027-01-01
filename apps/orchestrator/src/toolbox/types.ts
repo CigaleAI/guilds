@@ -2,7 +2,7 @@ import type { WorkspaceDir } from "../lib/agent-file.js";
 import type { InstanceId } from "../lib/instance-ids.js";
 import type { Static, TObject } from "typebox";
 import { DEFAULT_MAX_SCRIPTS, DEFAULT_MAX_WAKE_UPS } from "../agents/config.js";
-import type { Harness, Effort, ReportedToolMetadata } from "../db/schema/index.js";
+import { DEFAULT_TOOL_RESULT_MAX_BYTES, type Harness, type Effort, type ReportedToolMetadata } from "../db/schema/index.js";
 import { agentHome } from "../lib/agent-file.js";
 import type { JsonObject } from "../lib/json.js";
 import type { ArtifactActor } from "../artifacts/types.js";
@@ -11,6 +11,7 @@ import type { RunScriptSnapshot } from "../db/schema/index.js";
 import type { SandboxHandle } from "../sandbox/sdk.js";
 import { ToolArgumentError } from "./errors.js";
 import { identityOutput } from "./output.js";
+import type { ToolResultCaps } from "./result-caps.js";
 import { decodeArguments, type FunctionTool } from "../lib/tool-schema.js";
 import { toolFunctionSchema } from "./schema.js";
 import type { ToolServices } from "./services.js";
@@ -117,6 +118,8 @@ export type ToolRun = {
   sandbox: RunSandbox | null;
   /** The values of the run's secrets, which its tool results are redacted with. */
   secrets: Record<string, string>;
+  /** The byte caps the run's tool results are cut at, as its generation read them when it started. */
+  result_caps: ToolResultCaps;
   /** Names of the secrets in this generation's environment. */
   secret_names: string[];
   /** The run's secret aliases, from its snapshot: which secret each aliased variable reads. */
@@ -176,6 +179,7 @@ export function createToolRun(
     agent_name: "",
     org_slug: "",
     run_kind: "direct",
+    result_caps: { organisation: DEFAULT_TOOL_RESULT_MAX_BYTES, tools: new Map() },
     secret_names: [],
     secret_aliases: {},
     artifact_actor: null,

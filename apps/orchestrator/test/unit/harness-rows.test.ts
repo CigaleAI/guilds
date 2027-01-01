@@ -146,36 +146,31 @@ test("a message's text becomes an assistant row, and its tool uses its tool call
 test("a tool's result becomes a tool row marked as the harness's, redacted and capped as a tool's output", () => {
   const call = { id: "toolu_03", type: "function", function: { name: "Bash", arguments: "{}" } };
   const ran = (output: string | null) => ({ harness: "claude-code" as const, tool_use_id: "toolu_03", output, failed: false, exit_code: null });
-  const [payload, metadata] = harnessToolRecord(ran("token tok-123"), call, 1200, { TOKEN: "tok-123" });
+  const keptBy = (secrets: Record<string, string>, organisation = 65536) => ({ secrets, result_caps: { organisation, tools: new Map([["Bash", 100]]) } });
+  const [payload, metadata] = harnessToolRecord(ran("token tok-123"), call, 1200, keptBy({ TOKEN: "tok-123" }));
   assert.deepEqual(payload, { role: "tool", tool_call_id: "toolu_03", content: "token [REDACTED:TOKEN]" });
   assert.equal(metadata.tool_name, "Bash");
   assert.equal(metadata.tool_call_id, "toolu_03");
   assert.equal(metadata.duration_ms, 1200);
   assert.equal(metadata.from_harness, "claude-code");
   assert.equal(metadata.truncated, false);
+  assert.equal(metadata.max_bytes, 65536, "a harness's own tool takes the organisation's limit, whatever a tool of its name holds");
   assert.equal(metadata.error, null);
-  const previous = process.env.TOOL_RESULT_MAX_BYTES;
-  process.env.TOOL_RESULT_MAX_BYTES = "1024";
-  try {
-    const [long, cut] = harnessToolRecord(ran("x".repeat(5000)), call, 0, {});
-    assert.equal(cut.truncated, true);
-    assert.equal(cut.original_bytes, 5000);
-    assert.ok(Buffer.byteLength(long.content) <= 1024 + 200);
-  } finally {
-    if (previous === undefined) {
-      delete process.env.TOOL_RESULT_MAX_BYTES;
-    } else {
-      process.env.TOOL_RESULT_MAX_BYTES = previous;
-    }
-  }
-  assert.equal(harnessToolRecord(ran(null), call, 0, {})[0].content, NOT_TEXT_OUTPUT);
+  const [long, cut] = harnessToolRecord(ran("x".repeat(5000)), call, 0, keptBy({}, 1024));
+  assert.equal(cut.truncated, true);
+  assert.equal(cut.max_bytes, 1024);
+  assert.equal(cut.original_bytes, 5000);
+  assert.equal(cut.stored_bytes, 1024);
+  assert.equal(Buffer.byteLength(long.content), 1024);
+  assert.equal(harnessToolRecord(ran(null), call, 0, keptBy({}))[0].content, NOT_TEXT_OUTPUT);
   assert.equal("exit_code" in metadata, false, "a call whose events name no exit code records none");
 });
 
 test("a call its harness says failed records its failure as a failed tool's row does: its exit code, else its first line, redacted", () => {
   const call = { id: "turn_1.tool_4", type: "function", function: { name: "shell", arguments: "{}" } };
+  const kept = (secrets: Record<string, string>) => ({ secrets, result_caps: { organisation: 65536, tools: new Map<string, number>() } });
   const failed = (output: string | null, exitCode: number | null) =>
-    harnessToolRecord({ harness: "cursor", tool_use_id: call.id, output, failed: true, exit_code: exitCode }, call, 0, { TOKEN: "tok-123" });
+    harnessToolRecord({ harness: "cursor", tool_use_id: call.id, output, failed: true, exit_code: exitCode }, call, 0, kept({ TOKEN: "tok-123" }));
   const [payload, command] = failed("fatal: no tok-123 here\n", 128);
   assert.equal(payload.content, "fatal: no [REDACTED:TOKEN] here\n", "the row keeps what the command printed");
   assert.equal(command.error, "exited with code 128");
@@ -183,7 +178,7 @@ test("a call its harness says failed records its failure as a failed tool's row 
   assert.equal(failed("\n  File not found: tok-123\nmore", null)[1].error, "File not found: [REDACTED:TOKEN]");
   assert.equal(failed(null, null)[1].error, FAILED_CALL_REASON);
   assert.equal(failed("", 0)[1].error, FAILED_CALL_REASON, "a failed call whose command exited 0 is named by no code");
-  const succeeded = harnessToolRecord({ harness: "codex", tool_use_id: call.id, output: "ok", failed: false, exit_code: 0 }, call, 0, {});
+  const succeeded = harnessToolRecord({ harness: "codex", tool_use_id: call.id, output: "ok", failed: false, exit_code: 0 }, call, 0, kept({}));
   assert.equal(succeeded[1].error, null);
   assert.equal(succeeded[1].exit_code, 0, "a command that succeeded records its exit code too");
 });

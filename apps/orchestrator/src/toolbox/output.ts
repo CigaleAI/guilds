@@ -12,8 +12,10 @@ export function identityOutput(result: string): string {
   return result;
 }
 
-/** How a tool's output was kept: whether it was cut, its size before and after, and why the filter failed. */
-export type OutputRecord = Pick<ToolResultMetadata, "truncated" | "original_bytes" | "stored_bytes" | "error">;
+/** How a tool's output was kept: whether it was cut, the cap it was cut at, its size before and after, and why the filter failed. */
+export type OutputRecord = Pick<ToolResultMetadata, "truncated" | "original_bytes" | "stored_bytes" | "error"> & {
+  max_bytes: number;
+};
 
 /** What an output filter made of a tool's output: its text, or what it threw in place of one. */
 type FilteredOutput = { text: string } | { failure: unknown };
@@ -26,6 +28,10 @@ function filterOutput(raw: string, outputFilter: (result: string) => string): Fi
   }
 }
 
+/**
+ * A tool's `raw` output as a run keeps it: filtered, redacted with `secrets`, then cut to
+ * `maxBytes`, with the record of how it was kept. The sizes count the text alone.
+ */
 export function processOutput(
   raw: string,
   outputFilter: (result: string) => string,
@@ -53,6 +59,7 @@ export function processOutput(
     stored,
     {
       truncated,
+      max_bytes: maxBytes,
       original_bytes: originalBytes,
       stored_bytes: Buffer.from(stored, "utf8").length,
       error,

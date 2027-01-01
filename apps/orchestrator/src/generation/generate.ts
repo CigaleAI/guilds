@@ -2,6 +2,7 @@ import { isOptimizedBrowserOn } from "../agents/config.js";
 import { agentActor } from "../artifacts/actors.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import { listBindingsCovering } from "../db/bindings.js";
+import { getOrgToolResultMaxBytes, listToolResultLimits } from "../db/tool-result-limits.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { completeRun, getRun, listMessages, mergeRunMetadata, type MessageRow, type RunRow } from "../db/runs.js";
 import { agentHome } from "../lib/agent-file.js";
@@ -13,9 +14,16 @@ import { agentSandbox, applyRunScripts, seatEnvironment } from "../sandbox/index
 import { INSTANCE_PORTS } from "../sandbox/ports.js";
 import type { SandboxHandle } from "../sandbox/sdk.js";
 import type { Scripts } from "../scripts/catalog.js";
-import { modelSourceOf, type RunConfigSnapshot, type RunScriptSnapshot, type ToolCall } from "../db/schema/index.js";
+import {
+  DEFAULT_TOOL_RESULT_MAX_BYTES,
+  modelSourceOf,
+  type RunConfigSnapshot,
+  type RunScriptSnapshot,
+  type ToolCall,
+} from "../db/schema/index.js";
 import { harnessMissingError } from "../toolbox/harness-setup.js";
 import { createToolRun, type ToolHooks, type ToolRun } from "../toolbox/index.js";
+import type { ToolResultCaps } from "../toolbox/result-caps.js";
 import { isText } from "../toolbox/schema.js";
 import { dynamicScriptTools, liveExtraForAgent } from "../toolbox/script.js";
 import type { ActiveGenerations } from "./active-generations.js";
@@ -52,6 +60,7 @@ import {
   type ConnectionTarget,
   type ToolBindingScope,
 } from "./offered-tools.js";
+import { generationResultCaps, type OrgToolResultLimits } from "./result-caps.js";
 import type { GenerationSecrets, RunSecrets } from "./run-secrets.js";
 import type { GenerationStarter } from "./runs.js";
 import { guildsToolCalls, toolCallsOf, type GenerationTools, type ToolCalls } from "./tool-calls.js";
@@ -69,8 +78,16 @@ export type Generation = KeyGeneration | SubscriptionGeneration;
 /** The containers a generation runs in: its machine's, and the agent's on it with the run's environment. */
 type RunSandboxes = { machine: SandboxHandle; agent: SandboxHandle };
 
-/** What a generation offers the model: the tool names, the scripts its snapshot pins, and its connection tools. */
-type ToolOffer = { names: Set<string>; scripts: RunScriptSnapshot[]; connections: Map<string, ConnectionTarget> };
+/**
+ * What a generation offers the model: the tool names, the scripts its snapshot pins, its connection
+ * tools, and the caps their results are cut at.
+ */
+type ToolOffer = {
+  names: Set<string>;
+  scripts: RunScriptSnapshot[];
+  connections: Map<string, ConnectionTarget>;
+  resultCaps: ToolResultCaps;
+};
 
 /** The instruction the run's schedule wake-up message carries; empty when it carries none. */
 function scheduleInstructionOf(rows: MessageRow[]): string {
@@ -96,6 +113,8 @@ function groupTagsOf(rows: MessageRow[]): string[] {
 /** The db/ functions a generation reads its run and keeps its progress through. */
 export type RunGeneratorDatabase = CodingRepositoriesDatabase & {
   listBindingsCovering: BoundQuery<typeof listBindingsCovering>;
+  getOrgToolResultMaxBytes: BoundQuery<typeof getOrgToolResultMaxBytes>;
+  listToolResultLimits: BoundQuery<typeof listToolResultLimits>;
   getRun: BoundQuery<typeof getRun>;
   getAgent: BoundQuery<typeof getAgent>;
   listMessages: BoundQuery<typeof listMessages>;
@@ -107,6 +126,8 @@ export type RunGeneratorDatabase = CodingRepositoriesDatabase & {
 export function runGeneratorDatabase(db: Queryable): RunGeneratorDatabase {
   return {
     listBindingsCovering: bindQuery(db, listBindingsCovering),
+    getOrgToolResultMaxBytes: bindQuery(db, getOrgToolResultMaxBytes),
+    listToolResultLimits: bindQuery(db, listToolResultLimits),
     ...codingRepositoriesDatabase(db),
     getRun: bindQuery(db, getRun),
     getAgent: bindQuery(db, getAgent),
@@ -451,6 +472,7 @@ export class RunGenerator {
       names: await this.offeredNames(gen, frozen),
       scripts: gen.snapshot.scripts ?? [],
       connections: mcpIndex(gen.snapshot.mcp),
+      resultCaps: generationResultCaps(await this.toolResultLimits(gen.agent.org_id), gen.snapshot.mcp),
     };
     return {
       run: await this.toolRun(gen, sandboxes, secrets, offer),
@@ -463,6 +485,18 @@ export class RunGenerator {
       secrets: secrets.values,
       connections: offer.connections,
       maxToolCalls: gen.snapshot.max_tool_calls,
+    };
+  }
+
+  /** The tool result limits the organisation holds now; the default alone for an agent in no organisation. */
+  private async toolResultLimits(orgId: string | null): Promise<OrgToolResultLimits> {
+    const { db } = this.services;
+    if (!orgId) {
+      return { organisation: DEFAULT_TOOL_RESULT_MAX_BYTES, entries: [] };
+    }
+    return {
+      organisation: (await db.getOrgToolResultMaxBytes(orgId)) ?? DEFAULT_TOOL_RESULT_MAX_BYTES,
+      entries: await db.listToolResultLimits(orgId),
     };
   }
 
@@ -514,6 +548,7 @@ export class RunGenerator {
       guild_id: agent.guild_id,
       sandbox: sandboxes.agent,
       secrets: secrets.values,
+      result_caps: offer.resultCaps,
       workspace_dir: await machines.agentWorkspace(agent),
       artifact_actor: agent.org_id
         ? agentActor({ orgId: agent.org_id, guildId: agent.guild_id, agentId: agent.id, agentName: agent.name, runId })

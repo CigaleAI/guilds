@@ -582,6 +582,78 @@ describe("generation", { concurrency: 1 }, () => {
     restoreBindings();
   });
 
+  test("a generation cuts each tool result at its call's limit, as the organisation holds it when the generation starts", async () => {
+    restoreBindings();
+    const snapshot = {
+      model: "openrouter/openai/gpt-4o-mini",
+      temperature: 0,
+      max_tokens: 32,
+      max_steps: 30,
+      tools: ["notion_search", "notion_fetch", "github_list_issues"].map((name) => ({
+        type: "function" as const,
+        function: { name, description: "", parameters: { type: "object" } },
+      })),
+      mcp: [
+        {
+          connection_id: "conn_u",
+          server_id: "mcp_notion",
+          slug: "notion",
+          tools: [
+            { name: "notion_search", remote_name: "search" },
+            { name: "notion_fetch", remote_name: "fetch" },
+          ],
+        },
+        { connection_id: "conn_g", server_id: "mcp_github", slug: "github", tools: [{ name: "github_list_issues", remote_name: "list_issues" }] },
+      ],
+      secrets: [],
+    };
+    const db = new FakeDB(snapshot);
+    db.toolResultMaxBytes = 128 * 1024;
+    db.toolResultLimits = [
+      { catalog_kind: "mcp", catalog_id: "mcp_notion", max_bytes: 8192 },
+      { catalog_kind: "mcp_tool", catalog_id: "notion_fetch", max_bytes: 4096 },
+    ];
+    const database = new MemoryMcpDatabase();
+    database.connections = [
+      connectionRow({ id: "conn_u", mcp_server_id: "mcp_notion" }),
+      connectionRow({ id: "conn_g", mcp_server_id: "mcp_github" }),
+    ];
+    database.servers = [serverRow("notion", { id: "mcp_notion" }), serverRow("github", { id: "mcp_github" })];
+    const pool = new McpPool(database);
+    const page = "é".repeat(100_000);
+    pool.call = async () => page;
+    const loop = makeLoop(db, {}, tempDir("guilds-gen-"), new FakeSandboxes(), { mcp: pool });
+    live.streamCompletion = fakeStream(
+      db,
+      ["notion_search", "notion_fetch", "github_list_issues"].map((name) => ({
+        id: `call_${name}`,
+        type: "function" as const,
+        function: { name, arguments: "{}" },
+      })),
+    );
+    await loop.generator.generate("r_1", 1);
+    const results = db.messages.filter((row) => (row.payload as Record<string, unknown>).role === "tool");
+    const kept = results.map((row) => {
+      const metadata = row.metadata as Record<string, unknown>;
+      return [metadata.tool_name, metadata.max_bytes, metadata.truncated, metadata.original_bytes];
+    });
+    assert.deepEqual(kept, [
+      ["notion_search", 8192, true, 200_000],
+      ["notion_fetch", 4096, true, 200_000],
+      ["github_list_issues", 128 * 1024, true, 200_000],
+    ]);
+    for (const row of results) {
+      const content = String((row.payload as Record<string, unknown>).content);
+      const metadata = row.metadata as { max_bytes: number; stored_bytes: number; remaining_tool_calls: number };
+      const text = content.slice(0, content.lastIndexOf("\n\nremaining_tool_calls: "));
+      assert.equal(content, withRemainingToolCalls(text, metadata.remaining_tool_calls), "the trailer follows the cut");
+      assert.equal(Buffer.byteLength(text), metadata.stored_bytes, "the stored size counts the text without the trailer");
+      assert.ok(metadata.stored_bytes <= metadata.max_bytes, "a cut result is at or under its cap");
+      assert.ok(text.endsWith("é\n[truncated]"), "a cut result ends on a whole character");
+    }
+    restoreBindings();
+  });
+
   test("mcp_tokens_redact_but_never_reach_sandbox_env", async () => {
     restoreBindings();
     process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;

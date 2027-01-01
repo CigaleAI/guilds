@@ -228,8 +228,9 @@ Every result goes through the same steps, in order:
 1. The tool's output filter.
 2. Exact-value secret redaction
    ([Secrets](../concepts/secrets.md#redaction)).
-3. The byte cap. A result over the cap is cut and ends with
-   `\n[truncated]`.
+3. The byte cap: the call's
+   [tool result limit](#the-tool-result-limit). A result over the cap
+   is cut and ends with `\n[truncated]`.
 4. The trailer `remaining_tool_calls: N`.
 
 When N is 8 or fewer, the line "Write durable findings and finish
@@ -238,16 +239,48 @@ with text. A batch costs one call each." sits above the trailer.
 The stamped string is what PostgreSQL stores and the model reads. The
 raw result is never stored.
 
+### The tool result limit
+
+The byte cap of a call is a limit of the agent's organisation:
+
+1. the limit the organisation sets for the tool: a native tool the
+   binding catalog holds, or one tool of a connector;
+2. else, for a connector's tool, the limit it sets for the connector;
+3. else the organisation's own limit, 64 KB until it sets a higher
+   one.
+
+A tool the catalog does not hold takes the organisation's limit: the
+browser tools, `image_generate`, `video_generate`, `report_issue`, a
+script offered under its own name, and a harness's own tools. A
+script run through `script_run` takes `script_run`'s.
+
+A generation reads the limits when it starts, so a change applies
+from the next generation of every run.
+
+The cap measures the result's text, in bytes of UTF-8. A cut result
+ends on a whole character and, with its `\n[truncated]` marker, is at
+or under the cap. The trailer is added after the cut.
+
+For a harness's own tools the cap bounds what the run records. The
+harness has already given its model the whole result.
+
+The cap is not a security boundary: redaction runs before the cut,
+whatever the cap.
+
 ## Reference
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `TOOL_RESULT_MAX_BYTES` | `65536` | The byte cap on one tool result, after redaction |
+| Tool result limit | 64 KB | The byte cap on one tool result, after redaction: the organisation's, or the one it sets for the tool or its connector ([The tool result limit](#the-tool-result-limit)) |
 | Low-budget line | N ≤ 8 | Remaining calls at which the wrap-up line appears |
 | Connector list age | 10 minutes | A stored tool list older than this is listed again at run start |
 
 Each call records `tool_name`, `tool_call_id`, `duration_ms`,
-`output_filter`, `truncated`, `original_bytes`, `stored_bytes`,
-`error`, and `remaining_tool_calls` in the tool message's metadata. A
+`output_filter`, `truncated`, `max_bytes`, `original_bytes`,
+`stored_bytes`, `error`, and `remaining_tool_calls` in the tool
+message's metadata. `max_bytes` is the cap the result was cut at;
+`original_bytes` and `stored_bytes` are the size of its text before
+and after the cut, without the trailer. The result of an interrupted
+call records no `max_bytes`. A
 `script_run` call also records `exit_code`. A tool may add its own
 fields, such as `browse`'s `status` and `browser_usage`.
