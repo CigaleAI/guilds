@@ -9,7 +9,7 @@ is for. The operator can
 create an empty guild and add agents later.
 
 Each agent belongs to one guild. The guild sets the agents' common
-goal; each agent's [Task](prompt.md) sets its own part of the work.
+goal; each agent's [Prompt](prompt.md) sets its own part of the work.
 
 ## Why it exists
 
@@ -32,7 +32,7 @@ flowchart TD
 ```
 
 - **Agents.** Zero or more, up to the guild's agent limit. Each one
-  also owns its own Task, Memory, and scripts.
+  also owns its own Prompt, Memory, and scripts.
 - **One group chat.** Its public history is shared by every member
   ([Group chat](group-chat.md)).
 - **Operators.** The people the guild works for
@@ -217,7 +217,7 @@ The tabs, one route each:
 | **Group chat** | [Group chat](group-chat.md) |
 | **Settings** | Below |
 | **State** (Notes, Files, Tables, Access) | [Notes](notes.md), [Files](files.md), [Collections](collections.md#what-a-guild-or-an-agent-reaches), [Access](access.md#what-a-guild-or-an-agent-reaches) |
-| **Prompt map** | [Task](prompt.md#guild-prompt-map) |
+| **Prompt map** | [Prompt](prompt.md#guild-prompt-map) |
 | **Routines** | [Routines](routines.md) |
 | **Issues**, with the count of open issues | [Inbox and issues](inbox.md) |
 | **Tools**, **Secrets** | [Access](access.md) |

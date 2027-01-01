@@ -501,14 +501,14 @@ type InventoryPlan = {
 
 function inventoryFromRecipe(recipe: RecipeDocument, plan: InventoryPlan): ApplyInventory {
   return {
-    guild: { name: plan.guildName, about: recipe.guild.about, objective: recipe.guild.objective },
+    guild: { name: plan.guildName, about: recipe.guild.about, description: recipe.guild.description },
     agents: recipe.roles.map((role) => ({
       role: role.role,
       name: plan.names.get(role.role) ?? role.name_suggestion,
       focus: role.focus,
       model: recommendedModelOf(role.config) ?? "",
       browser: roleBrowses(role),
-      task: rolePromptText(role, recipe),
+      prompt: rolePromptText(role, recipe),
       native_tools: Object.entries(role.native_tools)
         .filter(([, enabled]) => enabled)
         .map(([name]) => name),

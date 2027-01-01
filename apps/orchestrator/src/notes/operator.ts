@@ -62,14 +62,14 @@ export type NoteWrite = {
   homeGuildId: string | undefined;
 };
 
-/** An agent's `task.md` or `memory.md` as an operator writes it: its name, its content, and the version they edited, when they say. */
+/** An agent's `prompt.md` or `memory.md` as an operator writes it: its name, its content, and the version they edited, when they say. */
 export type AgentFileWrite = {
   path: string;
   content: string;
   expectedVersion: number | null | undefined;
 };
 
-/** The user as the artifact actor of the agent; the agent's Task and Memory rows exist from then on. */
+/** The user as the artifact actor of the agent; the agent's Prompt and Memory rows exist from then on. */
 async function agentActorFor(services: OperatorNotesServices, agent: AgentRow, user: UserRow): Promise<ArtifactActor> {
   const actor = await loadOperatorActor(services.db, user, {
     orgId: agent.org_id,
@@ -138,14 +138,14 @@ export async function listAgentPageNotes(
 
 /**
  * The embeddable notes an operator asks for: with a display path, one note by that path; with an
- * agent and no display path, the notes the agent's Task may embed; with both empty, every note they
+ * agent and no display path, the notes the agent's Prompt may embed; with both empty, every note they
  * may embed.
  */
 export type EmbeddableNotesQuery = { displayPath: string; agentId: string };
 
 /**
  * The embeddable notes `query` asks for, read as the user: with a display path, the one note it
- * names; with an agent and no display path, the notes the agent's Task may embed in the two sections
+ * names; with an agent and no display path, the notes the agent's Prompt may embed in the two sections
  * of the agent's page, each with its text and the agent's mode; with neither, every note of the
  * organisation `orgId` the user may embed. ArtifactError 404 for a display path naming no note the
  * user reads; AgentError 404 for an agent hidden from them.
@@ -215,7 +215,7 @@ export async function deleteOrgNote(
   await announceNote(services, guilds, displayPath);
 }
 
-/** The agent's `task.md` or `memory.md`. */
+/** The agent's `prompt.md` or `memory.md`. */
 export async function readAgentFile(
   services: OperatorNotesServices,
   agent: AgentRow,
@@ -226,7 +226,7 @@ export async function readAgentFile(
   return readAgentHostFile({ store: services.artifacts, db: services.db }, actor, agent.id, path);
 }
 
-/** Writes the agent's `task.md` or `memory.md`, and announces it on the agent's guild stream; a named version must be the live one. */
+/** Writes the agent's `prompt.md` or `memory.md`, and announces it on the agent's guild stream; a named version must be the live one. */
 export async function writeAgentFile(
   services: OperatorNotesServices,
   agent: AgentRow,

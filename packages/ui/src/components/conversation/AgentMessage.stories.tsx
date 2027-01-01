@@ -78,7 +78,7 @@ export const CoachReply: Story = {
     <div className="max-w-xl rounded-xl bg-surface p-5">
       <AgentMessage name="Studio coach" tone="signal" seq={37} hideAvatar>
         <p>
-          Agreed. I created Wallet task draft{" "}
+          Agreed. I created Wallet Prompt draft{" "}
           <Tag tone="well" className="text-xs">
             std_01M3CE1FV4D03E
           </Tag>{" "}

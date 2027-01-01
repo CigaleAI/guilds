@@ -178,16 +178,16 @@ test("reads come from what a run inlined, its Memory, and the tool calls that na
     [
       {
         ...run,
-        task_source: {
+        prompt_source: {
           version: 1,
           hash: "t",
-          display_path: "org/o/agents/a_1/task.md",
+          display_path: "org/o/agents/a_1/prompt.md",
           embeds: [embed("org/o/rules.md"), embed("org/o/gone.md")],
           collections: ["org/o/collections/leads"],
           has_embeds: true,
         },
       },
-      { id: "r_2", run_id: "r_2", agent_id: "a_2", created_at: at, task_source: null },
+      { id: "r_2", run_id: "r_2", agent_id: "a_2", created_at: at, prompt_source: null },
     ],
     [
       readCall("note_get", '{"path":"org/o/rules.md"}'),

@@ -1,4 +1,4 @@
-// The notes an operator's pages read and write by key, an agent's Task and Memory, and their provenance.
+// The notes an operator's pages read and write by key, an agent's Prompt and Memory, and their provenance.
 import { ArtifactError } from "./errors.js";
 import { MEMORY_KEY, memoryDisplayPath, normalizeNoteKey, noteDisplayPath, parseDisplayPath, PROMPT_KEY } from "./paths.js";
 import { listFileChanges, listLatestFileChanges, type ChangeTarget, type FileChangeView } from "../db/file-changes.js";
@@ -18,7 +18,7 @@ import {
 import { artifactTextView, type ArtifactStore, type ArtifactTextView } from "./store.js";
 import { ensureAgentRows, writeMemory } from "./memory.js";
 
-/** What host files are read and written through: the artifact store, and the database an agent's Task lives in. */
+/** What host files are read and written through: the artifact store, and the database an agent's Prompt lives in. */
 export type HostFileServices = { store: ArtifactStore; db: Queryable };
 
 /** A host file as an operator writes it: its name, its content, and the version they edited, when they say. */
@@ -124,7 +124,7 @@ function fallbackChange(
   };
 }
 
-/** The agent whose Task a display path names, or null for any other path. */
+/** The agent whose Prompt a display path names, or null for any other path. */
 function promptOwnerOf(parsed: ReturnType<typeof parseDisplayPath>): string | null {
   const isPrompt = parsed.kind === "artifact" && parsed.path === "" && parsed.key === PROMPT_KEY;
   return isPrompt ? parsed.agentId : null;
@@ -146,7 +146,7 @@ async function lastSavedRow(
 }
 
 /**
- * The last-saved facts of a path with no recorded change, marked `recorded: false`: a Task's
+ * The last-saved facts of a path with no recorded change, marked `recorded: false`: a Prompt's
  * version and time, or a live row's saver, version and time. Null for a path that names neither.
  */
 async function unrecordedChange(
@@ -167,8 +167,8 @@ async function unrecordedChange(
   if (promptOwner === null) {
     return lastSavedRow(services.store, actor, path);
   }
-  const task = await getAgentPrompt(services.db, actor.orgId, promptOwner);
-  return task ? fallbackChange(path, task.version, null, task.updated_at) : null;
+  const prompt = await getAgentPrompt(services.db, actor.orgId, promptOwner);
+  return prompt ? fallbackChange(path, prompt.version, null, prompt.updated_at) : null;
 }
 
 /**
@@ -197,7 +197,7 @@ export async function latestFileChanges(
   return latest;
 }
 
-/** The payload with its version, and for an agent's Task the versions it replaced. */
+/** The payload with its version, and for an agent's Prompt the versions it replaced. */
 async function withFileMeta(
   services: HostFileServices,
   actor: ArtifactActor,
@@ -205,7 +205,7 @@ async function withFileMeta(
   file: LoadedHostFile,
 ): Promise<HostFilePayload> {
   const next = { ...file.payload, version: file.version };
-  if (file.kind === "task" && agentId !== null) {
+  if (file.kind === "prompt" && agentId !== null) {
     next.revisions = (await listAgentPromptRevisions(services.db, actor.orgId, agentId)).map((row) => ({
       ...row,
       replaced_at: formatColumnTimestamp(row.replaced_at),
@@ -214,7 +214,7 @@ async function withFileMeta(
   return next;
 }
 
-/** The file name the Host sends: a note key, or an agent's `task.md` or `memory.md`. */
+/** The file name the Host sends: a note key, or an agent's `prompt.md` or `memory.md`. */
 export function hostFileName(relative: string): string {
   return normalizeNoteKey((relative || "").trim().replace(/^\/+/, ""));
 }
@@ -254,7 +254,7 @@ export async function deleteHostNote(store: ArtifactStore, actor: ArtifactActor,
   await deleteByDisplayPath(store, actor, noteDisplayPath(actor.orgId, hostFileName(relative)));
 }
 
-/** An agent's `task.md` or `memory.md` as the actor reads it; any other name is not the agent's. */
+/** An agent's `prompt.md` or `memory.md` as the actor reads it; any other name is not the agent's. */
 export async function readAgentHostFile(
   services: HostFileServices,
   actor: ArtifactActor,
@@ -265,10 +265,10 @@ export async function readAgentHostFile(
   if (name === PROMPT_KEY) {
     const row = await getAgentPrompt(services.db, actor.orgId, agentId);
     if (!row) {
-      throw new ArtifactError("task.md not found", 404);
+      throw new ArtifactError("prompt.md not found", 404);
     }
     const payload = { path: name, display_path: promptDisplayPath(actor.orgId, agentId), content: row.content_text };
-    return withFileMeta(services, actor, agentId, { payload, kind: "task", version: row.version });
+    return withFileMeta(services, actor, agentId, { payload, kind: "prompt", version: row.version });
   }
   if (name !== MEMORY_KEY) {
     throw new ArtifactError("artifact not found", 404);
@@ -282,7 +282,7 @@ export async function readAgentHostFile(
   return withFileMeta(services, actor, agentId, { payload, kind: loaded.row.kind, version: loaded.row.version });
 }
 
-/** Writes an agent's `task.md` or `memory.md`; any other name is not the agent's. */
+/** Writes an agent's `prompt.md` or `memory.md`; any other name is not the agent's. */
 export async function writeAgentHostFile(
   services: HostFileServices,
   actor: ArtifactActor,
@@ -295,7 +295,7 @@ export async function writeAgentHostFile(
   if (name === PROMPT_KEY) {
     const row = await writeAgentPrompt(db, actor, agentId, { content, expectedVersion: write.expectedVersion });
     const payload = { path: name, content, display_path: promptDisplayPath(actor.orgId, agentId) };
-    return withFileMeta(services, actor, agentId, { payload, kind: "task", version: row.version });
+    return withFileMeta(services, actor, agentId, { payload, kind: "prompt", version: row.version });
   }
   if (name !== MEMORY_KEY) {
     throw new ArtifactError("artifact not found", 404);

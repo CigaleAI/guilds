@@ -37,6 +37,7 @@ import {
   posixParts,
   posixRel,
   prefixPosix,
+  PROMPT_FILE,
   relativePosix,
   resolveAgentFile,
   resolved,
@@ -50,6 +51,9 @@ import {
 } from "./paths.js";
 
 export const SYSTEM_PROMPT = "system.md";
+
+/** The name an agent's Prompt file had in a notes folder. */
+const FORMER_PROMPT_FILE = "task.md";
 
 /** A file in a notes folder: its path within the folder, and the Obsidian link that opens it. */
 export type NotesFile = { path: string; obsidian: string };
@@ -136,8 +140,8 @@ export class NotesStore {
     await this.lock.run(() => this.createGuildUnlocked(orgSlug, name));
   }
 
-  async createAgent(orgSlug: string, guildName: string, name: string, task = ""): Promise<void> {
-    await this.lock.run(() => this.createAgentUnlocked(orgSlug, guildName, name, task));
+  async createAgent(orgSlug: string, guildName: string, name: string, prompt = ""): Promise<void> {
+    await this.lock.run(() => this.createAgentUnlocked(orgSlug, guildName, name, prompt));
   }
 
   async deleteAgent(orgSlug: string, guildName: string, name: string): Promise<void> {
@@ -180,6 +184,22 @@ export class NotesStore {
         const filePath = path.join(agentDir, MEMORY_FILE);
         if (!statIfFile(filePath)) {
           writeFileSync(filePath, EMPTY_MEMORY, "utf8");
+        }
+      }
+    });
+  }
+
+  /**
+   * Names each agent's Prompt file `prompt.md`, from the `task.md` a folder written by an earlier
+   * release holds. A folder that holds a `prompt.md` keeps both files as they are.
+   */
+  async renamePromptFiles(): Promise<void> {
+    await this.lock.run(() => {
+      for (const agentDir of this.listAgentDirs()) {
+        const former = path.join(agentDir, FORMER_PROMPT_FILE);
+        const prompt = path.join(agentDir, PROMPT_FILE);
+        if (statIfFile(former) && !existsSync(prompt)) {
+          renameSync(former, prompt);
         }
       }
     });
@@ -582,7 +602,7 @@ export class NotesStore {
     orgSlug: string,
     guildName: string,
     name: string,
-    task = "",
+    prompt = "",
   ): Promise<void> {
     const guild = this.guildDir(orgSlug, guildName);
     if (!isDir(guild)) {
@@ -595,11 +615,11 @@ export class NotesStore {
     try {
       mkdirSync(path.dirname(dest), { recursive: true });
       mkdirSync(dest);
-      const text = (task || "").trim();
+      const text = (prompt || "").trim();
       if (text) {
-        writeFileSync(path.join(dest, "task.md"), `${text}\n`, "utf8");
+        writeFileSync(path.join(dest, PROMPT_FILE), `${text}\n`, "utf8");
       } else {
-        copyFileSync(path.join(this.templates, "task.md"), path.join(dest, "task.md"));
+        copyFileSync(path.join(this.templates, PROMPT_FILE), path.join(dest, PROMPT_FILE));
       }
       const memorySrc = path.join(this.templates, MEMORY_FILE);
       if (statIfFile(memorySrc)) {

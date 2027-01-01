@@ -120,7 +120,7 @@ test("create_agent writes empty memory", async () => {
   assert.equal(readFileSync(path.join(templatesRoot(), "memory.md"), "utf8"), EMPTY_MEMORY);
   assert.deepEqual(
     notes.listAgentNotesFiles("acme", "research", "researcher").map((item) => item.path),
-    ["task.md", "memory.md"],
+    ["prompt.md", "memory.md"],
   );
 });
 

@@ -2,11 +2,11 @@ import type { AccessRow, AgentAccessMode, ItemSections, ListedItem } from "./acc
 import type { RunKind } from "./runs";
 
 /**
- * Shapes of the orchestrator's JSON API for notes, Tasks, memory and their embeds, as the app reads
+ * Shapes of the orchestrator's JSON API for notes, Prompts, memory and their embeds, as the app reads
  * them. Timestamps are ISO-8601 in UTC.
  */
 
-/** A Task version the save replaced; kept so it can be restored. */
+/** A Prompt version the save replaced; kept so it can be restored. */
 export type PromptRevision = {
   version: number;
   content: string;
@@ -15,7 +15,7 @@ export type PromptRevision = {
 };
 
 /**
- * An agent's Task (`task.md`), the operator's part of its system prompt. Without the artifact
+ * An agent's Prompt (`prompt.md`), the operator's part of its system prompt. Without the artifact
  * store it carries only `path` and `content`, and has no versions.
  */
 export type PromptFile = {
@@ -27,10 +27,10 @@ export type PromptFile = {
   revisions?: PromptRevision[];
 };
 
-/** A Task's new text; with `expected_version`, a save over a version written since is refused. */
+/** A Prompt's new text; with `expected_version`, a save over a version written since is refused. */
 export type PromptInput = { content: string; expected_version?: number };
 
-/** A note a Task can embed as `![[display_path]]`. */
+/** A note a Prompt can embed as `![[display_path]]`. */
 export type EmbeddableNote = {
   display_path: string;
   kind: "note";
@@ -44,7 +44,7 @@ export type EmbeddableNote = {
 };
 
 /**
- * A note an agent's Task can embed, as the agent's page lists it: its id, its home, and how the
+ * A note an agent's Prompt can embed, as the agent's page lists it: its id, its home, and how the
  * agent reaches it.
  */
 export type ListedEmbeddableNote = EmbeddableNote &
@@ -57,7 +57,7 @@ export type ListedEmbeddableNote = EmbeddableNote &
 export type EmbeddableNoteList = { kind: "list"; notes: readonly EmbeddableNote[] };
 
 /**
- * The notes an agent's Task can embed, in the agent's page's two sections, each with the agent's
+ * The notes an agent's Prompt can embed, in the agent's page's two sections, each with the agent's
  * mode; the agent reads only the notes it reaches.
  */
 export type EmbeddableNoteSections = {
@@ -65,13 +65,13 @@ export type EmbeddableNoteSections = {
   sections: ItemSections<ListedEmbeddableNote>;
 };
 
-/** The notes a Task or a note can embed: the operator's list, or an agent's sections. */
+/** The notes a Prompt or a note can embed: the operator's list, or an agent's sections. */
 export type EmbeddableNotes = EmbeddableNoteList | EmbeddableNoteSections;
 
 /** One note as an embed reads it, by its display path: where it sits, its title, and its text. */
 export type EmbeddedNote = { display_path: string; title: string; content: string };
 
-/** Per agent, the Task embeds that do not resolve to a file that agent can read; its runs get a marker in their place. */
+/** Per agent, the Prompt embeds that do not resolve to a file that agent can read; its runs get a marker in their place. */
 export type EmbedStatus = { agents: { id: string; broken_embeds: string[] }[] };
 
 /** One recorded write to a file: who made it, and the run and tool call when an agent did. */
@@ -101,7 +101,7 @@ export type NoteItem = ListedItem & {
   version: number;
 };
 
-/** A file's text; `id` is set for a note, not for task.md or memory.md. */
+/** A file's text; `id` is set for a note, not for prompt.md or memory.md. */
 export type FileContent = {
   id?: string;
   path: string;

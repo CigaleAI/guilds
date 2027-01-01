@@ -25,7 +25,7 @@ export const tableKeys = {
   records: (id: string, params: string) => ["databases", "records", id, params] as const,
 };
 
-/** The organisation's databases, for embedding one in a Task or note. */
+/** The organisation's databases, for embedding one in a Prompt or note. */
 export function useCollections() {
   return useDatabases();
 }

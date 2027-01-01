@@ -29,8 +29,8 @@ export type RoutedMessage = Pick<
 > &
   Partial<Pick<GroupMessageRow, "reply_to_seq">>;
 
-/** A guild member as a router offers it: its name, and the focus and Task that say its duties. */
-export type RoutedMember = Pick<GuildAgentRow, "name" | "focus" | "task">;
+/** A guild member as a router offers it: its name, and the focus and Prompt that say its duties. */
+export type RoutedMember = Pick<GuildAgentRow, "name" | "focus" | "prompt">;
 
 /** What a group chat asks of its router: who a message wakes, and which history an agent reads. */
 export type GroupRouter = {

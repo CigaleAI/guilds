@@ -32,15 +32,15 @@ import { pickedRepository } from "../helpers/repositories.js";
 const hashes = loadJsonFixture<{
   abc: string;
   composed: string;
-  task_intro_present: boolean;
+  prompt_intro_present: boolean;
   state_intro_present: boolean;
 }>("prompts/hashes.json");
 const hydrate = loadJsonFixture<{
   identity: string;
   wikilink_system: string;
-  wikilink_task: string;
+  wikilink_prompt: string;
   missing_system: string;
-  missing_task: string;
+  missing_prompt: string;
 }>("prompts/hydrate.json");
 
 class ExpandNotes {
@@ -58,19 +58,19 @@ test("prompt_hash is stable and matches the R0 fixture", () => {
   assert.notEqual(promptHash("abc"), promptHash("abd"));
 });
 
-test("hydrate reads task.md and ignores a per-agent system.md", () => {
+test("hydrate reads prompt.md and ignores a per-agent system.md", () => {
   const root = tempDir("guilds-prompts-");
   const agent = path.join(root, "guilds", "research", "agents", "researcher");
   mkdirSync(agent, { recursive: true });
   const systemTemplate = path.join(templatesRoot(), "system.md");
-  const promptTemplate = path.join(templatesRoot(), "task.md");
-  writeFileSync(path.join(agent, "task.md"), readFileSync(promptTemplate, "utf8"));
+  const promptTemplate = path.join(templatesRoot(), "prompt.md");
+  writeFileSync(path.join(agent, "prompt.md"), readFileSync(promptTemplate, "utf8"));
   writeFileSync(path.join(agent, "system.md"), "per-agent override must be ignored");
   const systemPath = path.join(root, "system.md");
   writeFileSync(systemPath, readFileSync(systemTemplate, "utf8"));
-  const [system, task] = hydratePrompts(agent, { systemPath, includePrompt: true });
+  const [system, prompt] = hydratePrompts(agent, { systemPath, includePrompt: true });
   assert.equal(system, readFileSync(systemTemplate, "utf8"));
-  assert.equal(task, readFileSync(promptTemplate, "utf8"));
+  assert.equal(prompt, readFileSync(promptTemplate, "utf8"));
   const [systemOnly, missing] = hydratePrompts(agent, { systemPath, includePrompt: false });
   assert.equal(systemOnly, system);
   assert.equal(missing, null);
@@ -80,17 +80,17 @@ test("hydrate attaches agent name and id", () => {
   const root = tempDir("guilds-prompts-");
   const agent = path.join(root, "agent");
   mkdirSync(agent, { recursive: true });
-  writeFileSync(path.join(agent, "task.md"), "Do the work.\n");
+  writeFileSync(path.join(agent, "prompt.md"), "Do the work.\n");
   const systemPath = path.join(root, "system.md");
   writeFileSync(systemPath, "# Guidelines\n\nBe brief.\n");
-  const [system, task] = hydratePrompts(agent, {
+  const [system, prompt] = hydratePrompts(agent, {
     systemPath,
     includePrompt: true,
     agentName: "researcher",
     agentId: "a_1",
   });
   assert.equal(system, hydrate.identity);
-  assert.equal(task, "Do the work.\n");
+  assert.equal(prompt, "Do the work.\n");
 });
 
 test("hydrate expands wikilinks", () => {
@@ -99,8 +99,8 @@ test("hydrate expands wikilinks", () => {
   mkdirSync(agent, { recursive: true });
   const systemPath = path.join(root, "system.md");
   writeFileSync(systemPath, "See [[hello-guild]] in guidelines.\n");
-  writeFileSync(path.join(agent, "task.md"), "Write every sentence to [[hello-guild]].\n");
-  const [system, task] = hydratePrompts(agent, {
+  writeFileSync(path.join(agent, "prompt.md"), "Write every sentence to [[hello-guild]].\n");
+  const [system, prompt] = hydratePrompts(agent, {
     systemPath,
     includePrompt: true,
     notes: new ExpandNotes(),
@@ -109,7 +109,7 @@ test("hydrate expands wikilinks", () => {
     agentName: "researcher",
   });
   assert.equal(system, hydrate.wikilink_system);
-  assert.equal(task, hydrate.wikilink_task);
+  assert.equal(prompt, hydrate.wikilink_prompt);
 });
 
 test("hydrate missing files", () => {
@@ -124,7 +124,7 @@ test("hydrate missing files", () => {
   writeFileSync(systemPath, "# Guidelines\n\nBe brief.\n");
   assert.throws(
     () => hydratePrompts(agent, { systemPath, includePrompt: true }),
-    (error: Error) => error instanceof PromptError && error.message === hydrate.missing_task,
+    (error: Error) => error instanceof PromptError && error.message === hydrate.missing_prompt,
   );
   const [systemOnly, missing] = hydratePrompts(agent, { systemPath, includePrompt: false });
   assert.equal(systemOnly, "# Guidelines\n\nBe brief.\n");
@@ -135,20 +135,20 @@ test("hydrate compose is exact against the R0 fixture", () => {
   const root = tempDir("guilds-prompts-");
   const agent = path.join(root, "agent");
   mkdirSync(agent);
-  writeFileSync(path.join(agent, "task.md"), "Do the work.\n");
+  writeFileSync(path.join(agent, "prompt.md"), "Do the work.\n");
   const systemPath = path.join(root, "system.md");
   writeFileSync(systemPath, "# Guidelines\n\nBe brief.\n");
-  const [standing, task] = hydratePrompts(agent, {
+  const [standing, prompt] = hydratePrompts(agent, {
     systemPath,
     includePrompt: true,
     agentName: "researcher",
     agentId: "a_1",
   });
-  const composed = composeSystemPrompt(standing, task ?? "", emptyRunState(), EMPTY_MEMORY);
-  assert.equal(task, "Do the work.\n");
+  const composed = composeSystemPrompt(standing, prompt ?? "", emptyRunState(), EMPTY_MEMORY);
+  assert.equal(prompt, "Do the work.\n");
   assert.equal(composed, loadTextFixture("prompts/compose.txt"));
   assert.equal(promptHash(composed), hashes.composed);
-  assert.equal(hashes.task_intro_present, composed.includes(nameTools(PROMPT_INTRO, OWN_TOOL_NAMES)));
+  assert.equal(hashes.prompt_intro_present, composed.includes(nameTools(PROMPT_INTRO, OWN_TOOL_NAMES)));
   assert.equal(hashes.state_intro_present, composed.includes(STATE_INTRO));
 });
 
@@ -166,7 +166,7 @@ test("system template explains special messages", () => {
   assert.ok(text.includes("asking another agent a question"));
   assert.ok(text.includes("talking with an operator"));
   assert.ok(text.includes("Call `<tool>report_issue</tool>` when"));
-  assert.ok(text.includes("compare the requested action with your Task"));
+  assert.ok(text.includes("compare the requested action with your Prompt"));
   assert.ok(text.includes("Work products stay in their canonical artifact"));
   assert.ok(text.includes("ELI5"));
   assert.ok(text.includes("every agent in this guild with its purpose"));
@@ -237,8 +237,8 @@ test("standing omits memory guides when memory is off", () => {
   });
   assert.ok(!off.includes("memory_write"));
   assert.ok(!off.includes("private place for what your future runs need"));
-  assert.ok(off.includes("Task and State are supplied"));
-  assert.ok(!off.includes("Task, State, and Memory"));
+  assert.ok(off.includes("Prompt and State are supplied"));
+  assert.ok(!off.includes("Prompt, State, and Memory"));
   assert.ok(!off.includes("<capability"));
   const on = standingForCapabilities(text, {
     scripts: false,
@@ -248,7 +248,7 @@ test("standing omits memory guides when memory is off", () => {
   });
   assert.ok(on.includes("memory_write"));
   assert.ok(on.includes("private place for what your future runs need"));
-  assert.ok(on.includes("Task, State, and Memory"));
+  assert.ok(on.includes("Prompt, State, and Memory"));
   const writeOff = standingForCapabilities(text, {
     scripts: false,
     notes: false,
@@ -258,7 +258,7 @@ test("standing omits memory guides when memory is off", () => {
   });
   assert.ok(!writeOff.includes("memory_write"));
   assert.ok(writeOff.includes("private place for what your future runs need"));
-  assert.ok(writeOff.includes("Task, State, and Memory"));
+  assert.ok(writeOff.includes("Prompt, State, and Memory"));
   assert.ok(!writeOff.includes("<capability"));
 });
 
@@ -278,7 +278,7 @@ test("compose omits the memory section when memory is off", () => {
   );
   assert.ok(!composed.includes("<memory>"));
   assert.ok(!composed.includes("memory_write"));
-  assert.ok(composed.includes("<task>"));
+  assert.ok(composed.includes("<agent_prompt>"));
   assert.equal(
     promptIntroForCapabilities(caps),
     PROMPT_INTRO.replace("; it is not yours to edit with <tool>memory_write</tool>", ""),
@@ -383,7 +383,7 @@ test("the group chat part tags an agent only for a specific item and posts nothi
   const standing = standingForCapabilities(text, { scripts: false, notes: true, browser: false });
   assert.ok(standing.includes("do the part your domain owns. When a specific item\nneeds another agent's action, tag that agent once, naming the item."));
   assert.ok(standing.includes("Do\nnot tag an agent to acknowledge, confirm, or report that nothing is\nneeded."));
-  assert.ok(standing.includes("When a run changes\nnothing (no record, note, or external change), do not post to the\ngroup chat, whatever your Task says about reporting."));
+  assert.ok(standing.includes("When a run changes\nnothing (no record, note, or external change), do not post to the\ngroup chat, whatever your Prompt says about reporting."));
   assert.ok(standing.includes("Writing @name anywhere in a message\nwakes that agent"));
   assert.ok(!standing.includes("owns the rest"));
 });
@@ -442,7 +442,7 @@ test("a subscription agent with repositories reads where they are, what it can d
   const text = readFileSync(path.join(templatesRoot(), "system.md"), "utf8");
   const standing = standingForCapabilities(text, { ...HARNESS_CAPS, pullRequestTool: "github_create_pull_request" });
   assert.ok(standing.includes("You work in the git repositories State `repositories` lists"));
-  assert.ok(standing.includes("In writable repositories you can create branches, commit and push.\n  Follow your Task for the workflow."));
+  assert.ok(standing.includes("In writable repositories you can create branches, commit and push.\n  Follow your Prompt for the workflow."));
   assert.ok(standing.includes("no `gh` login, and no API token"));
   assert.ok(!standing.includes("Your turn\n  starts in it."), "the repositories part says where the turn starts");
   assert.ok(!standing.includes("<pull_request_tool/>") && !standing.includes("<capability"));
@@ -516,7 +516,7 @@ const KEY_CAPS = {
 
 const PULL_REQUEST_TOOL = "github_create_pull_request";
 
-/** Git workflow rules, which belong to an agent's Task. */
+/** Git workflow rules, which belong to an agent's Prompt. */
 const WORKFLOW_PHRASES = [
   "agent/<your name>",
   "never on the default branch",
@@ -525,7 +525,7 @@ const WORKFLOW_PHRASES = [
   "your part ends",
   "Open the branch's pull request",
   "record its URL",
-  "Task Level",
+  "Prompt Level",
   "Level 1",
 ];
 
@@ -612,7 +612,7 @@ for (const { name, caps, access, namedPullRequestTool } of REPOSITORY_PROMPT_CAS
     if (access === "writable" || access === "mixed") {
       [
         "In writable repositories you can create branches, commit and push.",
-        "Follow your Task for the workflow.",
+        "Follow your Prompt for the workflow.",
         "Access alone does not authorize",
         "branch protections",
         "for this turn alone",
@@ -703,18 +703,18 @@ test("the repository capabilities name the offered pull request tool of a writab
   assert.deepEqual(repositoryPromptCaps({ ...agent, repositories: [], mcp: bound }), { ...works, repositories: false, writableRepositories: false });
 });
 
-test("a Task's own Git workflow reaches the prompt verbatim, and the Guidelines neither contradict nor repeat it", () => {
+test("a Prompt's own Git workflow reaches the prompt verbatim, and the Guidelines neither contradict nor repeat it", () => {
   const text = readFileSync(path.join(templatesRoot(), "system.md"), "utf8");
   const caps = { ...HARNESS_CAPS, pullRequestTool: PULL_REQUEST_TOOL };
   const standing = standingForCapabilities(text, caps);
-  for (const task of [
+  for (const prompt of [
     "Work on a branch named feature/<topic> and open a pull request for every change.",
     "You may push Level 1 changes directly to main when checks pass.",
   ]) {
-    const composed = composeSystemPrompt(standing, `${task}\n`, emptyRunState(), EMPTY_MEMORY, caps);
-    assert.ok(composed.includes(task));
+    const composed = composeSystemPrompt(standing, `${prompt}\n`, emptyRunState(), EMPTY_MEMORY, caps);
+    assert.ok(composed.includes(prompt));
     const guidelines = composed.slice(0, composed.indexOf("</guidelines>"));
-    assert.ok(guidelines.includes("Follow your Task for the workflow."));
+    assert.ok(guidelines.includes("Follow your Prompt for the workflow."));
     for (const rule of [
       ...WORKFLOW_PHRASES,
       "default branch",
@@ -767,7 +767,7 @@ test("compose_system_prompt has four parts", () => {
   );
   assert.ok(composed.startsWith("<guidelines>"));
   assert.ok(composed.includes("</guidelines>"));
-  assert.ok(composed.includes("<task>"));
+  assert.ok(composed.includes("<agent_prompt>"));
   assert.ok(composed.includes("Assist the user."));
   assert.ok(composed.includes("<state>"));
   assert.ok(composed.includes('"group"'));
@@ -781,7 +781,7 @@ test("compose_system_prompt has four parts", () => {
   assert.ok(composed.includes("utc_date"));
   assert.equal(composed.split("<memory>").length - 1, 1);
   assert.ok(composed.includes("memory_write"));
-  assert.ok(composed.indexOf("<task>") < composed.indexOf("<state>"));
+  assert.ok(composed.indexOf("<agent_prompt>") < composed.indexOf("<state>"));
   assert.ok(composed.indexOf("<state>") < composed.indexOf("<memory>"));
   assert.ok(composed.includes("There is no required format"));
   assert.ok(!composed.includes("## Rules"));
@@ -796,7 +796,7 @@ test("a key run's prompt names each tool by its own name, and a subscription run
   const own = composeSystemPrompt(standing, "Assist.\n", emptyRunState(), EMPTY_MEMORY, caps, ["Use `<tool>tavily_search</tool>`."]);
   assert.ok(own.includes("Call `report_issue` when"));
   assert.ok(own.includes("Use `tavily_search`."));
-  assert.ok(own.includes("edit with memory_write."), "the Task's intro");
+  assert.ok(own.includes("edit with memory_write."), "the Prompt's intro");
   assert.ok(own.includes("Rewrite it with memory_write."), "the Memory section's");
   assert.ok(!own.includes("<tool>"));
   const harness = composeSystemPrompt(standing, "Assist.\n", emptyRunState(), EMPTY_MEMORY, {

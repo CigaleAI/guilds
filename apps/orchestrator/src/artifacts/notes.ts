@@ -192,11 +192,11 @@ export async function isNoteKeyTaken(store: ArtifactStore, orgId: string, key: s
   return (await getLiveNote(store.db, orgId, normalizeNoteKey(key))) !== null;
 }
 
-/** Refuses deleting a note while an agent's task embeds it. */
+/** Refuses deleting a note while an agent's Prompt embeds it. */
 async function assertNotEmbedded(store: ArtifactStore, orgId: string, displayPath: string): Promise<void> {
   const agents = await listAgentsEmbedding(store.db, orgId, displayPath);
   if (agents.length) {
-    throw new ArtifactError(`note is embedded in task (${agents.join(", ")})`, 409);
+    throw new ArtifactError(`note is embedded in prompt (${agents.join(", ")})`, 409);
   }
 }
 
@@ -232,7 +232,7 @@ export async function deleteNoteById(store: ArtifactStore, actor: ArtifactActor,
   }
 }
 
-/** Deletes the note or script a display path names, refusing a task, Memory, a file, or an embedded note. */
+/** Deletes the note or script a display path names, refusing a Prompt, Memory, a file, or an embedded note. */
 async function deleteNoteAt(store: ArtifactStore, actor: ArtifactActor, parsed: ArtifactPath): Promise<void> {
   if (parsed.agentId !== null && parsed.path === "" && parsed.key === PROMPT_KEY) {
     throw new ArtifactError("cannot delete this file", 422);
@@ -351,7 +351,7 @@ export async function canReadDisplayPath(store: ArtifactStore, actor: ArtifactAc
 /**
  * Whose changes a display path's history shows the actor: every note, file, Memory, or script
  * that sat at the path, live or deleted, that the actor reads; the record it names in a
- * collection the actor reads; the agent's Task when it names one the actor reaches. Nothing for a
+ * collection the actor reads; the agent's Prompt when it names one the actor reaches. Nothing for a
  * path the actor reads nothing at.
  */
 export async function readableChangeTarget(store: ArtifactStore, actor: ArtifactActor, displayPath: string): Promise<ChangeTarget> {
@@ -434,7 +434,7 @@ export async function listAgentNotes(
   return pageSections(await listAgentPageArtifacts(store.db, actor, agentReader(actor, agent), "note"), hostNoteView);
 }
 
-/** A note an agent's Task may embed, as its insert picker lists it: its text, its id, its home, and the agent's mode on it. */
+/** A note an agent's Prompt may embed, as its insert picker lists it: its text, its id, its home, and the agent's mode on it. */
 export type EmbeddableNoteView = ArtifactTextView & { id: string; home: ItemHome | null; viewer_mode: AgentViewerMode };
 
 /** The notes an agent's page lists for the actor, in its two sections, each with its text and the agent's viewer mode. */

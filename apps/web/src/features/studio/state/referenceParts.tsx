@@ -28,7 +28,7 @@ export function NodeRow({ node, meta, onSelect }: NodeRowProps) {
       asChild
       density="compact"
       interactive
-      mono={node.kind !== "task"}
+      mono={node.kind !== "prompt"}
       lead={<Icon icon={referenceKindIcon[node.kind]} size={16} className="text-muted" />}
       title={node.label}
       meta={meta}

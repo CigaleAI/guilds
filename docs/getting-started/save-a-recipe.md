@@ -4,7 +4,7 @@ This page saves your guild as a recipe, then creates a second guild
 from it.
 
 A recipe is a guild's configuration as one file. It holds the agents,
-their Tasks, their routines, and the tools they need. Keys, secret
+their Prompts, their routines, and the tools they need. Keys, secret
 values, and chat history stay on your box.
 
 ## 1. Save the guild
@@ -13,7 +13,7 @@ Open the **Guild options** menu in the guild's header. Click **Save
 as recipe**.
 
 You should see the recipe's page. It shows the plan of everything the
-recipe creates, and each agent's Task. The recipe is a draft.
+recipe creates, and each agent's Prompt. The recipe is a draft.
 
 ## 2. Approve and export it
 
@@ -38,7 +38,7 @@ needs none of those. Click **Activate routines**. That unpauses the
 routines the recipe brought.
 
 You should see the new guild open. It is in the sidebar, with the
-same agent, the same Task, and the same routine.
+same agent, the same Prompt, and the same routine.
 
 ## Good to know
 

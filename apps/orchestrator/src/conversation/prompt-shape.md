@@ -1,8 +1,8 @@
-## Task shape
+## Prompt shape
 
-A Task is the operator's standing purpose for one specialist: short
+A Prompt is the operator's standing purpose for one specialist: short
 Markdown the operator reads in one screen and the agent reads on every
-wake. Write every Task, new or redrafted, in this shape:
+wake. Write every Prompt, new or redrafted, in this shape:
 
 1. An opening line: who this specialist is and what it owns.
 2. `## Inputs`: what it consumes and where each item comes from: a
@@ -18,11 +18,11 @@ wake. Write every Task, new or redrafted, in this shape:
 
 Headings and bullets, one idea per line, no paragraphs of rules. Leave
 out a section the role has no use for. About 300 words outside embeds:
-what does not fit is a note the Task names, not a longer Task.
+what does not fit is a note the Prompt names, not a longer Prompt.
 
-A Task never:
+A Prompt never:
 
-- tells the agent to read Memory, the Task, State, or an embedded file;
+- tells the agent to read Memory, the Prompt, State, or an embedded file;
   they are in the prompt already
 - says when or whether to write Memory; the Memory rules do
 - describes what State holds, or says "use State"

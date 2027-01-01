@@ -74,7 +74,7 @@ const RUN_KEYS = [
   "errors",
   "generating",
   "system_prompt_hash",
-  "task_prompt_hash",
+  "agent_prompt_hash",
   "memory_prompt_hash",
   "created_at",
   "updated_at",
@@ -198,7 +198,7 @@ before(async () => {
   secondInstanceId = await addSecondInstance(agentId);
 
   const instanceId = primaryInstanceId(agentId);
-  const prompts = { agentId, instanceId, configSnapshot: SNAPSHOT, systemContent: "sys", promptContent: "task" };
+  const prompts = { agentId, instanceId, configSnapshot: SNAPSHOT, systemContent: "sys", promptContent: "prompt" };
   await createRun(
     db,
     { ...prompts, ...HASHES, runId: "r_failed", userContent: "hello" },
@@ -250,7 +250,7 @@ describe("an agent's run list over HTTP", { concurrency: 1 }, () => {
       config_snapshot: publicSnapshot,
       generating: false,
       system_prompt_hash: "s",
-      task_prompt_hash: "t",
+      agent_prompt_hash: "t",
       memory_prompt_hash: "m",
       group_chat_through_seq: null,
       instance_id: agentId,

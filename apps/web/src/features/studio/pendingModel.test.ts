@@ -50,7 +50,7 @@ const login = (seq: number, metadata: ConversationMessageMetadata | null = null)
 
 const draftRequest = (seq: number, draftId: string) =>
   tool(seq, {
-    widget: "studio_task_draft",
+    widget: "studio_prompt_draft",
     agent: { id: "a_1", name: "wallet" },
     draft_id: draftId,
   });
@@ -217,7 +217,7 @@ test("a draft is open until published or discarded; one the coach replaced needs
   );
   const open = state([draft("d1")]);
   assert.deepEqual(open?.location, { section: "agents", agent: "a_1", tab: "draft" });
-  assert.equal(open?.label, "wallet · Task draft");
+  assert.equal(open?.label, "wallet · Prompt draft");
   assert.equal(open?.draft?.id, "d1");
 });
 

@@ -46,5 +46,5 @@ test("a new note's name gets .md and refuses folders and reserved names", () => 
   });
   assert.ok("error" in newNotePath("research\\ideas"));
   assert.ok("error" in newNotePath("memory"));
-  assert.ok("error" in newNotePath("task.md"));
+  assert.ok("error" in newNotePath("prompt.md"));
 });

@@ -45,7 +45,7 @@ before(async () => {
   await insertGuild(db, { guildId: GUILD, name: "mem", orgId: ORG, about: "" }, new Date());
   await addAgent(
     { db, notes: new NotesStore(tempDir("guilds-mem-notes-"), templatesRoot()), artifacts: store },
-    { agent: { agentId: AGENT, guildId: GUILD, name: "mem", config: agentConfig() }, task: "", placement: {} },
+    { agent: { agentId: AGENT, guildId: GUILD, name: "mem", config: agentConfig() }, prompt: "", placement: {} },
     systemActor(ORG, { guildId: GUILD, agentId: AGENT }),
     new Date(),
   );
@@ -67,10 +67,10 @@ async function runThatSaw(runId: string, seen: number | null): Promise<void> {
       instanceId: primaryInstanceId(AGENT),
       configSnapshot: runSnapshot(agentConfig()),
       systemContent: "system",
-      promptContent: "task",
+      promptContent: "prompt",
       userContent: null,
       systemPromptHash: "system",
-      agentPromptHash: "task",
+      agentPromptHash: "prompt",
       memoryPromptHash: "memory-hash",
       runMetadata,
     },

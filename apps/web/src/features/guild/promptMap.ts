@@ -12,7 +12,7 @@ import type { Collection } from "../../api/types/tables";
 import { collectionDisplayPath, embedIsBroken } from "../notes/embeds";
 
 export type PromptTarget =
-  | { kind: "task"; agent: Agent }
+  | { kind: "prompt"; agent: Agent }
   | { kind: "routine"; routine: GuildSchedule }
   | { kind: "note"; path: string; key: string }
   | { kind: "preview"; path: string; resource: "note" | "table" };
@@ -33,7 +33,7 @@ export type PromptMap = { nodes: MapNode[]; edges: MapEdge[]; width: number; hei
 
 type MapInput = {
   agents: readonly Agent[];
-  tasks: readonly { data: PromptFile | undefined; error: Error | null }[];
+  prompts: readonly { data: PromptFile | undefined; error: Error | null }[];
   routines: readonly GuildSchedule[];
   notes: EmbeddableNoteList | undefined;
   collections: readonly Collection[] | undefined;
@@ -96,15 +96,15 @@ function targets(text: string, known: Catalog) {
   return paths;
 }
 
-function promptNode(agent: Agent, task: MapInput["tasks"][number] | undefined, y: number): MapNode {
-  const detail = task?.data ? firstLine(task.data.content) || "Empty task" : "Loading…";
+function promptNode(agent: Agent, prompt: MapInput["prompts"][number] | undefined, y: number): MapNode {
+  const detail = prompt?.data ? firstLine(prompt.data.content) || "Empty prompt" : "Loading…";
   return {
-    id: `task:${agent.id}`,
+    id: `prompt:${agent.id}`,
     name: agent.name,
-    detail: task?.error ? "Couldn't load this Task" : detail,
-    warning: Boolean(task?.error),
-    label: `Edit ${agent.name}'s Task`,
-    target: { kind: "task", agent },
+    detail: prompt?.error ? "Couldn't load this Prompt" : detail,
+    warning: Boolean(prompt?.error),
+    label: `Edit ${agent.name}'s Prompt`,
+    target: { kind: "prompt", agent },
     x: margin,
     y,
   };
@@ -222,8 +222,8 @@ export function promptMap(input: MapInput): PromptMap {
   const edges: MapEdge[] = [];
   let top = 0;
   input.agents.forEach((agent, index) => {
-    const task = input.tasks[index];
-    const text = task?.data?.content ?? "";
+    const prompt = input.prompts[index];
+    const text = prompt?.data?.content ?? "";
     const routines = input.routines
       .filter((r) => r.agent_id === agent.id)
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -231,7 +231,7 @@ export function promptMap(input: MapInput): PromptMap {
     const linked = links.size > 0;
     const lane = linked && routines.length % 2 ? row / 2 : 0;
     const middle = (Math.max(0, routines.length - 1) * row) / 2;
-    const node = promptNode(agent, task, top + middle + (linked && routines.length > 1 ? 21 : 0));
+    const node = promptNode(agent, prompt, top + middle + (linked && routines.length > 1 ? 21 : 0));
     sources.push({ node, links });
     routines.forEach((routine, i) => {
       const to = routineNode(routine, top + lane + i * row);

@@ -7,12 +7,12 @@ import { groupChatUserMessage } from "../../src/groupchat/wake.js";
 import { repoRoot } from "../../src/lib/paths.js";
 import { CASES } from "../helpers/collaboration-cases.js";
 
-test("default_task_prompt_is_assist_and_collaborate", () => {
-  const task = readFileSync(
-    path.join(repoRoot(import.meta.url), "apps", "orchestrator", "src", "prompts", "task.md"),
+test("default_agent_prompt_is_assist_and_collaborate", () => {
+  const prompt = readFileSync(
+    path.join(repoRoot(import.meta.url), "apps", "orchestrator", "src", "prompts", "prompt.md"),
     "utf8",
   );
-  assert.equal(task.trim(), "Assist the user and collaborate with the guild members.");
+  assert.equal(prompt.trim(), "Assist the user and collaborate with the guild members.");
 });
 
 test("collaboration_cases_include_silence_and_reply", () => {

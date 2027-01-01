@@ -39,7 +39,7 @@ export type PlanOverlay = {
 };
 
 /** The guild the plan creates. */
-export type PlanGuild = { name: string; about: string; objective: string; groupLimit: number };
+export type PlanGuild = { name: string; about: string; description: string; groupLimit: number };
 
 /** How many of each thing the plan holds. */
 export type PlanCounts = {
@@ -82,7 +82,7 @@ function planGuild(doc: RecipeDraft, creates: CreatesDraft): PlanGuild {
   return {
     name: meta.name || guild.name_suggestion || created.name || "Untitled guild",
     about: guild.about || created.about || meta.description || "",
-    objective: guild.objective || created.objective || "",
+    description: guild.description || created.description || "",
     groupLimit: guild.group_agent_message_limit ?? DEFAULT_GROUP_LIMIT,
   };
 }

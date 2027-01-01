@@ -1,5 +1,5 @@
 // The Studio tools that read the prompt a source-guild agent runs with: the shared Guidelines and the
-// agent's task, memory, state, config, and effective prompt.
+// agent's Prompt, memory, state, config, and effective prompt.
 
 import { Type, type Static } from "typebox";
 import type { AgentConfig } from "../db/schema/index.js";
@@ -57,57 +57,57 @@ export const studioGetGuidelines: StudioTool = studioTool({
   },
 });
 
-const CONTEXT_SECTIONS = ["task", "memory", "state", "config", "effective_prompt", "effective_prompt_headers"] as const;
+const CONTEXT_SECTIONS = ["prompt", "memory", "state", "config", "effective_prompt", "effective_prompt_headers"] as const;
 type ContextSection = (typeof CONTEXT_SECTIONS)[number];
 
 const GetAgentContextArguments = Type.Object({
   agent_id: Type.String({ description: "Source-guild agent id or name. Required." }),
   sections: Type.Optional(
     Type.Array(studioChoice(CONTEXT_SECTIONS), {
-      description: "Any of task, memory, state, config, effective_prompt, effective_prompt_headers. Defaults to task.",
+      description: "Any of prompt, memory, state, config, effective_prompt, effective_prompt_headers. Defaults to prompt.",
     }),
   ),
   cursor: Type.Optional(Type.String()),
 });
 type GetAgentContextArguments = Static<typeof GetAgentContextArguments>;
 
-/** Who owns a prompt source: the guild's shared Guidelines, the operator's Task, the agent's Memory, or a projection. */
+/** Who owns a Prompt source: the guild's shared Guidelines, the operator's Prompt, the agent's Memory, or a projection. */
 type SourceOwnership = "shared" | "operator-owned" | "agent-owned" | "derived";
 
-/** A prompt source's text as evidence, a slice at a time: the cursor of the next slice, and whether text was left out. */
+/** A Prompt source's text as evidence, a slice at a time: the cursor of the next slice, and whether text was left out. */
 type SlicedEvidence = { content: string; next_cursor?: string; truncated?: true };
 
-/** A prompt source as studio_get_agent_context reads it: whose it is and whether the coach may propose an edit. */
+/** A Prompt source as studio_get_agent_context reads it: whose it is and whether the coach may propose an edit. */
 type PromptSource = { ownership: SourceOwnership; editable: boolean };
 
 /** One section of the effective prompt: whose it is, and the version and hash of a section that has them. */
 type PromptSectionHeader = PromptSource & { section: string; version?: number; content_hash?: string };
 
-/** One agent's prompt sources as studio_get_agent_context reads them, each section only when it was asked for. */
+/** One agent's Prompt sources as studio_get_agent_context reads them, each section only when it was asked for. */
 type AgentContext = {
   agent_id: string;
   name: string;
   focus: string;
-  task?: PromptSource & SlicedEvidence & { display_path: string; version: number; content_hash: string; has_embeds: boolean };
+  prompt?: PromptSource & SlicedEvidence & { display_path: string; version: number; content_hash: string; has_embeds: boolean };
   memory?: PromptSource & SlicedEvidence & { version: number; content_hash: string };
   state?: PromptSource & SlicedEvidence & { projected_at: string };
   config?: AgentConfig;
   effective_prompt?: PromptSource &
-    SlicedEvidence & { hash: string; task_hash: string; memory_hash: string; projected_at: string; embed_warning?: string };
+    SlicedEvidence & { hash: string; prompt_hash: string; memory_hash: string; projected_at: string; embed_warning?: string };
   effective_prompt_headers?: PromptSectionHeader[];
 };
 
 export const studioGetAgentContext: StudioTool = studioTool({
   name: "studio_get_agent_context",
   description:
-    "Inspect current prompt sources for one source-guild agent. The first 500 words of each standing task are already in the Studio system prompt. Use this tool for the remainder of a truncated task, the full task, memory, state, config, or effective_prompt (a projection of the opening system message the next run would receive, with task embeds inlined). Pass agent_id or name.",
+    "Inspect current prompt sources for one source-guild agent. The first 500 words of each Prompt are already in the Studio system prompt. Use this tool for the remainder of a truncated Prompt, the full Prompt, memory, state, config, or effective_prompt (a projection of the opening system message the next run would receive, with the Prompt's embeds inlined). Pass agent_id or name.",
   parameters: GetAgentContextArguments,
   async run(deps, call, input: GetAgentContextArguments) {
     const agent = await resolveHandle(deps, call, input.agent_id);
     const want = new Set<ContextSection>(input.sections ?? STUDIO_DEFAULT_CONTEXT_SECTIONS);
     const cursor = input.cursor;
-    const task = await agentPromptShownTo(deps.artifacts, studioActor(call), agent);
-    const memory = task.memory;
+    const prompt = await agentPromptShownTo(deps.artifacts, studioActor(call), agent);
+    const memory = prompt.memory;
     // state and effective_prompt read the same projection; take it once.
     let statePreview: ReturnType<typeof previewStateShownTo> | null = null;
     const currentState = () => (statePreview ??= previewStateShownTo(deps.preview, studioActor(call), agent));
@@ -116,22 +116,22 @@ export const studioGetAgentContext: StudioTool = studioTool({
       name: agent.name,
       focus: agent.focus,
     };
-    if (want.has("task")) {
-      const sliced = sliceStudioBytes(task.text, cursor);
-      result.task = {
-        display_path: task.displayPath,
-        version: task.version,
-        content_hash: task.hash,
-        has_embeds: task.hasEmbeds,
+    if (want.has("prompt")) {
+      const sliced = sliceStudioBytes(prompt.text, cursor);
+      result.prompt = {
+        display_path: prompt.displayPath,
+        version: prompt.version,
+        content_hash: prompt.hash,
+        has_embeds: prompt.hasEmbeds,
         ownership: "operator-owned",
         editable: true,
-        content: wrapEvidence({ source: "task", coordinates: { version: task.version }, body: sliced.text }),
+        content: wrapEvidence({ source: "prompt", coordinates: { version: prompt.version }, body: sliced.text }),
         ...(sliced.next_cursor ? { next_cursor: sliced.next_cursor } : {}),
         ...(sliced.truncated ? { truncated: true } : {}),
       };
     }
     if (want.has("memory") && memory) {
-      const sliced = sliceStudioBytes(memory.content_text ?? "", want.has("task") ? undefined : cursor);
+      const sliced = sliceStudioBytes(memory.content_text ?? "", want.has("prompt") ? undefined : cursor);
       result.memory = {
         version: memory.version,
         content_hash: memory.content_hash,
@@ -144,7 +144,7 @@ export const studioGetAgentContext: StudioTool = studioTool({
     }
     if (want.has("state")) {
       const preview = await currentState();
-      const sliced = sliceStudioBytes(JSON.stringify(preview.state, null, 2), want.has("task") || want.has("memory") ? undefined : cursor);
+      const sliced = sliceStudioBytes(JSON.stringify(preview.state, null, 2), want.has("prompt") || want.has("memory") ? undefined : cursor);
       result.state = {
         ownership: "derived",
         editable: false,
@@ -163,7 +163,7 @@ export const studioGetAgentContext: StudioTool = studioTool({
         agentName: agent.name,
         agentId: agent.id,
       });
-      const effectivePrompt = task.expanded.ok ? task.expanded.text : task.text;
+      const effectivePrompt = prompt.expanded.ok ? prompt.expanded.text : prompt.text;
       const preview = await currentState();
       const tools = await projectOfferedToolSchemas(deps.preview, agent);
       const memoryEnabled = agent.config.memory;
@@ -171,7 +171,7 @@ export const studioGetAgentContext: StudioTool = studioTool({
         standing,
         effectivePrompt,
         preview.state,
-        task.memoryText,
+        prompt.memoryText,
         {
           memory: memoryEnabled,
           memoryWrite: memoryEnabled && schemasOffer(tools.schemas, "memory_write"),
@@ -183,10 +183,10 @@ export const studioGetAgentContext: StudioTool = studioTool({
         ownership: "derived",
         editable: false,
         hash: promptHash(composed),
-        task_hash: await nextRunPromptHash(deps.artifacts, agent),
-        memory_hash: promptHash(task.memoryText),
+        prompt_hash: await nextRunPromptHash(deps.artifacts, agent),
+        memory_hash: promptHash(prompt.memoryText),
         projected_at: preview.projected_at,
-        ...(task.expanded.ok ? {} : { embed_warning: task.expanded.error }),
+        ...(prompt.expanded.ok ? {} : { embed_warning: prompt.expanded.error }),
         content: wrapEvidence({ source: "effective_prompt", coordinates: { agent_id: agent.id }, body: sliced.text }),
         ...(sliced.next_cursor ? { next_cursor: sliced.next_cursor } : {}),
         ...(sliced.truncated ? { truncated: true } : {}),
@@ -195,7 +195,7 @@ export const studioGetAgentContext: StudioTool = studioTool({
     if (want.has("effective_prompt_headers")) {
       result.effective_prompt_headers = [
         { section: "guidelines", ownership: "shared", editable: false },
-        { section: "task", ownership: "operator-owned", editable: true, version: task.version, content_hash: task.hash },
+        { section: "prompt", ownership: "operator-owned", editable: true, version: prompt.version, content_hash: prompt.hash },
         { section: "state", ownership: "derived", editable: false },
         { section: "memory", ownership: "agent-owned", editable: true, ...(memory ? { version: memory.version } : {}) },
       ];

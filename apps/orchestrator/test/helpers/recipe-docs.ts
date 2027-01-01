@@ -29,11 +29,11 @@ function role(partial: Partial<RecipeRole> & Pick<RecipeRole, "role">): RecipeRo
       record_add: true,
     },
     config: { ...CONFIG, ...(partial.config ?? {}) },
-    task: {
+    prompt: {
       body: "",
       embeds: [],
       author: operatorAuthor(),
-      ...(partial.task ?? {}),
+      ...(partial.prompt ?? {}),
     },
     browser: {
       required: Boolean(partial.browser?.required || partial.config?.browser),
@@ -104,7 +104,7 @@ export function linkedInNotionRecipe(author = operatorAuthor()): RecipeDocument 
       name_suggestion: "li-watcher",
       focus: "Poll LinkedIn for matching posts",
       config: { ...CONFIG, browser: true },
-      task: {
+      prompt: {
         body: "Open LinkedIn. For each new matching post, add it to crm-queue with status new and skip post ids already in seen-posts. Hand the rest to @{writer}.",
         embeds: [],
         author,
@@ -128,7 +128,7 @@ export function linkedInNotionRecipe(author = operatorAuthor()): RecipeDocument 
       role: "writer",
       name_suggestion: "notion-writer",
       focus: "Write interactors into the Notion CRM",
-      task: {
+      prompt: {
         body: "List crm-queue where status is new. Upsert each person into the Notion CRM, then update the record to written. @{watcher} is the producer.",
         embeds: [],
         author,
@@ -270,19 +270,19 @@ export function cryptoThreeRoleRecipe(): RecipeDocument {
       role: "researcher",
       name_suggestion: "crypto-researcher",
       focus: "Collect market notes",
-      task: { body: "Research and write notes for @{ta}.", embeds: [], author: operatorAuthor() },
+      prompt: { body: "Research and write notes for @{ta}.", embeds: [], author: operatorAuthor() },
     }),
     role({
       role: "ta",
       name_suggestion: "crypto-ta",
       focus: "Technical analysis",
-      task: { body: "Read research and post a tagged brief for @{fund}.", embeds: [], author: operatorAuthor() },
+      prompt: { body: "Read research and post a tagged brief for @{fund}.", embeds: [], author: operatorAuthor() },
     }),
     role({
       role: "fund",
       name_suggestion: "crypto-fund",
       focus: "Decide",
-      task: { body: "Read @{ta} briefs and decide.", embeds: [], author: operatorAuthor() },
+      prompt: { body: "Read @{ta} briefs and decide.", embeds: [], author: operatorAuthor() },
     }),
   ];
   recipe.design = {
@@ -352,13 +352,13 @@ export function fixtureDeskRecipe(author = operatorAuthor()): RecipeDocument {
   });
   recipe.guild.name_suggestion = "fixture-desk";
   recipe.guild.about = "Read mail and write matched rows into CRM.";
-  recipe.guild.objective = "Drain mail into CRM without duplicating seen ids.";
+  recipe.guild.description = "Drain mail into CRM without duplicating seen ids.";
   recipe.roles = [
     role({
       role: "reader",
       name_suggestion: "desk-reader",
       focus: "Read new mail threads",
-      task: {
+      prompt: {
         body: "Call mail_ping. For each new thread, add it to inbox-queue with status queued and skip thread ids already in seen-ids. Hand the rest to @{writer}.",
         embeds: [],
         author,
@@ -377,7 +377,7 @@ export function fixtureDeskRecipe(author = operatorAuthor()): RecipeDocument {
       role: "writer",
       name_suggestion: "desk-writer",
       focus: "Upsert CRM rows",
-      task: {
+      prompt: {
         body: "List inbox-queue where status is queued. Call crm_ping and upsert each queued person, then update the record to written. @{reader} is the producer.",
         embeds: [],
         author,
@@ -501,21 +501,21 @@ export function fixtureHuskDeskRecipe(author = operatorAuthor()): RecipeDocument
   });
   recipe.guild.name_suggestion = "fixture-husk-desk";
   recipe.guild.about = "Match mail to CRM.";
-  recipe.guild.objective = "Every 15 minutes, read mail and upsert a row in crm.";
+  recipe.guild.description = "Every 15 minutes, read mail and upsert a row in crm.";
   recipe.roles = [
     role({
       role: "reader",
       name_suggestion: "husk-reader",
       focus: "Read mail threads",
       native_tools: {},
-      task: { body: "", embeds: [], author },
+      prompt: { body: "", embeds: [], author },
     }),
     role({
       role: "writer",
       name_suggestion: "husk-writer",
       focus: "Write CRM rows",
       native_tools: {},
-      task: { body: "", embeds: [], author },
+      prompt: { body: "", embeds: [], author },
     }),
   ];
   recipe.collections = [
@@ -545,14 +545,14 @@ export function huskLeadMatcherRecipe(author = operatorAuthor()): RecipeDocument
   });
   recipe.guild.name_suggestion = "guilds-lead-matcher";
   recipe.guild.about = "Match Cigale stories to Notion leads";
-  recipe.guild.objective = "Every 15 minutes, match Cigale stories to Notion leads and alert me.";
+  recipe.guild.description = "Every 15 minutes, match Cigale stories to Notion leads and alert me.";
   recipe.roles = [
     role({
       role: "story-lead-matcher",
       name_suggestion: "story-lead-matcher",
       focus: "Match Cigale stories to Notion leads and alert me",
       native_tools: {},
-      task: { body: "", embeds: [], author },
+      prompt: { body: "", embeds: [], author },
     }),
   ];
   return recipe;

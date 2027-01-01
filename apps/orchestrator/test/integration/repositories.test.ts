@@ -108,11 +108,11 @@ describe("repositories", { concurrency: 1 }, () => {
       name: "operator",
     });
 
-    await writeAgentPrompt(db, actor, "a_scripts", { content: "Updated task" });
+    await writeAgentPrompt(db, actor, "a_scripts", { content: "Updated prompt" });
     const promptChanges = await changesAt(
       database.pool,
       "org_home",
-      "org/org_home/agents/a_scripts/task.md",
+      "org/org_home/agents/a_scripts/prompt.md",
     );
     assert.equal(promptChanges[0]?.operation, "update");
     assert.equal((promptChanges[0]?.actor as Record<string, unknown>).id, "user_operator");
@@ -149,7 +149,7 @@ describe("repositories", { concurrency: 1 }, () => {
         instanceId: primaryInstanceId("a_usage"),
         configSnapshot: runSnapshot(),
         systemContent: "sys",
-        promptContent: "task",
+        promptContent: "prompt",
         userContent: null,
         systemPromptHash: "s",
         agentPromptHash: "t",
@@ -247,7 +247,7 @@ describe("repositories", { concurrency: 1 }, () => {
         instanceId: primaryInstanceId("a_browse"),
         configSnapshot: runSnapshot(),
         systemContent: "sys",
-        promptContent: "task",
+        promptContent: "prompt",
         userContent: null,
         systemPromptHash: "s",
         agentPromptHash: "t",
@@ -330,7 +330,7 @@ describe("repositories", { concurrency: 1 }, () => {
           instanceId: primaryInstanceId("a_browse_tool"),
           configSnapshot: runSnapshot(),
           systemContent: "sys",
-          promptContent: "task",
+          promptContent: "prompt",
           userContent: null,
           systemPromptHash: "s",
           agentPromptHash: "t",

@@ -13,7 +13,7 @@ export type Choice = {
   meta: string;
   note?: EmbeddableNote;
   collection?: Collection;
-  /** How the Task's agent reaches the note, when the picker lists the agent's sections. */
+  /** How the Prompt's agent reaches the note, when the picker lists the agent's sections. */
   mode?: AgentAccessMode;
 };
 
@@ -30,18 +30,18 @@ type ChoiceGroup = { label: string; empty?: string; choices: Choice[] };
  */
 export type ChoiceGroups = { layout: EmbeddableNotes["kind"]; groups: ChoiceGroup[] };
 
-/** What the picker lists: the notes the Task or note can embed, and the organisation's tables. */
+/** What the picker lists: the notes the Prompt or note can embed, and the organisation's tables. */
 type ChoiceSources = {
   notes: EmbeddableNotes | undefined;
   collections: readonly Collection[] | undefined;
   orgId: string;
 };
 
-/** Why a note the Task's agent does not reach cannot be inserted, as its greyed row says. */
+/** Why a note the Prompt's agent does not reach cannot be inserted, as its greyed row says. */
 export const unreachedChoiceReason =
   "No row reaches this agent: give it access from the note's access list to insert it.";
 
-/** Whether a choice can be inserted: every one but a note the Task's agent does not reach. */
+/** Whether a choice can be inserted: every one but a note the Prompt's agent does not reach. */
 export function isInsertable(choice: Choice): boolean {
   return choice.mode !== "none";
 }

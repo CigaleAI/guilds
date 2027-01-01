@@ -116,7 +116,7 @@ export const EditCollectionArguments = Type.Object({
   name: Type.Optional(
     Type.String({
       description:
-        "create: ^[a-z][a-z0-9_-]{0,62}$, unique in the organisation. edit: the new name; Tasks, notes, and routines that name the old one must change too.",
+        "create: ^[a-z][a-z0-9_-]{0,62}$, unique in the organisation. edit: the new name; Prompts, notes, and routines that name the old one must change too.",
     }),
   ),
   purpose: Type.Optional(
@@ -187,7 +187,7 @@ export const EditRoutineArguments = Type.Object({
   ),
   instruction: Type.Optional(
     Type.String({
-      description: "Markdown the agent receives on each wake-up, at most 6000 characters: what this wake-up is for, not the agent's whole Task.",
+      description: "Markdown the agent receives on each wake-up, at most 6000 characters: what this wake-up is for, not the agent's whole Prompt.",
     }),
   ),
   paused: Type.Optional(

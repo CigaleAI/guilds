@@ -50,7 +50,7 @@ type PlanViewProps = {
   findings?: readonly RecipeFinding[] | undefined;
   catalog?: readonly CatalogEntry[] | undefined;
   access?: PlanAccessEditing | undefined;
-  /** Saves an agent's Task as the operator wrote it; omit to show Tasks read-only. */
+  /** Saves an agent's Prompt as the operator wrote it; omit to show Prompts read-only. */
   onEditPrompt?: ((role: string, text: string) => Promise<unknown>) | undefined;
   /** More to show inside an agent's card, such as the name apply gives it. */
   agentExtras?: ((agent: PlanAgent) => ReactNode) | undefined;
@@ -80,7 +80,7 @@ const sectionIcon: Record<PlanSectionId, LucideIcon> = {
 };
 
 /**
- * Everything a recipe creates and needs: the guild, its agents with their Tasks, routines,
+ * Everything a recipe creates and needs: the guild, its agents with their Prompts, routines,
  * scripts and operator steps, the connectors, secrets and systems they reach, the collections and
  * notes apply writes, how work passes between agents, and what to set up outside the platform.
  */

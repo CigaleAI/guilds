@@ -96,7 +96,7 @@ test("studio's State lists the guild's items with who changed and read each one"
     for (const [agentId, name, guildId] of agents) {
       await addAgent(
         { db, notes, artifacts },
-        { agent: { agentId, guildId, name, config: CONFIG, focus: "Work" }, task: "Work", placement: {} },
+        { agent: { agentId, guildId, name, config: CONFIG, focus: "Work" }, prompt: "Work", placement: {} },
         systemActor("org_home", { guildId, agentId }),
         now,
       );
@@ -124,14 +124,14 @@ test("studio's State lists the guild's items with who changed and read each one"
           instanceId: primaryInstanceId(agentId),
           configSnapshot: runSnapshot(CONFIG),
           systemContent: "system",
-          promptContent: "task",
+          promptContent: "prompt",
           projected: steps(calls),
           systemPromptHash: "s",
           agentPromptHash: "t",
           memoryPromptHash: "m",
           scheduleId: null,
           runMetadata: {
-            task_source: { version: 1, hash: "h", display_path: "task.md", has_embeds: embedded.embeds.length > 0, ...embedded },
+            prompt_source: { version: 1, hash: "h", display_path: "prompt.md", has_embeds: embedded.embeds.length > 0, ...embedded },
           },
         },
         now,
@@ -158,7 +158,7 @@ test("studio's State lists the guild's items with who changed and read each one"
       guildId: "guild_st",
     });
     await scripts.create(operator, "a_writer", "tally", "Counts", "print(1)", { type: "object", properties: {} });
-    // A run records the tables its Task embeds, directly or through a note it inlines.
+    // A run records the tables its Prompt embeds, directly or through a note it inlines.
     const { row: viaNote } = await writeNote(artifacts, operator, {
       key: "leads-note.md",
       content: `![[${leads.display_path}]]\n`,
@@ -169,7 +169,7 @@ test("studio's State lists the guild's items with who changed and read each one"
       [leads.display_path],
     );
 
-    // Runs: the scout's Task embeds the rules and the leads table, and it reads both by tool;
+    // Runs: the scout's Prompt embeds the rules and the leads table, and it reads both by tool;
     // the writer runs its script both ways; each change comes from a run's tool call.
     await run("r_scout", "a_scout", [
       { id: "c1", name: "note_get", args: { path: rulesPath } },
@@ -253,7 +253,7 @@ test("studio's State lists the guild's items with who changed and read each one"
     assert.match(String(exported.headers["content-disposition"]), /^attachment; filename="state-guild prompts\.md"/);
     assert.ok(exported.body.startsWith("# state-guild\n"));
     assert.ok(exported.body.includes("### scout\n"));
-    assert.ok(exported.body.includes("#### Task (version 1)\n\n```markdown\nWork\n```\n"));
+    assert.ok(exported.body.includes("#### Prompt (version 1)\n\n```markdown\nWork\n```\n"));
     assert.ok(exported.body.includes("##### Script: tally\n\nCounts\n"));
     assert.ok(exported.body.includes(`\`${rulesPath}\` · version 2\n\n\`\`\`markdown\nCite every source.\n\`\`\`\n`));
     assert.ok(exported.body.includes(`\`${leads.display_path}\` · guild state-guild · 0 records\n\nprospects\n`));

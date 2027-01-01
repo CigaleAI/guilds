@@ -17,14 +17,14 @@ export default meta;
 type Story = StoryObj<typeof PromptSections>;
 
 const sections = {
-  guidelines: `You are one agent in a guild. Task, State and Memory below are sections of this opening system message.
+  guidelines: `You are one agent in a guild. Prompt, State and Memory below are sections of this opening system message.
 
 State already carries utc_now and utc_date; never invent a date. Each tool result ends with remaining_tool_calls: N. At 8 or fewer, stop exploring, write findings and finish with text.
 
 Give each datum one canonical home: Memory for private continuity, notes for shared knowledge, collections for records.
 
 You are managooor. Your id is a_01j9x4p2.`,
-  task: `The operator's standing purpose for you. Follow it. You do not rewrite this section; it is not yours to edit with memory_write.
+  agent_prompt: `The operator's standing purpose for you. Follow it. You do not rewrite this section; it is not yours to edit with memory_write.
 
 You run the degen fund. Moon or rekt, it's on you.
 Never size a trade without verified wallet balances.

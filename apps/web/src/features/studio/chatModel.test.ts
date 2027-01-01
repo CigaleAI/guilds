@@ -162,13 +162,13 @@ test("the apply button names what a create or delete makes", () => {
   assert.equal(applyLabel({ kind: "routine", action: "edit" }), "Apply edit");
 });
 
-test("a Task draft is read from its tool result and answered in the coach's words", () => {
+test("a Prompt draft is read from its tool result and answered in the coach's words", () => {
   const draft = widgetOf(
     message(6, {
       role: "tool",
       tool_call_id: "c1",
       content: JSON.stringify({
-        widget: "studio_task_draft",
+        widget: "studio_prompt_draft",
         agent: { id: "a_1", name: "wallet" },
         draft_id: "std_1",
         rationale: "No stop rule.",
@@ -181,6 +181,22 @@ test("a Task draft is read from its tool result and answered in the coach's word
     draft_id: "std_1",
     rationale: "No stop rule.",
   });
+  assert.deepEqual(
+    widgetOf(
+      message(6, {
+        role: "tool",
+        tool_call_id: "c1",
+        content: JSON.stringify({
+          widget: "studio_task_draft",
+          agent: { id: "a_1", name: "wallet" },
+          draft_id: "std_1",
+          rationale: "No stop rule.",
+        }),
+      }),
+    ),
+    draft,
+    "a stored message names the draft's widget either way",
+  );
   assert.ok(draft?.kind === "draft");
   assert.deepEqual(draftDecision(draft, "published"), {
     accepted: true,
@@ -199,7 +215,7 @@ test("a Task draft is read from its tool result and answered in the coach's word
       message(7, {
         role: "tool",
         tool_call_id: "c1",
-        content: JSON.stringify({ widget: "studio_task_draft", agent: { id: "a_1" } }),
+        content: JSON.stringify({ widget: "studio_prompt_draft", agent: { id: "a_1" } }),
       }),
     ),
     null,
@@ -210,7 +226,7 @@ test("a Task draft is read from its tool result and answered in the coach's word
         role: "tool",
         tool_call_id: "c1",
         content: JSON.stringify({
-          widget: "studio_task_draft",
+          widget: "studio_prompt_draft",
           agent: { id: "a_1" },
           draft_id: "d",
         }),

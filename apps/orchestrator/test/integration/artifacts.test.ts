@@ -83,7 +83,7 @@ async function seedAgent(agentId: string, guildId: string, name: string, tag: st
   const notes = new NotesStore(tempDir(`guilds-${tag}-notes-`), templatesRoot());
   await addAgent(
     { db, notes, artifacts: store },
-    { agent: { agentId, guildId, name, config: CONFIG }, task: "", placement: {} },
+    { agent: { agentId, guildId, name, config: CONFIG }, prompt: "", placement: {} },
     systemActor("org_home", { guildId, agentId }),
     now,
   );
@@ -1066,7 +1066,7 @@ describe("artifact store", { concurrency: 1 }, () => {
         await changesAt(
           database.pool,
           "org_home",
-          "org/org_home/agents/a_provenance/task.md",
+          "org/org_home/agents/a_provenance/prompt.md",
         )
       )[0]?.operation,
       "create",
@@ -1089,10 +1089,10 @@ describe("artifact store", { concurrency: 1 }, () => {
         kind: "direct",
         configSnapshot: runSnapshot(CONFIG),
         systemContent: "system",
-        promptContent: "task",
+        promptContent: "prompt",
         opening: [],
         systemPromptHash: "system-hash",
-        agentPromptHash: "task-hash",
+        agentPromptHash: "prompt-hash",
         memoryPromptHash: "memory-hash",
       },
       now,
@@ -1427,7 +1427,7 @@ describe("artifact store", { concurrency: 1 }, () => {
     await insertGuild(db, { guildId: "guild_rev_other", name: "elsewhere", orgId: "org_rev_other", about: "" }, now);
     await addAgent(
       { db, notes: new NotesStore(tempDir("guilds-art-rev-other-notes-"), templatesRoot()), artifacts: store },
-      { agent: { agentId: "a_rev_other", guildId: "guild_rev_other", name: "keeper", config: CONFIG }, task: "", placement: {} },
+      { agent: { agentId: "a_rev_other", guildId: "guild_rev_other", name: "keeper", config: CONFIG }, prompt: "", placement: {} },
       systemActor("org_rev_other", { guildId: "guild_rev_other", agentId: "a_rev_other" }),
       now,
     );
@@ -1508,59 +1508,59 @@ describe("artifact store", { concurrency: 1 }, () => {
     assert.ok(compareColumnTimestamps(String(revisions[0]?.replaced_at), String(revisions[1]?.replaced_at)) > 0);
   });
 
-  test("task writes archive previous versions for restore", async () => {
+  test("prompt writes archive previous versions for restore", async () => {
     const now = new Date();
     await insertGuild(db,
-      { guildId: "guild_taskver", name: "taskver", orgId: "org_home", about: "" },
+      { guildId: "guild_promptver", name: "promptver", orgId: "org_home", about: "" },
       now,
     );
-    const notes = new NotesStore(tempDir("guilds-art-notes-taskver-"), templatesRoot());
+    const notes = new NotesStore(tempDir("guilds-art-notes-promptver-"), templatesRoot());
     await addAgent(
       { db, notes, artifacts: store },
-      { agent: { agentId: "a_taskver", guildId: "guild_taskver", name: "taskver", config: CONFIG, focus: "seeded purpose" }, task: "seeded purpose", placement: {} },
-      systemActor("org_home", { guildId: "guild_taskver", agentId: "a_taskver" }),
+      { agent: { agentId: "a_promptver", guildId: "guild_promptver", name: "promptver", config: CONFIG, focus: "seeded purpose" }, prompt: "seeded purpose", placement: {} },
+      systemActor("org_home", { guildId: "guild_promptver", agentId: "a_promptver" }),
       now,
     );
     const operator = operatorActor({
       orgId: "org_home",
       actorId: "user_operator",
       actorName: "operator",
-      guildId: "guild_taskver",
-      agentId: "a_taskver",
+      guildId: "guild_promptver",
+      agentId: "a_promptver",
     });
-    const listedStart = await listAgentNotes(store, operator, { agentId: "a_taskver", guildId: "guild_taskver" });
-    assert.equal([...listedStart.own, ...listedStart.shared].find((item) => item.path === "task.md"), undefined);
-    const seeded = await getAgentPrompt(db, "org_home", "a_taskver");
+    const listedStart = await listAgentNotes(store, operator, { agentId: "a_promptver", guildId: "guild_promptver" });
+    assert.equal([...listedStart.own, ...listedStart.shared].find((item) => item.path === "prompt.md"), undefined);
+    const seeded = await getAgentPrompt(db, "org_home", "a_promptver");
     assert.equal(seeded?.version, 1);
 
-    const first = await writeAgentPrompt(db, operator, "a_taskver", { content: "first purpose\n" });
+    const first = await writeAgentPrompt(db, operator, "a_promptver", { content: "first purpose\n" });
     assert.equal(first.version, 2);
-    const second = await writeAgentPrompt(db, operator, "a_taskver", { content: "second purpose\n" });
+    const second = await writeAgentPrompt(db, operator, "a_promptver", { content: "second purpose\n" });
     assert.equal(second.version, 3);
-    const unchanged = await writeAgentPrompt(db, operator, "a_taskver", { content: "second purpose\n" });
+    const unchanged = await writeAgentPrompt(db, operator, "a_promptver", { content: "second purpose\n" });
     assert.equal(unchanged.version, 3);
 
-    const revisions = await listAgentPromptRevisions(db, "org_home", "a_taskver");
+    const revisions = await listAgentPromptRevisions(db, "org_home", "a_promptver");
     assert.equal(revisions.length, 2);
     assert.equal(revisions[0]?.version, 2);
     assert.equal(revisions[0]?.content, "first purpose\n");
     assert.equal(revisions[1]?.version, 1);
     assert.equal(revisions[1]?.content, "seeded purpose\n");
 
-    const restored = await writeAgentPrompt(db, operator, "a_taskver", { content: revisions[0].content });
+    const restored = await writeAgentPrompt(db, operator, "a_promptver", { content: revisions[0].content });
     assert.equal(restored.version, 4);
     assert.equal(restored.content_text, "first purpose\n");
-    const afterRestore = await listAgentPromptRevisions(db, "org_home", "a_taskver");
+    const afterRestore = await listAgentPromptRevisions(db, "org_home", "a_promptver");
     assert.equal(afterRestore.length, 3);
     assert.equal(afterRestore[0]?.version, 3);
     assert.equal(afterRestore[0]?.content, "second purpose\n");
 
     await assert.rejects(
       () =>
-        writeAgentPrompt(db, operator, "a_taskver", { content: "stale editor\n", expectedVersion: 3 }),
+        writeAgentPrompt(db, operator, "a_promptver", { content: "stale editor\n", expectedVersion: 3 }),
       (error: unknown) => error instanceof Error && error.message === "version conflict",
     );
-    const cas = await writeAgentPrompt(db, operator, "a_taskver", { content: "cas purpose\n", expectedVersion: 4 });
+    const cas = await writeAgentPrompt(db, operator, "a_promptver", { content: "cas purpose\n", expectedVersion: 4 });
     assert.equal(cas.version, 5);
   });
 });

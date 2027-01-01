@@ -26,13 +26,13 @@ import {
 import { promptSectionsOf } from "../../agent/chat/runContext";
 import { useStudio } from "../StudioContext";
 
-/** A draft still waiting on the operator: proposed, or written over a Task that changed since. */
+/** A draft still waiting on the operator: proposed, or written over a Prompt that changed since. */
 export const openDraft = (draft: Pick<StudioDraft, "status">) =>
   draft.status === "draft" || draft.status === "conflicted";
 
 type PromptTabProps = { agent: StudioAgent };
 
-/** The agent's live Task, and the whole prompt a run receives. */
+/** The agent's live Prompt, and the whole prompt a run receives. */
 export function PromptTab({ agent }: PromptTabProps) {
   const { session, go } = useStudio();
   const inspector = useStudioInspector(session.id, agent.id);
@@ -56,14 +56,14 @@ export function PromptTab({ agent }: PromptTabProps) {
           What it runs on is already fixed; changes apply to its next run.
         </Banner>
       ) : null}
-      {data.task.embed_warning ? (
+      {data.prompt.embed_warning ? (
         <Banner tone="error" title="Runs can't start: the embeds can't be inlined">
-          {data.task.embed_warning}
+          {data.prompt.embed_warning}
         </Banner>
       ) : null}
       <section className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="type-label text-muted">Task · v{data.task.version ?? 0}</h2>
+          <h2 className="type-label text-muted">Prompt · v{data.prompt.version ?? 0}</h2>
           <Button asChild variant="ghost" size="sm" className="ml-auto">
             <Link
               to="/guilds/$guildId/agents/$agentId/prompt"
@@ -75,17 +75,17 @@ export function PromptTab({ agent }: PromptTabProps) {
           </Button>
         </div>
         <div className="rounded-lg bg-surface px-4 py-3">
-          {data.task.content.trim() ? (
+          {data.prompt.content.trim() ? (
             <Markdown
               density="compact"
               onOpenEmbed={(path) =>
                 go({ section: "state", agent: agent.id, tab: "list", item: path })
               }
             >
-              {data.task.content}
+              {data.prompt.content}
             </Markdown>
           ) : (
-            <p className="text-sm text-muted">Empty Task.</p>
+            <p className="text-sm text-muted">Empty Prompt.</p>
           )}
         </div>
       </section>
@@ -93,7 +93,7 @@ export function PromptTab({ agent }: PromptTabProps) {
         <h2 className="type-label text-muted">What a run gets</h2>
         {latest ? (
           <p className="text-xs text-muted">
-            Its latest run {latest.task_match ? "used this Task" : "used an older Task"}
+            Its latest run {latest.prompt_match ? "used this Prompt" : "used an older Prompt"}
             {latest.memory_match ? " and this memory" : " and older memory"}.
           </p>
         ) : null}
@@ -105,7 +105,7 @@ export function PromptTab({ agent }: PromptTabProps) {
 
 type DraftTabProps = { agent: StudioAgent; drafts: StudioDraft[] };
 
-/** The Task change the coach proposed for the agent, to publish, edit or discard. */
+/** The Prompt change the coach proposed for the agent, to publish, edit or discard. */
 export function DraftTab({ agent, drafts }: DraftTabProps) {
   const { session } = useStudio();
   const inspector = useStudioInspector(session.id, agent.id);
@@ -136,13 +136,13 @@ type DraftConfirmDialogProps = {
   action: ConfirmedDraftAction | null;
   /** The agent the draft is for. */
   name: string;
-  /** Whether the agent is running now, so a published Task reaches it on its next run. */
+  /** Whether the agent is running now, so a published Prompt reaches it on its next run. */
   generating: boolean;
   onClose: () => void;
   onConfirm: (action: ConfirmedDraftAction) => Promise<void>;
 };
 
-/** Asks before a draft is published as the agent's live Task, or discarded. */
+/** Asks before a draft is published as the agent's live Prompt, or discarded. */
 function DraftConfirmDialog({
   action,
   name,
@@ -155,11 +155,11 @@ function DraftConfirmDialog({
       open={action !== null}
       onOpenChange={(open) => !open && onClose()}
       {...(action === "discard" ? { kind: "destructive" as const } : {})}
-      title={action === "publish" ? `Publish this Task for ${name}?` : "Discard this draft?"}
+      title={action === "publish" ? `Publish this Prompt for ${name}?` : "Discard this draft?"}
       description={
         action === "publish"
-          ? `It becomes ${name}'s live Task as a new version; the current one stays in its versions.${generating ? ` ${name} is running now and picks it up on its next run.` : ""}`
-          : "The proposal is dropped; the live Task stays as it is."
+          ? `It becomes ${name}'s live Prompt as a new version; the current one stays in its versions.${generating ? ` ${name} is running now and picks it up on its next run.` : ""}`
+          : "The proposal is dropped; the live Prompt stays as it is."
       }
       confirmLabel={action === "publish" ? "Publish" : "Discard"}
       onConfirm={() => (action ? onConfirm(action) : undefined)}
@@ -189,7 +189,7 @@ function DraftReview({ session, draft, generating }: DraftReviewProps) {
           kind: "success",
           title:
             action === "publish"
-              ? `Published ${name}'s Task`
+              ? `Published ${name}'s Prompt`
               : action === "discard"
                 ? "Draft discarded"
                 : "Draft revised",
@@ -212,7 +212,7 @@ function DraftReview({ session, draft, generating }: DraftReviewProps) {
           }
           font="sans"
         >
-          {draft.status === "conflicted" ? "the live Task changed" : draft.status}
+          {draft.status === "conflicted" ? "the live Prompt changed" : draft.status}
         </Tag>
         {draft.large_deletion ? (
           <Tag tone="ochre" font="sans">
@@ -223,7 +223,7 @@ function DraftReview({ session, draft, generating }: DraftReviewProps) {
       {draft.rationale ? <p className="text-sm text-fg-2">{draft.rationale}</p> : null}
       <DiffView
         lines={diffLines(draft.base_content, draft.proposed_content)}
-        title={`task · v${draft.base_version} → draft`}
+        title={`prompt · v${draft.base_version} → draft`}
         defaultLayout="split"
       />
       {reviewable ? (
@@ -261,7 +261,7 @@ function DraftReview({ session, draft, generating }: DraftReviewProps) {
             <TextAreaField
               tone="surface"
               font="mono"
-              aria-label="Proposed Task"
+              aria-label="Proposed Prompt"
               rows={18}
               value={text}
               onChange={(event) => setText(event.currentTarget.value)}

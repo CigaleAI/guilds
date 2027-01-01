@@ -69,7 +69,7 @@ export class StudioRunner {
       ...(deps.credentials ? { credentials: deps.credentials } : {}),
       ...(deps.policy ? { policy: deps.policy } : {}),
       onToolResult: async (sessionId, name, result, publish) => {
-        if (name === "studio_create_task_draft" && !("error" in result)) {
+        if (name === "studio_create_prompt_draft" && !("error" in result)) {
           await publish(sessionId, "draft.changed", result);
         }
       },

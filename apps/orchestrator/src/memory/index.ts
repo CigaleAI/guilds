@@ -18,7 +18,7 @@ export const MEMORY_ARCHIVE_KEEP = 50;
 export const MEMORY_INTRO = `
 ### Your Memory
 Memory is a private place for what your future runs should know and could not
-easily find again. Rewrite it with <tool>memory_write</tool>. The Task above is the
+easily find again. Rewrite it with <tool>memory_write</tool>. The Prompt above is the
 operator's standing purpose and stays as written.
 
 Most runs do not need to write. Before you finish, ask whether the next run
@@ -31,7 +31,7 @@ learned. Write only when it would. What earns a place:
 - where things live: a pointer to the note, record, or collection that holds
   the detail, never the detail itself
 
-Leave out a log of this run, anything the Task, State, notes, records, or
+Leave out a log of this run, anything the Prompt, State, notes, records, or
 history already hold, anything one tool call finds again, and secrets. A write
 replaces the whole file: keep what still holds, drop what is done or stale,
 and keep it short. There is no required format.
@@ -40,7 +40,7 @@ and keep it short. There is no required format.
 export const MEMORY_INTRO_READONLY = `
 ### Your Memory
 Memory is a private place for whatever your future runs should remember.
-The Task above is the operator's standing purpose and stays as written.
+The Prompt above is the operator's standing purpose and stays as written.
 
 There is no required format.
 `.trim();

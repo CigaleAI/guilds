@@ -15,7 +15,7 @@ import {
 } from "./parse-fields.js";
 import { builderAuthor, RECIPE_SETUP_MAX, RECIPE_PROMPT_MAX_BYTES, ROLE_RE, ROUTINE_KEY_RE } from "./schema.js";
 
-// A recipe's roles: each with its config, task, scripts, routines, native tools and browser login.
+// A recipe's roles: each with its config, Prompt, scripts, routines, native tools and browser login.
 
 const ROLE_KEYS = [
   "role",
@@ -25,7 +25,7 @@ const ROLE_KEYS = [
   "avatar_shape",
   "avatar_color",
   "config",
-  "task",
+  "prompt",
   "scripts",
   "schedules",
   "native_tools",
@@ -115,7 +115,7 @@ function parseSchedule(value: unknown, path: string): RecipeSchedule {
   };
 }
 
-function parsePrompt(value: unknown, path: string): RecipeRole["task"] {
+function parsePrompt(value: unknown, path: string): RecipeRole["prompt"] {
   const record = value === undefined ? {} : assertObject(value, path);
   assertKeys(record, ["body", "embeds", "author"], path);
   return {
@@ -162,7 +162,7 @@ export function parseRole(value: unknown, index: number): RecipeRole {
   const role = parseHandle(record.role, `${path}.role`);
   const wakeTriggers = parseWakeTriggers(record.wake_triggers, `${path}.wake_triggers`);
   const config = record.config === undefined ? {} : assertObject(record.config, `${path}.config`);
-  const task = parsePrompt(record.task, `${path}.task`);
+  const prompt = parsePrompt(record.prompt, `${path}.prompt`);
   const browser = parseBrowser(record.browser, config, `${path}.browser`);
   return {
     role,
@@ -172,7 +172,7 @@ export function parseRole(value: unknown, index: number): RecipeRole {
     avatar_shape: asString(record.avatar_shape, `${path}.avatar_shape`, "teardrop"),
     avatar_color: asString(record.avatar_color, `${path}.avatar_color`, "#7c5cff"),
     config,
-    task,
+    prompt,
     scripts: listOf(record.scripts).map((item, scriptIndex) => parseScript(item, `${path}.scripts[${scriptIndex}]`)),
     schedules: listOf(record.schedules).map((item, scheduleIndex) => parseSchedule(item, `${path}.schedules[${scheduleIndex}]`)),
     native_tools: parseBoolMap(record.native_tools, `${path}.native_tools`),

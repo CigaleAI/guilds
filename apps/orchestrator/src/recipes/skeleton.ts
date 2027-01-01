@@ -40,7 +40,7 @@ import { clippedInstruction, prepareRecipeForApply, roleBrowses, roleInstances, 
 import { recipeNotePath, rewriteRecipePathsToDisplayPaths, rewriteRolesToNames } from "./rewrite.js";
 import { undoApply } from "./undo.js";
 
-// The skeleton of an apply: the guild, its agents with their tasks, scripts, paused routines and
+// The skeleton of an apply: the guild, its agents with their Prompts, scripts, paused routines and
 // native tools, the recipe's notes and collections with their access, and the reused connections'
 // overlays. A failure removes what the skeleton created so far.
 
@@ -181,7 +181,7 @@ async function createGuild(skeleton: Skeleton, recipe: RecipeDocument): Promise<
     name: skeleton.guildName,
     orgId: org.id,
     about: recipe.guild.about,
-    description: recipe.guild.objective,
+    description: recipe.guild.description,
     agentMessageLimit: recipe.guild.group_agent_message_limit,
     creatorUserId: user.id,
   };
@@ -208,7 +208,7 @@ async function createAgent(skeleton: Skeleton, role: RecipeRole, recipe: RecipeD
     skeleton.apply,
     {
       agent,
-      task: withTrailingNewline(rewriteRolesToNames(rolePromptText(role, recipe), skeleton.names)),
+      prompt: withTrailingNewline(rewriteRolesToNames(rolePromptText(role, recipe), skeleton.names)),
       placement: {
         placedBy: skeleton.source.user.id,
         machineId: skeleton.machineId,
@@ -317,14 +317,14 @@ async function createRoutines(skeleton: Skeleton, role: RecipeRole, recipe: Reci
   }
 }
 
-/** Gives each role's agent its task with links resolved, its scripts, its paused routines and its native tools. */
+/** Gives each role's agent its Prompt with links resolved, its scripts, its paused routines and its native tools. */
 async function fillAgent(skeleton: Skeleton, role: RecipeRole, recipe: RecipeDocument): Promise<void> {
   const agentId = skeleton.roleToAgent.get(role.role);
   if (!agentId) return;
   const named = withTrailingNewline(rewriteRolesToNames(rolePromptText(role, recipe), skeleton.names));
-  const task = linkedText(skeleton, named, `${role.role} standing prompt`);
-  if (task.trim()) {
-    await writeAgentPrompt(skeleton.apply.db, agentOperator(skeleton, agentId), agentId, { content: task });
+  const prompt = linkedText(skeleton, named, `${role.role} standing prompt`);
+  if (prompt.trim()) {
+    await writeAgentPrompt(skeleton.apply.db, agentOperator(skeleton, agentId), agentId, { content: prompt });
   }
   await createScripts(skeleton, role, agentId);
   await createRoutines(skeleton, role, recipe, agentId);

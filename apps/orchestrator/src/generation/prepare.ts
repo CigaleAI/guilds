@@ -132,7 +132,7 @@ export type PromptCapabilities = {
  * only reads, and the tool its run offers that opens the pull requests of the others; one on a
  * harness that keeps its own system prompt reads that the prompt comes beside it, as rules.
  */
-/** A run's standing prompt, Task, and Memory, with the Memory's version when the artifact store keeps it. */
+/** A run's Guidelines, Prompt, and Memory, with the Memory's version when the artifact store keeps it. */
 type PromptTexts = [string, string, string, number | null];
 
 function promptCapabilities(config: AgentConfig, offer: RunOffer, repositories: PickedRepository[]): PromptCapabilities {
@@ -173,7 +173,7 @@ export type GroupRunInput = { throughSeq: number; addressedSeqs: number[] };
 export class RunPreparation {
   constructor(private readonly services: RunPreparationServices) {}
 
-  /** Resolve the wake-up text with the same permissions and embed limits as this agent's Task. */
+  /** Resolve the wake-up text with the same permissions and embed limits as this agent's Prompt. */
   async routineInstruction(agent: AgentRow, text: string): Promise<string> {
     const { artifacts } = this.services;
     if (!artifacts || !agent.org_id) return text;
@@ -190,7 +190,7 @@ export class RunPreparation {
     const agent = await this.services.generations.runnableAgent(agentId, instanceId);
     const { config, access } = await this.agentAccess(agent);
     const members = await db.listAgents(agent.guild_id);
-    const [rawStanding, task, memory, memoryVersion] = await this.prompts(agent);
+    const [rawStanding, prompt, memory, memoryVersion] = await this.prompts(agent);
     // The standing prompt describes what a direct run offers; its schedule part says which runs set schedules.
     const offer = runOffer(config, access, "direct");
     const repositories = config.repositories.length ? (await loadAgentRepositories(db, agent)).repositories : [];
@@ -227,8 +227,8 @@ export class RunPreparation {
       members,
       historyRows,
       standing,
-      system: composeSystemPrompt(standing, task, state, memory, caps, connectorGuidance(offer.mcp.map((group) => String(group.slug)))),
-      task,
+      system: composeSystemPrompt(standing, prompt, state, memory, caps, connectorGuidance(offer.mcp.map((group) => String(group.slug)))),
+      prompt,
       memory,
       memoryVersion,
       scripts: caps.scripts ? await scripts.snapshot(agent.id) : [],
@@ -259,8 +259,8 @@ export class RunPreparation {
   }
 
   /**
-   * The agent's standing prompt, task, and memory: from the artifact store when the box has
-   * one, with the task's embeds inlined as the agent may read them, else from its notes folder.
+   * The agent's Guidelines, Prompt, and Memory: from the artifact store when the box has
+   * one, with the Prompt's embeds inlined as the agent may read them, else from its notes folder.
    */
   async prompts(agent: AgentRow): Promise<PromptTexts> {
     const { artifacts, notes } = this.services;
@@ -272,9 +272,9 @@ export class RunPreparation {
       throw new RunRequestError(422, "agent folder not found");
     }
     let system: string;
-    let task: string | null;
+    let prompt: string | null;
     try {
-      [system, task] = hydratePrompts(agentDir, {
+      [system, prompt] = hydratePrompts(agentDir, {
         systemPath: notes.systemPath(),
         includePrompt: true,
         notes,
@@ -290,11 +290,11 @@ export class RunPreparation {
       }
       throw error;
     }
-    if (task === null) {
-      throw new RunRequestError(422, "task prompt is required");
+    if (prompt === null) {
+      throw new RunRequestError(422, "prompt is required");
     }
     const memory = readMemory(agentDir);
-    return [system, task, memory, memoryTextVersion(memory)];
+    return [system, prompt, memory, memoryTextVersion(memory)];
   }
 
   private async storedPrompts(artifacts: GenerationArtifacts, agent: AgentRow): Promise<PromptTexts> {
@@ -312,12 +312,12 @@ export class RunPreparation {
       }
       throw error;
     }
-    const task = await artifacts.agentPrompt(agent);
-    if (!task.expanded.ok) {
-      throw new RunRequestError(422, task.expanded.error);
+    const prompt = await artifacts.agentPrompt(agent);
+    if (!prompt.expanded.ok) {
+      throw new RunRequestError(422, prompt.expanded.error);
     }
     // The version of the Memory this prompt shows is the one the run's first write must replace.
-    return [system, task.expanded.text, task.memoryText, task.memory?.version ?? 0];
+    return [system, prompt.expanded.text, prompt.memoryText, prompt.memory?.version ?? 0];
   }
 
   /** The home of the instance `agent` was loaded as, created when it is missing. */
@@ -367,7 +367,7 @@ export class RunPreparation {
   }
 
   /**
-   * Where the run's task came from: its version and hash, its display path, and a snapshot of
+   * Where the run's Prompt came from: its version and hash, its display path, and a snapshot of
    * the notes and collections it embeds as the agent may read them.
    */
   private async promptSource(agent: AgentRow): Promise<RunPromptSource | null> {

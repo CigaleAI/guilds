@@ -2,13 +2,13 @@
 
 Prompt Studio is the workspace where an operator debugs and improves a
 guild that already exists. It loads the live guild as evidence: each
-agent's [Task](prompt.md), [memory](memory.md), [runs](runs.md),
+agent's [Prompt](prompt.md), [memory](memory.md), [runs](runs.md),
 [routines](routines.md), [scripts](scripts.md), [notes](notes.md),
 [collections](collections.md), and access. The operator looks at that
 evidence in an inspector and talks about it with a built-in coach.
 
-The coach drafts standing Tasks and [proposes](studio-proposals.md)
-other changes. It keeps Tasks short and each agent narrow. It changes
+The coach drafts Prompts and [proposes](studio-proposals.md)
+other changes. It keeps Prompts short and each agent narrow. It changes
 nothing itself: the operator publishes each draft and applies or
 declines each proposal. Studio is not a guild agent and not a direct
 run. Creating a guild is the job of the
@@ -18,7 +18,7 @@ run. Creating a guild is the job of the
 
 - An agent does the wrong thing and you want to know why: open the
   run, see what it was told and what it did, and ask the coach.
-- A Task has grown long or vague and you want a tighter one, with the
+- A Prompt has grown long or vague and you want a tighter one, with the
   shared rules moved into a note.
 - Agents carry more than their work needs: one note that describes every
   role, or tools they never call. The coach splits the note into one per
@@ -35,9 +35,9 @@ run. Creating a guild is the job of the
 flowchart LR
     G[Live guild] -->|evidence, read-only| C[Coach]
     O[Operator] -->|question and pinned items| C
-    C -->|Task draft| D[Draft]
+    C -->|Prompt draft| D[Draft]
     C -->|proposal| E[Proposal card]
-    D -->|operator publishes| T[Live Task]
+    D -->|operator publishes| T[Live Prompt]
     E -->|operator applies| W[Memory, note, guild text, collection, routine, access]
     T --> R[New runs]
     W --> R
@@ -59,7 +59,7 @@ its user opens it through any session route.
 ### What the coach sees
 
 The coach reads the guild through Studio tools: the
-[Guidelines](system-prompt.md), each standing Task, the State, Memory
+[Guidelines](system-prompt.md), each Prompt, the State, Memory
 and its versions, notes of the guild, its agents, and the organisation,
 the guild's short description and description, routines and the runs
 they produced, the effective prompt of the next run and of each past
@@ -70,51 +70,51 @@ and what Studio may do with it.
 
 The coach's own system message carries what every agent already
 reads: the four sections of the [system prompt](system-prompt.md),
-with the Guidelines template, the Task and State intros, and the
+with the Guidelines template, the Prompt and State intros, and the
 Memory rules inlined. It also carries how every document the coach
 writes reads (ELI5, a clear structure, each thing once, as short as it
-can be) and the shape every Task takes: an opening line, then Inputs,
+can be) and the shape every Prompt takes: an opening line, then Inputs,
 Work, Outputs, and Files, in headings and bullets, about 300 words. A
 draft repeats nothing the agent already reads.
 
 Each generation composes the system message again and stores it over
 `seq` 0. After the template it holds the coach's settings, then the
-source guild with each agent's Task to its first 500 words, then the
+source guild with each agent's Prompt to its first 500 words, then the
 Session block (mode and UTC clock) last, so the prefix before it stays
 the same between steps. A message sent with each generation holds the
-roster headers (task version and hash, routines, latest run, open
-draft, and warnings) and the open draft's header; it repeats no Task
+roster headers (Prompt version and hash, routines, latest run, open
+draft, and warnings) and the open draft's header; it repeats no Prompt
 text.
 
 The agent's focus stays the short summary the app shows: the domain it
-owns, so other agents know who to tag. Publishing a Task never
+owns, so other agents know who to tag. Publishing a Prompt never
 overwrites it. A focus that is empty, that does not name that domain,
 or that another member could also claim is a finding: the coach tells
-the operator, and does not put the domain into Task to make up for it.
+the operator, and does not put the domain into Prompt to make up for it.
 
-### Drafting a Task
+### Drafting a Prompt
 
 1. The operator picks the guild and the coach model.
-2. Studio lists the guild's active agents with their Task version,
-   routine counts, latest run, and warnings: an empty Task,
+2. Studio lists the guild's active agents with their Prompt version,
+   routine counts, latest run, and warnings: an empty Prompt,
    generation errors, or a stale draft.
 3. Selecting an agent under **Agents** opens the inspector on it.
-4. The coach looks at the evidence, then writes a draft in the Task
-   shape: the agent, the complete new Task, why, and the evidence it
+4. The coach looks at the evidence, then writes a draft in the Prompt
+   shape: the agent, the complete new Prompt, why, and the evidence it
    relied on. Its turn pauses until the draft is decided, with any
    proposal it made in the same step.
 5. The operator reviews the diff and publishes, edits and publishes,
    or discards. Publishing checks the
    embeds, the composed prompt, and, for an agent on a key, its size
    in input tokens. It
-   archives the outgoing Task as a version. If someone changed the
-   Task since the draft's base, publishing is refused.
+   archives the outgoing Prompt as a version. If someone changed the
+   Prompt since the draft's base, publishing is refused.
 
 Publishing changes new runs only. Past runs stay exactly as they ran.
 
 ### Proposals and logins
 
-Outside Tasks, the coach proposes each change as a card in the chat:
+Outside Prompts, the coach proposes each change as a card in the chat:
 to Memory, a note, the guild's text, a collection, a routine, or one
 agent's access. It may also ask for read access to one login. The
 operator answers each card; [Studio proposals](studio-proposals.md)
@@ -171,7 +171,7 @@ session**.
 
 **Download prompts** saves the guild as one Markdown file, named
 `<guild> prompts.md`. It holds the guild's short description and
-description, then each agent in roster order with its Task, Memory,
+description, then each agent in roster order with its Prompt, Memory,
 routines (timing, status, and instruction), and scripts (description,
 parameters, and source), then the notes of the guild's State with
 their text, its tables with their purpose, record count, and columns,
@@ -186,10 +186,10 @@ sections:
 |---|---|
 | **Guild** | The guild's short description, description, drafts to review, and roster |
 | **Agents** | **Topology**, then one tab per agent with that agent's [tabs](#agent-tabs) |
-| **State** | The notes and tables the guild's agents work on: a **List** to browse and edit, and **References**, what each Task and file embeds or names |
+| **State** | The notes and tables the guild's agents work on: a **List** to browse and edit, and **References**, what each Prompt and file embeds or names |
 | **Tools** | The tools the guild's agents are offered |
 
-In **Agents**, each agent tab shows the agent's avatar, its Task
+In **Agents**, each agent tab shows the agent's avatar, its Prompt
 version, a draft tag, a warning marker, and how many requests wait on
 it. The **Draft** tab counts the agent's open drafts. **Topology**
 counts the agents and clears the target. With more than four agents a
@@ -217,13 +217,13 @@ selected item on the right.
 
 | Tab | List | Selected item |
 |---|---|---|
-| **Prompt** | none | The live Task and its version, with **Edit in agent**. An embed opens that note or table in **State**. Then what a run gets: the effective prompt, a projection of the opening system message the next run would get, with note embeds expanded to their text and collection embeds replaced by the collection's name, split into guidelines, task, state, and (when Memory is on) memory. An embed the agent cannot reach shows as the marker its run gets, and so does one hidden from the operator, by its rows or by its home, which the run inlines ([Task](prompt.md#embed-expansion)). Its state lists the tables the run gets, less those hidden from the operator, and the repositories the run works in, unless the agent or its guild is hidden from the operator. The repository parts of the guidelines are the ones the run gets; what the projection leaves out or shows otherwise is in [HTTP](#http). It says whether the latest run used this Task and this memory, whatever is hidden from the operator. Banners say when the agent is running and when the embeds hold more than the 64 KB budget |
-| **Draft** | none | The pending draft: its number and status, a **removes a lot** tag when it deletes much of the Task, why, and a side-by-side diff against its base version. **Publish** and **Discard** ask for confirmation first. **Edit** opens the proposed Task in a dialog, and your version replaces the coach's. A draft over a Task that changed since says **the live Task changed** |
-| **History** | Every run: what started it, time, older Task, generating, error count; filters by kind, errors, and current Task | The run transcript, as in the agent's Chat tab: offered tools, system prompt sections with note text filled in, the run flow; whether it ran on the current Task, guidelines, and memory; **Open in agent** |
+| **Prompt** | none | The live Prompt and its version, with **Edit in agent**. An embed opens that note or table in **State**. Then what a run gets: the effective prompt, a projection of the opening system message the next run would get, with note embeds expanded to their text and collection embeds replaced by the collection's name, split into guidelines, task, state, and (when Memory is on) memory. An embed the agent cannot reach shows as the marker its run gets, and so does one hidden from the operator, by its rows or by its home, which the run inlines ([Prompt](prompt.md#embed-expansion)). Its state lists the tables the run gets, less those hidden from the operator, and the repositories the run works in, unless the agent or its guild is hidden from the operator. The repository parts of the guidelines are the ones the run gets; what the projection leaves out or shows otherwise is in [HTTP](#http). It says whether the latest run used this Prompt and this memory, whatever is hidden from the operator. Banners say when the agent is running and when the embeds hold more than the 64 KB budget |
+| **Draft** | none | The pending draft: its number and status, a **removes a lot** tag when it deletes much of the Prompt, why, and a side-by-side diff against its base version. **Publish** and **Discard** ask for confirmation first. **Edit** opens the proposed Prompt in a dialog, and your version replaces the coach's. A draft over a Prompt that changed since says **the live Prompt changed** |
+| **History** | Every run: what started it, time, older Prompt, generating, error count; filters by kind, errors, and current Prompt | The run transcript, as in the agent's Chat tab: offered tools, system prompt sections with note text filled in, the run flow; whether it ran on the current Prompt, guidelines, and memory; **Open in agent** |
 | **Memory** | Every version memory has held, newest first: version, author (run kind, person, or agent), added and removed lines; filter by author | Diff against the previous version, or the whole version. **Open step** on a version a run wrote opens the run at its `memory_write` call |
 | **Routines** | Description, timing, next wake or paused, run count; active first | The instruction as Markdown, a banner while the guild's routines are off, then the runs that routine started, marked when they fired with an older instruction. A run opens in **History**. **Edit in agent** |
 | **Scripts** | Script names and descriptions, tagged when offered as a tool | Description, provenance, parameter schema, source; **Edit in agent**. The tab is hidden while the agent's scripting is off |
-| **Versions** | The live Task and archived versions, with who replaced each and when | Diff against the previous version. **Restore from Prompt** opens the agent's Prompt tab |
+| **Versions** | The live Prompt and archived versions, with who replaced each and when | Diff against the previous version. **Restore from Prompt** opens the agent's Prompt tab |
 
 **Notes** and **Tables** after the tabs are links: they open
 **State** filtered to the agent, on the notes or the tables.
@@ -236,7 +236,7 @@ in the agent's Chat tab, which streams it. The run list polls every
 ### Guild
 
 **Guild** holds the guild's short description, its description, the
-drafts to review, and the roster: each agent's Task version and
+drafts to review, and the roster: each agent's Prompt version and
 excerpt, routine count, last run, and warnings. A roster entry opens
 the agent in **Agents**.
 
@@ -282,7 +282,7 @@ counts:
 |---|---|
 | A change to a note, record, script, or Memory | One per recorded change; a record's counts for its table |
 | A table's shape change, **Delete all**, or deletion | One per entry of the table's change log |
-| A read through a Task embed | One per run per embedded note or table |
+| A read through a Prompt embed | One per run per embedded note or table |
 | A read of Memory | One per run of its agent |
 | `note_get` | One per call, on the note it names |
 | `file_fetch` | One per call, on the file it names |
@@ -302,24 +302,24 @@ browser, **Open records** the table in the records panel, so editing
 stays in State. **Open source** opens a script in its agent's
 **Scripts** tab. **Ask the coach** pins a note, script, or Memory.
 
-**References** draws every Task and file in the guild's state, and
+**References** draws every Prompt and file in the guild's state, and
 what embeds or names what:
 
-- **Map.** The Tasks sit in the first column. The notes and tables
-  they embed follow, one column per hop: **Embedded in a Task**, **One
+- **Map.** The Prompts sit in the first column. The notes and tables
+  they embed follow, one column per hop: **Embedded in a Prompt**, **One
   hop further**, and **Too deep**, whose text no run gets. A band below
-  holds the files no Task reaches. A solid line is an embed; a dotted
+  holds the files no Prompt reaches. A solid line is an embed; a dotted
   line is a display path the text references as `[[…]]` or names
   without embedding it. A link
   that does not resolve, a file some run that inlines it cannot reach,
-  or a Task over the embed budget, is red.
+  or a Prompt over the embed budget, is red.
   Selecting a box lights what it pulls in and what pulls it in. Files
   reached only past the last column are listed under the map.
 - **What stands out.** Broken embeds with their reason (a file some
-  agent's run cannot reach names those agents), Tasks over the budget, notes inlined into several agents' prompts, notes too deep to
+  agent's run cannot reach names those agents), Prompts over the budget, notes inlined into several agents' prompts, notes too deep to
   be inlined, and files nothing embeds or names and no agent read in
   the list's window.
-- **Detail.** For a Task: its embed budget, and everything it pulls
+- **Detail.** For a Prompt: its embed budget, and everything it pulls
   into every run, each at its hop, with the files its agent cannot
   reach marked not reachable. For a file: what it embeds or names,
   what embeds or names it, the agents whose prompts it reaches, and
@@ -330,9 +330,9 @@ what embeds or names what:
 
 With the agent filter, the map shows what that agent's runs meet. The
 map counts hops the way a run
-inlines embeds ([Task](prompt.md#embeds)): a note met first deeper in the
+inlines embeds ([Prompt](prompt.md#embeds)): a note met first deeper in the
 walk is inlined there once, so its own embeds can fall past the last
-inlined hop. Each Task's run is walked as its agent, so a file the
+inlined hop. Each Prompt's run is walked as its agent, so a file the
 agent cannot reach gets the marker in that run, and the walk does not
 go into it.
 
@@ -434,7 +434,7 @@ Nothing is sent until the operator sends it.
 | Input tokens | 100,000 by default; when a generation's projected input passes it, the session is blocked and offers **Continue in a new session** |
 | Monthly runs | Each generation counts against the organisation's monthly Studio and Builder runs, when a limit is set |
 | Writes | None by the coach; the operator publishes drafts and applies [proposals](studio-proposals.md#rules-and-limits) |
-| Publishing a Task | Affects new runs only; refused when the Task changed since the draft's base |
+| Publishing a Prompt | Affects new runs only; refused when the Prompt changed since the draft's base |
 | Agent's busy lock | Not taken; an organisation admission slot is |
 | Agent tab filter | Shown above four agents |
 | Polling | Every 5 s while a run generates |
@@ -448,7 +448,7 @@ Nothing is sent until the operator sends it.
 | Evidence | Source | Studio |
 |---|---|---|
 | [Guidelines](system-prompt.md) | `apps/orchestrator/src/prompts/system.md` | read-only |
-| Standing Task | `agents.task` | the main draft target |
+| Prompt | `agents.prompt` | the main draft target |
 | State | run-creation projection | the current preview, and the copy each run stored |
 | Memory | agent `memory` artifact and `memory_revisions` | every version; cite and propose an edit |
 | Notes | `note` artifacts in the source guild, its members, and the organisation | inspect, cite, and propose a create, edit, or delete |
@@ -502,8 +502,8 @@ session started from **Investigate in Studio** waits in
 
 ### Publishing
 
-The coach calls `studio_create_task_draft` with `agent_id`, the
-complete proposed content, rationale, and evidence references. A Task
+The coach calls `studio_create_prompt_draft` with `agent_id`, the
+complete proposed content, rationale, and evidence references. A Prompt
 links a file with `![[display-path]]` when the file must enter every
 run. Embed expansion in the inventory is lazy on select.
 
@@ -513,9 +513,9 @@ created is refused, and so is a key agent's draft whose composed
 prompt exceeds its `max_input_tokens` (422 "composed prompt exceeds
 the target agent's max_input_tokens"). A subscription agent's draft
 is estimated the same way and publishes whatever its size: its
-harness keeps its own context. It archives the outgoing task in
-`task_revisions` and compare-and-swaps the live row against the
-`agents.task` version the draft is based on (optimistic concurrency).
+harness keeps its own context. It archives the outgoing Prompt in
+`prompt_revisions` and compare-and-swaps the live row against the
+`agents.prompt` version the draft is based on (optimistic concurrency).
 A stale base returns 409.
 
 ### Focus pins
@@ -563,7 +563,7 @@ of that tool result gives, and the tool message must contain them:
 | `run_message` | `run_id`, `seq` |
 | `group_message` | `seq` |
 | `artifact` | `display_path`, `version` |
-| `task_revision` | `agent_id`, `version` |
+| `prompt_revision` | `agent_id`, `version` |
 | `memory_revision` | `revision_id` |
 | `routine` | `schedule_id`, and the `instruction` its hash is of when given |
 
@@ -580,7 +580,7 @@ draft with none has `verified_evidence: false`.
 - `studio_list_runs`
 - `studio_get_run`
 - `studio_list_group_messages`
-- `studio_list_task_revisions`
+- `studio_list_prompt_revisions`
 - `studio_list_memory_revisions`
 - `studio_get_memory_version`
 - `studio_find_artifacts`
@@ -590,7 +590,7 @@ draft with none has `verified_evidence: false`.
 - `studio_get_agent_access`
 - `studio_request_connection_access`
 - `studio_call_connection_tool`
-- `studio_create_task_draft`
+- `studio_create_prompt_draft`
 - `studio_get_guild`
 - `studio_list_guilds`
 - `studio_list_collections`
@@ -641,8 +641,8 @@ guilds and their agents
 | `studio_get_script` | Reads one member script by name |
 | `studio_list_collections` | The source guild's own collections, then the organisation's. Each row has owner, purpose, record count, column names, the mode the source guild's agents get from the guild's and the organisation's rows (`guild_access`), and `studio_can`: `edit_or_delete` for the guild's own, `add_columns_and_access` for the organisation's |
 | `studio_get_collection` | One collection in reach by name: its full columns, record count, `updated_at`, `studio_can`, the organisation's row, the source guild's row, each live member's own row and the mode it ends up with (counting the guild's and the organisation's rows), the rows of other guilds and their agents, and its five most recently updated records as evidence (`apps/orchestrator/src/studio/tables.ts`). Rows of a private guild the operator does not operate are left out |
-| `studio_get_agent_context` | Sections `task`, `memory`, `state`, `config`, `effective_prompt` (the composed opening system message with embeds inlined, an embed hidden from the session's user as the marker), `effective_prompt_headers`. `state` and the effective prompt's state list only the tables the session's user can see, and the agent's repositories unless the agent or its guild is hidden from them; the effective prompt's repository parts are the ones the agent's next run gets ([HTTP](#http)), and its `task_hash` is the one the agent's next run records |
-| `studio_list_runs` | Filters by `kind`, `status`, `task_prompt_hash`, `error_only`, and `schedule_id` |
+| `studio_get_agent_context` | Sections `prompt`, `memory`, `state`, `config`, `effective_prompt` (the composed opening system message with embeds inlined, an embed hidden from the session's user as the marker), `effective_prompt_headers`. `state` and the effective prompt's state list only the tables the session's user can see, and the agent's repositories unless the agent or its guild is hidden from them; the effective prompt's repository parts are the ones the agent's next run gets ([HTTP](#http)), and its `prompt_hash` is the one the agent's next run records |
+| `studio_list_runs` | Filters by `kind`, `status`, `agent_prompt_hash`, `error_only`, and `schedule_id` |
 | `studio_list_routines` | Each routine's run count and latest run |
 | `studio_get_run` | Takes `seq_start`, `seq_end`, and `tool_name`; `tool_name` keeps only the turns that requested that tool and their results. Each message keeps its metadata, `from_harness` on the rows of a subscription agent's harness; the tool's description tells the coach those calls are the harness's, not of the guild's tools |
 | `studio_list_memory_revisions` | Memory timeline headers: version index, revision id, actor, time, sections changed, line counts |
@@ -680,7 +680,7 @@ arguments go through the same check before the edit is reviewed.
 
 `studio_sessions`, `studio_messages`, `studio_drafts`.
 
-Drafts are immutable numbered rows (`resource_kind = agent_task`). A
+Drafts are immutable numbered rows (`resource_kind = agent_prompt`). A
 revision inserts a new head that keeps the draft's
 `created_message_seq`, the coach message that created it. Draft status
 is `draft`, `superseded`, `published`, `unchanged`, `discarded`, or
@@ -831,7 +831,7 @@ collection holds the record, so a name or a table name another item
 held before brings none of its changes. Changes come from
 `file_changes` and the table and note entries of `config_changes`
 (a table's shape and access, a note's access); reads from
-`runs.metadata.task_source` (`embeds` and `collections`, recorded at
+`runs.metadata.prompt_source` (`embeds` and `collections`, recorded at
 run start), every run of a Memory's agent, and the arguments of
 `note_get`, `file_fetch`, `record_list`, `record_search`, `script_run`,
 and script tool calls.
@@ -878,7 +878,7 @@ else 422.
 session of another user is 404.
 
 Both inventory routes return the roster: each active agent with its
-Task version, routine counts, latest run, and warnings (`empty_task`,
+Prompt version, routine counts, latest run, and warnings (`empty_prompt`,
 `generation_errors`, `stale_draft`). `GET
 /api/studio/guilds/:guild_id/inventory` reads a guild the user can see
 before any session exists. The web app reads the session route.
@@ -906,13 +906,13 @@ body: `{ "agent_id" }`, a string, or null for none.
 input-token limit.
 
 The agent inspector response carries `effective_prompt` (content,
-hash, inlined task, per-section hashes, and whether each section
+hash, inlined Prompt, per-section hashes, and whether each section
 matches the latest run). Its content is composed for the user who
 asks: an embed hidden from them is the marker, and the state lists
-only the tables they can see. Its task hash, the Task's
-`effective_hash`, and `task_match` are computed from the Task as the
+only the tables they can see. Its Prompt hash, the Prompt's
+`effective_hash`, and `prompt_match` are computed from the Prompt as the
 agent's next run reads it, whatever is hidden from the user, so
-`task_match` says whether the latest run used the current Task for
+`prompt_match` says whether the latest run used the current Prompt for
 every operator. `hash` is the hash of the content they are shown.
 
 The effective prompt is a projection of the opening system message the
@@ -941,29 +941,29 @@ The projection differs from a run's message in three ways:
   lists the login's tools live.
 
 `GET …/references` returns `{ guild_id, budget, depth, nodes, edges }`,
-computed on read from Task and note text; nothing is stored. `budget`
+computed on read from Prompt and note text; nothing is stored. `budget`
 is the 64 KB embed budget and `depth` the 2 levels a run inlines.
 
 | Node field | Meaning |
 |---|---|
 | `id` | The display path, or the link as written when it does not resolve |
-| `kind` | `task`, `note`, `table`, or `unresolved` |
-| `label`, `agent_id`, `collection_id` | The agent's name for a Task, else the note's title or the table's name; the agent of a Task, else null; a table's id |
+| `kind` | `prompt`, `note`, `table`, or `unresolved` |
+| `label`, `agent_id`, `collection_id` | The agent's name for a Prompt, else the note's title or the table's name; the agent of a Prompt, else null; a table's id |
 | `in_state` | Part of the guild's state, rather than only reached from it |
 | `bytes` | The UTF-8 size of its text |
-| `inlined_bytes` | For a Task: the note text one run inlines, leaving out the files its agent cannot reach |
-| `hops` | Per agent id, the hop at which its runs meet it: 0 its own Task, 1 and 2 inlined, 3 left as text |
-| `depth` | Embed hops from the nearest Task, past 3 too; `null` when no Task reaches it |
+| `inlined_bytes` | For a Prompt: the note text one run inlines, leaving out the files its agent cannot reach |
+| `hops` | Per agent id, the hop at which its runs meet it: 0 its own Prompt, 1 and 2 inlined, 3 left as text |
+| `depth` | Embed hops from the nearest Prompt, past 3 too; `null` when no Prompt reaches it |
 | `reason` | Why a link does not resolve, with the reasons of the embed status route |
 | `unreachable_for` | The agents whose runs meet it at an inlined hop but cannot read it, so their runs get the marker in its place |
 
 An edge is `{ from, to, kind, status }`. `kind` is `embed`, or `name`
-for a display path of a Task, note, or table that the text names
+for a display path of a Prompt, note, or table that the text names
 outside an embed. An embed's `status` is `broken` when its target does
 not resolve or a run that expands its holder's embeds cannot read it,
 `inlined` when some run expands its holder's embeds,
 `too_deep` when runs meet the holder only at the last inlined level,
-and `unreached` when no Task reaches the holder; a name's is `named`.
+and `unreached` when no Prompt reaches the holder; a name's is `named`.
 
 The route reads the files with the viewing operator's own permissions:
 the notes whose access list has a row for the guild, one of its
@@ -973,15 +973,15 @@ run could inline them. The notes hidden from the operator, by their
 rows or by their home guild, and the tables of a private guild they
 do not operate, are never listed
 ([Access](access.md#access-lists-for-notes-collections-and-files)); an
-embed of one is a link that does not resolve. Each Task's walk, `hops`, `inlined_bytes`, and
-`unreachable_for` are read as that Task's agent, the way its run
-inlines ([Task](prompt.md#embed-expansion)).
+embed of one is a link that does not resolve. Each Prompt's walk, `hops`, `inlined_bytes`, and
+`unreachable_for` are read as that Prompt's agent, the way its run
+inlines ([Prompt](prompt.md#embed-expansion)).
 
 The export returns the guild as `text/markdown`, as an attachment, for
 a live session. It reads the notes, tables, and files with the viewing
 operator's own permissions, as the State list does.
 
-The runs list takes `schedule_id`, `kind`, and `task_prompt_hash` and
+The runs list takes `schedule_id`, `kind`, and `agent_prompt_hash` and
 returns run headers (status, generating, hashes, `schedule_id`,
 `instruction_hash`, error count). The routines list
 adds `run_count` and `latest_run`. The memory timeline returns every
@@ -1001,16 +1001,16 @@ app also re-reads the session and its messages every 2.5 s
 |---|---|
 | `apps/orchestrator/src/studio/index.ts` | A session's lifecycle: create, list, open, archive, target, post a message, cancel, continue, and the generations a restart left running |
 | `apps/orchestrator/src/studio/session.ts` | What every Studio module reads of a session: whose it is, whether it is live, how the app reads it, the guild it records, its logins, its conversation, and what sessions spent |
-| `apps/orchestrator/src/studio/drafts.ts` | Task drafts: writing, revising, discarding, and publishing them |
+| `apps/orchestrator/src/studio/drafts.ts` | Prompt drafts: writing, revising, discarding, and publishing them |
 | `apps/orchestrator/src/studio/system.md` | The coach's system message template |
 | `apps/orchestrator/src/studio/system-message.ts` | The session's stored system message, recomposed from the live roster before each generation |
 | `apps/orchestrator/src/studio/inventory.ts` | The roster as the inventory lists it, with its warnings |
 | `apps/orchestrator/src/studio/export.ts` | The guild as one Markdown document: what it reads, and how it prints it |
 | `apps/orchestrator/src/studio/inspector.ts` | The agent inspector: an agent's prompt sources, runs, routines, and Memory history |
-| `apps/orchestrator/src/conversation/` | The shared conversation runner, and the blocks shared with the Builder: prompt placement, content trust, writing, the Task shape, and what every agent already reads |
+| `apps/orchestrator/src/conversation/` | The shared conversation runner, and the blocks shared with the Builder: prompt placement, content trust, writing, the Prompt shape, and what every agent already reads |
 | `apps/orchestrator/src/studio/constants.ts` | The step cap, the default temperature, and the tools' caps |
 | `apps/orchestrator/src/studio/tools.ts` | The coach's tool list, and the call each tool runs for |
-| `apps/orchestrator/src/studio/*-tools.ts` | The coach's tools, one file per sub-domain: prompt, task, memory, run, routine, guild, file, collection, access, and connection |
+| `apps/orchestrator/src/studio/*-tools.ts` | The coach's tools, one file per sub-domain: prompt, agent-prompt, memory, run, routine, guild, file, collection, access, and connection |
 | `apps/orchestrator/src/studio/arguments.ts`, `edit-arguments.ts` | A tool's arguments: the schema the model is offered and the decode of a call against it; the edit tools' parameters, which a recorded call is read by again |
 | `apps/orchestrator/src/studio/paging.ts`, `source-guild.ts` | What the tools share: paging and byte caps, and the source-guild agent a handle names |
 | `apps/orchestrator/src/studio/actor.ts` | The operator every tool, pin, and edit reads and writes as: the session's user with the private guilds hidden from them |
@@ -1019,7 +1019,7 @@ app also re-reads the session and its messages every 2.5 s
 | `apps/orchestrator/src/studio/focus-evidence.ts` | What every focus pin's stored focus and evidence block are built from |
 | `apps/orchestrator/src/studio/tool-usage.ts` | The Tools list and a tool's calls |
 | `apps/orchestrator/src/toolbox/offered.ts` | Which native tools a run offers under the agent's switches |
-| `apps/orchestrator/src/studio/references.ts` | The References view: what each Task and file embeds or names |
+| `apps/orchestrator/src/studio/references.ts` | The References view: what each Prompt and file embeds or names |
 | `apps/orchestrator/src/studio/state-list.ts`, `state-data.ts` | The State list: items, their changes and reads, and an item's history |
 | `apps/orchestrator/src/studio/tables.ts` | Collection evidence for `studio_get_collection` |
 | `apps/orchestrator/src/studio/reach.ts` | What a session reaches: the source guild, its members, the notes and files whose access list has a row for the source guild, one of its agents, or the organisation, without those hidden from the operator, and the collections its agents can be given; never by an item's home guild |

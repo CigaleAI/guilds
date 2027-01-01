@@ -33,7 +33,7 @@ import { promptEdit, type PromptDraft } from "../agent/prompt/promptContext";
 import { useTriggerRoutine, type RoutineTrigger } from "../agent/routine/useTriggerRoutine";
 import { instructionMax } from "../agent/routine/RoutineForm";
 
-/** The guild's State sub-tab: agents' Tasks, routines and the resources they link. */
+/** The guild's State sub-tab: agents' Prompts, routines and the resources they link. */
 export function GuildPromptsTab() {
   const { guildId } = useParams({ from: "/guilds/$guildId" });
   return <GuildPrompts key={guildId} guildId={guildId} />;
@@ -73,14 +73,14 @@ function GuildMap({ guildId, agents }: GuildMapProps) {
   const [open, setOpen] = useState<PromptTarget | null>(null);
   const selected = agents.find((agent) => agent.id === filter);
   const shown = selected ? [selected] : agents;
-  const tasks = useAgentPrompts(shown.map((agent) => agent.id));
+  const prompts = useAgentPrompts(shown.map((agent) => agent.id));
   const routines = useGuildSchedules(guildId);
   const triggerFor = useTriggerRoutine(guildId);
   const notes = useEmbeddableNotes();
   const collections = useCollections();
   const map = promptMap({
     agents: shown,
-    tasks,
+    prompts,
     routines: routines.data ?? [],
     notes: notes.data,
     collections: collections.data,
@@ -154,7 +154,7 @@ type EditorProps = {
 
 function OpenEditor({ guildId, target, routines, triggerFor, onClose }: EditorProps) {
   switch (target.kind) {
-    case "task":
+    case "prompt":
       return <AgentPromptDialog guildId={guildId} agent={target.agent} onClose={onClose} />;
     case "routine": {
       const routine = routines?.find((r) => r.id === target.routine.id) ?? target.routine;
@@ -248,16 +248,16 @@ function PromptDialog({ folder, file, description, dirty, onClose, children }: P
 
 type AgentPromptDialogProps = { guildId: string; agent: Agent; onClose: () => void };
 
-/** An agent's Task in the editor, with its versions. */
+/** An agent's Prompt in the editor, with its versions. */
 function AgentPromptDialog({ guildId, agent, onClose }: AgentPromptDialogProps) {
-  const task = useAgentPrompt(agent.id);
+  const prompt = useAgentPrompt(agent.id);
   const [draft, setDraft] = useState<PromptDraft | null>(null);
   return (
     <PromptDialog
       folder={agent.name}
-      file="Task"
-      description={`${agent.name}'s Task.`}
-      dirty={promptEdit(draft, task.data).dirty}
+      file="Prompt"
+      description={`${agent.name}'s Prompt.`}
+      dirty={promptEdit(draft, prompt.data).dirty}
       onClose={onClose}
     >
       <AgentPromptEditor

@@ -109,7 +109,7 @@ export type ScriptsChanged = { agent_id: string; action: string; name?: string }
 
 /**
  * A note, file, or agent item the guild reaches that changed: its path, `agent` for an agent's
- * Task or Memory and `files` for a shared file when the change names it, and the agent whose item
+ * Prompt or Memory and `files` for a shared file when the change names it, and the agent whose item
  * or tool call it is when there is one.
  */
 export type ArtifactsChanged = { path: string; scope?: "agent" | "files"; agent_id?: string };

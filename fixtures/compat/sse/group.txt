@@ -1,7 +1,7 @@
 : connected
 
 event: guild.artifacts.changed
-data: {"scope": "agent", "agent_id": "<id:a:1>", "path": "task.md"}
+data: {"scope": "agent", "agent_id": "<id:a:1>", "path": "prompt.md"}
 
 event: agent.scripts.changed
 data: {"agent_id": "<id:a:1>", "action": "create", "name": "send_usdc"}

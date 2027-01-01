@@ -41,21 +41,26 @@ const RECIPE_TOP_KEYS = [
   "design",
 ];
 
-/** The document checked against the schema and the version this build reads. */
+/**
+ * The document checked against the version this build reads, then the schema. The version comes
+ * first, so a document of another version is refused by its version and not by the keys that
+ * version names differently.
+ */
 function checkedDocument(input: unknown) {
   const encoded = Buffer.from(JSON.stringify(input ?? null), "utf8");
   if (encoded.length > RECIPE_BODY_MAX_BYTES) {
     throw new RecipeError(`recipe exceeds ${RECIPE_BODY_MAX_BYTES} bytes`);
   }
+  const { version } = assertObject(input, "$");
+  if (Number.isInteger(version) && version !== RECIPE_VERSION) {
+    throw new RecipeError(
+      `unsupported recipe version ${String(version)}; this build reads ${RECIPE_FORMAT} version ${RECIPE_VERSION}`,
+    );
+  }
   assertKeys(assertObject(input, "$"), RECIPE_TOP_KEYS, "$");
   if (!Value.Check(RecipeSchema, input)) {
     const [first] = Value.Errors(RecipeSchema, input);
     throw new RecipeError(first ? `${first.instancePath || "$"} ${first.message}` : "recipe is invalid");
-  }
-  if (input.version !== RECIPE_VERSION) {
-    throw new RecipeError(
-      `unsupported recipe version ${input.version}; this build reads ${RECIPE_FORMAT} version ${RECIPE_VERSION}`,
-    );
   }
   return input;
 }

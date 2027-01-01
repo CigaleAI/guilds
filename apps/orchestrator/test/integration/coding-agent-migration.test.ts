@@ -78,7 +78,27 @@ async function rewindAgentInstancesMigration(pool: Parameters<typeof applyMigrat
   await pool.query("ALTER TABLE public.agents DROP CONSTRAINT agents_id_machine_key");
 }
 
+/** Undoes 0048: the agent's Prompt, its versions, and what points at them take the names the earlier migrations gave them. */
+async function rewindPromptNamesMigration(pool: Parameters<typeof applyMigrations>[0]): Promise<void> {
+  await pool.query(`ALTER TABLE public.studio_drafts DROP CONSTRAINT studio_drafts_resource_kind_check,
+                      ADD CONSTRAINT studio_drafts_resource_kind_check CHECK (resource_kind = 'agent_task')`);
+  await pool.query("ALTER INDEX public.file_changes_by_prompt_agent RENAME TO file_changes_by_task_agent");
+  await pool.query("ALTER TABLE public.file_changes RENAME CONSTRAINT file_changes_prompt_agent_id_fkey TO file_changes_task_agent_id_fkey");
+  await pool.query("ALTER TABLE public.file_changes RENAME COLUMN prompt_agent_id TO task_agent_id");
+  await pool.query("ALTER INDEX public.runs_by_agent_prompt_hash RENAME TO runs_by_agent_task_hash");
+  await pool.query("ALTER TABLE public.runs RENAME COLUMN agent_prompt_hash TO task_prompt_hash");
+  await pool.query("ALTER INDEX public.prompt_revisions_by_agent RENAME TO task_revisions_by_agent");
+  for (const constraint of ["pkey", "agent_version_unique", "agent_org_fkey", "org_id_fkey"]) {
+    await pool.query(`ALTER TABLE public.prompt_revisions RENAME CONSTRAINT prompt_revisions_${constraint} TO task_revisions_${constraint}`);
+  }
+  await pool.query("ALTER TABLE public.prompt_revisions RENAME TO task_revisions");
+  for (const column of ["", "_version", "_hash", "_updated_at"]) {
+    await pool.query(`ALTER TABLE public.agents RENAME COLUMN prompt${column} TO task${column}`);
+  }
+}
+
 async function rewindSubscriptionOnlyMigration(pool: Parameters<typeof applyMigrations>[0]): Promise<void> {
+  await rewindPromptNamesMigration(pool);
   await pool.query("DROP TABLE public.operator_requests");
   await pool.query("ALTER TABLE public.group_messages DROP COLUMN request_id, DROP COLUMN answer_to_request_id");
   await pool.query("DROP TABLE public.guild_daily_usage");

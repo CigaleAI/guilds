@@ -62,7 +62,7 @@ its date (the code that held the issue is removed).
 | [SEC-45](#sec-45--shared-files-carry-arbitrary-bytes-between-agents-and-operators) | Shared files carry arbitrary bytes between agents and operators | Open, accepted |
 | [SEC-44](#sec-44--a-recipe-preview-confirms-a-private-guilds-table-and-its-column-types) | A recipe preview confirms a private guild's table and its column types | Open |
 | [SEC-43](#sec-43--studio-shows-a-private-guilds-tables-and-records-to-operators-who-cannot-see-that-guild) | Studio shows a private guild's tables and records to operators who cannot see that guild | Fixed 2026-10-21 |
-| [SEC-42](#sec-42--a-task-can-embed-a-private-guilds-note-that-its-runs-and-studio-then-show) | A Task can embed a private guild's note that its runs and Studio then show | Fixed 2026-10-22 |
+| [SEC-42](#sec-42--a-prompt-can-embed-a-private-guilds-note-that-its-runs-and-studio-then-show) | A Prompt can embed a private guild's note that its runs and Studio then show | Fixed 2026-10-22 |
 | [SEC-41](#sec-41--an-organisation-could-be-left-without-an-owner) | An organisation could be left without an owner | Fixed 2026-10-18 |
 | [SEC-40](#sec-40--a-tool-binding-written-before-a-server-listed-the-tool-turned-it-on) | A tool binding written before a server listed the tool turned it on | Fixed 2026-10-18 |
 | [SEC-39](#sec-39--an-operator-could-take-an-agents-name-in-a-guild-they-operate) | An operator could take an agent's name in a guild they operate | Fixed 2026-10-18 |
@@ -455,19 +455,19 @@ A run's **System** tab shows the prompt the run received.
 
 **Exposure:** the Guidelines no longer tell an agent with writable
 repositories to work on an `agent/<name>/<topic>` branch, avoid the
-default branch, or open a pull request. In a guild whose Tasks relied
+default branch, or open a pull request. In a guild whose Prompts relied
 on that implicit rule, agents can push to the default branch or
 overwrite shared refs, and skip review.
 
 **Control in place:** the credential helper's scope, read-only
 enforcement, and tokens are unchanged. The helper matches the host and
 the path, never refs, so the earlier wording was guidance and never
-enforcement. The Guidelines tell the agent to follow its Task, that
+enforcement. The Guidelines tell the agent to follow its Prompt, that
 access alone does not authorize changes, and to respect branch
 protections. Branch protection on the host still applies.
 
 **Mitigation:** write the branch, review, and delivery rules into the
-agents' Tasks, enforce branch protection on the host, and compare the
+agents' Prompts, enforce branch protection on the host, and compare the
 prompt of a fresh run after the upgrade.
 
 ## SEC-84 — A removed instance's browser could survive into the next instance's slot
@@ -1429,7 +1429,7 @@ since 2026-11-16 the Codex, Cursor, and Antigravity drivers as well.
 
 **Exposure:** each turn of a subscription agent hands its harness,
 Claude Code and since 2026-11-16 Codex, the run's whole composed system
-prompt: the Guidelines, the Task, State (the roster, the recent
+prompt: the Guidelines, the Prompt, State (the roster, the recent
 group-chat messages, the collections the agent reads, the names of its
 secrets, its connectors' State), and Memory. Its prompt is whatever
 opened the generation: an operator's message, the group chat's latest
@@ -1611,7 +1611,7 @@ check their destination with; `orgApply` in
 **Exposure:** a capture reads a guild only for a user who can see it,
 but the draft it stores was listed, read, exported, edited, applied,
 and deleted by every member of the organisation. A recipe captured
-from a private guild holds that guild's agents' Tasks, routines, and
+from a private guild holds that guild's agents' Prompts, routines, and
 setup, and the notes the capture included, so a member outside the
 guild read them in its document. A preview or an apply named its
 destination by `guild_id` and checked only that the guild was of the
@@ -1675,17 +1675,17 @@ on a note and `X-Home-Guild` on an upload, and a home naming an
 unknown guild, or one hidden from the writer, is 404 `unknown guild`.
 Prompt Studio's actors carry the operator's hidden set, so its state
 list, references, and tools apply the same rule. Where an operator
-is shown a Task with its embeds inlined, the Studio inspector and
+is shown a Prompt with its embeds inlined, the Studio inspector and
 `studio_get_agent_context`'s effective prompt, the embeds resolve as
-the Task's agent and a note, file, or table hidden from that operator
+the Prompt's agent and a note, file, or table hidden from that operator
 takes the unreachable marker (`embedSourceShownTo` in
 `apps/orchestrator/src/artifacts/embeds.ts`), and the state they are
 shown, the inspector's and `studio_get_agent_context`'s and the one
 inside both effective prompts, lists the agent's tables less the own
 tables of guilds hidden from that operator
 (`previewStateShownTo` in `apps/orchestrator/src/studio/preview.ts`).
-The Task hashes those views compare with a run's `task_prompt_hash`
-are computed from the Task as the agent reads it
+The Prompt hashes those views compare with a run's `agent_prompt_hash`
+are computed from the Prompt as the agent reads it
 (`nextRunPromptHash`); a hash shows no content.
 `test/integration/studio-home-guild.test.ts` pins it. Migration
 `0021_home_guild.sql` nulls every `origin_guild_id` that names no
@@ -1709,17 +1709,17 @@ guild's scope, Studio's reach, or a starting row.
   see it. Such an agent can copy what it read into a note, a file, a
   group chat, or a run that those operators see.
 - A run stores what its agent read: its opening system message holds
-  the Task with every embed inlined as the agent reads it, and its
+  the Prompt with every embed inlined as the agent reads it, and its
   transcript the results of its note and file reads. The run's System
   tab and transcript show them to every operator who sees the
   agent's guild, a private guild's note an organisation row lets the
   agent read included.
-- A Studio draft's preflight composes the proposed Task as the
+- A Studio draft's preflight composes the proposed Prompt as the
   agent's next run reads it: its `token_estimate` counts the text of
   every note, file, and table it inlines, and the tables in its state,
   those hidden from the operator included, so the estimate reflects
   the size of what is hidden from them. Its `prior_effective_hash` is
-  the hash of the live Task as the agent reads it, as the inspector's
+  the hash of the live Prompt as the agent reads it, as the inspector's
   is.
 - A name is one live note or one live file across the organisation.
   An operator's write or upload at a name a hidden item holds is 422
@@ -1810,7 +1810,7 @@ A deleted note or file keeps its rows, so its tombstone and its change
 history stay hidden by the same rule. Deleting a guild or an agent deletes
 the rows naming it, and with them every note and file those rows alone
 reached, recorded as a deletion by the operator who deleted it. Memory,
-the Task, and scripts stay bound to their agent and hidden with its
+the Prompt, and scripts stay bound to their agent and hidden with its
 guild. `test/integration/artifacts.test.ts`,
 `test/integration/private-guild-artifacts.test.ts`, and
 `test/integration/migrations.test.ts` pin the rules and the migration.
@@ -1948,14 +1948,14 @@ request's `include_notes` through as they are (line 189).
 hidden guilds, so it reads every live note of the organisation, the
 guild and agent notes of private guilds included. It keeps each note
 whose display path or file name is one of `include_notes` or one of the
-roles' Task embeds, and copies its text into the recipe draft the
+roles' Prompt embeds, and copies its text into the recipe draft the
 route returns and stores. A user who can see one guild and names a
 private guild's note in `include_notes`, by its display path or only by
 its file name, gets that note's text in the draft. A file name also
 takes every other note of that name in the organisation.
 
 **Control in place:** the route captures only a guild the user can see
-(`requireVisibleGuild`). A Task cannot embed a private guild's note
+(`requireVisibleGuild`). A Prompt cannot embed a private guild's note
 (SEC-42), so the embeds alone do not reach one. Tables are captured
 only when they are the guild's own or the organisation's.
 
@@ -2233,7 +2233,7 @@ operate are left out of what an organisation collection shows.
 
 **Residual risk:** none known for collections.
 
-## SEC-42 — A Task can embed a private guild's note that its runs and Studio then show
+## SEC-42 — A Prompt can embed a private guild's note that its runs and Studio then show
 
 **Status:** fixed 2026-10-22.
 
@@ -2247,7 +2247,7 @@ in `apps/orchestrator/src/studio/index.ts`, draft previews in
 `apps/orchestrator/src/studio/drafts.ts`, and `studio_get_agent_context`
 in `apps/orchestrator/src/studio/tools.ts`.
 
-**Exposure:** saving a Task does not check what its embeds name. An
+**Exposure:** saving a Prompt does not check what its embeds name. An
 operator of one guild could embed the display path of a guild- or
 agent-level note of a private guild they do not operate. Each run of
 that agent then carried the note's text in its system prompt, which the
@@ -2256,14 +2256,14 @@ Studio Prompt tab of that agent showed it too, in the effective prompt.
 Reading it this way took knowing the note's display path, which holds
 the private guild's id.
 
-**Fix:** every place that inlines a Task's embeds, run creation and the
-three Studio previews, resolves them as the Task's own agent
+**Fix:** every place that inlines a Prompt's embeds, run creation and the
+three Studio previews, resolves them as the Prompt's own agent
 (`promptEmbedActor` in `apps/orchestrator/src/artifacts/embeds.ts`), so a
 note is inlined only when its access list gives that agent, its guild,
 or the organisation `read` or `write`. Any other embed becomes a marker
 that names the path and says the file is not reachable; the note's text
 never enters the prompt. The embed status route and the Studio's
-References view check each Task as its agent the same way and report
+References view check each Prompt as its agent the same way and report
 such an embed as not reachable.
 
 **Residual risk:** a private guild's note reaches another guild's runs
@@ -2558,7 +2558,7 @@ refusing access widening from Studio and leaving it to the Access pane.
 only when a session was created. A user later removed from a private
 guild's operators, or whose guild became private, kept the sessions
 they had opened: they could read the guild's evidence through the
-coach, publish Task drafts, and apply edits to Memory, notes, tables,
+coach, publish Prompt drafts, and apply edits to Memory, notes, tables,
 and access.
 
 **Fix:** every session request loads the source guild and answers 404
@@ -2700,7 +2700,7 @@ runs uses it: direct runs, group and schedule wakes, and, until
 holder or to interactive use. The vendor may then suspend the account.
 
 **Control in place:** the note under the **Harness** select reads
-"Tasks run on your own subscription. Ensure shared use complies
+"Prompts run on your own subscription. Ensure shared use complies
 with your vendor plan." A harness runs only
 on a credential someone granted to the agent or logged in with. The
 **Subscription token** select lets each agent run on a token its own

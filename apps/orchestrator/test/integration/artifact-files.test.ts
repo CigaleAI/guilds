@@ -67,7 +67,7 @@ async function seedAgent(agentId: string, guildId: string, name: string) {
   const notes = new NotesStore(tempDir(`guilds-${name}-notes-`), templatesRoot());
   await addAgent(
     { db, notes, artifacts: store },
-    { agent: { agentId, guildId, name, config: CONFIG }, task: "", placement: {} },
+    { agent: { agentId, guildId, name, config: CONFIG }, prompt: "", placement: {} },
     systemActor("org_home", { guildId, agentId }),
     new Date(),
   );

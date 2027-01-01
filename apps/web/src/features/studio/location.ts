@@ -22,7 +22,7 @@ export type StudioTab = StudioAgentTab | StudioStateView;
 /**
  * Where the workspace is looking, carried in the session's URL: the section, the agent (the one
  * inspected in Agents, the filter in State), the tab or view, the item selected in it (a run, a
- * memory version, a routine, a script, a Task version, a file, a table, or the topology map's
+ * memory version, a routine, a script, a Prompt version, a file, a table, or the topology map's
  * selection), and the step to reveal inside a run.
  */
 export type StudioSearch = {

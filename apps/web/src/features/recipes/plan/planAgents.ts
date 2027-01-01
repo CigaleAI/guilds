@@ -44,7 +44,7 @@ export type PlanAgent = {
   /** The repositories the role lists in its config, by name; none when it lists none. */
   repositories: string[];
   browserInstructions: string;
-  task: string;
+  prompt: string;
   promptAuthor: AuthorDraft | null;
   browserAuthor: AuthorDraft | null;
   nativeTools: string[];
@@ -62,11 +62,11 @@ export type PlanScript = {
 };
 
 function promptBody(role: RoleDraft): string {
-  return role.task?.body || "";
+  return role.prompt?.body || "";
 }
 
 function promptAuthor(role: RoleDraft): AuthorDraft | null {
-  return role.task?.author || null;
+  return role.prompt?.author || null;
 }
 
 function rolesFromCreatedAgents(
@@ -78,7 +78,7 @@ function rolesFromCreatedAgents(
     name_suggestion: agent.name,
     focus: agent.focus || "",
     config: { model: agent.model, browser: agent.browser },
-    task: { body: agent.task || "", embeds: [], author: null },
+    prompt: { body: agent.prompt || "", embeds: [], author: null },
     native_tools: Object.fromEntries(asArray(agent.native_tools).map((name) => [name, true])),
     scripts: [],
     schedules: overlayRoutines.filter((item) => item.role === agent.role),
@@ -134,7 +134,7 @@ export function planAgent(
     harness: roleHarness(role),
     repositories: roleRepositories(role),
     browserInstructions: browser.instructions || "",
-    task: promptBody(role),
+    prompt: promptBody(role),
     promptAuthor: promptAuthor(role),
     browserAuthor: browser.author || null,
     nativeTools: enabledKeys(role.native_tools),
@@ -276,7 +276,7 @@ export function agentCard(
 ): AgentCard {
   const connectors = agentConnectors(plan, agent.role);
   const attached = roleFindings(findings, agent.role);
-  const text = String(agent.task || "").trim();
+  const text = String(agent.prompt || "").trim();
   const operator = operatorActions(agent, plan);
   return {
     connectors,

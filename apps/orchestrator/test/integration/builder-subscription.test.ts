@@ -47,7 +47,7 @@ function subscriptionRole(): RecipeRole {
     schedules: [],
     native_tools: { note_find: true, group_post: true },
     config: { harness: "claude-code" },
-    task: { body: "Draft the weekly digest from the guild's notes and post it.", embeds: [], author: builderAuthor() },
+    prompt: { body: "Draft the weekly digest from the guild's notes and post it.", embeds: [], author: builderAuthor() },
     browser: { required: false, instructions: "", author: builderAuthor() },
   };
 }

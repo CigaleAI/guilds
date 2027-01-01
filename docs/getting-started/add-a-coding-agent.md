@@ -125,7 +125,7 @@ in another.
 - Cursor runs on an API key, and Antigravity on a Google login (type
   `agy` in the **CLI** tab and sign in). Both keep their own system
   prompt, so they run only for an agent that picks a repository.
-- The agent's [Task](../concepts/prompt.md) sets how it names branches
+- The agent's [Prompt](../concepts/prompt.md) sets how it names branches
   and delivers changes. Protect the default branch on the git host to
   enforce a review.
 - A harness marked **Not in image** is missing from the runtime

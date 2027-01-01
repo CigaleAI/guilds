@@ -4,7 +4,7 @@ import { isId } from "../lib/ids.js";
 import { ArtifactError } from "./errors.js";
 import type { ArtifactKind } from "./types.js";
 
-export const PROMPT_KEY = "task.md";
+export const PROMPT_KEY = "prompt.md";
 export const MEMORY_KEY = "memory.md";
 export const COLLECTIONS_SEGMENT = "collections";
 export const SCRIPTS_SEGMENT = "scripts";
@@ -18,7 +18,7 @@ export type ParsedDisplayPath =
   | {
       kind: "artifact";
       orgId: string;
-      /** The agent whose Memory, Task, or script the path names; null for a note or a file. */
+      /** The agent whose Memory, Prompt, or script the path names; null for a note or a file. */
       agentId: string | null;
       path: string;
       key: string;
@@ -42,7 +42,7 @@ export type ParsedDisplayPath =
     };
 
 /**
- * The prefix every display path of an item starts with: the agent's for its Memory, Task, and
+ * The prefix every display path of an item starts with: the agent's for its Memory, Prompt, and
  * scripts, the organisation's for every note and file.
  */
 export function itemPrefix(orgId: string, agentId: string | null): string {
@@ -60,13 +60,13 @@ export function recordDisplayPath(orgId: string, collectionName: string, recordI
 
 /**
  * Where an artifact sits, as its display path is built from it: its organisation, the agent a
- * Memory, Task, or script belongs to, its kind, the collection a record or collection names, its
+ * Memory, Prompt, or script belongs to, its kind, the collection a record or collection names, its
  * folder, and its file name or record id.
  */
 export type ArtifactLocation = {
   orgId: string;
   agentId: string | null;
-  kind: ArtifactKind | "collection" | "task";
+  kind: ArtifactKind | "collection" | "prompt";
   collectionName?: string | null;
   path: string;
   key: string;

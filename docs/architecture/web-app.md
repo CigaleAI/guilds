@@ -188,7 +188,7 @@ SSE carries transient deltas and newly committed rows
 
 | Stream | URL | What it keeps current |
 |---|---|---|
-| One per open guild | `/api/guilds/:id/group-chat/stream` | Chat, delivery state, issues, notes, files, Tasks and Memory, routines, and scripts |
+| One per open guild | `/api/guilds/:id/group-chat/stream` | Chat, delivery state, issues, notes, files, Prompts and Memory, routines, and scripts |
 | The inbox | `/api/notifications/stream` | The inbox and its badge, each guild's tag and issue counts, the band and states of disabled agents, and the chime and desktop notification for a message posted where the operator is not looking and for an issue reported at the operator's alert severity |
 | One per open run | `/api/runs/:id/stream` | The run transcript, the progress lines of its running tool calls, the records its tools change, and its pending wake-up |
 | One per open Studio session | `/api/studio/sessions/:id/stream` | The coach chat and drafts |
@@ -287,7 +287,7 @@ import components from the package barrel
 | `apps/web/src/api/` | API client, identity, session storage, streams, client log |
 | `apps/web/src/api/wire.ts` | The JSON value type and the guards that narrow what the server sends |
 | `apps/web/src/api/types/` | The shapes of the API's JSON and the records its calls send, one type module per domain, named as the query modules are |
-| `apps/web/src/api/queries/` | Every API read and write as a TanStack Query hook, with its query keys, one module per domain: `guilds` (with their repositories and operators), `agents` (with their harnesses and the machines they run on), `scripts`, `chat` (the group chat and the inbox), `issues`, `schedules`, `runs`, `notes` (notes, Tasks, Memory, embeds, and file changes), `files`, `tables`, `access` (tools, logins, access lists, reach, and a GitHub login's repositories), `secrets`, `admin` (the instance, the catalog, the registry, and the users), `org` (members, profile, and usage), `models`, `recipes` (with the registry and their applies), `studio`, `builder`. A module imports another's keys to refresh what a write changes there; the keys of `guilds` and `schedules` are in `guildKeys` and `scheduleKeys`, which import nothing, so `agents` uses them without an import cycle |
+| `apps/web/src/api/queries/` | Every API read and write as a TanStack Query hook, with its query keys, one module per domain: `guilds` (with their repositories and operators), `agents` (with their harnesses and the machines they run on), `scripts`, `chat` (the group chat and the inbox), `issues`, `schedules`, `runs`, `notes` (notes, Prompts, Memory, embeds, and file changes), `files`, `tables`, `access` (tools, logins, access lists, reach, and a GitHub login's repositories), `secrets`, `admin` (the instance, the catalog, the registry, and the users), `org` (members, profile, and usage), `models`, `recipes` (with the registry and their applies), `studio`, `builder`. A module imports another's keys to refresh what a write changes there; the keys of `guilds` and `schedules` are in `guildKeys` and `scheduleKeys`, which import nothing, so `agents` uses them without an import cycle |
 | `apps/web/src/features/` | One directory per area of the app |
 | `apps/web/vite.app.ts` | Build and dev-server configuration, shared with an extension's package |
 | `apps/orchestrator/src/http/web-app.ts` | Serving the build and the page fallback |

@@ -62,7 +62,7 @@ export function StudioLanding() {
           <h1 className="type-h1">Studio</h1>
           <p className="text-sm text-fg-2">
             Talk a guild over with a coach: it reads the agents' runs, memory and tools, explains
-            what happened, and proposes Task changes for you to publish.
+            what happened, and proposes Prompt changes for you to publish.
           </p>
         </div>
         {hasConnectedProvider(models.data) === false ? (

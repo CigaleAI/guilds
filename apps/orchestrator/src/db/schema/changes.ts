@@ -20,7 +20,7 @@ export const fileChanges = pgTable(
     id: text("id").primaryKey(),
     org_id: text("org_id").notNull(),
     artifact_id: text("artifact_id"),
-    task_agent_id: text("task_agent_id"),
+    prompt_agent_id: text("prompt_agent_id"),
     display_path: text("display_path").notNull(),
     operation: text("operation", { enum: ["create", "update", "delete"] }).notNull(),
     version: integer("version").notNull(),
@@ -37,8 +37,8 @@ export const fileChanges = pgTable(
   (table) => [
     check(
       "file_changes_target_check",
-      sql`(${table.artifact_id} IS NOT NULL AND ${table.task_agent_id} IS NULL)
-          OR (${table.artifact_id} IS NULL AND ${table.task_agent_id} IS NOT NULL)`,
+      sql`(${table.artifact_id} IS NOT NULL AND ${table.prompt_agent_id} IS NULL)
+          OR (${table.artifact_id} IS NULL AND ${table.prompt_agent_id} IS NOT NULL)`,
     ),
     check(
       "file_changes_operation_check",
@@ -59,9 +59,9 @@ export const fileChanges = pgTable(
       name: "file_changes_artifact_id_fkey",
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.task_agent_id],
+      columns: [table.prompt_agent_id],
       foreignColumns: [agents.id],
-      name: "file_changes_task_agent_id_fkey",
+      name: "file_changes_prompt_agent_id_fkey",
     }).onDelete("cascade"),
     foreignKey({
       columns: [table.run_id],
@@ -76,7 +76,7 @@ export const fileChanges = pgTable(
     index("file_changes_by_path").on(table.org_id, table.display_path, table.created_at),
     index("file_changes_by_org_time").on(table.org_id, table.created_at),
     index("file_changes_by_artifact").on(table.artifact_id, table.created_at),
-    index("file_changes_by_task_agent").on(table.task_agent_id, table.created_at),
+    index("file_changes_by_prompt_agent").on(table.prompt_agent_id, table.created_at),
     index("file_changes_by_tool_call").on(table.run_id, table.tool_call_id),
   ],
 );

@@ -35,7 +35,7 @@ export const NONE_RECIPIENT = "none";
 // Below this the Choice is treated as unclear and every offered agent is woken
 // (the docs' starting point for "route elsewhere").
 export const RECIPIENT_CONFIDENCE_MIN = 0.5;
-// Each option carries the agent's focus plus the head of its Task prompt.
+// Each option carries the agent's focus plus the head of its Prompt.
 export const AGENT_PROMPT_PREVIEW_CHARS = 1_200;
 // State budget is 32k tokens; clip message bodies so a pasted document cannot
 // push the request over it (the model only needs the gist to route or rank).
@@ -114,16 +114,16 @@ function memberNames(members: RoutedMember[]): string[] {
 // options that are easy to confuse.
 function agentOption(member: RoutedMember): TypeSafeCriteriaValue {
   const focus = member.focus.trim();
-  const task = clip(member.task, AGENT_PROMPT_PREVIEW_CHARS);
-  if (!focus && !task) {
+  const prompt = clip(member.prompt, AGENT_PROMPT_PREVIEW_CHARS);
+  if (!focus && !prompt) {
     return null;
   }
   const option: Record<string, string> = {};
   if (focus) {
     option.focus = focus;
   }
-  if (task) {
-    option.task = task;
+  if (prompt) {
+    option.prompt = prompt;
   }
   return option;
 }

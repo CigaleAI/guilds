@@ -54,10 +54,10 @@ export type ConfigChangeEventRow = Pick<
   | "summary"
 > & { run_agent_id: Run["agent_id"] | null };
 
-/** A run of the guild's agents, with the task source it was started from. */
+/** A run of the guild's agents, with the Prompt source it was started from. */
 export type WindowRunRow = Pick<Run, "id" | "agent_id" | "created_at"> & {
   run_id: string;
-  task_source: Run["metadata"]["task_source"] | null;
+  prompt_source: Run["metadata"]["prompt_source"] | null;
 };
 
 /** A read tool's call, with the arguments of the step that made it. */
@@ -113,7 +113,7 @@ export async function listWindowConfigChanges(
 /** The runs of the guild's agents started within the window. */
 export async function listWindowRuns(db: Queryable, guildId: string, window: StateWindow): Promise<WindowRunRow[]> {
   const result = await db.query<WindowRunRow>(
-    `SELECT r.id, r.id AS run_id, r.agent_id, r.created_at, r.metadata->'task_source' AS task_source
+    `SELECT r.id, r.id AS run_id, r.agent_id, r.created_at, r.metadata->'prompt_source' AS prompt_source
        FROM runs r JOIN agents a ON a.id = r.agent_id
       WHERE a.guild_id = $1 AND r.created_at >= $2 AND r.created_at <= $3`,
     [guildId, stamp(window.since), stamp(window.until)],

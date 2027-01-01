@@ -47,7 +47,7 @@ test("a recipe's repositories become a section and a step to add each with its U
         name_suggestion: "dev",
         focus: "",
         config: { harness: "codex", repositories: ["api"] },
-        task: { body: "Fix bugs.", embeds: [], author: null },
+        prompt: { body: "Fix bugs.", embeds: [], author: null },
       },
     ],
     repositories: [{ name: "api", purpose: "The HTTP service." }],

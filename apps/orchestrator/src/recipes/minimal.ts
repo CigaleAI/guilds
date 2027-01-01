@@ -22,7 +22,7 @@ export function emptyRecipe(args: {
     guild: {
       name_suggestion: "untitled",
       about: "",
-      objective: "",
+      description: "",
       group_agent_message_limit: DEFAULT_AGENT_MESSAGE_LIMIT,
     },
     roles: [],

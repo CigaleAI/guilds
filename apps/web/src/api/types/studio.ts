@@ -9,7 +9,7 @@ import type { BindingScope, McpConnectionStatus } from "./access";
  */
 
 /**
- * A Studio session: a coach conversation about one live guild. The coach proposes Task drafts
+ * A Studio session: a coach conversation about one live guild. The coach proposes Prompt drafts
  * and edits; the operator applies or publishes them.
  */
 export type StudioSession = {
@@ -22,7 +22,7 @@ export type StudioSession = {
   generation_number: number;
   source_guild_id: string;
   /** The guild as the session sees it: its name, short about text and longer description. */
-  source_guild: { id: string; name: string; about: string; objective?: string } | null;
+  source_guild: { id: string; name: string; about: string; description?: string } | null;
   selected_target_agent_id: string | null;
   parent_session_id: string | null;
   granted_connection_ids: string[];
@@ -70,7 +70,7 @@ export type StudioFocusRequest = {
 /** The operator's message to the coach, pinned to what `focus` names when given. */
 export type StudioMessageInput = { content: string; focus?: StudioFocusRequest };
 
-/** What the operator does with a Task draft; `content` is the revised text of a revision. */
+/** What the operator does with a Prompt draft; `content` is the revised text of a revision. */
 export type StudioDraftAction = {
   draftId: string;
   action: "publish" | "discard" | "revise";
@@ -333,7 +333,7 @@ export type EditWidget = {
   };
 };
 
-/** A Task draft the coach wrote, decided like an edit: published, edited and published, or discarded. */
+/** A Prompt draft the coach wrote, decided like an edit: published, edited and published, or discarded. */
 export type DraftWidget = {
   kind: "draft";
   agent: { id: string; name: string };
@@ -354,7 +354,7 @@ export type AccessWidget = {
   };
 };
 
-/** A request the coach made in its turn: an edit, a login, or a Task draft. */
+/** A request the coach made in its turn: an edit, a login, or a Prompt draft. */
 export type StudioWidget = EditWidget | AccessWidget | DraftWidget;
 
 /** `message.committed` on a coach session's stream: the row the session committed. */
@@ -363,33 +363,33 @@ export type StudioMessageCommit = { message: StudioMessage };
 /** `session.error` on a coach session's stream: why the coach stopped. */
 export type SessionFailure = { detail: string };
 
-/** An agent of the guild as Studio lists it: its Task version, latest run and pending draft. */
+/** An agent of the guild as Studio lists it: its Prompt version, latest run and pending draft. */
 export type StudioAgent = {
   id: string;
   name: string;
   focus: string;
   avatar_shape: string;
   avatar_color: string;
-  task_version: number | null;
-  task_excerpt: string;
+  prompt_version: number | null;
+  prompt_excerpt: string;
   has_embeds: boolean;
   routine_count: number;
   latest_run: { id: string; kind: RunKind; status: string; at: string } | null;
   draft_id: string | null;
   draft_status: StudioDraft["status"] | null;
-  warnings: ("empty_task" | "generation_errors" | "stale_draft")[];
+  warnings: ("empty_prompt" | "generation_errors" | "stale_draft")[];
   /** Script tools and the Scripts tab; missing means on. */
   scripting: boolean;
 };
 
-/** One agent's prompt as Studio inspects it: its Task and the system prompt a run would get. */
+/** One agent's prompt as Studio inspects it: its Prompt and the system prompt a run would get. */
 export type StudioInspector = {
   agent: { id: string; name: string; focus: string };
-  task: {
+  prompt: {
     display_path: string | null;
     version: number | null;
     content: string;
-    /** Hash of the Task a run receives now, with its embeds resolved. */
+    /** Hash of the Prompt a run receives now, with its embeds resolved. */
     effective_hash: string;
     effective_matches_source: boolean;
     has_embeds: boolean;
@@ -401,20 +401,20 @@ export type StudioInspector = {
   memory: { content: string; prompt_hash: string };
   effective_prompt: {
     content: string;
-    task_content: string;
+    prompt_content: string;
     latest_run: {
       id: string;
       kind: RunKind;
       created_at: string;
       guidelines_match: boolean;
-      task_match: boolean;
+      prompt_match: boolean;
       memory_match: boolean;
     } | null;
   };
   generating: boolean;
 };
 
-/** A proposed Task change for one agent, against the version it started from. */
+/** A proposed Prompt change for one agent, against the version it started from. */
 export type StudioDraft = {
   id: string;
   session_id: string;
@@ -476,7 +476,7 @@ export type StudioRun = {
   kind: RunKind;
   status: "active" | "completed";
   generating: boolean;
-  task_prompt_hash: string | null;
+  agent_prompt_hash: string | null;
   system_prompt_hash: string | null;
   memory_prompt_hash: string | null;
   schedule_id: string | null;
@@ -646,25 +646,25 @@ export type ActivityView = {
   wakes: ActivityWake[];
 };
 
-export type ReferenceNodeKind = "task" | "note" | "table" | "unresolved";
+export type ReferenceNodeKind = "prompt" | "note" | "table" | "unresolved";
 
-/** A Task, a note or table, or a link target that does not resolve. */
+/** A Prompt, a note or table, or a link target that does not resolve. */
 export type ReferenceNode = {
   /** The display path, or the link as written when it does not resolve. */
   id: string;
   kind: ReferenceNodeKind;
   label: string;
-  /** The agent whose Task it is; null for a note, a table, and a link that does not resolve. */
+  /** The agent whose Prompt it is; null for a note, a table, and a link that does not resolve. */
   agent_id: string | null;
   collection_id: string | null;
   /** Part of the guild's state, rather than only reached from it. */
   in_state: boolean;
   bytes: number;
-  /** For a Task: the note text a run inlines, counted against the budget. */
+  /** For a Prompt: the note text a run inlines, counted against the budget. */
   inlined_bytes: number | null;
-  /** The hop at which each agent's run meets it: 0 its own Task, up to `depth` inlined, one more left as text. */
+  /** The hop at which each agent's run meets it: 0 its own Prompt, up to `depth` inlined, one more left as text. */
   hops: Record<string, number>;
-  /** Embed hops from the nearest Task; null when no Task reaches it. */
+  /** Embed hops from the nearest Prompt; null when no Prompt reaches it. */
   depth: number | null;
   /** Why a link does not resolve. */
   reason: string | null;
@@ -682,7 +682,7 @@ export type ReferenceEdge = {
   status: ReferenceEdgeStatus;
 };
 
-/** What every Task and file in the guild's state embeds or names. */
+/** What every Prompt and file in the guild's state embeds or names. */
 export type StudioReferences = {
   guild_id: string;
   /** Bytes of note text one run may inline. */
@@ -694,6 +694,6 @@ export type StudioReferences = {
 };
 
 /**
- * Recipe documents (`guilds.recipe` version 2) and the recipe API's responses. File references
+ * Recipe documents (`guilds.recipe` version 3) and the recipe API's responses. File references
  * point at `apps/orchestrator/src`.
  */

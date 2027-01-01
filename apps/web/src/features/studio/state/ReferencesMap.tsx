@@ -21,7 +21,7 @@ import {
 const MIN_WIDTH = 720;
 
 export const referenceKindIcon: Record<ReferenceNodeKind, LucideIcon> = {
-  task: ScrollText,
+  prompt: ScrollText,
   note: FileText,
   table: Table2,
   unresolved: Link2Off,
@@ -52,8 +52,8 @@ type ReferencesMapProps = {
 };
 
 /**
- * Every Task in the first column, then the notes and tables its embeds reach, one column per hop,
- * with the files no Task reaches in a band below. A solid line is an embed, a dotted one a path
+ * Every Prompt in the first column, then the notes and tables its embeds reach, one column per hop,
+ * with the files no Prompt reaches in a band below. A solid line is an embed, a dotted one a path
  * named in the text. Hovering or selecting a box lights what it pulls in and what pulls it in.
  */
 export function ReferencesMap({ data, view, selected, onSelect }: ReferencesMapProps) {
@@ -82,7 +82,7 @@ export function ReferencesMap({ data, view, selected, onSelect }: ReferencesMapP
         ))}
         {layout.bandY !== null ? (
           <span className="absolute type-label text-muted" style={{ left: 0, top: layout.bandY }}>
-            No Task reaches these
+            No Prompt reaches these
           </span>
         ) : null}
         <svg
@@ -177,7 +177,7 @@ function ReferenceBox({ data, placed, selected, faded, onHover, onSelect }: Refe
         className={failing ? "text-outcome-failed" : "text-muted"}
       />
       <span className="flex min-w-0 flex-col">
-        <span className={cn("truncate text-sm font-medium", node.kind !== "task" && "font-mono")}>
+        <span className={cn("truncate text-sm font-medium", node.kind !== "prompt" && "font-mono")}>
           {node.label}
         </span>
         <span className="truncate text-2xs text-muted">{referenceMeta(node, data)}</span>

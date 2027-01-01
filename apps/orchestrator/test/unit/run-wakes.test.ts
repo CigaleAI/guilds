@@ -47,7 +47,7 @@ function runRow(id: string) {
     updated_at: now,
     metadata: {},
     system_prompt_hash: null,
-    task_prompt_hash: null,
+    agent_prompt_hash: null,
     memory_prompt_hash: null,
     group_chat_through_seq: null,
     schedule_id: null,

@@ -26,7 +26,7 @@ after(async () => {
 });
 
 test(
-  "studio references draw what each Task embeds or names, as deep as a run inlines it and as its agent reads",
+  "studio references draw what each Prompt embeds or names, as deep as a run inlines it and as its agent reads",
   { timeout: 60_000 },
   async () => {
     process.env.SECRETS_MASTER_KEY = HEX_MASTER_KEY;
@@ -119,7 +119,7 @@ test(
       const checklist = await write(desks, "checklist.md", `Checklist. ![[${temp}]]`);
       const aside = await write(desks, "aside.md", "Read when asked.");
       const lonely = await write(desks, "lonely.md", "Nobody points here.");
-      // Only Task text guards a delete, so a note another note embeds can go.
+      // Only Prompt text guards a delete, so a note another note embeds can go.
       await call("DELETE", "/api/org/notes/temp.md", OWNER);
       await call("POST", "/api/collections", OWNER, {
         name: "leads",
@@ -127,14 +127,14 @@ test(
       });
       const leads = "org/org_home/collections/leads";
 
-      const task = (id: string, content: string) =>
-        call("PUT", `/api/agents/${id}/notes/task.md`, OWNER, { content });
-      await task(
+      const prompt = (id: string, content: string) =>
+        call("PUT", `/api/agents/${id}/notes/prompt.md`, OWNER, { content });
+      await prompt(
         writer,
         `![[${rules}]] ![[${leads}]] ![[notes/plan.md]] ![[${vaultPath}]] See ${aside}.`,
       );
-      await task(reviewer, `![[${checklist}]]`);
-      await task(editor, `![[${rules}]]`);
+      await prompt(reviewer, `![[${checklist}]]`);
+      await prompt(editor, `![[${rules}]]`);
 
       const session = await call("POST", "/api/studio/sessions", OWNER, {
         mode: "optimize",
@@ -181,7 +181,7 @@ test(
         0,
       );
 
-      // Depth: the Task's embeds and one more hop are inlined, the next stays text, the rest is listed.
+      // Depth: the Prompt's embeds and one more hop are inlined, the next stays text, the rest is listed.
       assert.equal(node(rules)?.depth, 1);
       assert.equal(node(style)?.depth, 2);
       assert.equal(node(glossary)?.depth, 3);
@@ -189,7 +189,7 @@ test(
       assert.equal(node(lonely)?.depth, null);
       assert.equal(node(style)?.agent_id, null);
       assert.equal(edge(style, glossary)?.status, "too_deep");
-      assert.equal(edge(`org/org_home/agents/${writer}/task.md`, aside)?.status, "named");
+      assert.equal(edge(`org/org_home/agents/${writer}/prompt.md`, aside)?.status, "named");
       assert.equal(node(leads)?.kind, "table");
       assert.ok(node(leads)?.collection_id);
 
@@ -200,7 +200,7 @@ test(
           `/api/studio/sessions/${String(session.id)}/agents/${id}`,
           OWNER,
         );
-        return String((inspector.effective_prompt as { task_content: string }).task_content);
+        return String((inspector.effective_prompt as { prompt_content: string }).prompt_content);
       };
       const inlined = await promptContent(writer);
       assert.match(inlined, /Rules\./);
@@ -213,7 +213,7 @@ test(
       assert.match(editorInlined, /Rules\./);
       assert.ok(editorInlined.includes(unreachableMarker(style)));
       assert.doesNotMatch(editorInlined, /Style\./);
-      const inlinedBytes = (id: string) => node(`org/org_home/agents/${id}/task.md`)?.inlined_bytes;
+      const inlinedBytes = (id: string) => node(`org/org_home/agents/${id}/prompt.md`)?.inlined_bytes;
       assert.equal(
         inlinedBytes(writer),
         Buffer.byteLength(`Rules. ![[${style}]]`) + Buffer.byteLength(`Style. ![[${glossary}]]`),

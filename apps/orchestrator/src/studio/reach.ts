@@ -12,7 +12,7 @@ import { describeCollection } from "../artifacts/collections.js";
 import { studioActor, type StudioOperator } from "./actor.js";
 
 // What a Studio session reaches outside its own transcript: the source
-// guild, its agents' Task, Memory, and scripts, the notes and files whose
+// guild, its agents' Prompt, Memory, and scripts, the notes and files whose
 // access list has a row for the source guild, one of its agents, or the organisation, and the
 // tables the source guild's agents can be given (its own and the
 // organisation's). Every other note, file, Memory, and table stays out of reach.
@@ -74,7 +74,7 @@ async function studioRecordTarget(
 /**
  * Whose changes a display path's history shows the session: every note or file that sat at the
  * path, live or deleted, in the source guild's scope and not hidden from the session's user; a
- * source agent's Task, Memory, or script; a record of a table the session reaches. Nothing for any
+ * source agent's Prompt, Memory, or script; a record of a table the session reaches. Nothing for any
  * other path.
  */
 export async function studioChangeTarget(

@@ -16,24 +16,24 @@ type PromptVersion = {
 
 type VersionsTabProps = { agent: StudioAgent };
 
-/** The agent's Task versions, live first, each compared with the one it replaced. */
+/** The agent's Prompt versions, live first, each compared with the one it replaced. */
 export function VersionsTab({ agent }: VersionsTabProps) {
   const { search, goInPlace } = useStudio();
-  const task = useAgentPrompt(agent.id);
+  const prompt = useAgentPrompt(agent.id);
 
-  if (task.isPending)
-    return <SkeletonRows rows={4} label="Loading Task versions" className="p-5" />;
-  if (task.isError) {
+  if (prompt.isPending)
+    return <SkeletonRows rows={4} label="Loading Prompt versions" className="p-5" />;
+  if (prompt.isError) {
     return (
       <div className="p-5">
-        <Banner tone="error" title="Couldn't load the Task" meta={task.error.message} />
+        <Banner tone="error" title="Couldn't load the Prompt" meta={prompt.error.message} />
       </div>
     );
   }
 
   const versions: PromptVersion[] = [
-    { version: task.data.version ?? 0, content: task.data.content },
-    ...(task.data.revisions ?? []).map((revision) => ({
+    { version: prompt.data.version ?? 0, content: prompt.data.content },
+    ...(prompt.data.revisions ?? []).map((revision) => ({
       version: revision.version,
       content: revision.content,
       replaced: { at: revision.replaced_at, by: revision.replaced_by_name },
@@ -48,7 +48,7 @@ export function VersionsTab({ agent }: VersionsTabProps) {
 
   return (
     <MasterDetail
-      listLabel={`${agent.name}'s Task versions`}
+      listLabel={`${agent.name}'s Prompt versions`}
       toolbar={
         <span className="type-meta text-muted">
           {versions.length} version{versions.length === 1 ? "" : "s"}
@@ -87,7 +87,7 @@ export function VersionsTab({ agent }: VersionsTabProps) {
         selected ? (
           <VersionDetail agentId={agent.id} version={selected} previous={previous} />
         ) : (
-          <Empty>No Task yet.</Empty>
+          <Empty>No Prompt yet.</Empty>
         )
       }
     />
@@ -101,17 +101,17 @@ type VersionDetailProps = {
   previous: PromptVersion | undefined;
 };
 
-/** One Task version: when a later save replaced it, and its text against the one it replaced. */
+/** One Prompt version: when a later save replaced it, and its text against the one it replaced. */
 function VersionDetail({ agentId, version, previous }: VersionDetailProps) {
   const { session } = useStudio();
   return (
     <>
       <DetailHeader
-        title={`Task v${version.version}${version.replaced ? "" : " · live"}`}
+        title={`Prompt v${version.version}${version.replaced ? "" : " · live"}`}
         meta={
           version.replaced
             ? `Replaced ${relativeTime(version.replaced.at)}${version.replaced.by ? ` by ${version.replaced.by}` : ""}`
-            : "The Task as new runs receive it."
+            : "The Prompt as new runs receive it."
         }
         actions={
           version.replaced ? (
@@ -130,11 +130,11 @@ function VersionDetail({ agentId, version, previous }: VersionDetailProps) {
       {previous ? (
         <DiffView
           lines={diffLines(previous.content, version.content)}
-          title={`task · v${previous.version} → v${version.version}`}
+          title={`prompt · v${previous.version} → v${version.version}`}
         />
       ) : (
         <pre className="rounded-lg bg-surface px-4 py-3 font-mono text-xs whitespace-pre-wrap">
-          {version.content || "(Empty Task)"}
+          {version.content || "(Empty Prompt)"}
         </pre>
       )}
     </>

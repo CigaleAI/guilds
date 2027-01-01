@@ -147,10 +147,10 @@ export function agentRow(overrides: Partial<AgentRow> = {}): AgentRow {
     focus: "",
     wake_triggers: "",
     config: { ...AGENT_CONFIG },
-    task: "",
-    task_version: 1,
-    task_hash: "",
-    task_updated_at: "2026-10-12T09:00:00.000Z",
+    prompt: "",
+    prompt_version: 1,
+    prompt_hash: "",
+    prompt_updated_at: "2026-10-12T09:00:00.000Z",
     created_at: "2026-10-12T09:00:00.000Z",
     updated_at: "2026-10-12T09:00:00.000Z",
     workspace_mib: null,
@@ -898,7 +898,7 @@ export class RecordingDB extends FakeRuntimeRows {
     this.create_args = {
       run_id: runId,
       system_content: systemContent,
-      task_content: promptContent,
+      prompt_content: promptContent,
       user_content: userContent,
       user_metadata: userMetadata,
     };
@@ -929,7 +929,7 @@ export class RecordingDB extends FakeRuntimeRows {
       created_at: now,
       updated_at: now,
       system_prompt_hash: systemPromptHash,
-      task_prompt_hash: agentPromptHash,
+      agent_prompt_hash: agentPromptHash,
       memory_prompt_hash: memoryPromptHash,
       metadata: {},
     };
@@ -995,7 +995,7 @@ export class RecordingDB extends FakeRuntimeRows {
     this.create_args = {
       run_id: runId,
       system_content: systemContent,
-      task_content: promptContent,
+      prompt_content: promptContent,
       projected,
     };
     this.messages = [
@@ -1021,7 +1021,7 @@ export class RecordingDB extends FakeRuntimeRows {
       created_at: now,
       updated_at: now,
       system_prompt_hash: systemPromptHash,
-      task_prompt_hash: agentPromptHash,
+      agent_prompt_hash: agentPromptHash,
       memory_prompt_hash: memoryPromptHash,
       metadata: {},
     };
@@ -1047,7 +1047,7 @@ export class RecordingDB extends FakeRuntimeRows {
     this.create_args = {
       run_id: runId,
       system_content: systemContent,
-      task_content: promptContent,
+      prompt_content: promptContent,
       projected,
     };
     this.messages = [
@@ -1074,7 +1074,7 @@ export class RecordingDB extends FakeRuntimeRows {
       created_at: now,
       updated_at: now,
       system_prompt_hash: systemPromptHash,
-      task_prompt_hash: agentPromptHash,
+      agent_prompt_hash: agentPromptHash,
       memory_prompt_hash: memoryPromptHash,
       metadata: {},
     };

@@ -66,7 +66,7 @@ test("planTally, planSections, accessSection, and guildHero summarise the plan",
   );
 
   assert.equal(guildHero(plan).goal, "Draft replies");
-  const same = planFromRecipe({ guild: { about: "Same", objective: "Same" } });
+  const same = planFromRecipe({ guild: { about: "Same", description: "Same" } });
   assert.deepEqual(guildHero(same), {
     name: "Untitled guild",
     about: "Same",

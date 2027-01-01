@@ -85,6 +85,7 @@ export async function createServer(
   const notes = new NotesStore(config.notesRoot, config.templatesRoot);
   // The constructor does not touch the file. Boot refuses to start when the template is missing.
   await notes.ensureSystemPrompt();
+  await notes.renamePromptFiles();
   const db = database.pool;
   // Code on disk is loaded to match the registry rows. Their manifests are then listed as
   // integrations, which is what Platform keys offers.
@@ -175,7 +176,7 @@ export async function createServer(
     publishFilesChanged: async (guildId) => {
       await generation.groupChat.publish(guildId, "guild.artifacts.changed", {
         scope: "agent",
-        path: "task.md",
+        path: "prompt.md",
       });
     },
     publishRoutinesChanged,

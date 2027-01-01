@@ -140,7 +140,7 @@ test("an operator and an agent can change a routine in place", { timeout: 60_000
         instanceId: primaryInstanceId(agentId),
         configSnapshot: runSnapshot(),
         systemContent: "system prompt",
-        promptContent: "task prompt",
+        promptContent: "prompt",
         userContent: null,
         systemPromptHash: "s",
         agentPromptHash: "t",

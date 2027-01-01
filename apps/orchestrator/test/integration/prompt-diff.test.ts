@@ -19,7 +19,7 @@ import { agentConfig, runSnapshot } from "../helpers/generation.js";
 
 const AUTH = { "X-Guilds-User": "user_operator", "X-Guilds-Org": "org_home" };
 const JSON_AUTH = { ...AUTH, "content-type": "application/json" };
-const dbName = uniqueDbName("agent_platform_task_diff");
+const dbName = uniqueDbName("agent_platform_prompt_diff");
 
 after(async () => {
   await dropIsolatedDatabase(dbName);
@@ -75,7 +75,7 @@ test("an old code_task call of a run has no diff or log route", { timeout: 60_00
         instanceId: primaryInstanceId("a_diff"),
         configSnapshot: runSnapshot(),
         systemContent: "sys",
-        promptContent: "task",
+        promptContent: "prompt",
         userContent: null,
         systemPromptHash: "s",
         agentPromptHash: "t",
@@ -105,7 +105,7 @@ test("an old code_task call of a run has no diff or log route", { timeout: 60_00
       1,
     );
     for (const view of ["diff", "log"]) {
-      const asked = await app.inject({ method: "GET", url: `/api/runs/r_diff/tasks/call_done/${view}`, headers: AUTH });
+      const asked = await app.inject({ method: "GET", url: `/api/runs/r_diff/prompts/call_done/${view}`, headers: AUTH });
       assert.equal(asked.statusCode, 404, view);
     }
     assert.deepEqual(diffs, [], "the machine is never woken for an old code_task call");

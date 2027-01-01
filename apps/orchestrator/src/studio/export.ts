@@ -1,4 +1,4 @@
-// A guild as one Markdown document: its text, each agent's Task, Memory, routines, and scripts, and
+// A guild as one Markdown document: its text, each agent's Prompt, Memory, routines, and scripts, and
 // the notes, tables, and files of its state. Everything is read with the operator's own
 // permissions, so the document never holds what the viewer cannot open.
 
@@ -41,13 +41,13 @@ export type ExportScript = {
   source: string;
 };
 
-/** An agent as the export prints it: its Task, its Memory, its routines, and its scripts. */
+/** An agent as the export prints it: its Prompt, its Memory, its routines, and its scripts. */
 export type ExportAgent = {
   name: string;
   focus: string;
   /** The model its runs generate with; null when its config names none. */
   model: string | null;
-  task: { version: number; content: string };
+  prompt: { version: number; content: string };
   memory: { version: number; content: string };
   routines: ExportRoutine[];
   scripts: ExportScript[];
@@ -111,7 +111,7 @@ export async function loadGuildExport(
       name: agent.name,
       focus: agent.focus,
       model: agent.config.model,
-      task: { version: agent.task_version, content: agent.task },
+      prompt: { version: agent.prompt_version, content: agent.prompt },
       memory: await readMemoryVersion(deps.artifacts, reader, agent.id),
       routines: routines.map((routine) => ({
         description: routine.description,
@@ -173,7 +173,7 @@ function fenced(text: string, language: string): string {
   return `${fence}${language}\n${text.replace(/\n+$/, "")}\n${fence}`;
 }
 
-/** A prompt's text as a block, or a line saying it is empty. */
+/** A Prompt's text as a block, or a line saying it is empty. */
 function promptBlock(text: string): string {
   return text.trim() ? fenced(text, "markdown") : "_Empty._";
 }
@@ -218,8 +218,8 @@ function agentSection(agent: ExportAgent): string[] {
       `- **Routines:** ${agent.routines.length}`,
       `- **Scripts:** ${agent.scripts.length}`,
     ].join("\n"),
-    `#### Task (version ${agent.task.version})`,
-    promptBlock(agent.task.content),
+    `#### Prompt (version ${agent.prompt.version})`,
+    promptBlock(agent.prompt.content),
     `#### Memory (version ${agent.memory.version})`,
     promptBlock(agent.memory.content),
     ...(agent.routines.length ? ["#### Routines", ...agent.routines.flatMap(routineSection)] : []),
@@ -250,7 +250,7 @@ function tableSection(table: ExportTable): string[] {
 }
 
 /**
- * The guild as one Markdown document: a summary, then each agent with its Task, Memory, routines,
+ * The guild as one Markdown document: a summary, then each agent with its Prompt, Memory, routines,
  * and scripts, then the notes with their text, the tables with their columns, and the files by
  * path. Every prompt is printed whole in its own fenced block.
  */

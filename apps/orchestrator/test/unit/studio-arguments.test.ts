@@ -99,12 +99,12 @@ test("map_takes_any_name_and_refuses_a_value_that_does_not_match", () => {
 // One malformed call per tool that takes arguments, and the first mismatch it is refused with. The
 // tool gets no services: a call that reached its work would fail on them instead.
 const MALFORMED: Record<string, [JsonObject, RegExp]> = {
-  studio_get_agent_context: [{ agent_id: "a_1", sections: ["prompt"] }, /^\/sections\/0: must match pattern/],
+  studio_get_agent_context: [{ agent_id: "a_1", sections: ["everything"] }, /^\/sections\/0: must match pattern/],
   studio_list_routines: [{ paused: "yes" }, /^\/paused: must be boolean$/],
   studio_list_runs: [{ error_only: "true" }, /^\/error_only: must be boolean$/],
   studio_get_run: [{ seq_start: 0 }, /^run_id is required$/],
   studio_list_group_messages: [{ limit: 1.5 }, /^\/limit: must be integer$/],
-  studio_list_task_revisions: [{ agent_id: "a_1", cursor: 2 }, /^\/cursor: must be string$/],
+  studio_list_prompt_revisions: [{ agent_id: "a_1", cursor: 2 }, /^\/cursor: must be string$/],
   studio_list_memory_revisions: [{ agent_id: "a_1", limit: "5" }, /^\/limit: must be integer$/],
   studio_get_memory_version: [{ agent_id: "a_1", revision_id: 3 }, /^\/revision_id: must be string$/],
   studio_find_artifacts: [{ query: ["a"] }, /^\/query: must be string$/],
@@ -114,7 +114,7 @@ const MALFORMED: Record<string, [JsonObject, RegExp]> = {
   studio_get_agent_access: [{ cursor: "0" }, /^agent_id is required$/],
   studio_request_connection_access: [{ connection_id: "c_1" }, /^reason is required$/],
   studio_call_connection_tool: [{ connection_id: "c_1" }, /^tool is required$/],
-  studio_create_task_draft: [{ agent_id: "a_1", proposed_content: "x" }, /^rationale is required$/],
+  studio_create_prompt_draft: [{ agent_id: "a_1", proposed_content: "x" }, /^rationale is required$/],
   studio_list_guilds: [{ limit: "2" }, /^\/limit: must be integer$/],
   studio_get_collection: [{}, /^collection is required$/],
   studio_edit_memory: [{ agent_id: "a_1", content: "x", reason: "r" }, /^base_version is required$/],

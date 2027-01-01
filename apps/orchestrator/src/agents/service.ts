@@ -95,10 +95,10 @@ export type AgentRequest = {
 };
 
 /**
- * A new agent as it is written: its row, the text its task is made from (the task template when
+ * A new agent as it is written: its row, the text its Prompt is made from (the prompt template when
  * the text is blank), and the machine it goes on.
  */
-export type AgentDraft = { agent: NewAgent; task: string; placement: AgentPlacement };
+export type AgentDraft = { agent: NewAgent; prompt: string; placement: AgentPlacement };
 
 /** An agent's settings as a change asks for them, before validation; an undefined profile field stays as it is. */
 export type AgentSettingsPatch = {
@@ -235,7 +235,7 @@ export async function listGuildAgents(
   );
 }
 
-/** The embeds of each agent's task that no longer resolve, by agent. */
+/** The embeds of each agent's Prompt that no longer resolve, by agent. */
 export async function listBrokenPromptEmbeds(
   services: AgentServices,
   guild: GuildRow,
@@ -251,7 +251,7 @@ export async function listBrokenPromptEmbeds(
 
 /**
  * Adds an agent to its guild, on the machine its placement names or else the organisation's only
- * one, with its task's creation logged against `actor`. The agent
+ * one, with its Prompt's creation logged against `actor`. The agent
  * gets its Memory in the artifact store, or its notes folder where there is no store; when that
  * fails, the agent goes again.
  */
@@ -263,7 +263,7 @@ export async function addAgent(
 ): Promise<AgentRow> {
   const { db, notes, artifacts } = services;
   const { agent, placement } = draft;
-  const task = resolvePromptContent(draft.task, artifacts?.templatesRoot ?? "");
+  const prompt = resolvePromptContent(draft.prompt, artifacts?.templatesRoot ?? "");
   const guild = await withTransaction(db, async (client) => {
     if (await guildHasOperatorNamed(client, agent.guildId, agent.name)) {
       throw new GuildNameTaken(agent.name, "operator");
@@ -282,7 +282,7 @@ export async function addAgent(
     await assertMachineHasRoom(client, machine, 1, placement.maxAgentsPerMachine ?? null);
     const inserted = await insertAgent(
       client,
-      { ...agent, task, promptHash: hashPromptContent(task), machineId: machine.id },
+      { ...agent, prompt, promptHash: hashPromptContent(prompt), machineId: machine.id },
       now,
     );
     await recordFileChange(client, actor, {
@@ -290,7 +290,7 @@ export async function addAgent(
       promptAgentId: agent.agentId,
       displayPath: promptDisplayPath(inserted.org_id, agent.agentId),
       operation: "create",
-      version: inserted.task_version,
+      version: inserted.prompt_version,
       createdAt: now,
     });
     return row;
@@ -303,7 +303,7 @@ export async function addAgent(
         agentId: agent.agentId,
       });
     } else {
-      await notes.createAgent(guild.org_slug, guild.name, agent.name, draft.task);
+      await notes.createAgent(guild.org_slug, guild.name, agent.name, draft.prompt);
     }
   } catch (error) {
     await deleteAgentRow(db, agent.agentId);
@@ -363,7 +363,7 @@ export async function createAgent(
   const agentId = newId("a");
   const draft: AgentDraft = {
     agent: { agentId, guildId: guild.id, name, config, focus, wakeTriggers, avatarShape, avatarColor },
-    task: focus,
+    prompt: focus,
     placement: { placedBy, machineId: machine.id, maxAgentsPerMachine, executionTarget },
   };
   try {

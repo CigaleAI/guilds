@@ -24,7 +24,7 @@ type ReferenceDetailProps = {
   onSelect: (id: string) => void;
 };
 
-/** The selected Task or file: what it pulls in, what pulls it in, and where to open it. */
+/** The selected Prompt or file: what it pulls in, what pulls it in, and where to open it. */
 export function ReferenceDetail({ data, node, onSelect }: ReferenceDetailProps) {
   return (
     <section className="flex flex-col gap-4">
@@ -33,7 +33,7 @@ export function ReferenceDetail({ data, node, onSelect }: ReferenceDetailProps) 
         meta={<span className="font-mono break-all">{node.id}</span>}
         actions={<DetailActions node={node} />}
       />
-      {node.kind === "task" ? (
+      {node.kind === "prompt" ? (
         <PromptDetail data={data} node={node} onSelect={onSelect} />
       ) : (
         <FileDetail data={data} node={node} onSelect={onSelect} />
@@ -49,7 +49,7 @@ function DetailActions({ node }: DetailActionsProps) {
   const location = stateListLocation(node);
   return (
     <>
-      {node.kind === "task" && node.agent_id ? <OpenPrompt agentId={node.agent_id} /> : null}
+      {node.kind === "prompt" && node.agent_id ? <OpenPrompt agentId={node.agent_id} /> : null}
       {location ? (
         <Button variant="outline" size="sm" onClick={() => go(location)}>
           <Icon icon={ExternalLink} size={14} />
@@ -98,7 +98,7 @@ type PromptDetailProps = {
   onSelect: (id: string) => void;
 };
 
-/** A Task's embed budget, and everything it pulls into every run. */
+/** A Prompt's embed budget, and everything it pulls into every run. */
 function PromptDetail({ data, node, onSelect }: PromptDetailProps) {
   const used = node.inlined_bytes ?? 0;
   const over = isOverBudget(node, data.budget);
@@ -119,7 +119,7 @@ function PromptDetail({ data, node, onSelect }: PromptDetailProps) {
         </span>
       </div>
       {over ? (
-        <Banner tone="error" title="Runs can't start: the Task inlines more than the budget" />
+        <Banner tone="error" title="Runs can't start: the Prompt inlines more than the budget" />
       ) : null}
       <Section title="Pulled into every run">
         {pulls.length ? (
@@ -132,7 +132,7 @@ function PromptDetail({ data, node, onSelect }: PromptDetailProps) {
             />
           ))
         ) : (
-          <Empty>This Task embeds nothing.</Empty>
+          <Empty>This Prompt embeds nothing.</Empty>
         )}
       </Section>
       {named.length ? (
@@ -144,7 +144,7 @@ function PromptDetail({ data, node, onSelect }: PromptDetailProps) {
   );
 }
 
-/** How a Task's run meets a file: inlined at a level, not reachable, or left as text. */
+/** How a Prompt's run meets a file: inlined at a level, not reachable, or left as text. */
 function pullMeta(pull: PromptPull, labels: string[]): string {
   if (!pull.inlined) return "Too deep · stays text";
   if (!pull.reachable) return `${labels[pull.hop]} · not reachable`;

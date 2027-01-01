@@ -79,7 +79,7 @@ test("studio activity lists each wake with what started it and what it produced"
   ] as const) {
     await addAgent(
       { db, notes, artifacts },
-      { agent: { agentId, guildId: "guild_act", name, config: CONFIG, focus: "" }, task: "", placement: {} },
+      { agent: { agentId, guildId: "guild_act", name, config: CONFIG, focus: "" }, prompt: "", placement: {} },
       systemActor("org_home", { guildId: "guild_act", agentId }),
       now,
     );
@@ -106,7 +106,7 @@ test("studio activity lists each wake with what started it and what it produced"
       instanceId: primaryInstanceId("a_scout"),
       configSnapshot: SNAPSHOT,
       systemContent: "system prompt",
-      promptContent: "task prompt",
+      promptContent: "prompt",
       projected: [
         [
           { role: "user", content: "Group Chat info: {}" },
@@ -177,7 +177,7 @@ test("studio activity lists each wake with what started it and what it produced"
       instanceId: primaryInstanceId("a_desk"),
       configSnapshot: SNAPSHOT,
       systemContent: "system prompt",
-      promptContent: "task prompt",
+      promptContent: "prompt",
       projected: [
         [
           { role: "user", content: "Group Chat info: {}" },
@@ -221,7 +221,7 @@ test("studio activity lists each wake with what started it and what it produced"
       instanceId: primaryInstanceId("a_desk"),
       configSnapshot: SNAPSHOT,
       systemContent: "system prompt",
-      promptContent: "task prompt",
+      promptContent: "prompt",
       projected: [
         [
           { role: "user", content: "Schedule wake-up: {}" },
@@ -242,7 +242,7 @@ test("studio activity lists each wake with what started it and what it produced"
       instanceId: primaryInstanceId("a_scout"),
       configSnapshot: SNAPSHOT,
       systemContent: "system prompt",
-      promptContent: "task prompt",
+      promptContent: "prompt",
       userContent: "how are the leads?",
       ...HASHES,
       startedByUserId: "user_operator",

@@ -18,7 +18,7 @@ export type ArtifactActor = ChangeActor & {
   agentId: string | null;
   operator: boolean;
   /**
-   * What an operator actor never reaches: these agents' Memory, Task, and scripts, these guilds'
+   * What an operator actor never reaches: these agents' Memory, Prompt, and scripts, these guilds'
    * own tables, every note and file homed in one of these guilds, and every note and file whose
    * access list names only these guilds and agents.
    */

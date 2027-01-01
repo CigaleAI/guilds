@@ -211,7 +211,7 @@ test("run and message views match R0 fixtures", () => {
         config_snapshot: runSnapshot(),
         errors: [],
         system_prompt_hash: "abc",
-        task_prompt_hash: "def",
+        agent_prompt_hash: "def",
         memory_prompt_hash: "ghi",
         metadata: {},
         created_at: "2026-09-13T12:00:00.123456+00:00",

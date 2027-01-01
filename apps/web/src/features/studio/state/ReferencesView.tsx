@@ -16,7 +16,7 @@ type ReferencesViewProps = {
   onSelect: (id: string) => void;
 };
 
-/** What each Task and file in the guild's state embeds or names, filtered to one agent's runs. */
+/** What each Prompt and file in the guild's state embeds or names, filtered to one agent's runs. */
 export function ReferencesView({ agent, onSelect }: ReferencesViewProps) {
   const { session, search } = useStudio();
   const references = useStudioReferences(session.id);
@@ -58,8 +58,8 @@ function ReferencesBody({ data, agent, selectedId, onSelect }: ReferencesBodyPro
           title="Nothing to draw"
           description={
             agent
-              ? `${agent.name}'s Task embeds nothing, and it has no notes of its own.`
-              : "The guild has no Tasks or files yet."
+              ? `${agent.name}'s Prompt embeds nothing, and it has no notes of its own.`
+              : "The guild has no Prompts or files yet."
           }
         />
       </div>
@@ -85,7 +85,7 @@ function ReferencesBody({ data, agent, selectedId, onSelect }: ReferencesBodyPro
               <NodeRow
                 key={node.id}
                 node={node}
-                meta={`${node.depth} hops from a Task`}
+                meta={`${node.depth} hops from a Prompt`}
                 onSelect={onSelect}
               />
             ))}
@@ -98,7 +98,7 @@ function ReferencesBody({ data, agent, selectedId, onSelect }: ReferencesBodyPro
           <ReferenceDetail key={selected.id} data={data} node={selected} onSelect={onSelect} />
         ) : (
           <Empty>
-            Select a Task or file on the map to see what it pulls in and what pulls it in.
+            Select a Prompt or file on the map to see what it pulls in and what pulls it in.
           </Empty>
         )}
       </div>
@@ -112,7 +112,7 @@ type StandoutsProps = {
   onSelect: (id: string) => void;
 };
 
-/** Broken embeds, Tasks over budget, shared notes, notes too deep, and files nothing points to. */
+/** Broken embeds, Prompts over budget, shared notes, notes too deep, and files nothing points to. */
 function Standouts({ data, shown, onSelect }: StandoutsProps) {
   const { session } = useStudio();
   const state = useStudioState(session.id, storedStateHours(), null, null);

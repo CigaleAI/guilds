@@ -330,6 +330,13 @@
       "when": 1797634800000,
       "tag": "0047_operator_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797638400000,
+      "tag": "0048_prompt_names",
+      "breakpoints": true
     }
   ]
 }

@@ -16,7 +16,7 @@ import type { StudioTool } from "./tools.js";
 /** A run as the coach's listings carry it: enough to pick a run without its transcript. */
 export type CoachRunHeader = Pick<
   RunHeaderRow,
-  "id" | "kind" | "status" | "task_prompt_hash" | "system_prompt_hash" | "schedule_id"
+  "id" | "kind" | "status" | "agent_prompt_hash" | "system_prompt_hash" | "schedule_id"
 > & { instruction_hash: string | null; created_at: string; updated_at: string; error_count: number };
 
 // The run facts a listing carries: enough to pick a run without its transcript.
@@ -25,7 +25,7 @@ export function runHeader(row: RunHeaderRow): CoachRunHeader {
     id: row.id,
     kind: row.kind,
     status: row.status,
-    task_prompt_hash: row.task_prompt_hash,
+    agent_prompt_hash: row.agent_prompt_hash,
     system_prompt_hash: row.system_prompt_hash,
     schedule_id: row.schedule_id,
     instruction_hash: row.metadata.instruction_hash ?? null,
@@ -40,7 +40,7 @@ const ListRunsArguments = Type.Object({
   kind: Type.Optional(Type.String()),
   status: Type.Optional(Type.String()),
   error_only: Type.Optional(Type.Boolean()),
-  task_prompt_hash: Type.Optional(Type.String()),
+  agent_prompt_hash: Type.Optional(Type.String()),
   schedule_id: Type.Optional(Type.String({ description: "Only runs woken by this routine." })),
   cursor: Type.Optional(Type.String()),
   limit: Type.Optional(Type.Integer()),
@@ -60,7 +60,7 @@ export const studioListRuns: StudioTool = studioTool({
     const rows = await listRunHeaders(deps.db, agent.id, {
       kind: input.kind,
       status: input.status,
-      agentPromptHash: input.task_prompt_hash,
+      agentPromptHash: input.agent_prompt_hash,
       scheduleId: input.schedule_id,
       errorOnly: input.error_only === true,
       limit: limit + 1,
@@ -71,7 +71,7 @@ export const studioListRuns: StudioTool = studioTool({
       runs: slice.map((row) => ({
         ...runHeader(row),
         errors: row.errors,
-        task_source: row.metadata.task_source ?? null,
+        prompt_source: row.metadata.prompt_source ?? null,
       })),
       next_cursor: rows.length > limit ? String(offset + limit) : null,
     };
@@ -131,7 +131,7 @@ export const studioGetRun: StudioTool = studioTool({
         agent_id: run.agent_id,
         kind: run.kind,
         status: run.status,
-        task_prompt_hash: run.task_prompt_hash,
+        agent_prompt_hash: run.agent_prompt_hash,
         schedule_id: run.schedule_id,
         metadata: run.metadata,
       },

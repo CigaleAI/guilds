@@ -10,7 +10,7 @@ const guild: GuildExport = {
       name: "scout",
       focus: "Finds stories",
       model: "test/model",
-      task: { version: 3, content: "# Role\n\nFind stories.\n\n```\nquery\n```\n" },
+      prompt: { version: 3, content: "# Role\n\nFind stories.\n\n```\nquery\n```\n" },
       memory: { version: 0, content: "" },
       routines: [
         { description: "Morning sweep", label: "Every day at 08:00", cron: "0 8 * * *", paused: true, instruction: "Sweep the feeds." },
@@ -52,7 +52,7 @@ test("the export prints the guild, each agent's prompts, and its state as one do
 
 test("a prompt that holds a fence is printed in a longer one", () => {
   const text = renderGuildExport(guild);
-  assert.ok(text.includes("#### Task (version 3)\n\n````markdown\n# Role\n\nFind stories.\n\n```\nquery\n```\n````\n"));
+  assert.ok(text.includes("#### Prompt (version 3)\n\n````markdown\n# Role\n\nFind stories.\n\n```\nquery\n```\n````\n"));
 });
 
 test("a guild with nothing in a section says so", () => {

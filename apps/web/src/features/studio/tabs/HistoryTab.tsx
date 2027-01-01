@@ -49,11 +49,11 @@ function runSummary(run: StudioRun, routines: StudioRoutine[] | undefined): stri
   return "Direct session";
 }
 
-/** What the run's list row notes after its time: an older Task. */
+/** What the run's list row notes after its time: an older Prompt. */
 function runNotes(run: StudioRun, currentPrompt: string | undefined): string {
   const notes = [
-    ...(currentPrompt && run.task_prompt_hash && run.task_prompt_hash !== currentPrompt
-      ? ["older Task"]
+    ...(currentPrompt && run.agent_prompt_hash && run.agent_prompt_hash !== currentPrompt
+      ? ["older Prompt"]
       : []),
   ];
   return notes.map((note) => ` · ${note}`).join("");
@@ -125,7 +125,7 @@ export function RunRow({
 type HistoryTabProps = { agent: StudioAgent };
 
 /**
- * The agent's runs, newest first, with filters for kind, errors and runs on the current Task;
+ * The agent's runs, newest first, with filters for kind, errors and runs on the current Prompt;
  * the selected run's transcript opens beside them, at a step when one is named.
  */
 export function HistoryTab({ agent }: HistoryTabProps) {
@@ -136,7 +136,7 @@ export function HistoryTab({ agent }: HistoryTabProps) {
   const [kind, setKind] = useState<RunKindFilter>(any);
   const [errorsOnly, setErrorsOnly] = useState(false);
   const [currentOnly, setCurrentOnly] = useState(false);
-  const currentPrompt = inspector.data?.task.effective_hash;
+  const currentPrompt = inspector.data?.prompt.effective_hash;
 
   if (runs.isPending) return <SkeletonRows rows={6} label="Loading runs" className="p-5" />;
   if (runs.isError) {
@@ -151,7 +151,7 @@ export function HistoryTab({ agent }: HistoryTabProps) {
     (run) =>
       (kind === any || run.kind === kind) &&
       (!errorsOnly || run.error_count > 0) &&
-      (!currentOnly || !currentPrompt || run.task_prompt_hash === currentPrompt),
+      (!currentOnly || !currentPrompt || run.agent_prompt_hash === currentPrompt),
   );
   const selectedId = search.item ?? runs.data[0]?.id;
 
@@ -185,7 +185,7 @@ export function HistoryTab({ agent }: HistoryTabProps) {
             onCheckedChange={(value) => setErrorsOnly(value === true)}
           />
           <Checkbox
-            label="Current Task"
+            label="Current Prompt"
             checked={currentOnly}
             onCheckedChange={(value) => setCurrentOnly(value === true)}
           />
@@ -273,24 +273,24 @@ function SelectedRun({ agent, runId, run, routines }: SelectedRunProps) {
 }
 
 /** The hashes of the prompts an agent runs on now, each present once it is known. */
-type PromptHashes = { guidelines?: string; task?: string; memory?: string };
+type PromptHashes = { guidelines?: string; prompt?: string; memory?: string };
 
-/** The hashes of the Task, guidelines and memory the agent runs on now, as its inspector knows them. */
+/** The hashes of the Prompt, guidelines and memory the agent runs on now, as its inspector knows them. */
 function promptHashesNow(inspector: StudioInspector | undefined): PromptHashes {
   if (!inspector) return {};
   return {
-    ...(inspector.task.effective_hash ? { task: inspector.task.effective_hash } : {}),
+    ...(inspector.prompt.effective_hash ? { prompt: inspector.prompt.effective_hash } : {}),
     guidelines: inspector.guidelines.content_hash,
     memory: inspector.memory.prompt_hash,
   };
 }
 
-/** Whether the run used what the agent runs on now: its guidelines, Task and memory. */
+/** Whether the run used what the agent runs on now: its guidelines, Prompt and memory. */
 function sameAsNow(header: StudioRun | undefined, now: PromptHashes): string[] {
   if (!header) return [];
   const notes: string[] = [];
-  if (now.task && header.task_prompt_hash)
-    notes.push(header.task_prompt_hash === now.task ? "current Task" : "older Task");
+  if (now.prompt && header.agent_prompt_hash)
+    notes.push(header.agent_prompt_hash === now.prompt ? "current Prompt" : "older Prompt");
   if (now.guidelines && header.system_prompt_hash)
     notes.push(
       header.system_prompt_hash === now.guidelines ? "current guidelines" : "older guidelines",

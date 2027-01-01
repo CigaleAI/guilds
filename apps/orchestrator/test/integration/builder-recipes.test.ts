@@ -229,7 +229,7 @@ test("builder, apply, and LinkedIn to Notion", { timeout: 90_000 }, async () => 
     assert.equal(previewDraft.statusCode, 200, previewDraft.body);
     const previewBody = previewDraft.json();
     assert.equal((previewBody.errors as unknown[]).length, 0);
-    assert.ok((previewBody.creates.agents as Array<{ task: string }>).every((item) => item.task.trim().length > 20));
+    assert.ok((previewBody.creates.agents as Array<{ prompt: string }>).every((item) => item.prompt.trim().length > 20));
     assert.equal((previewBody.creates.routines as unknown[]).length, 2);
     assert.ok((previewBody.creates.connections as Array<{ server: string }>).some((item) => item.server === "notion"));
 
@@ -309,8 +309,8 @@ test("builder, apply, and LinkedIn to Notion", { timeout: 90_000 }, async () => 
       const rows = await listSchedules(db, String(member.id));
       assert.ok(rows.length);
       assert.ok(rows.every((row) => row.paused === true));
-      const task = (await getAgentPrompt(db, "org_home", String(member.id)))?.content_text ?? "";
-      assert.ok(task.trim().length > 20, `${member.name} task`);
+      const prompt = (await getAgentPrompt(db, "org_home", String(member.id)))?.content_text ?? "";
+      assert.ok(prompt.trim().length > 20, `${member.name} prompt`);
     }
     const orgBindings = await listBindingsCovering(db, { orgId: "org_home" });
     assert.equal(
@@ -372,12 +372,12 @@ test("builder, apply, and LinkedIn to Notion", { timeout: 90_000 }, async () => 
       errors: Array<{ code?: string }>;
       unreviewed: string[];
       creates: {
-        agents: Array<{ task: string }>;
+        agents: Array<{ prompt: string }>;
         routines: Array<{ cron: string }>;
         connections: Array<{ server: string }>;
       };
     };
-    assert.match(huskPreviewBody.creates.agents[0]?.task ?? "", /Match Cigale stories/);
+    assert.match(huskPreviewBody.creates.agents[0]?.prompt ?? "", /Match Cigale stories/);
     assert.equal(huskPreviewBody.creates.routines.length, 0);
     assert.equal(huskPreviewBody.creates.connections.length, 0);
     assert.ok(huskPreviewBody.unreviewed.length);
@@ -426,7 +426,7 @@ test("builder, apply, and LinkedIn to Notion", { timeout: 90_000 }, async () => 
     );
     await addAgent(
       { db, notes, artifacts },
-      { agent: { agentId: "a_capture", guildId: "guild_capture", name: "scout", config: CONFIG, focus: "Watch" }, task: "Watch", placement: {} },
+      { agent: { agentId: "a_capture", guildId: "guild_capture", name: "scout", config: CONFIG, focus: "Watch" }, prompt: "Watch", placement: {} },
       systemActor("org_home", { guildId: "guild_capture", agentId: "a_capture" }),
       now,
     );
@@ -473,12 +473,12 @@ test("builder, apply, and LinkedIn to Notion", { timeout: 90_000 }, async () => 
     assert.equal(captureBody.includes("oauth_client"), false);
     const capturedRecipe = captured.json().body as {
       version: number;
-      roles: Array<{ task: { body: string } }>;
+      roles: Array<{ prompt: { body: string } }>;
       collections: Array<{ name: string; scope: string; guild: string; writers: string[] }>;
       notes: Array<{ key: string; guild?: string; writers: string[] }>;
     };
-    assert.equal(capturedRecipe.version, 2);
-    assert.ok(capturedRecipe.roles[0]?.task.body.includes("@{scout}"));
+    assert.equal(capturedRecipe.version, 3);
+    assert.ok(capturedRecipe.roles[0]?.prompt.body.includes("@{scout}"));
     // An organisation table reached through the organisation's read row comes along at guild read.
     assert.deepEqual(
       capturedRecipe.collections.map(({ name, scope, guild, writers }) => ({ name, scope, guild, writers })),

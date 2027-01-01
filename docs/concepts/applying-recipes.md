@@ -2,7 +2,7 @@
 
 Applying a [recipe](recipes.md) turns it into a live
 [guild](guilds.md). Apply creates the guild, its [agents](agents.md)
-with their Tasks, [scripts](scripts.md), and paused
+with their Prompts, [scripts](scripts.md), and paused
 [routines](routines.md), its [collections](collections.md), and its
 seed [notes](notes.md). Then it walks the operator through what a
 recipe cannot carry: logins, secret values, repositories, and setup
@@ -20,7 +20,7 @@ flow. There is no builder-specific credential path.
 
 Apply always builds a new guild, or fills an **empty** guild (one with
 no agents). It never restores a recipe onto a guild that already has
-agents. To change the Tasks of a live guild, use
+agents. To change the Prompts of a live guild, use
 [Prompt Studio](prompt-studio.md).
 
 ## How it works
@@ -30,7 +30,7 @@ the guild, and a checklist. Activation ends it. Abort undoes it.
 
 ```mermaid
 flowchart TD
-  P[Preview: names, models, harnesses, machine, logins, secrets, collections] -->|Create guild| S[Create the guild, agents, notes, Tasks, scripts, paused routines, collections]
+  P[Preview: names, models, harnesses, machine, logins, secrets, collections] -->|Create guild| S[Create the guild, agents, notes, Prompts, scripts, paused routines, collections]
   S --> C[Checklist: connect logins, add secrets, add repositories, confirm external steps]
   C -->|Activate| R[Ready: chosen routines start]
   C -->|Abort| X[Aborted: the created guild and collections are deleted]
@@ -71,7 +71,7 @@ starts.
 ### Creating the guild
 
 **Create guild** builds the guild in an order that never leaves a
-broken state. Notes come before Tasks, because a Task that embeds a
+broken state. Notes come before Prompts, because a Prompt that embeds a
 missing note cannot be written. Routines are created paused. If any
 step fails, everything the apply created so far is removed: its
 guild and agents, its collections, and every seed note it wrote. Each
@@ -366,14 +366,14 @@ repositories.
 The answer also carries `recipe_id`, `recipe_name`, `guild_id`,
 `names`, `findings`, `errors` (the blocking ones), and `creates`, the
 inventory of everything the apply would create: the guild, each agent
-(name, focus, model, browser, Task, enabled native tools),
+(name, focus, model, browser, Prompt, enabled native tools),
 collections, notes, scripts, routines, connections, secrets, and
 repositories.
 
-A role without a Task gets one made of its focus, the guild's
-objective, and its about text. A role without routines gets one per
+A role without a Prompt gets one made of its focus, the guild's
+description, and its about text. A role without routines gets one per
 `design.routines` entry whose `cadence` is a valid cron; its
-instruction is the role's Task.
+instruction is the role's Prompt.
 
 ### Collections
 
@@ -420,21 +420,21 @@ broken:
    guild (see [Guilds](guilds.md))
 2. create the guild (or attach an empty one)
 3. create the agents on the chosen machine, each with empty Memory and
-   a first Task whose `@{role}` tags already name the new agents
+   a first Prompt whose `@{role}` tags already name the new agents
 4. create the seed notes, each homed in the guild the apply creates or
    attaches ([Notes](notes.md#home-guild)), with the access list the
    recipe's `org`, `guild`, and `writers` give it, the new guild at
    `write` when they give none (see [Access](#access)). A key the
    organisation already holds is written as `<guild name>-<key>`
 5. for each role in turn:
-   - rewrite the Task's note links
+   - rewrite the Prompt's note links
      ([embeds and note paths](recipe-format.md#embeds-and-tags)) to
-     live display paths, and write the Task again over the first one.
-     An unresolved link fails the apply. An empty Task is not written
+     live display paths, and write the Prompt again over the first one.
+     An unresolved link fails the apply. An empty Prompt is not written
    - insert its scripts; more scripts than the role's `max_scripts`
      fail the apply
    - insert its routines paused, with tags and note paths rewritten the
-     same way. An empty instruction takes the role's Task. Each
+     same way. An empty instruction takes the role's Prompt. Each
      instruction is cut to 6,000 characters, the routine limit
    - write its native-tool bindings at agent scope
 6. create each `create` collection with the recipe's columns. A

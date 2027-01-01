@@ -6,7 +6,7 @@ import { changeActor } from "./changeActor";
 test("a change names the person, or the run and the tool it wrote through", () => {
   const base = {
     id: "fchg_1",
-    display_path: "org/org_a/agents/a_1/task.md",
+    display_path: "org/org_a/agents/a_1/prompt.md",
     operation: "update",
     version: 3,
     created_at: "2026-09-26T09:00:00+00:00",

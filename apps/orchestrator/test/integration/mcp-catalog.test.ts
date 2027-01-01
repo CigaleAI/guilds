@@ -346,7 +346,7 @@ test("admin catalog, overrides, seed preservation, listed tools, and leaks", { t
   });
   await addAgent(
     { db, notes, artifacts: null },
-    { agent: { agentId: "a_catalog", guildId: "guild_catalog", name: "catalog-agent", config, focus: "" }, task: "", placement: {} },
+    { agent: { agentId: "a_catalog", guildId: "guild_catalog", name: "catalog-agent", config, focus: "" }, prompt: "", placement: {} },
     systemActor("org_home", { guildId: "guild_catalog", agentId: "a_catalog" }),
     now,
   );

@@ -568,7 +568,8 @@ function parseDraftWidget(body: JsonObject): DraftWidget | null {
 
 /**
  * The request a coach's tool result text carries for the operator: an edit to apply, a login to
- * grant, or a Task draft; null when the text is not JSON or names no such widget.
+ * grant, or a Prompt draft, which a stored message names `studio_prompt_draft` or `studio_task_draft`;
+ * null when the text is not JSON or names no such widget.
  */
 export function parseStudioWidget(content: string): StudioWidget | null {
   const body = parseJson(content);
@@ -587,7 +588,9 @@ export function parseStudioWidget(content: string): StudioWidget | null {
       connection: parseStudioConnection(body.connection),
     };
   }
-  if (body.widget === "studio_task_draft") return parseDraftWidget(body);
+  if (body.widget === "studio_prompt_draft" || body.widget === "studio_task_draft") {
+    return parseDraftWidget(body);
+  }
   return null;
 }
 

@@ -229,7 +229,7 @@ export const noteWrite = nativeTool({
 export const noteDelete = nativeTool({
   name: "note_delete",
   description:
-    "Soft-delete a Markdown note by display path. task.md and memory.md " +
+    "Soft-delete a Markdown note by display path. prompt.md and memory.md " +
     "cannot be deleted. Use record_remove for collection records.",
   summary: "Soft-delete a Markdown note by display path.",
   parameters: Type.Object({ path: Type.String() }),

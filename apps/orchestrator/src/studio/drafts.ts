@@ -64,7 +64,7 @@ export type DraftPublishDeps = {
 
 // A draft is decided like an edit: the tool returns this widget and the turn
 // pauses until the operator publishes or discards it.
-export const STUDIO_PROMPT_DRAFT_WIDGET = "studio_task_draft";
+export const STUDIO_PROMPT_DRAFT_WIDGET = "studio_prompt_draft";
 
 /** A draft as the operator app reads it: the row, with whether its evidence checked out and how much it changes. */
 export type StudioDraft = Pick<
@@ -92,7 +92,7 @@ export type StudioDraft = Pick<
   | "published_resource_version"
 > & { verified_evidence: boolean; size_delta_bytes: number; large_deletion: boolean };
 
-/** The Task draft the coach wrote, which the turn pauses on until the operator publishes or discards it. */
+/** The Prompt draft the coach wrote, which the turn pauses on until the operator publishes or discards it. */
 export type StudioDraftWidget = {
   widget: typeof STUDIO_PROMPT_DRAFT_WIDGET;
   await_operator: true;
@@ -104,7 +104,7 @@ export type StudioDraftWidget = {
   verified_evidence: boolean;
 };
 
-/** What a publish checks a draft against: the target agent's configuration, the catalog, and the prompt the Task composes. */
+/** What a publish checks a draft against: the target agent's configuration, the catalog, and the prompt the Prompt composes. */
 export type DraftPreflight = {
   config_hash: string;
   projected_at: string;
@@ -116,7 +116,7 @@ export type DraftPreflight = {
   has_embeds: boolean;
 };
 
-/** How a publish ended: the Task already held the draft, or the draft is its new version. */
+/** How a publish ended: the Prompt already held the draft, or the draft is its new version. */
 export type DraftPublication =
   | { outcome: "unchanged"; draft: StudioDraft; preflight: DraftPreflight }
   | {
@@ -147,14 +147,14 @@ export class StudioDrafts implements StudioDraftService {
     const targetId = agent.id;
     const { proposed_content: proposed, rationale } = args;
     if (!proposed.trim() || !rationale.trim()) {
-      throw new StudioUnprocessableError("studio_create_task_draft requires complete proposed_content and rationale");
+      throw new StudioUnprocessableError("studio_create_prompt_draft requires complete proposed_content and rationale");
     }
     if (Buffer.byteLength(proposed, "utf8") > WRITE_MAX_BYTES) {
       throw new StudioUnprocessableError("proposed_content exceeds the 256 KiB artifact write limit");
     }
-    const task = await getAgentPrompt(db, call.orgId, targetId);
-    if (!task) {
-      throw new StudioUnprocessableError("task.md not found");
+    const prompt = await getAgentPrompt(db, call.orgId, targetId);
+    if (!prompt) {
+      throw new StudioUnprocessableError("prompt.md not found");
     }
     const messages = await listConversationMessages(db, "studio", call.session.id);
     const { refs, warnings } = resolveEvidenceRefs(args.evidence_refs, messages);
@@ -186,9 +186,9 @@ export class StudioDrafts implements StudioDraftService {
           },
           source_artifact_id: null,
           source_display_path: promptDisplayPath(call.orgId, targetId),
-          base_version: task.version,
-          base_hash: task.content_hash,
-          base_content: task.content_text ?? "",
+          base_version: prompt.version,
+          base_hash: prompt.content_hash,
+          base_content: prompt.content_text ?? "",
           proposed_content: proposed,
           rationale,
           evidence_refs: refs,
@@ -322,11 +322,11 @@ export class StudioDrafts implements StudioDraftService {
         baseVersion: draft.base_version,
       });
       if (result.outcome === "missing") {
-        throw new StudioUnprocessableError("task.md not found");
+        throw new StudioUnprocessableError("prompt.md not found");
       }
       if (result.outcome === "conflict") {
         await updateStudioDraft(client, draft.id, { status: "conflicted", resolved_at: now });
-        throw new StudioConflictError("task version conflict");
+        throw new StudioConflictError("prompt version conflict");
       }
       if (result.outcome === "unchanged") {
         const unchanged = await updateStudioDraft(
@@ -336,7 +336,7 @@ export class StudioDrafts implements StudioDraftService {
         );
         return { outcome: "unchanged", draft: viewDraft(unchanged ?? draft), preflight };
       }
-      const written = result.task;
+      const written = result.prompt;
       const published = await updateStudioDraft(
         client,
         draft.id,
@@ -406,7 +406,7 @@ export class StudioDrafts implements StudioDraftService {
         repositories: previewRepositoryCaps(agent, preview, tools),
       },
     );
-    // Every model is counted with one encoding, so a subscription agent's prompt is counted as a key agent's.
+    // Every model is counted with one encoding, so a subscription agent's Prompt is counted as a key agent's.
     const tokens = await countInputTokens(config.model ?? "", [{ role: "system", content: composed }], tools.schemas);
     // A subscription agent's harness keeps its own context: max_input_tokens bounds the model loop alone.
     if (modelSourceOf(config).kind === "key" && tokens > config.max_input_tokens) {
@@ -426,7 +426,7 @@ export class StudioDrafts implements StudioDraftService {
   }
 }
 
-/** A published or unchanged draft, with whether its target agent is generating now and so reads the new Task on its next run. */
+/** A published or unchanged draft, with whether its target agent is generating now and so reads the new Prompt on its next run. */
 export type PublishedDraft = DraftPublication & { target_generating: boolean };
 
 /** What publishing a session's draft reads and writes through, the source guild's files channel, and whether an agent is generating. */
@@ -437,8 +437,8 @@ export type DraftAnnounceDeps = DraftPublishDeps & {
 };
 
 /**
- * Publishes a draft of the session to its target agent's Task as `user`, and tells the source guild
- * its files changed when the Task did.
+ * Publishes a draft of the session to its target agent's Prompt as `user`, and tells the source guild
+ * its files changed when the Prompt did.
  */
 export async function publishDraft(
   deps: DraftAnnounceDeps,
@@ -540,8 +540,8 @@ function citation(kind: EvidenceRefKind, seq: number, item: JsonObject): Evidenc
       return cite(kind, seq, keepMatching(EvidenceCoordinates.group_message, item));
     case "artifact":
       return cite(kind, seq, keepMatching(EvidenceCoordinates.artifact, item));
-    case "task_revision":
-      return cite(kind, seq, keepMatching(EvidenceCoordinates.task_revision, item));
+    case "prompt_revision":
+      return cite(kind, seq, keepMatching(EvidenceCoordinates.prompt_revision, item));
     case "memory_revision":
       return cite(kind, seq, keepMatching(EvidenceCoordinates.memory_revision, item));
     case "routine":
@@ -558,7 +558,7 @@ function citedValues(cited: EvidenceCitation): Array<string | number> {
       return [cited.seq];
     case "artifact":
       return [cited.display_path, cited.version];
-    case "task_revision":
+    case "prompt_revision":
       return [cited.agent_id, cited.version];
     case "memory_revision":
       return [cited.revision_id];
@@ -628,8 +628,8 @@ async function missingDraftAgentMessage(
   const known = live.length ? ` Known agents: ${live.map((row) => `${row.name} (${row.id})`).join(", ")}.` : "";
   const needle = (handle ?? "").trim();
   if (needle) {
-    return `studio_create_task_draft agent ${needle} is not a source-guild member.${known}`;
+    return `studio_create_prompt_draft agent ${needle} is not a source-guild member.${known}`;
   }
-  return `studio_create_task_draft requires agent_id of a source-guild member.${known}`;
+  return `studio_create_prompt_draft requires agent_id of a source-guild member.${known}`;
 }
 

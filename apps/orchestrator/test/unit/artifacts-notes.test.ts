@@ -20,8 +20,8 @@ test("planNote refuses a key that is not a note file name", () => {
   });
 });
 
-test("planNote places task.md and memory.md like any other note, apart from an agent's own", () => {
-  assert.equal(planNote("org_1", { key: "task.md", content: "" }).href, "org/org_1/task.md");
+test("planNote places prompt.md and memory.md like any other note, apart from an agent's own", () => {
+  assert.equal(planNote("org_1", { key: "prompt.md", content: "" }).href, "org/org_1/prompt.md");
   assert.equal(planNote("org_1", { key: "memory.md", content: "" }).href, "org/org_1/memory.md");
 });
 

@@ -10,7 +10,7 @@ import {
 } from "../../src/studio/drafts.js";
 import { userRow } from "../helpers/users.js";
 
-// Publishing a session's draft: the source guild hears its files changed when the Task did, and
+// Publishing a session's draft: the source guild hears its files changed when the Prompt did, and
 // the outcome says whether the target agent is generating.
 
 function publication(outcome: DraftPublication["outcome"], targetAgentId: string | null): DraftPublication {

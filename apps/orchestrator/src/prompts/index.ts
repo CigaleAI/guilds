@@ -324,7 +324,7 @@ export type AgentPromptPreview = {
 /** Compose a run prompt, resolving only the Memory and repository capabilities, from `preview`. */
 export function composeAgentSystemPrompt(
   standing: string,
-  task: string,
+  prompt: string,
   state: RunState,
   memory: string,
   preview: AgentPromptPreview,
@@ -332,7 +332,7 @@ export function composeAgentSystemPrompt(
   const { memory: memoryEnabled, memoryWrite, repositories } = preview;
   return composeSystemPrompt(
     standingForRepositories(standingForMemory(standing, memoryEnabled, memoryWrite), repositories),
-    task,
+    prompt,
     state,
     memory,
     {
@@ -352,12 +352,12 @@ export function connectorGuidance(offeredSlugs: Iterable<string>): string[] {
 }
 
 /**
- * The run's system prompt: its Guidelines with the connectors' guidance, its Task, State, and
+ * The run's system prompt: its Guidelines with the connectors' guidance, its Prompt, State, and
  * Memory, with each tool the text names (`<tool>name</tool>`) written as the run calls it.
  */
 export function composeSystemPrompt(
   standing: string,
-  task: string,
+  prompt: string,
   state: RunState,
   memory: string,
   caps?: StandingCaps,
@@ -382,7 +382,7 @@ export function composeSystemPrompt(
   ].join("\n\n");
   const parts = [
     xmlSection("guidelines", guidelines),
-    xmlSection("task", `${promptIntroForCapabilities(caps)}\n\n${task.replace(/\s+$/, "")}`),
+    xmlSection("agent_prompt", `${promptIntroForCapabilities(caps)}\n\n${prompt.replace(/\s+$/, "")}`),
     xmlSection("state", stateBody),
   ];
   if (memoryOn(caps)) {
@@ -455,13 +455,13 @@ export function hydratePrompts(
     throw new PromptError("system.md not found");
   }
   let system = readFileSync(options.systemPath, "utf8");
-  let task: string | null = null;
+  let prompt: string | null = null;
   if (options.includePrompt) {
-    const promptPath = path.join(agentDir, "task.md");
+    const promptPath = path.join(agentDir, "prompt.md");
     if (!existsSync(promptPath)) {
-      throw new PromptError("task.md not found");
+      throw new PromptError("prompt.md not found");
     }
-    task = readFileSync(promptPath, "utf8");
+    prompt = readFileSync(promptPath, "utf8");
   }
   const expander = options.notes?.expandWikilinks?.bind(options.notes);
   if (expander) {
@@ -471,9 +471,9 @@ export function hydratePrompts(
       options.guildName ?? "",
       options.agentName ?? "",
     );
-    if (task !== null) {
-      task = expander(
-        task,
+    if (prompt !== null) {
+      prompt = expander(
+        prompt,
         options.orgSlug ?? "",
         options.guildName ?? "",
         options.agentName ?? "",
@@ -484,5 +484,5 @@ export function hydratePrompts(
   if (!options.includePrompt) {
     return [system, null];
   }
-  return [system, task];
+  return [system, prompt];
 }

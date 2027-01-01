@@ -120,7 +120,7 @@ How the product works, for the operator. Start with
   the app
 - [System prompt](concepts/system-prompt.md) — Guidelines and the
   State snapshot
-- [Task](concepts/prompt.md) — the operator's standing instructions
+- [Prompt](concepts/prompt.md) — the operator's standing instructions
 - [Memory](concepts/memory.md) — what an agent keeps between runs
 - [Usage](concepts/usage.md) — tokens and cost
 
@@ -158,7 +158,7 @@ How the product works, for the operator. Start with
 - [Recipe format](concepts/recipe-format.md) — the recipe document
 - [Applying recipes](concepts/applying-recipes.md) — from a recipe
   to a running guild
-- [Prompt Studio](concepts/prompt-studio.md) — improve Tasks on a
+- [Prompt Studio](concepts/prompt-studio.md) — improve Prompts on a
   live guild
 - [Studio activity](concepts/studio-activity.md) — who woke whom
   over a recent window, and what each wake produced

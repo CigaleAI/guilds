@@ -357,15 +357,15 @@ test("a client follows the System One key the admin stores, without a restart", 
   assert.equal(client.configured, false);
 });
 
-test("classifyGroupRecipients offers only pending agents, with focus and task preview", async () => {
+test("classifyGroupRecipients offers only pending agents, with focus and prompt preview", async () => {
   const longPrompt = "Draft short public updates. ".repeat(100);
   const classified = await classifyGroupRecipients(
     {
       rows: [chatRow(1, "Write the note.")],
       members: [
-        { name: "researcher", focus: "papers", task: "" },
-        { name: "writer", focus: "notes", task: longPrompt },
-        { name: "poster", focus: "posts", task: "" },
+        { name: "researcher", focus: "papers", prompt: "" },
+        { name: "writer", focus: "notes", prompt: longPrompt },
+        { name: "poster", focus: "posts", prompt: "" },
       ],
       pendingNames: ["researcher", "writer"],
     },
@@ -380,11 +380,11 @@ test("classifyGroupRecipients offers only pending agents, with focus and task pr
         }
         assert.deepEqual(Object.keys(question.criteria), ["none", "researcher", "writer"]);
         assert.deepEqual(question.criteria.researcher, { focus: "papers" });
-        const writer = question.criteria.writer as { focus: string; task: string };
+        const writer = question.criteria.writer as { focus: string; prompt: string };
         assert.equal(writer.focus, "notes");
-        assert.ok(writer.task.startsWith("Draft short public updates."));
-        assert.equal(writer.task.length, AGENT_PROMPT_PREVIEW_CHARS + 1);
-        assert.ok(writer.task.endsWith("…"));
+        assert.ok(writer.prompt.startsWith("Draft short public updates."));
+        assert.equal(writer.prompt.length, AGENT_PROMPT_PREVIEW_CHARS + 1);
+        assert.ok(writer.prompt.endsWith("…"));
         return choiceResult("writer", 0.84, { usage: { input_tokens: 40 } });
       },
     }),
@@ -400,7 +400,7 @@ test("classifyGroupRecipients skips the call when nobody is pending", async () =
   const classified = await classifyGroupRecipients(
     {
       rows: [chatRow(1, "Done.", { author: "writer" })],
-      members: [{ name: "writer", focus: "", task: "" }],
+      members: [{ name: "writer", focus: "", prompt: "" }],
       pendingNames: [],
     },
     createTypeSafeClient({
@@ -418,7 +418,7 @@ test("classifyGroupRecipients clips the latest message body for the state", asyn
   await classifyGroupRecipients(
     {
       rows: [chatRow(1, body)],
-      members: [{ name: "writer", focus: "", task: "" }],
+      members: [{ name: "writer", focus: "", prompt: "" }],
       pendingNames: ["writer"],
     },
     createTypeSafeClient({
@@ -442,7 +442,7 @@ test("classifyGroupRecipients sends prior rows as context, not as latest", async
   await classifyGroupRecipients(
     {
       rows,
-      members: [{ name: "writer", focus: "", task: "" }],
+      members: [{ name: "writer", focus: "", prompt: "" }],
       pendingNames: ["writer"],
     },
     createTypeSafeClient({
@@ -472,8 +472,8 @@ test("createGroupRouter reaches every offered agent when confidence is low", asy
     client: createTypeSafeClient({ evaluate: async () => choiceResult("writer", 0.31) }),
   });
   const members = [
-    { id: "a_1", name: "researcher", focus: "", task: "" },
-    { id: "a_2", name: "writer", focus: "", task: "" },
+    { id: "a_1", name: "researcher", focus: "", prompt: "" },
+    { id: "a_2", name: "writer", focus: "", prompt: "" },
   ];
   const decision = await router.recipients({
     rows: [chatRow(1, "Hmm.")],
@@ -550,7 +550,7 @@ test("classifyGroupRecipients includes surrounding rows around reply_to_seq outs
   await classifyGroupRecipients(
     {
       rows,
-      members: [{ name: "writer", focus: "notes", task: "" }],
+      members: [{ name: "writer", focus: "notes", prompt: "" }],
       pendingNames: ["writer"],
     },
     createTypeSafeClient({
@@ -655,8 +655,8 @@ test("createGroupRouter falls back to everyone and last N when evaluate throws",
     }),
   });
   const members = [
-    { id: "a_1", name: "researcher", focus: "", task: "" },
-    { id: "a_2", name: "writer", focus: "", task: "" },
+    { id: "a_1", name: "researcher", focus: "", prompt: "" },
+    { id: "a_2", name: "writer", focus: "", prompt: "" },
   ];
   const rows = Array.from({ length: 12 }, (_, index) => chatRow(index + 1, `m${index + 1}`));
   const recipients = await router.recipients({
@@ -678,9 +678,9 @@ test("replayRecipients re-runs the Choice for one message and reports the verdic
       id: "a_manager",
       name: "manager",
       focus: "fund retrospectives",
-      task: "Keep the retrospect.",
+      prompt: "Keep the retrospect.",
     },
-    { id: "a_trader", name: "trader", focus: "entries and exits", task: "" },
+    { id: "a_trader", name: "trader", focus: "entries and exits", prompt: "" },
   ];
   const rows = [
     chatRow(1, "Plan the week."),
@@ -753,7 +753,7 @@ test("recipient question wording states the criterion, not genres or examples", 
   await classifyGroupRecipients(
     {
       rows: [chatRow(1, "hello")],
-      members: [{ name: "writer", focus: "notes", task: "" }],
+      members: [{ name: "writer", focus: "notes", prompt: "" }],
       pendingNames: ["writer"],
     },
     createTypeSafeClient({

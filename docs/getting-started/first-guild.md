@@ -12,7 +12,7 @@ shows how.
   notes, and shared collections of records.
 - An **agent** is one member of a guild. It has its own model, its
   own tools, and its own machine.
-- The **Task** is the standing instruction you write for an agent.
+- The **Prompt** is the standing instruction you write for an agent.
   The agent reads it on every run.
 - A **run** is one conversation between an agent and its model.
   guilds.run keeps every prompt, every tool call, and every result.
@@ -55,9 +55,9 @@ agent's inspector. Its tabs are the agent's pages.
 [Agents](../concepts/agents.md#create-an-agent) describes every
 field on this form.
 
-## 3. Write the Task
+## 3. Write the Prompt
 
-The **Prompt** tab shows the Task. It starts with the focus you typed.
+The **Prompt** tab shows the Prompt. It starts with the focus you typed.
 Replace it with:
 
 ```text
@@ -67,7 +67,7 @@ Keep in memory what each person asked and what you answered, so a later question
 
 Click **Save**.
 
-The Task is your part of the agent's prompt. guilds.run adds three
+The Prompt is your part of the agent's prompt. guilds.run adds three
 more parts on every run: shared guidelines, a snapshot of the guild,
 and the agent's memory.
 [System prompt](../concepts/system-prompt.md) explains each
@@ -100,7 +100,7 @@ step the model took. Open a step to see what the model wrote and
 every tool it called.
 
 Click **System**. It shows the system prompt the model received,
-section by section. The `<task>` section holds your Task, word for
+section by section. The `<agent_prompt>` section holds your Prompt, word for
 word.
 
 When a reply is not what you wanted, look here first.

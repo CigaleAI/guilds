@@ -92,7 +92,7 @@ export type PreparedRun = {
   historyRows: GroupMessageRow[];
   standing: string;
   system: string;
-  task: string;
+  prompt: string;
   memory: string;
   /** The version of the Memory the prompt shows; null when the notes folder holds it. */
   memoryVersion?: number | null;
@@ -107,7 +107,7 @@ export function preparedPromptHashes(
 ): Pick<NewRun, "systemPromptHash" | "agentPromptHash" | "memoryPromptHash"> {
   return {
     systemPromptHash: promptHash(standingForHash(prepared.standing, prepared.agent.id, prepared.agent.instance_id)),
-    agentPromptHash: promptHash(prepared.task),
+    agentPromptHash: promptHash(prepared.prompt),
     memoryPromptHash: promptHash(prepared.memory),
   };
 }
@@ -117,11 +117,11 @@ export function preparedSnapshot(prepared: PreparedRun, kind: RunKind): RunConfi
   return configSnapshot(prepared.config, prepared.access, kind, prepared.scripts);
 }
 
-/** The metadata a prepared run is created with: its task source and the typesafe decisions, when any. */
+/** The metadata a prepared run is created with: its Prompt source and the typesafe decisions, when any. */
 export function preparedRunMetadata(prepared: PreparedRun, extra?: RunTypesafe | null): RunMetadata | undefined {
   const metadata: RunMetadata = {};
   if (prepared.promptSource) {
-    metadata.task_source = prepared.promptSource;
+    metadata.prompt_source = prepared.promptSource;
   }
   if (prepared.typesafe || extra) {
     metadata.typesafe = { ...prepared.typesafe, ...extra };

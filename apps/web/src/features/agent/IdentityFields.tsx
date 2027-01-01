@@ -81,7 +81,7 @@ export function IdentityFields({ draft, onChange }: IdentityFieldsProps) {
         maxLength={focusMax}
         showCount
         placeholder="What this agent is for"
-        hint="Other agents see it next to its name; it also starts its Task, which you write on the Prompt tab."
+        hint="Other agents see it next to its name; it also starts its Prompt, which you write on the Prompt tab."
         value={draft.focus}
         onChange={(event) => onChange({ ...draft, focus: event.currentTarget.value })}
       />

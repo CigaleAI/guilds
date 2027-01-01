@@ -172,7 +172,7 @@ type Capture = {
   captured: CapturedGuild;
 };
 
-/** The recipe a guild starts from: its name, about and objective, and its group message limit. */
+/** The recipe a guild starts from: its name, about and description, and its group message limit. */
 function guildRecipe(guild: CapturedGuildRow): RecipeDocument {
   const recipe = emptyRecipe({ name: guild.name, source: { kind: "guild", guild_id: guild.id } });
   recipe.meta.name = guild.name;
@@ -180,7 +180,7 @@ function guildRecipe(guild: CapturedGuildRow): RecipeDocument {
   recipe.guild.name_suggestion = guild.name;
   recipe.guild.about = guild.about;
   recipe.guild.group_agent_message_limit = guild.group_agent_message_limit;
-  recipe.guild.objective = guild.description;
+  recipe.guild.description = guild.description;
   return recipe;
 }
 
@@ -229,7 +229,7 @@ async function captureSchedules(capture: Capture, agentId: string, role: string)
   });
 }
 
-/** The role an agent becomes: its config made portable, its task, scripts, routines and native tools. */
+/** The role an agent becomes: its config made portable, its Prompt, scripts, routines and native tools. */
 async function captureRole(capture: Capture, agent: GuildAgentRow, access: AccessView): Promise<RecipeRole> {
   const role = agent.name;
   const { config } = agent;
@@ -245,7 +245,7 @@ async function captureRole(capture: Capture, agent: GuildAgentRow, access: Acces
     avatar_shape: agent.avatar_shape,
     avatar_color: agent.avatar_color,
     config: portable,
-    task: { body: promptBody, embeds: collectPromptEmbeds(promptBody), author: operatorAuthor() },
+    prompt: { body: promptBody, embeds: collectPromptEmbeds(promptBody), author: operatorAuthor() },
     scripts,
     schedules: await captureSchedules(capture, agent.id, role),
     native_tools: Object.fromEntries(access.tools.map((item) => [item.name, item.enabled])),
@@ -390,12 +390,12 @@ function seedNote(note: ArtifactRow): RecipeNote {
 }
 
 /**
- * The notes the operator includes and the roles' tasks embed, as seed notes with their access;
+ * The notes the operator includes and the roles' Prompts embed, as seed notes with their access;
  * an agent's Memory stays behind. Returns each captured note's recipe path by its display path.
  */
 async function captureNotes(capture: Capture, includeNotes: string[]): Promise<Map<string, string>> {
   const { deps, actor } = capture;
-  const include = new Set([...includeNotes, ...capture.recipe.roles.flatMap((role) => role.task.embeds)]);
+  const include = new Set([...includeNotes, ...capture.recipe.roles.flatMap((role) => role.prompt.embeds)]);
   const hrefToNoteId = new Map<string, string>();
   for (const note of await deps.artifacts.notesNamed(actor, include)) {
     if (note.row.key === "memory.md" || note.row.kind !== "note") {
@@ -409,12 +409,12 @@ async function captureNotes(capture: Capture, includeNotes: string[]): Promise<M
   return hrefToNoteId;
 }
 
-/** Points the recipe's text at its own roles and notes: tasks, routines, scripts and note bodies. */
+/** Points the recipe's text at its own roles and notes: Prompts, routines, scripts and note bodies. */
 function rewriteRefs(recipe: RecipeDocument, refs: { nameToRole: Map<string, string>; hrefToNoteId: Map<string, string> }): void {
   const rewrite = (text: string) => rewriteGuildTextToRecipeRefs(text, refs.nameToRole, refs.hrefToNoteId);
   for (const role of recipe.roles) {
-    role.task.body = rewrite(role.task.body);
-    role.task.embeds = role.task.embeds.map((href) => refs.hrefToNoteId.get(href) ?? href);
+    role.prompt.body = rewrite(role.prompt.body);
+    role.prompt.embeds = role.prompt.embeds.map((href) => refs.hrefToNoteId.get(href) ?? href);
     for (const schedule of role.schedules) {
       schedule.instruction = rewrite(schedule.instruction);
     }
@@ -498,7 +498,7 @@ function captureDesign(recipe: RecipeDocument): void {
 }
 
 /**
- * A portable recipe of a live guild: its roles with their tasks, scripts, routines and access, the
+ * A portable recipe of a live guild: its roles with their Prompts, scripts, routines and access, the
  * tables and notes it reaches as `actor` reads them, its connections, secrets and repositories, and
  * the design it runs by. `includeNotes` names further notes by display path or file name.
  */

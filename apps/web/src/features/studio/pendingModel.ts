@@ -167,7 +167,7 @@ function placeOf(widget: StudioWidget): Placed & Pick<Proposal, "label" | "alone
   if (widget.kind === "draft") {
     return {
       ...agentPlace(widget.agent.id, { tab: "draft" }),
-      label: `${widget.agent.name} · Task draft`,
+      label: `${widget.agent.name} · Prompt draft`,
       alone: false,
     };
   }

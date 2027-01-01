@@ -126,14 +126,14 @@ function SplitHalf({ line, side }: { line: DiffLine | undefined; side: "old" | "
 
 export type DiffViewProps = Omit<ComponentProps<"div">, "title"> & {
   lines: DiffLine[];
-  /** What is compared, such as "task · v7 → v8" or "task · live → draft". */
+  /** What is compared, such as "prompt · v7 → v8" or "prompt · live → draft". */
   title?: ReactNode;
   defaultLayout?: DiffLayout;
   /** Unchanged lines kept on each side of a change; longer unchanged runs fold. */
   context?: number;
 };
 
-/** A line diff of a Task: a Studio draft against the live Task, or a revision against the one before it. */
+/** A line diff of a Prompt: a Studio draft against the live Prompt, or a revision against the one before it. */
 export function DiffView({
   lines,
   title,

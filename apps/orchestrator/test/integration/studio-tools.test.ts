@@ -99,7 +99,7 @@ test("studio lists the guild's tools with who is offered each and how their call
     ]) {
       await addAgent(
         { db, notes, artifacts },
-        { agent: { agentId: String(agentId), guildId: "guild_tl", name: String(name), config: CONFIG, focus: "Work" }, task: "Work", placement: {} },
+        { agent: { agentId: String(agentId), guildId: "guild_tl", name: String(name), config: CONFIG, focus: "Work" }, prompt: "Work", placement: {} },
         systemActor("org_home", { guildId: "guild_tl", agentId: String(agentId) }),
         now,
       );
@@ -112,7 +112,7 @@ test("studio lists the guild's tools with who is offered each and how their call
           instanceId: primaryInstanceId(agentId),
           configSnapshot: runSnapshot(CONFIG),
           systemContent: "system",
-          promptContent: "task",
+          promptContent: "prompt",
           projected: steps(calls, harness),
           systemPromptHash: "s",
           agentPromptHash: "t",

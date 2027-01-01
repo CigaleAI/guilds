@@ -73,7 +73,7 @@ function storedConfig(config: unknown): Record<string, unknown> {
 
 function captureDeps(options: {
   agents?: Array<Record<string, unknown>>;
-  task?: string;
+  prompt?: string;
   notes?: ArtifactRow[];
   collections?: Array<Record<string, unknown>>;
   bindings?: Array<Record<string, unknown>>;
@@ -129,7 +129,7 @@ function captureDeps(options: {
       listAgents: async () => agents.map((agent) => ({ ...agent, config: storedConfig(agent.config) })),
       getAgentPrompt: async (_orgId: string, agentId: string) =>
         agentId === "a_scout"
-          ? { content_text: options.task ?? "Ping @scout and keep @user. See ![[org/org_1/playbook.md]]" }
+          ? { content_text: options.prompt ?? "Ping @scout and keep @user. See ![[org/org_1/playbook.md]]" }
           : { content_text: "Draft the reply." },
       listSchedules: async (agentId: string) =>
         agentId === "a_scout"
@@ -279,15 +279,15 @@ test("captureGuild writes a portable snapshot from a live guild", async () => {
   assert.equal(recipe.meta.source.kind, "guild");
   assert.equal(recipe.meta.source.guild_id, "guild_live");
   assert.equal(recipe.meta.description, GUILD.about);
-  assert.equal(recipe.guild.objective, "Win the inbox.");
+  assert.equal(recipe.guild.description, "Win the inbox.");
   assert.equal(recipe.roles.length, 2);
   const scout = recipe.roles.find((role) => role.role === "scout");
   assert.ok(scout);
   assert.equal(scout.wake_triggers, "someone shares a lead");
   assert.equal(recipe.roles.find((role) => role.role === "writer")?.wake_triggers, "");
-  assert.equal(scout.task.body.includes("@{scout}"), true);
-  assert.equal(scout.task.body.includes("@user"), true);
-  assert.equal(scout.task.body.includes("![[org/playbook.md]]"), true);
+  assert.equal(scout.prompt.body.includes("@{scout}"), true);
+  assert.equal(scout.prompt.body.includes("@user"), true);
+  assert.equal(scout.prompt.body.includes("![[org/playbook.md]]"), true);
   assert.equal("connection_id" in scout.config, false);
   assert.equal("sandbox_id" in scout.config, false);
   assert.equal(scout.schedules[0]?.instruction.includes("@{writer}"), true);
@@ -295,7 +295,7 @@ test("captureGuild writes a portable snapshot from a live guild", async () => {
   assert.equal(JSON.stringify(recipe).includes("conn_secret"), false);
   assert.equal(JSON.stringify(recipe).includes("lived memory"), false);
   assert.ok(recipe.notes.some((note) => note.key === "playbook.md" && note.body.includes("@{writer}")));
-  assert.equal(recipe.version, 2);
+  assert.equal(recipe.version, 3);
   // reached only through an agent's own row: captured with guild read and that agent as writer
   const seenMail = recipe.collections.find((item) => item.name === "seen-mail");
   assert.ok(seenMail);

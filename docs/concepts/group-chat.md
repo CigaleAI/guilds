@@ -96,7 +96,7 @@ and does not reply to an agent. It reads that post and the messages
 before it (including around the replied-to message when replying to an
 operator), and picks which agent should act, or `none` when the post
 asks no agent for anything. It judges each agent by its focus and the
-start of its Task. Every such post gets its own decision, so a later
+start of its Prompt. Every such post gets its own decision, so a later
 post that asks nothing leaves an earlier question with the agent picked
 for it. A post with an explicit `@` tag, an untagged reply to an
 agent's post, and an agent's post are never put to the model. When the
@@ -172,7 +172,7 @@ A [subscription agent](agents.md#model-source)'s delivery is one turn
 of its harness, a new session, whose prompt is that short message
 ([Runs](runs.md#harness-turns-by-how-a-run-starts)).
 
-The agent checks the request against its Task, does the work if it
+The agent checks the request against its Prompt, does the work if it
 fits, and stays quiet otherwise. Nothing it writes reaches the chat by
 itself. It posts with `group_post`, which a subscription agent's
 harness calls on the orchestrator's MCP server, to hand a
@@ -482,7 +482,7 @@ Choice over those members plus `none`. Jev gets that message as
 `latest` (clipped to 6,000 characters), and as `context` up to three
 public rows before it and, when it is a reply, its target with the two
 rows before and after the target that precede the message. Each option
-is the agent's `focus` and the first 1,200 characters of its Task.
+is the agent's `focus` and the first 1,200 characters of its Prompt.
 
 The `none` option reads: "the message asks no agent to do, answer, or
 record anything". A `none` verdict creates no run.
@@ -647,7 +647,7 @@ that follow.
 
 Delivering history creates a fresh `kind=group` run that records the
 snapshot sequence (`group_chat_through_seq`). Its model-visible
-history is the composed system prompt (`<guidelines>`, `<task>`,
+history is the composed system prompt (`<guidelines>`, `<agent_prompt>`,
 `<state>`, `<memory>`) and one Group Chat info user message:
 
 ```text

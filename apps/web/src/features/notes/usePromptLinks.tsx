@@ -65,7 +65,7 @@ export function usePromptLinks(
   return { editor, preview, dialogs };
 }
 
-/** Tasks and routine instructions use the waking agent's note permissions. */
+/** Prompts and routine instructions use the waking agent's note permissions. */
 export function useAgentLinks(agentId: string, serverBroken?: readonly string[]) {
   const notes = useAgentEmbeddableNotes(agentId);
   return usePromptLinks(notes, serverBroken);

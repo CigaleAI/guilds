@@ -239,7 +239,7 @@ before(async () => {
   for (const { agentId, config, pullRequestTool } of [...CASES, ...unpicked]) {
     await addAgent(
       { db, notes, artifacts },
-      { agent: { agentId, guildId: GUILD_ID, name: agentId.replace("a_", ""), config: agentConfig(config) }, task: "Keep the project healthy.\n", placement: { machineId } },
+      { agent: { agentId, guildId: GUILD_ID, name: agentId.replace("a_", ""), config: agentConfig(config) }, prompt: "Keep the project healthy.\n", placement: { machineId } },
       systemActor("org_home", { guildId: GUILD_ID, agentId }),
       now,
     );
@@ -301,7 +301,7 @@ async function preflightPrompt(agentId: string): Promise<string> {
   const draft = await studio.deps.drafts.createFromTool(database.pool, await toolCall(NO_HIDDEN_GUILDS), {
     agent_id: agentId,
     proposed_content: "Keep the project healthy, and say what changed.\n",
-    rationale: "The Task does not ask for a report.",
+    rationale: "The Prompt does not ask for a report.",
     evidence_refs: [],
   });
   counter.counted.length = 0;

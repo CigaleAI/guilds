@@ -39,6 +39,7 @@ const kimiDb = uniqueDbName("agent_platform_migrate_kimi");
 const readOnlyRepositoriesDb = uniqueDbName("agent_platform_migrate_read_only_repositories");
 const imageModelDb = uniqueDbName("agent_platform_migrate_image_model");
 const videoJobsDb = uniqueDbName("agent_platform_migrate_video_jobs");
+const promptNamesDb = uniqueDbName("agent_platform_migrate_prompt_names");
 
 after(async () => {
   await dropIsolatedDatabase(freshDb);
@@ -62,6 +63,7 @@ after(async () => {
   await dropIsolatedDatabase(kimiDb);
   await dropIsolatedDatabase(readOnlyRepositoriesDb);
   await dropIsolatedDatabase(scriptingDb);
+  await dropIsolatedDatabase(promptNamesDb);
 });
 
 test("each migration is recorded once however often the chain is applied", async () => {
@@ -1112,10 +1114,10 @@ test("the list-only migration gives agent items their row, renames names several
     assert.equal(byId.get("art_memory")?.agent_id, "a_1", "Memory stays its agent's");
 
     const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
-    const agent = (await pool.query<{ task: string; task_hash: string }>("SELECT task, task_hash FROM public.agents WHERE id = 'a_1'")).rows[0];
-    assert.equal(agent?.task, "Follow ![[org/org_1/desk-a-plan.md]], keep org/org_1/agents/a_1/memory.md.\n");
-    assert.equal(agent?.task_hash, sha256(agent?.task ?? ""));
-    const revision = await pool.query<{ content_text: string }>("SELECT content_text FROM public.task_revisions WHERE id = 'trev_1'");
+    const agent = (await pool.query<{ prompt: string; prompt_hash: string }>("SELECT prompt, prompt_hash FROM public.agents WHERE id = 'a_1'")).rows[0];
+    assert.equal(agent?.prompt, "Follow ![[org/org_1/desk-a-plan.md]], keep org/org_1/agents/a_1/memory.md.\n");
+    assert.equal(agent?.prompt_hash, sha256(agent?.prompt ?? ""));
+    const revision = await pool.query<{ content_text: string }>("SELECT content_text FROM public.prompt_revisions WHERE id = 'trev_1'");
     assert.equal(revision.rows[0]?.content_text, "Read ![[org/org_1/mine.md]]");
     const texts = await pool.query<{ id: string; content_text: string; content_hash: string }>(
       "SELECT id, content_text, content_hash FROM public.artifacts WHERE id IN ('art_mine', 'art_memory') ORDER BY id",
@@ -1386,6 +1388,203 @@ test("the home-guild migration homes notes and files by their access list, clear
     const index = await pool.query<{ indexdef: string }>("SELECT indexdef FROM pg_indexes WHERE indexname = 'artifacts_by_origin_guild'");
     assert.match(index.rows[0]?.indexdef ?? "", /\(origin_guild_id, org_id\)/, "the index leads with the home, for the foreign key and the page lists");
     assert.equal((await pool.query("SELECT to_regclass('public.artifact_renames') AS name")).rows[0].name, null);
+  } finally {
+    await pool.end();
+  }
+});
+
+test("the prompt names migration keeps an agent's Prompt, its versions, and the stored data that names them", async () => {
+  const pool = await createPool(await createIsolatedDatabase(promptNamesDb), reportPoolError);
+  try {
+    const folder = chainBefore("0048_prompt_names");
+    await migrate(drizzle(pool), { migrationsFolder: folder, migrationsSchema: "public", migrationsTable: "__drizzle_migrations" });
+    const now = new Date().toISOString();
+    const taskPath = "org/org_1/agents/a_1/task.md";
+    const promptPath = "org/org_1/agents/a_1/prompt.md";
+    await pool.query("INSERT INTO public.orgs (id, name, slug, created_at, updated_at) VALUES ('org_1', 'Org', 'org', $1, $1)", [now]);
+    await pool.query("INSERT INTO public.guilds (id, name, org_id, created_at, updated_at) VALUES ('guild_1', 'g', 'org_1', $1, $1)", [now]);
+    await pool.query(
+      "INSERT INTO public.machines (id, org_id, name, box, created_at, updated_at) VALUES ('mach_1', 'org_1', 'default', 'standard', $1, $1)",
+      [now],
+    );
+    await pool.query(
+      `INSERT INTO public.agents (id, guild_id, name, config, created_at, updated_at, org_id, task, task_version, task_hash, task_updated_at, machine_id)
+       VALUES ('a_1', 'guild_1', 'scout', $1, $2, $2, 'org_1', 'Find leads.', 4, 'hash_4', $2, 'mach_1')`,
+      [JSON.stringify(agentConfig()), now],
+    );
+    await pool.query(
+      `INSERT INTO public.task_revisions (id, org_id, agent_id, version, content_text, replaced_at, replaced_by_type, replaced_by_id, replaced_by_name, created_at)
+       VALUES ('trev_1', 'org_1', 'a_1', 3, 'Find things.', $1, 'user', 'user_1', 'operator', $1)`,
+      [now],
+    );
+    const source = { version: 4, hash: "hash_4", display_path: taskPath, embeds: [], collections: [], has_embeds: false };
+    await pool.query(
+      `INSERT INTO public.runs (id, agent_id, status, config_snapshot, metadata, created_at, updated_at, org_id, instance_ordinal, task_prompt_hash)
+       VALUES ('run_1', 'a_1', 'completed', $1, $2, $3, $3, 'org_1', 1, 'hash_run'),
+              ('run_2', 'a_1', 'completed', $1, '{"instruction_hash": "i"}', $3, $3, 'org_1', 1, NULL)`,
+      [JSON.stringify(runSnapshot(agentConfig())), JSON.stringify({ task_source: source, instruction_hash: "i" }), now],
+    );
+    const systemContent = "<guidelines>\nG\n</guidelines>\n\n<task>\nFind leads.\n</task>";
+    await pool.query(
+      `INSERT INTO public.messages (run_id, seq, payload, metadata, created_at)
+       VALUES ('run_1', 0, $1, $2, $4), ('run_1', 1, $3, '{"source": "user"}', $4)`,
+      [
+        JSON.stringify({ role: "system", content: systemContent }),
+        JSON.stringify({ source: "system", task_source: source }),
+        JSON.stringify({ role: "user", content: "Read your task.md" }),
+        now,
+      ],
+    );
+    await pool.query(
+      `INSERT INTO public.file_changes (id, org_id, task_agent_id, display_path, operation, version, actor_type, actor_id, actor_name, created_at)
+       VALUES ('fchg_1', 'org_1', 'a_1', $1, 'update', 4, 'user', 'user_1', 'operator', $2)`,
+      [taskPath, now],
+    );
+    const roles = [
+      { role: "scout", focus: "leads", task: { body: "Find leads in task.md style.", embeds: [], author: { by: "operator", reviewed: true } } },
+      { role: "writer", focus: "posts" },
+    ];
+    const guild = { name_suggestion: "desk", about: "A desk.", objective: "Win the inbox.", group_agent_message_limit: 5 };
+    await pool.query(
+      `INSERT INTO public.recipes (id, org_id, name, body, source_kind, created_at, updated_at)
+       VALUES ('rec_1', 'org_1', 'desk', $1, 'file', $3, $3), ('rec_2', 'org_1', 'empty', $2, 'file', $3, $3)`,
+      [
+        JSON.stringify({ format: "guilds.recipe", version: 2, guild, roles, notes: [] }),
+        JSON.stringify({ format: "guilds.recipe", version: 2, guild: { ...guild, objective: "" }, roles: [] }),
+        now,
+      ],
+    );
+    const finding = (code: string, fieldPath: string) => ({ code, severity: "warning", path: fieldPath, message: "task is empty" });
+    const preview = {
+      recipe_id: "rec_1",
+      findings: [finding("task.derived", "roles.scout.task"), finding("collection.unused", "collections[0]")],
+      errors: [finding("task.empty", "roles.writer.task")],
+      unreviewed: ["roles.scout.task", "roles.scout.browser", "notes.task"],
+      creates: {
+        guild: { name: "desk", about: "A desk.", objective: "Win the inbox." },
+        agents: [{ role: "scout", name: "scout", focus: "leads", model: "m", browser: false, task: "Find leads.", native_tools: [] }],
+        notes: [],
+      },
+    };
+    await pool.query(
+      `INSERT INTO public.recipe_applies (id, org_id, recipe_id, status, recipe_body_version, preview, warnings, created_at, updated_at)
+       VALUES ('apl_1', 'org_1', 'rec_1', 'preview', 1, $1, $2, $3, $3)`,
+      [JSON.stringify(preview), JSON.stringify([finding("task.note_path", "roles.scout.task")]), now],
+    );
+    const tool = (name: string) => ({ type: "function", function: { name, description: "d", parameters: { type: "object" } } });
+    await pool.query(
+      `INSERT INTO public.studio_sessions (id, org_id, created_by_name, mode, source_guild_snapshot, config_snapshot, status, generation_state, created_at, updated_at)
+       VALUES ('ss_1', 'org_1', 'operator', 'optimize', $1, $2, 'active', 'idle', $4, $4),
+              ('ss_2', 'org_1', 'operator', 'optimize', $3, '{"tool_schemas": []}', 'active', 'idle', $4, $4)`,
+      [
+        JSON.stringify({ id: "guild_1", name: "g", about: "A desk.", objective: "Win the inbox." }),
+        JSON.stringify({
+          model: "m",
+          tool_schemas: [tool("studio_get_run"), tool("studio_create_task_draft"), tool("studio_list_task_revisions")],
+        }),
+        JSON.stringify({ id: "guild_1", name: "g", about: "" }),
+        now,
+      ],
+    );
+    await pool.query(
+      `INSERT INTO public.studio_drafts (id, session_id, org_id, resource_kind, target_agent_id, target_snapshot, source_display_path,
+         base_version, base_hash, base_content, proposed_content, rationale, evidence_refs, evidence_warnings, status, draft_number,
+         created_generation, created_message_seq, created_at)
+       VALUES ('sd_1', 'ss_1', 'org_1', 'agent_task', 'a_1', '{"id": "a_1", "name": "scout", "focus": "leads"}', $1,
+         4, 'hash_4', 'Find leads.', 'Find good leads.', 'Sharper.', $2, $3, 'draft', 1, 1, 2, $4)`,
+      [
+        taskPath,
+        JSON.stringify([
+          { kind: "task_revision", tool_message_seq: 3, agent_id: "a_1", version: 3, content_hash: "h", excerpt: "Find things." },
+          { kind: "run_message", tool_message_seq: 4, run_id: "run_1", seq: 1, content_hash: "h", excerpt: "x" },
+        ]),
+        JSON.stringify([{ reason: "coordinates_not_in_tool_result", kind: "task_revision", tool_message_seq: 5 }, { reason: "invalid_reference" }]),
+        now,
+      ],
+    );
+
+    await applyMigrations(pool);
+
+    const agent = (await pool.query("SELECT prompt, prompt_version, prompt_hash, prompt_updated_at FROM public.agents WHERE id = 'a_1'")).rows[0];
+    assert.deepEqual([agent.prompt, agent.prompt_version, agent.prompt_hash], ["Find leads.", 4, "hash_4"]);
+    assert.ok(agent.prompt_updated_at);
+    const revision = (await pool.query("SELECT content_text FROM public.prompt_revisions WHERE id = 'trev_1'")).rows[0];
+    assert.equal(revision.content_text, "Find things.");
+    assert.equal((await pool.query("SELECT to_regclass('public.task_revisions') AS name")).rows[0].name, null);
+    const indexes = await pool.query<{ indexname: string }>(
+      "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname ~ 'task_revisions|task_hash|task_agent'",
+    );
+    assert.deepEqual(indexes.rows, []);
+    for (const index of ["runs_by_agent_prompt_hash", "file_changes_by_prompt_agent", "prompt_revisions_by_agent"]) {
+      assert.ok((await pool.query("SELECT to_regclass($1) AS name", [`public.${index}`])).rows[0].name, index);
+    }
+
+    const runs = await pool.query<{ id: string; agent_prompt_hash: string | null; metadata: Record<string, unknown> }>(
+      "SELECT id, agent_prompt_hash, metadata FROM public.runs ORDER BY id",
+    );
+    assert.equal(runs.rows[0]?.agent_prompt_hash, "hash_run");
+    assert.deepEqual(runs.rows[0]?.metadata, { prompt_source: { ...source, display_path: promptPath }, instruction_hash: "i" });
+    assert.deepEqual(runs.rows[1]?.metadata, { instruction_hash: "i" });
+    const messages = await pool.query<{ payload: { content: string }; metadata: Record<string, unknown> }>(
+      "SELECT payload, metadata FROM public.messages WHERE run_id = 'run_1' ORDER BY seq",
+    );
+    assert.deepEqual(messages.rows[0]?.metadata, { source: "system", prompt_source: { ...source, display_path: promptPath } });
+    assert.equal(messages.rows[0]?.payload.content, systemContent, "a stored message keeps its content");
+    assert.deepEqual(messages.rows[1]?.metadata, { source: "user" });
+    assert.equal(messages.rows[1]?.payload.content, "Read your task.md");
+
+    const change = (await pool.query("SELECT prompt_agent_id, display_path FROM public.file_changes WHERE id = 'fchg_1'")).rows[0];
+    assert.deepEqual(change, { prompt_agent_id: "a_1", display_path: promptPath });
+
+    const recipes = await pool.query<{ id: string; body: Record<string, unknown> }>("SELECT id, body FROM public.recipes ORDER BY id");
+    const { objective, ...guildKept } = guild;
+    assert.deepEqual(recipes.rows[0]?.body, {
+      format: "guilds.recipe",
+      version: 3,
+      guild: { ...guildKept, description: objective },
+      roles: [{ role: "scout", focus: "leads", prompt: roles[0]?.task }, { role: "writer", focus: "posts" }],
+      notes: [],
+    });
+    assert.deepEqual(recipes.rows[1]?.body, { format: "guilds.recipe", version: 3, guild: { ...guildKept, description: "" }, roles: [] });
+
+    const apply = (await pool.query<{ preview: typeof preview; warnings: unknown[] }>("SELECT preview, warnings FROM public.recipe_applies")).rows[0];
+    assert.deepEqual(apply?.preview, {
+      recipe_id: "rec_1",
+      findings: [finding("prompt.derived", "roles.scout.prompt"), finding("collection.unused", "collections[0]")],
+      errors: [finding("prompt.empty", "roles.writer.prompt")],
+      unreviewed: ["roles.scout.prompt", "roles.scout.browser", "notes.task"],
+      creates: {
+        guild: { name: "desk", about: "A desk.", description: "Win the inbox." },
+        agents: [{ role: "scout", name: "scout", focus: "leads", model: "m", browser: false, prompt: "Find leads.", native_tools: [] }],
+        notes: [],
+      },
+    });
+    assert.deepEqual(apply?.warnings, [finding("prompt.note_path", "roles.scout.prompt")]);
+
+    const sessions = await pool.query<{ source_guild_snapshot: unknown; config_snapshot: { model?: string; tool_schemas: Array<{ function: { name: string } }> } }>(
+      "SELECT source_guild_snapshot, config_snapshot FROM public.studio_sessions ORDER BY id",
+    );
+    assert.deepEqual(sessions.rows[0]?.source_guild_snapshot, { id: "guild_1", name: "g", about: "A desk.", description: "Win the inbox." });
+    assert.deepEqual(sessions.rows[0]?.config_snapshot, {
+      model: "m",
+      tool_schemas: [tool("studio_get_run"), tool("studio_create_prompt_draft"), tool("studio_list_prompt_revisions")],
+    });
+    assert.deepEqual(sessions.rows[1]?.source_guild_snapshot, { id: "guild_1", name: "g", about: "" });
+    assert.deepEqual(sessions.rows[1]?.config_snapshot, { tool_schemas: [] });
+
+    const draft = (await pool.query("SELECT resource_kind, source_display_path, evidence_refs, evidence_warnings FROM public.studio_drafts")).rows[0];
+    assert.equal(draft.resource_kind, "agent_prompt");
+    assert.equal(draft.source_display_path, promptPath);
+    assert.deepEqual(draft.evidence_refs.map((ref: { kind: string }) => ref.kind), ["prompt_revision", "run_message"]);
+    assert.deepEqual(draft.evidence_refs[0], { kind: "prompt_revision", tool_message_seq: 3, agent_id: "a_1", version: 3, content_hash: "h", excerpt: "Find things." });
+    assert.deepEqual(draft.evidence_warnings, [
+      { reason: "coordinates_not_in_tool_result", kind: "prompt_revision", tool_message_seq: 5 },
+      { reason: "invalid_reference" },
+    ]);
+    await assert.rejects(
+      pool.query("UPDATE public.studio_drafts SET resource_kind = 'agent_task'"),
+      /studio_drafts_resource_kind_check/,
+    );
   } finally {
     await pool.end();
   }

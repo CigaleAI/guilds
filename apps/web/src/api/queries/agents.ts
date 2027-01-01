@@ -350,7 +350,7 @@ export function useDeleteMachine(orgId: string) {
   });
 }
 
-/** A new agent in the guild, on the machine named, or the organisation's only one; its focus seeds its Task. */
+/** A new agent in the guild, on the machine named, or the organisation's only one; its focus seeds its Prompt. */
 export function useCreateAgent(guildId: string) {
   const client = useQueryClient();
   return useMutation({

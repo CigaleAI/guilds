@@ -33,7 +33,7 @@ export type InspectorServices = {
 
 /** Which of an agent's runs the inspector lists: by prompt, routine, or kind, and how many. */
 export const RunHeaderQuerySchema = Type.Object({
-  task_prompt_hash: Type.Optional(Type.String()),
+  agent_prompt_hash: Type.Optional(Type.String()),
   schedule_id: Type.Optional(Type.String()),
   kind: Type.Optional(Type.String()),
   limit: Type.Optional(Type.String()),
@@ -47,7 +47,7 @@ export type StudioRun = Pick<
   | "id"
   | "kind"
   | "status"
-  | "task_prompt_hash"
+  | "agent_prompt_hash"
   | "system_prompt_hash"
   | "memory_prompt_hash"
   | "schedule_id"
@@ -66,7 +66,7 @@ export type StudioRoutine = ScheduleItem & { run_count: number; latest_run: Stud
 
 /** A run of the session's guild with its transcript. */
 export type GuildRunView = {
-  run: Pick<RunRow, "id" | "agent_id" | "kind" | "status" | "task_prompt_hash" | "metadata">;
+  run: Pick<RunRow, "id" | "agent_id" | "kind" | "status" | "agent_prompt_hash" | "metadata">;
   messages: MessageRow[];
 };
 
@@ -78,7 +78,7 @@ function runHeader(services: InspectorServices, row: RunHeaderRow): StudioRun {
     kind: row.kind,
     status: row.status,
     generating: services.generation ? services.generation.isGenerating(row.id) : false,
-    task_prompt_hash: row.task_prompt_hash,
+    agent_prompt_hash: row.agent_prompt_hash,
     system_prompt_hash: row.system_prompt_hash,
     memory_prompt_hash: row.memory_prompt_hash,
     schedule_id: row.schedule_id,
@@ -99,7 +99,7 @@ export async function listAgentRunHeaders(
 ): Promise<StudioRun[]> {
   const limit = Math.min(Math.max(Number(query.limit) || 100, 1), 500);
   const filter = {
-    agentPromptHash: query.task_prompt_hash ?? "",
+    agentPromptHash: query.agent_prompt_hash ?? "",
     scheduleId: query.schedule_id ?? "",
     kind: query.kind ?? "",
     limit,
@@ -126,7 +126,7 @@ export async function readGuildRun(
       agent_id: run.agent_id,
       kind: run.kind,
       status: run.status,
-      task_prompt_hash: run.task_prompt_hash,
+      agent_prompt_hash: run.agent_prompt_hash,
       metadata: run.metadata,
     },
     messages: await listMessages(services.db, run.id),
@@ -155,7 +155,7 @@ export async function listAgentRoutines(
   return items;
 }
 
-/** What the agent inspector reads an agent's prompt sources through. */
+/** What the agent inspector reads an agent's Prompt sources through. */
 export type AgentInspectorDeps = {
   db: Queryable;
   artifacts: ArtifactStore;
@@ -164,17 +164,17 @@ export type AgentInspectorDeps = {
   isAgentBusy?: ((agentId: string) => boolean) | undefined;
 };
 
-/** A prompt source as the inspector shows it: whose it is, and whether Studio may propose an edit to it. */
+/** A Prompt source as the inspector shows it: whose it is, and whether Studio may propose an edit to it. */
 type InspectedSource = { ownership: "shared" | "operator-owned" | "agent-owned" | "derived"; editable: boolean };
 
 /**
- * One agent's prompt as the inspector shows it: its Guidelines, Task, State, and Memory, the
+ * One agent's Prompt as the inspector shows it: its Guidelines, Prompt, State, and Memory, the
  * effective prompt they compose beside the latest run's, and the tools it is offered.
  */
 export type StudioInspector = {
   agent: Pick<AgentRow, "id" | "name" | "focus" | "config">;
   guidelines: InspectedSource & { content: string; content_hash: string };
-  task: InspectedSource & {
+  prompt: InspectedSource & {
     display_path: string;
     version: number;
     content: string;
@@ -189,14 +189,14 @@ export type StudioInspector = {
   effective_prompt: {
     content: string;
     hash: string;
-    task_content: string;
-    sections: { guidelines_hash: string; task_hash: string; memory_hash: string };
+    prompt_content: string;
+    sections: { guidelines_hash: string; prompt_hash: string; memory_hash: string };
     latest_run: {
       id: string;
       kind: RunHeaderRow["kind"];
       created_at: string;
       guidelines_match: boolean;
-      task_match: boolean;
+      prompt_match: boolean;
       memory_match: boolean;
     } | null;
   };
@@ -205,21 +205,21 @@ export type StudioInspector = {
 };
 
 /**
- * One agent as the inspector shows it to the operator `viewer`: its Guidelines, task, state, Memory,
- * and effective prompt beside its latest run, the Task's embeds inlined as `agentPromptShownTo` does
- * and its State's tables as `previewStateShownTo` lists them. The Task's effective hash is the one
+ * One agent as the inspector shows it to the operator `viewer`: its Guidelines, Prompt, state, Memory,
+ * and effective prompt beside its latest run, the Prompt's embeds inlined as `agentPromptShownTo` does
+ * and its State's tables as `previewStateShownTo` lists them. The Prompt's effective hash is the one
  * its next run records (`nextRunPromptHash`), so it compares with the latest run's whatever is hidden
  * from the viewer.
  */
 export async function inspectAgent(deps: AgentInspectorDeps, viewer: ArtifactActor, agent: AgentRow): Promise<StudioInspector> {
-  const task = await agentPromptShownTo(deps.artifacts, viewer, agent);
+  const prompt = await agentPromptShownTo(deps.artifacts, viewer, agent);
   const standing = hydrateStanding({
     systemPath: deps.notesSystemPath,
     agentName: agent.name,
     agentId: agent.id,
   });
   const preview = await previewStateShownTo(deps.preview, viewer, agent);
-  const effectivePrompt = task.expanded.ok ? task.expanded.text : task.text;
+  const effectivePrompt = prompt.expanded.ok ? prompt.expanded.text : prompt.text;
   const effectiveHash = await nextRunPromptHash(deps.artifacts, agent);
   const tools = await projectOfferedToolSchemas(deps.preview, agent);
   const memoryEnabled = agent.config.memory;
@@ -227,7 +227,7 @@ export async function inspectAgent(deps: AgentInspectorDeps, viewer: ArtifactAct
     standing,
     effectivePrompt,
     preview.state,
-    task.memoryText,
+    prompt.memoryText,
     {
       memory: memoryEnabled,
       memoryWrite: memoryEnabled && schemasOffer(tools.schemas, "memory_write"),
@@ -236,7 +236,7 @@ export async function inspectAgent(deps: AgentInspectorDeps, viewer: ArtifactAct
   );
   const latestRun = (await listRunHeaders(deps.db, agent.id, { limit: 1 }))[0] ?? null;
   const guidelinesHash = promptHash(standing);
-  const memoryPromptHash = promptHash(task.memoryText);
+  const memoryPromptHash = promptHash(prompt.memoryText);
   return {
     agent: {
       id: agent.id,
@@ -250,17 +250,17 @@ export async function inspectAgent(deps: AgentInspectorDeps, viewer: ArtifactAct
       content: standing,
       content_hash: promptHash(standing),
     },
-    task: {
+    prompt: {
       ownership: "operator-owned",
       editable: true,
-      display_path: task.displayPath,
-      version: task.version,
-      content: task.text,
-      content_hash: task.hash,
+      display_path: prompt.displayPath,
+      version: prompt.version,
+      content: prompt.text,
+      content_hash: prompt.hash,
       effective_hash: effectiveHash,
-      effective_matches_source: task.hash === effectiveHash,
-      has_embeds: task.hasEmbeds,
-      embed_warning: task.expanded.ok ? null : task.expanded.error,
+      effective_matches_source: prompt.hash === effectiveHash,
+      has_embeds: prompt.hasEmbeds,
+      embed_warning: prompt.expanded.ok ? null : prompt.expanded.error,
     },
     state: {
       ownership: "derived",
@@ -271,17 +271,17 @@ export async function inspectAgent(deps: AgentInspectorDeps, viewer: ArtifactAct
     memory: {
       ownership: "agent-owned",
       editable: false,
-      content: task.memory?.content_text ?? "",
-      content_hash: task.memory?.content_hash ?? null,
+      content: prompt.memory?.content_text ?? "",
+      content_hash: prompt.memory?.content_hash ?? null,
       prompt_hash: memoryPromptHash,
     },
     effective_prompt: {
       content: composed,
       hash: promptHash(composed),
-      task_content: effectivePrompt,
+      prompt_content: effectivePrompt,
       sections: {
         guidelines_hash: guidelinesHash,
-        task_hash: effectiveHash,
+        prompt_hash: effectiveHash,
         memory_hash: memoryPromptHash,
       },
       latest_run: latestRun
@@ -290,7 +290,7 @@ export async function inspectAgent(deps: AgentInspectorDeps, viewer: ArtifactAct
             kind: latestRun.kind,
             created_at: iso(latestRun.created_at),
             guidelines_match: String(latestRun.system_prompt_hash ?? "") === guidelinesHash,
-            task_match: String(latestRun.task_prompt_hash ?? "") === effectiveHash,
+            prompt_match: String(latestRun.agent_prompt_hash ?? "") === effectiveHash,
             memory_match: String(latestRun.memory_prompt_hash ?? "") === memoryPromptHash,
           }
         : null,

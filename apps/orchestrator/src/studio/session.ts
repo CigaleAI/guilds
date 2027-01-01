@@ -94,10 +94,10 @@ export function grantedConnectionIds(session: StudioSessionRow): string[] {
   return Array.isArray(raw) ? raw.map((id) => String(id)) : [];
 }
 
-/** The guild as a session records it; its description is the coach's objective. */
+/** The guild as a session records it. */
 export function sourceGuildSnapshot(guild: Pick<GuildRow, "id" | "name" | "about" | "description">): StudioSourceGuild {
-  const objective = guild.description.trim();
-  return { id: guild.id, name: guild.name, about: guild.about, ...(objective ? { objective } : {}) };
+  const description = guild.description.trim();
+  return { id: guild.id, name: guild.name, about: guild.about, ...(description ? { description } : {}) };
 }
 
 /** The session as the operator app reads it. */

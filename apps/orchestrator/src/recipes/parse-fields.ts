@@ -25,7 +25,7 @@ const KEY_HINTS: readonly KeyHint[] = [
   { keys: ["routines"], hint: "use `schedules` with { key, cron or window, description, instruction }" },
   {
     keys: ["memory", "memory_seed"],
-    hint: "not a recipe field; Memory instructions go in task.body and seed files go in notes",
+    hint: "not a recipe field; Memory instructions go in prompt.body and seed files go in notes",
   },
   { keys: ["model"], hint: "put model on `config.model`" },
   { keys: ["capabilities"], hint: "use `native_tools` and `connections`" },
@@ -51,7 +51,7 @@ const KEY_HINTS: readonly KeyHint[] = [
   {
     keys: ["author"],
     at: /^roles\[\d+\]$/,
-    hint: "author lives on task, browser, schedules, and scripts — not on the role object",
+    hint: "author lives on prompt, browser, schedules, and scripts — not on the role object",
   },
 ];
 

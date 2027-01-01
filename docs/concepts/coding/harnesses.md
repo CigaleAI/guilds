@@ -235,7 +235,7 @@ Settings show the same choice:
   and Antigravity need an image built with them.", while the runtime
   image lacks a harness, or before its container first started. Until
   then every harness is available.
-- A note, "Tasks run on your own subscription. Ensure shared use
+- A note, "Prompts run on your own subscription. Ensure shared use
   complies with your vendor plan."
 
 ### Harness section of Settings

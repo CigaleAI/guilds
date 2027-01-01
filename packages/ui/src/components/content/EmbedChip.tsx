@@ -31,7 +31,7 @@ function chipTitle(path: string, chip: Pick<EmbedChipProps, "mode" | "broken">):
   return chip.mode === "reference" ? `Referenced, read by the agent when needed: ${path}` : path;
 }
 
-/** A `![[display-path]]` embed or a `[[display-path]]` reference in a Task, a note or a message. */
+/** A `![[display-path]]` embed or a `[[display-path]]` reference in a Prompt, a note or a message. */
 export function EmbedChip({
   path,
   mode = "embed",

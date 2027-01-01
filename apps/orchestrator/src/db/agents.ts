@@ -38,10 +38,10 @@ export type GuildAgentRow = AgentSummaryRow &
     | "config"
     | "created_at"
     | "updated_at"
-    | "task"
-    | "task_version"
-    | "task_hash"
-    | "task_updated_at"
+    | "prompt"
+    | "prompt_version"
+    | "prompt_hash"
+    | "prompt_updated_at"
     | "machine_id"
   > & {
     machine_name: Machine["name"];
@@ -110,17 +110,17 @@ export type AgentConfigUpdate = Pick<Agent, "config"> & AgentConfigPatch;
 /** A login a check found in an agent's home: its harness, and whose it is when known. */
 export type FoundHarnessLogin = Pick<HarnessLogin, "account"> & { harness: Harness };
 
-/** An agent's standing task as its file reads: `task.md`'s text, version, and hash. */
+/** An agent's Prompt as its file reads: `prompt.md`'s text, version, and hash. */
 export type AgentPromptRow = {
   org_id: Agent["org_id"];
   agent_id: Agent["id"];
-  content_text: Agent["task"];
-  version: Agent["task_version"];
-  content_hash: Agent["task_hash"];
-  updated_at: Agent["task_updated_at"];
+  content_text: Agent["prompt"];
+  version: Agent["prompt_version"];
+  content_hash: Agent["prompt_hash"];
+  updated_at: Agent["prompt_updated_at"];
 };
 
-/** A task's new text and its hash. */
+/** A Prompt's new text and its hash. */
 export type PromptContent = { text: string; hash: string };
 
 /** A script as written: the row, its organisation, its version, and whether the write created it. */
@@ -217,7 +217,7 @@ export async function listAllAgents(pool: Queryable): Promise<AgentSummaryRow[]>
 export async function listAgents(pool: Queryable, guildId: string): Promise<GuildAgentRow[]> {
   const result = await pool.query<GuildAgentRow>(
     `SELECT a.id, a.guild_id, a.org_id, a.name, a.focus, a.wake_triggers, a.avatar_shape, a.avatar_color, a.config,
-            a.created_at, a.updated_at, a.task, a.task_version, a.task_hash, a.task_updated_at,
+            a.created_at, a.updated_at, a.prompt, a.prompt_version, a.prompt_hash, a.prompt_updated_at,
             a.machine_id, m.name AS machine_name, m.box AS machine_box
      FROM agents a JOIN machines m ON m.id = a.machine_id
      WHERE a.guild_id = $1 ORDER BY a.created_at`,
@@ -236,38 +236,38 @@ export async function guildHasOperatorNamed(db: Queryable, guildId: string, name
   return Boolean(result.rowCount);
 }
 
-/** A new agent as written: its task and the machine it sits on decided. */
+/** A new agent as written: its Prompt and the machine it sits on decided. */
 export type AgentInsert = NewAgent & {
-  task: string;
+  prompt: string;
   promptHash: string;
   machineId: string;
 };
 
 /**
  * Inserts an agent into its guild's organisation with its primary instance, ready, on the
- * machine decided; returns the organisation and the task's first version.
+ * machine decided; returns the organisation and the Prompt's first version.
  */
 export async function insertAgent(
   db: Queryable,
   agent: AgentInsert,
   now: Date,
-): Promise<{ org_id: string; task_version: number }> {
-  const result = await db.query<{ org_id: string; task_version: number }>(
+): Promise<{ org_id: string; prompt_version: number }> {
+  const result = await db.query<{ org_id: string; prompt_version: number }>(
     `WITH inserted AS (
      INSERT INTO agents (
        id, guild_id, name, config, focus, avatar_shape, avatar_color, org_id,
        created_at, updated_at, group_chat_delivered_through,
-       task, task_version, task_hash, task_updated_at, wake_triggers, machine_id
+       prompt, prompt_version, prompt_hash, prompt_updated_at, wake_triggers, machine_id
      )
      SELECT $1, $2, $3, $4::jsonb, $6, $7, $8, p.org_id, $5, $5, p.group_chat_seq,
             $9, 1, $10, $5, $11, $12
      FROM guilds p WHERE p.id = $2
-     RETURNING id, org_id, task_version, machine_id, created_at
+     RETURNING id, org_id, prompt_version, machine_id, created_at
      ), primary_instance AS (
        INSERT INTO agent_instances (id, org_id, agent_id, ordinal, machine_id, home_machine_id, state, created_at)
        SELECT id, org_id, id, 1, machine_id, machine_id, 'ready', created_at FROM inserted
      )
-     SELECT org_id, task_version FROM inserted`,
+     SELECT org_id, prompt_version FROM inserted`,
     [
       agent.agentId,
       agent.guildId,
@@ -277,7 +277,7 @@ export async function insertAgent(
       agent.focus ?? "",
       agent.avatarShape ?? "teardrop",
       agent.avatarColor ?? "#7c5cff",
-      agent.task,
+      agent.prompt,
       agent.promptHash,
       agent.wakeTriggers ?? "",
       agent.machineId,
@@ -337,7 +337,7 @@ export async function getAgent(
     `SELECT
        a.id, a.guild_id, a.name, a.focus, a.wake_triggers, a.avatar_shape, a.avatar_color, a.config,
        a.created_at, a.updated_at,
-       a.task, a.task_version, a.task_hash, a.task_updated_at,
+       a.prompt, a.prompt_version, a.prompt_hash, a.prompt_updated_at,
        (SELECT SUM(w.workspace_mib)::bigint FROM agent_instances w WHERE w.agent_id = a.id) AS workspace_mib,
        i.harness_logins, i.id AS instance_id, i.ordinal AS instance_ordinal,
        i.state AS instance_state, i.workspace_mib AS instance_workspace_mib, a.deleting_at,
@@ -443,8 +443,8 @@ export async function getAgentPrompt(
   agentId: string,
 ): Promise<AgentPromptRow | null> {
   const result = await db.query<AgentPromptRow>(
-    `SELECT org_id, id AS agent_id, task AS content_text, task_version AS version,
-            task_hash AS content_hash, task_updated_at AS updated_at
+    `SELECT org_id, id AS agent_id, prompt AS content_text, prompt_version AS version,
+            prompt_hash AS content_hash, prompt_updated_at AS updated_at
        FROM agents
       WHERE org_id = $1 AND id = $2`,
     [orgId, agentId],
@@ -452,10 +452,10 @@ export async function getAgentPrompt(
   return result.rows[0] ?? null;
 }
 
-const PROMPT_COLUMNS = `org_id, id AS agent_id, task AS content_text, task_version AS version,
-  task_hash AS content_hash, task_updated_at AS updated_at`;
+const PROMPT_COLUMNS = `org_id, id AS agent_id, prompt AS content_text, prompt_version AS version,
+  prompt_hash AS content_hash, prompt_updated_at AS updated_at`;
 
-/** An agent's task, locked for the rest of the transaction `db` runs; null when there is no such agent. */
+/** An agent's Prompt, locked for the rest of the transaction `db` runs; null when there is no such agent. */
 export async function lockAgentPrompt(
   db: Queryable,
   orgId: string,
@@ -468,7 +468,7 @@ export async function lockAgentPrompt(
   return result.rows[0] ?? null;
 }
 
-/** Keeps the text of a task being replaced as a revision, stamped with who replaced it. */
+/** Keeps the text of a Prompt being replaced as a revision, stamped with who replaced it. */
 export async function insertPromptRevision(
   db: Queryable,
   replaced: AgentPromptRow,
@@ -476,7 +476,7 @@ export async function insertPromptRevision(
   now: Date,
 ): Promise<void> {
   await db.query(
-    `INSERT INTO task_revisions (
+    `INSERT INTO prompt_revisions (
        id, org_id, agent_id, version, content_text, replaced_at,
        replaced_by_type, replaced_by_id, replaced_by_name, created_at
      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $6)`,
@@ -494,7 +494,7 @@ export async function insertPromptRevision(
   );
 }
 
-/** Drops an agent's task revisions past the newest `keep`. */
+/** Drops an agent's Prompt revisions past the newest `keep`. */
 export async function prunePromptRevisions(
   db: Queryable,
   orgId: string,
@@ -502,9 +502,9 @@ export async function prunePromptRevisions(
   keep: number,
 ): Promise<void> {
   await db.query(
-    `DELETE FROM task_revisions
+    `DELETE FROM prompt_revisions
       WHERE id IN (
-        SELECT id FROM task_revisions
+        SELECT id FROM prompt_revisions
          WHERE org_id = $1 AND agent_id = $2
          ORDER BY version DESC
         OFFSET $3
@@ -513,7 +513,7 @@ export async function prunePromptRevisions(
   );
 }
 
-/** Replaces the task `replaced` holds with `content`, one version up; null when its version moved on. */
+/** Replaces the Prompt `replaced` holds with `content`, one version up; null when its version moved on. */
 export async function updateAgentPrompt(
   db: Queryable,
   replaced: AgentPromptRow,
@@ -522,8 +522,8 @@ export async function updateAgentPrompt(
 ): Promise<AgentPromptRow | null> {
   const result = await db.query<AgentPromptRow>(
     `UPDATE agents
-        SET task = $2, task_hash = $3, task_version = task_version + 1, task_updated_at = $4
-      WHERE id = $1 AND org_id = $5 AND task_version = $6
+        SET prompt = $2, prompt_hash = $3, prompt_version = prompt_version + 1, prompt_updated_at = $4
+      WHERE id = $1 AND org_id = $5 AND prompt_version = $6
       RETURNING ${PROMPT_COLUMNS}`,
     [replaced.agent_id, content.text, content.hash, stamp(now), replaced.org_id, replaced.version],
   );
@@ -537,7 +537,7 @@ export async function listAgentPromptRevisions(
 ): Promise<AgentPromptRevisionRow[]> {
   const result = await pool.query<AgentPromptRevisionRow>(
     `SELECT version, content_text AS content, replaced_at, replaced_by_name
-       FROM task_revisions
+       FROM prompt_revisions
       WHERE org_id = $1 AND agent_id = $2
       ORDER BY version DESC`,
     [orgId, agentId],

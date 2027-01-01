@@ -121,12 +121,14 @@ test("recipe collections report column problems per collection and reject old sh
   assert.throws(() => parseRecipe(level), /unknown key collections\[0\]\.level; a collection is a table of the applied guild/);
 });
 
-test("recipe format 1 is rejected", () => {
+test("a recipe of another version is refused by its version, before its shape is read", () => {
   const recipe = fixtureDeskRecipe() as unknown as Record<string, unknown>;
-  recipe.version = 1;
-  assert.throws(() => parseRecipe(recipe), /unsupported recipe version 1; this build reads guilds\.recipe version 2/);
-  recipe.version = 3;
-  assert.throws(() => parseRecipe(recipe), /unsupported recipe version 3/);
+  recipe.version = 4;
+  assert.throws(() => parseRecipe(recipe), /^RecipeError: unsupported recipe version 4; this build reads guilds\.recipe version 3$/);
+  const { description, ...guild } = recipe.guild as Record<string, unknown>;
+  const older = { ...recipe, version: 2, guild: { ...guild, objective: description } };
+  assert.throws(() => parseRecipe(older), /^RecipeError: unsupported recipe version 2; this build reads guilds\.recipe version 3$/);
+  assert.throws(() => parseRecipe({ ...recipe, version: 3, guild: { ...guild, objective: description } }), /guild must have required properties description/);
 });
 
 test("writers must be roles of the recipe", () => {
@@ -196,12 +198,12 @@ test("plain-text note paths must name a recipe note", () => {
   recipe.notes = [
     { id: "rules", key: "rules.md", body: "Rules.\n", kind: "seed", author: operatorAuthor(), writers: [] },
   ];
-  recipe.roles[0]!.task.body += "\n\nRead org/rules.md, then note_get org/playbook.md.";
+  recipe.roles[0]!.prompt.body += "\n\nRead org/rules.md, then note_get org/playbook.md.";
   const findings = validateRecipe(recipe, { ...ctx, publishedServers: new Set(["mail", "crm"]) });
-  const unknown = findings.filter((item) => item.code === "task.note_path");
+  const unknown = findings.filter((item) => item.code === "prompt.note_path");
   assert.equal(unknown.length, 1);
   assert.equal(unknown[0]?.severity, "error");
-  assert.equal(unknown[0]?.path, "roles.reader.task");
+  assert.equal(unknown[0]?.path, "roles.reader.prompt");
   assert.match(unknown[0]?.message ?? "", /org\/playbook\.md/);
 });
 
@@ -209,7 +211,7 @@ test("recipe schema rejects unknown keys and duplicate routine keys", () => {
   const base = emptyRecipe({ source: { kind: "file" } });
   assert.throws(() => parseRecipe({ ...base, extra: true }), /unknown key/);
   const alias = linkedInNotionRecipe();
-  const aliasPrompt = alias.roles[0]?.task;
+  const aliasPrompt = alias.roles[0]?.prompt;
   assert.ok(aliasPrompt);
   (aliasPrompt as Record<string, unknown>).authored_by = "operator";
   assert.throws(() => parseRecipe(alias), /unknown key/);
@@ -270,13 +272,13 @@ test("recipe schedules take a cron or a random window", () => {
 test("unreviewed builder fields and import reset", () => {
   const recipe = parseRecipe(linkedInNotionRecipe(builderAuthor()));
   const fields = unreviewedFields(recipe);
-  assert.ok(fields.includes("roles.watcher.task"));
+  assert.ok(fields.includes("roles.watcher.prompt"));
   const imported = parseRecipe(linkedInNotionRecipe());
   for (const role of imported.roles) {
-    role.task.author = resetReview(role.task.author);
+    role.prompt.author = resetReview(role.prompt.author);
     role.browser.author = resetReview(role.browser.author);
   }
-  assert.ok(unreviewedFields(imported).includes("roles.watcher.task"));
+  assert.ok(unreviewedFields(imported).includes("roles.watcher.prompt"));
   assert.equal(hasForbiddenSecrets(imported), false);
   const leaking = parseRecipe(linkedInNotionRecipe());
   leaking.roles[0]!.config.ciphertext = "nope";
@@ -290,7 +292,7 @@ test("LinkedIn and crypto fixtures are structurally valid without per-field conf
   assert.equal(blockingErrors(validateRecipe(crypto, ctx)).length, 0);
   const unreadied = parseRecipe(linkedInNotionRecipe(builderAuthor()));
   assert.equal(blockingErrors(validateRecipe(unreadied, ctx)).length, 0);
-  assert.ok(unreviewedFields(unreadied).includes("roles.watcher.task"));
+  assert.ok(unreviewedFields(unreadied).includes("roles.watcher.prompt"));
 });
 
 test("capacity and unknown server are mechanical errors", () => {
@@ -314,33 +316,33 @@ test("a recipe's agents are counted by their instances against the room left", (
   assert.deepEqual(needed(roles).map((item) => item.message), [`recipe needs ${roles + 1} agents; ${roles} remaining`]);
 });
 
-test("empty task is derived when focus exists, and unreviewed fields do not block apply", () => {
+test("empty prompt is derived when focus exists, and unreviewed fields do not block apply", () => {
   const husk = parseRecipe(huskLeadMatcherRecipe(builderAuthor()));
   const findings = validateRecipe(husk, { ...ctx, publishedServers: new Set(["notion", "cigale"]) });
-  assert.ok(findings.some((item) => item.code === "task.derived"));
+  assert.ok(findings.some((item) => item.code === "prompt.derived"));
   assert.ok(findings.some((item) => item.code === "schedule.missing"));
   assert.ok(findings.some((item) => item.code === "connection.missing"));
   assert.equal(findings.some((item) => item.code === "schedule.inferred"), false);
   assert.equal(findings.some((item) => item.code === "connection.inferred"), false);
   assert.equal(findings.some((item) => item.code === "review.required"), false);
   assert.equal(applyBlockingErrors(findings).some((item) => item.code === "review.required"), false);
-  assert.ok(unreviewedFields(husk).some((path) => path.endsWith(".task")));
-  assert.equal(husk.roles[0]?.task.body, "");
+  assert.ok(unreviewedFields(husk).some((path) => path.endsWith(".prompt")));
+  assert.equal(husk.roles[0]?.prompt.body, "");
 });
 
-test("apply fills an empty task and does not invent wakes or connectors", () => {
+test("apply fills an empty prompt and does not invent wakes or connectors", () => {
   const prepared = prepareRecipeForApply(parseRecipe(huskLeadMatcherRecipe()));
   const role = prepared.roles[0];
   assert.ok(role);
-  assert.match(role.task.body, /Match Cigale stories/);
-  assert.match(role.task.body, /Every 15 minutes/);
+  assert.match(role.prompt.body, /Match Cigale stories/);
+  assert.match(role.prompt.body, /Every 15 minutes/);
   assert.equal(role.schedules.length, 0);
   assert.deepEqual(prepared.connections, []);
 });
 
 test("apply does not infer a wake from prose cadence", () => {
   const recipe = parseRecipe(huskLeadMatcherRecipe());
-  recipe.guild.objective = "Monitor markets and post proposals.";
+  recipe.guild.description = "Monitor markets and post proposals.";
   recipe.meta.description = "Proposal-only research, reporting to guild chat every 15 minutes.";
   const prepared = prepareRecipeForApply(recipe);
   assert.equal(prepared.roles[0]?.schedules.length, 0);
@@ -360,12 +362,12 @@ test("fixture desk recipes are apply-ready against stub mail and crm", () => {
   assert.deepEqual(complete.connections.map((item) => item.server).sort(), ["crm", "mail"]);
   const husk = parseRecipe(fixtureHuskDeskRecipe(builderAuthor()));
   const findings = validateRecipe(husk, stubs);
-  assert.ok(findings.some((item) => item.code === "task.derived"));
+  assert.ok(findings.some((item) => item.code === "prompt.derived"));
   assert.ok(findings.some((item) => item.code === "schedule.missing"));
   assert.ok(findings.some((item) => item.code === "connection.missing"));
   assert.equal(applyBlockingErrors(findings).some((item) => item.code === "review.required"), false);
   const prepared = prepareRecipeForApply(husk);
-  assert.equal(prepared.roles.every((item) => item.task.body.trim().length > 0), true);
+  assert.equal(prepared.roles.every((item) => item.prompt.body.trim().length > 0), true);
   assert.deepEqual(
     prepared.roles.flatMap((item) => item.schedules.map((row) => row.cron)),
     [],
@@ -402,23 +404,23 @@ test("reserved names and omitted authorship", () => {
   assert.throws(() => parseRecipe(reservedName), /reserved/);
   const raw = JSON.parse(JSON.stringify(linkedInNotionRecipe())) as Record<string, unknown>;
   const roles = raw.roles as Array<Record<string, unknown>>;
-  const task = { ...(roles[0]?.task as Record<string, unknown>) };
-  delete task.author;
-  roles[0] = { ...roles[0], task };
+  const prompt = { ...(roles[0]?.prompt as Record<string, unknown>) };
+  delete prompt.author;
+  roles[0] = { ...roles[0], prompt };
   const fallback = parseRecipe(raw);
-  assert.equal(fallback.roles[0]?.task.author.by, "builder");
-  assert.equal(fallback.roles[0]?.task.author.reviewed, false);
+  assert.equal(fallback.roles[0]?.prompt.author.by, "builder");
+  assert.equal(fallback.roles[0]?.prompt.author.reviewed, false);
 });
 
 test("builder writes stamp unreviewed authorship and preserve reviewed identical fields", () => {
   const previous = parseRecipe(linkedInNotionRecipe());
   const next = parseRecipe(linkedInNotionRecipe(builderAuthor()));
-  next.roles[0]!.task.body = `${previous.roles[0]!.task.body} and ping @{writer}.`;
+  next.roles[0]!.prompt.body = `${previous.roles[0]!.prompt.body} and ping @{writer}.`;
   const stamped = stampBuilderWrite(next, previous);
-  assert.equal(stamped.roles[0]?.task.author.by, "builder");
-  assert.equal(stamped.roles[0]?.task.author.reviewed, false);
-  assert.equal(stamped.roles[1]?.task.author.by, "operator");
-  assert.equal(stamped.roles[1]?.task.author.reviewed, true);
+  assert.equal(stamped.roles[0]?.prompt.author.by, "builder");
+  assert.equal(stamped.roles[0]?.prompt.author.reviewed, false);
+  assert.equal(stamped.roles[1]?.prompt.author.by, "operator");
+  assert.equal(stamped.roles[1]?.prompt.author.reviewed, true);
 });
 
 test("applyReview covers schedules, notes, and external cards", () => {

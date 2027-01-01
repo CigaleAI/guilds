@@ -40,14 +40,14 @@ const NoteWriteSchema = Type.Object({
   home_guild_id: Type.Optional(Type.String()),
 });
 
-/** An agent's `task.md` or `memory.md` content, and the version the writer edited when they name one. */
+/** An agent's `prompt.md` or `memory.md` content, and the version the writer edited when they name one. */
 const AgentFileWriteSchema = Type.Object({
   content: Type.Optional(Type.String()),
   expected_version: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
 });
 
-/** The files an agent's notes routes read and write by name: its Task and its Memory. */
-const AGENT_FILES = ["task.md", "memory.md"] as const;
+/** The files an agent's notes routes read and write by name: its Prompt and its Memory. */
+const AGENT_FILES = ["prompt.md", "memory.md"] as const;
 
 /** The file a change log or the embeddable notes name by its display path. */
 const DisplayPathQuerySchema = Type.Object({ display_path: Type.Optional(Type.String()) });
@@ -72,7 +72,7 @@ function pathsOf(items: string[]): string[] {
 }
 
 /**
- * The organisation's notes by key, the notes a guild's and an agent's pages list, an agent's Task
+ * The organisation's notes by key, the notes a guild's and an agent's pages list, an agent's Prompt
  * and Memory, an agent's memory history, the change log of a file, and the notes an organisation
  * can embed.
  */

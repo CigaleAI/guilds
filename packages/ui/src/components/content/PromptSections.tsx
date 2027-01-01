@@ -12,6 +12,7 @@ import { promptBlocks, promptText, type PromptBlock } from "./promptBlocks";
 
 const sectionSource: Record<PromptSection, string> = {
   guidelines: "Repo template, then the agent's name and id",
+  agent_prompt: "The operator's standing purpose, with embeds expanded",
   task: "The operator's standing purpose, with embeds expanded",
   state: "Snapshot of the guild at run creation",
   memory: "The agent's own memory.md",
@@ -24,7 +25,7 @@ export type PromptSectionsProps = Omit<ComponentProps<"div">, "title"> & {
   defaultOpen?: boolean;
 };
 
-/** The collapsible system prompt of a run: Guidelines, Task, State and Memory, read-only. */
+/** The collapsible system prompt of a run: Guidelines, Prompt, State and Memory, read-only. */
 export function PromptSections({
   sections,
   title = "System prompt",

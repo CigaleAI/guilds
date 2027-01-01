@@ -83,18 +83,18 @@ export type StudioInventoryRow = Pick<
   | "avatar_color"
   | "config"
   | "updated_at"
-  | "task_version"
-  | "task_hash"
-  | "task_updated_at"
+  | "prompt_version"
+  | "prompt_hash"
+  | "prompt_updated_at"
 > & {
-  task_content: Agent["task"];
+  prompt_content: Agent["prompt"];
   routine_count: number;
   paused_count: number;
   latest_run_id: Run["id"] | null;
   latest_run_kind: Run["kind"] | null;
   latest_run_status: Run["status"] | null;
   latest_run_at: Run["updated_at"] | null;
-  latest_task_hash: Run["task_prompt_hash"] | null;
+  latest_prompt_hash: Run["agent_prompt_hash"] | null;
   latest_run_errors: Run["errors"] | null;
   draft_id: StudioDraftRow["id"] | null;
   draft_status: StudioDraftRow["status"] | null;
@@ -249,7 +249,7 @@ export async function insertStudioDraft(
        evidence_warnings, risks, status, draft_number, supersedes_draft_id,
        created_generation, created_message_seq, created_at
      ) VALUES (
-       $1, $2, $3, $4, 'agent_task', $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13, $14::jsonb,
+       $1, $2, $3, $4, 'agent_prompt', $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13, $14::jsonb,
        $15::jsonb, $16::jsonb, $17, $18, $19, $20, $21, $22
      )
      RETURNING ${DRAFT_COLUMNS}`,
@@ -362,16 +362,16 @@ export async function studioInventory(
 ): Promise<StudioInventoryRow[]> {
   const result = await pool.query<StudioInventoryRow>(
     `SELECT a.id, a.name, a.focus, a.avatar_shape, a.avatar_color, a.config, a.updated_at,
-            a.task_version, a.task_hash, a.task AS task_content, a.task_updated_at,
+            a.prompt_version, a.prompt_hash, a.prompt AS prompt_content, a.prompt_updated_at,
             (SELECT COUNT(*)::int FROM schedules s WHERE s.agent_id = a.id) AS routine_count,
             (SELECT COUNT(*)::int FROM schedules s WHERE s.agent_id = a.id AND s.paused) AS paused_count,
             r.id AS latest_run_id, r.kind AS latest_run_kind, r.status AS latest_run_status,
-            r.updated_at AS latest_run_at, r.task_prompt_hash AS latest_task_hash,
+            r.updated_at AS latest_run_at, r.agent_prompt_hash AS latest_prompt_hash,
             r.errors AS latest_run_errors,
             d.id AS draft_id, d.status AS draft_status, d.base_version AS draft_base_version
        FROM agents a
        LEFT JOIN LATERAL (
-         SELECT id, kind, status, updated_at, task_prompt_hash, errors
+         SELECT id, kind, status, updated_at, agent_prompt_hash, errors
            FROM runs
           WHERE agent_id = a.id
           ORDER BY updated_at DESC

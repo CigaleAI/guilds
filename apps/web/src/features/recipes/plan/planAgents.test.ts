@@ -5,15 +5,15 @@ import { agentCard, promptBadge } from "./planAgents";
 import { planFromRecipe } from "./planModel";
 import { deskRecipe, finding } from "./planFixtures";
 
-test("planFromRecipe reads a task's body and author", () => {
-  const role: RoleDraft = { role: "solo", task: { body: "Do the thing." } };
+test("planFromRecipe reads a prompt's body and author", () => {
+  const role: RoleDraft = { role: "solo", prompt: { body: "Do the thing." } };
   const [agent] = planFromRecipe({ roles: [role] }).agents;
-  assert.equal(agent?.task, "Do the thing.");
+  assert.equal(agent?.prompt, "Do the thing.");
   assert.equal(agent?.promptAuthor, null);
   const [authored] = planFromRecipe({
-    roles: [{ role: "solo", task: { body: "", author: { by: "operator", reviewed: true } } }],
+    roles: [{ role: "solo", prompt: { body: "", author: { by: "operator", reviewed: true } } }],
   }).agents;
-  assert.equal(authored?.task, "");
+  assert.equal(authored?.prompt, "");
   assert.deepEqual(authored?.promptAuthor, { by: "operator", reviewed: true });
 });
 
@@ -29,7 +29,7 @@ test("apply agents stand in when the recipe has no roles", () => {
             focus: "",
             model: "m",
             browser: true,
-            task: "Scout",
+            prompt: "Scout",
             native_tools: ["web_fetch"],
           },
         ],
@@ -50,7 +50,7 @@ test("apply agents stand in when the recipe has no roles", () => {
   assert.equal(scout?.name, "scout-1");
   assert.equal(scout?.model, "m");
   assert.equal(scout?.browser, true);
-  assert.equal(scout?.task, "Scout");
+  assert.equal(scout?.prompt, "Scout");
   assert.deepEqual(scout?.nativeTools, ["web_fetch"]);
   assert.equal(scout?.routines[0]?.source, "schedule");
   assert.equal(plan.routines[0]?.source, "apply");

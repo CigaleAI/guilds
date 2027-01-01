@@ -510,12 +510,12 @@ export async function countLiveNotesAndFiles(db: Queryable, orgId: string): Prom
   return result.rows[0]?.n ?? 0;
 }
 
-/** Up to five agents of the organisation whose task embeds the note at `displayPath`. */
+/** Up to five agents of the organisation whose prompt embeds the note at `displayPath`. */
 export async function listAgentsEmbedding(db: Queryable, orgId: string, displayPath: string): Promise<string[]> {
   const result = await db.query<{ agent_id: string }>(
     `SELECT id AS agent_id
        FROM agents
-      WHERE org_id = $1 AND task LIKE $2
+      WHERE org_id = $1 AND prompt LIKE $2
       LIMIT 5`,
     [orgId, `%![[${displayPath}]]%`],
   );

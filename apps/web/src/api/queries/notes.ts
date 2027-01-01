@@ -18,13 +18,13 @@ import type {
 } from "../types/notes";
 
 /**
- * Query keys of notes, Tasks, memory and their embeds. Identity is fixed for the page's life, so
+ * Query keys of notes, Prompts, memory and their embeds. Identity is fixed for the page's life, so
  * keys carry no user or org.
  */
 export const noteKeys = {
-  /** Everything read from notes, memory, Tasks and tables; a file change in any guild refreshes it. */
+  /** Everything read from notes, memory, Prompts and tables; a file change in any guild refreshes it. */
   artifacts: ["artifacts"] as const,
-  agentPrompt: (agentId: string) => ["artifacts", "task", agentId] as const,
+  agentPrompt: (agentId: string) => ["artifacts", "prompt", agentId] as const,
   agentMemory: (agentId: string) => ["artifacts", "memory", agentId] as const,
   embeddableNotes: ["artifacts", "embeddable-notes"] as const,
   agentEmbeddableNotes: (agentId: string) =>
@@ -39,12 +39,12 @@ export const noteKeys = {
   note: (key: string) => ["artifacts", "note", key] as const,
 };
 
-/** Where a guild's agents' broken Task embeds are read. */
+/** Where a guild's agents' broken Prompt embeds are read. */
 function embedStatusPath(guildId: string): string {
   return `/api/guilds/${encodeURIComponent(guildId)}/embed-status`;
 }
 
-/** Each listed guild's agents whose Task embeds something the agent cannot reach, by agent. */
+/** Each listed guild's agents whose Prompt embeds something the agent cannot reach, by agent. */
 export function useBrokenEmbeds(guildIds: readonly string[]) {
   return useQueries({
     queries: guildIds.map((guildId) => ({
@@ -64,12 +64,12 @@ export function useBrokenEmbeds(guildIds: readonly string[]) {
   });
 }
 
-/** Where the agent's `task.md` or `memory.md` is read and written. */
-function agentFilePath(agentId: string, name: "task.md" | "memory.md"): string {
+/** Where the agent's `prompt.md` or `memory.md` is read and written. */
+function agentFilePath(agentId: string, name: "prompt.md" | "memory.md"): string {
   return `/api/agents/${encodeURIComponent(agentId)}/notes/${name}`;
 }
 
-const promptPath = (agentId: string) => agentFilePath(agentId, "task.md");
+const promptPath = (agentId: string) => agentFilePath(agentId, "prompt.md");
 
 export function useAgentPrompt(agentId: string) {
   return useQuery({
@@ -78,12 +78,12 @@ export function useAgentPrompt(agentId: string) {
   });
 }
 
-/** How many agents' Tasks a guild's Prompt tab reads at once. */
+/** How many agents' Prompts a guild's Prompt tab reads at once. */
 const promptReadsAtOnce = 4;
 let promptReadsRunning = 0;
 const promptReadsWaiting: (() => void)[] = [];
 
-/** Reads an agent's Task once fewer than `promptReadsAtOnce` such reads run, in call order. */
+/** Reads an agent's Prompt once fewer than `promptReadsAtOnce` such reads run, in call order. */
 async function readPromptInTurn(agentId: string): Promise<PromptFile> {
   if (promptReadsRunning < promptReadsAtOnce) promptReadsRunning += 1;
   else await new Promise<void>((start) => promptReadsWaiting.push(start));
@@ -97,7 +97,7 @@ async function readPromptInTurn(agentId: string): Promise<PromptFile> {
 }
 
 /**
- * Several agents' Tasks, in the given order, sharing each agent's Task cache. Every read, first
+ * Several agents' Prompts, in the given order, sharing each agent's Prompt cache. Every read, first
  * load or refresh, waits its turn so at most `promptReadsAtOnce` run at once.
  */
 export function useAgentPrompts(agentIds: readonly string[]) {
@@ -110,18 +110,18 @@ export function useAgentPrompts(agentIds: readonly string[]) {
 }
 
 /**
- * Saves the Task. With `expected_version`, the server refuses (409) a save over a version someone
+ * Saves the Prompt. With `expected_version`, the server refuses (409) a save over a version someone
  * else wrote since; saving the same text keeps the version.
  */
 export function useSavePrompt(agentId: string, guildId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: PromptInput) => api<PromptFile>(promptPath(agentId), { method: "PUT", body }),
-    onSuccess: (task) => {
-      client.setQueryData(noteKeys.agentPrompt(agentId), task);
+    onSuccess: (prompt) => {
+      client.setQueryData(noteKeys.agentPrompt(agentId), prompt);
       void client.invalidateQueries({ queryKey: noteKeys.embedStatus(guildId) });
-      if (task.display_path)
-        void client.invalidateQueries({ queryKey: noteKeys.latestChange(task.display_path) });
+      if (prompt.display_path)
+        void client.invalidateQueries({ queryKey: noteKeys.latestChange(prompt.display_path) });
     },
   });
 }
@@ -180,7 +180,7 @@ export function useEmbeddableNotes() {
 }
 
 /**
- * The notes the agent's Task can embed, in its page's two sections, each with the agent's mode on
+ * The notes the agent's Prompt can embed, in its page's two sections, each with the agent's mode on
  * it; the agent reads only those it reaches.
  */
 export function useAgentEmbeddableNotes(agentId: string) {
@@ -293,7 +293,7 @@ export function useSaveNote() {
 }
 
 /**
- * Deletes the organisation's note with this key; the server refuses one a Task still embeds. The
+ * Deletes the organisation's note with this key; the server refuses one a Prompt still embeds. The
  * delete settles once the notes lists have refetched without the note.
  */
 export function useDeleteNote() {

@@ -25,7 +25,7 @@ memory archive.
 | `note_find` | `query`, `limit` (default 20, at most 100) | Searches the notes the agent may read. An empty `query` lists them. Returns `{ notes }`, each with its `access`: `read` or `write` |
 | `note_get` | `path` (required) | Reads one note by its display path. A soft-deleted note returns a tombstone |
 | `note_write` | `content` (required), and `key` or `path` | With `key`, writes the organisation's note of that name: an existing one with `write` on it, refused without; a missing one is created with the agent at `write` and its guild at `read`. With `path`, rewrites any existing note the agent may write. `key` is the `.md` file name. Returns the display path |
-| `note_delete` | `path` (required) | Soft-deletes a note the agent may write. `task.md` and `memory.md` cannot be deleted |
+| `note_delete` | `path` (required) | Soft-deletes a note the agent may write. `prompt.md` and `memory.md` cannot be deleted |
 
 A record path is refused with a pointer to the record tools. A
 collection path is refused too: collections are the operator's. A

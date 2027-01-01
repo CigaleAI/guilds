@@ -16,7 +16,7 @@ export type RecipientReplay = {
   seq: number;
   author: string;
   content: string;
-  offered: Array<{ name: string; focus: string; task_chars: number }>;
+  offered: Array<{ name: string; focus: string; prompt_chars: number }>;
   rule_names: string[];
   decision: RecipientRouting;
   would_wake: string[];
@@ -27,7 +27,7 @@ type ReplayMessage = RecipientMessage &
   Pick<GroupMessageRow, "author_name" | "content" | "tagged_names">;
 
 /** A guild member as the replay offers it to the Choice. */
-type ReplayMember = Pick<GuildAgentRow, "id" | "name" | "focus" | "task">;
+type ReplayMember = Pick<GuildAgentRow, "id" | "name" | "focus" | "prompt">;
 
 /** A guild's group chat as the replay reads it: its public messages and its members. */
 export type ReplayTranscript = {
@@ -97,7 +97,7 @@ export async function replayRecipients(
     offered: pending.map((member) => ({
       name: member.name,
       focus: member.focus.trim(),
-      task_chars: Math.min(member.task.trim().length, AGENT_PROMPT_PREVIEW_CHARS),
+      prompt_chars: Math.min(member.prompt.trim().length, AGENT_PROMPT_PREVIEW_CHARS),
     })),
     rule_names: [...ruleNames].sort(),
     decision: serializeRecipientDecision(decision),
@@ -132,7 +132,7 @@ export function formatRecipientReplay(report: RecipientReplay): string {
   lines.push(report.offered.length ? "offered to Jev:" : "offered to Jev: (nobody; the message names its recipients)");
   for (const member of report.offered) {
     const focus = member.focus ? ` — ${member.focus}` : "";
-    lines.push(`  ${member.name}${focus} (task preview ${member.task_chars} chars)`);
+    lines.push(`  ${member.name}${focus} (prompt preview ${member.prompt_chars} chars)`);
   }
   lines.push(...decisionLines(report.decision));
   lines.push(`tag rules alone would wake: ${report.rule_names.join(", ") || "(nobody)"}`);

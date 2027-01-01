@@ -1,12 +1,12 @@
 # Studio proposals
 
 A proposal is a change the [Prompt Studio](prompt-studio.md) coach
-asks the operator to make to a live guild, outside a Task. The coach
+asks the operator to make to a live guild, outside a Prompt. The coach
 can propose a change to an agent's [Memory](memory.md), a
 [note](notes.md), the guild's short description and description, a
 [collection](collections.md), a [routine](routines.md), or what one
 agent is offered ([access](access.md)). It can also ask for read
-access to one login. Task changes are drafts: the operator publishes
+access to one login. Prompt changes are drafts: the operator publishes
 them from the agent's **Draft** tab, and a turn waits on them like on
 a proposal.
 
@@ -71,7 +71,7 @@ in four places, and deciding it in any of them clears it from all:
 
 | Request | Section | Lands on |
 |---|---|---|
-| Task draft | Agents | The agent's **Draft** tab |
+| Prompt draft | Agents | The agent's **Draft** tab |
 | Memory edit | Agents | The agent's **Memory** tab |
 | Routine create, edit, delete | Agents | The agent's **Routines** tab, at the routine |
 | Note or table create, edit, delete | State | The item in the list |
@@ -109,7 +109,7 @@ version, and outcome; its diff and **Publish**, **Edit**, and
 |---|---|---|
 | Memory, note edit, guild text | A diff of the live text and the proposal | **Apply edit** |
 | New note | Its full text as added lines, and who reads and writes it: the one agent, or the source guild's agents | **Create note** |
-| Deleted note | Its text as removed lines, and the agents whose Task embeds it (applying fails until none does) | **Delete note** |
+| Deleted note | Its text as removed lines, and the agents whose Prompt embeds it (applying fails until none does) | **Delete note** |
 | Collection | The collection before and after as text: a header with the owner, the purpose, one line per column, then its access: the organisation's row when it has one, the source guild's row, one line per member row, and the rows outside the guild | **Create table**, **Delete table**, or **Apply edit** |
 | Routine | The routine before and after as text: the agent, the description, the timing in words, whether it is paused, and the instruction | **Create routine**, **Delete routine**, or **Apply edit** |
 | Access | The agent's access before and after as text: one line per native tool, and one per connection with a line per connection tool. A change that widens access says it is decided on its own | **Apply edit** |
@@ -120,7 +120,7 @@ Collection, routine, and access cards also list what applying does:
 - **Collection**: which columns leave or move, in how many records;
   which stored values stay as they are after a retype; a column that
   becomes required or unique; a renamed collection whose old name
-  Tasks still carry; who outside the guild reaches it.
+  Prompts still carry; who outside the guild reaches it.
 - **Routine**: when the agent wakes; a new instruction reaching later
   wake-ups only; a pause or resume; the next wake-up planned again
   from the apply; the guild's routines being off.
@@ -141,7 +141,7 @@ or revokes each one for the session.
 |---|---|
 | Writes by the coach | None; the operator applies each proposal |
 | Targets | Memory, notes (create, change, delete), the guild's short description and description, collections (create, change, delete), routines (create, change, delete), one agent's access |
-| Never a proposal | Tasks (those are drafts), scripts, records, agent configuration |
+| Never a proposal | Prompts (those are drafts), scripts, records, agent configuration |
 | A changed target | Apply is refused (409); the card shows as stale |
 | A request | Resolves once, and records who resolved it |
 | A turn | Pauses at the end of the step that made a request; continues once every request of the turn is decided |
@@ -170,7 +170,7 @@ counts. The proposed text stays in the tool call arguments. The card
 reads the live text and the proposal through `GET …/edits/:seq`.
 
 `studio_edit_note` takes notes only. Memory has its own tool.
-Tasks, scripts, objects, and records are refused.
+Prompts, scripts, objects, and records are refused.
 
 Apply re-reads the live content and refuses with 409 when its hash no
 longer matches the base. Otherwise it writes as the operator under the
@@ -214,10 +214,10 @@ base_version, reason)` return the same widget with `kind: "note"` and
   note written meanwhile is a 409 rather than overwritten.
 - A delete takes a note in the session's reach, and binds the note's
   content hash. Apply deletes
-  through `deleteByDisplayPath`, which refuses with 409 while any Task
+  through `deleteByDisplayPath`, which refuses with 409 while any Prompt
   in the organisation embeds the note.
 
-Publishing a Task draft that embeds a note not yet created is refused,
+Publishing a Prompt draft that embeds a note not yet created is refused,
 so a note proposed in the same turn is applied first.
 
 ### Access requests
@@ -336,7 +336,7 @@ the turn's one continuation message.
 
 ### Draft requests
 
-`studio_create_task_draft` returns a `studio_task_draft` widget with
+`studio_create_prompt_draft` returns a `studio_prompt_draft` widget with
 `await_operator`, the agent (`id`, `name`), the `draft_id`, and the
 `rationale`, beside the draft itself. The operator's edits to the
 draft keep its `created_message_seq`, so the request follows the

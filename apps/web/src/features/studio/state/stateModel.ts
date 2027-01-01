@@ -93,7 +93,7 @@ export function itemSize(row: Pick<StateItemRow, "kind" | "size">): string {
 }
 
 const readWords = {
-  embed: "embedded in its Task",
+  embed: "embedded in its Prompt",
   memory: "its Memory",
   note_get: "note_get",
   file_fetch: "file_fetch",

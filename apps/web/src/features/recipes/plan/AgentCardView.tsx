@@ -282,18 +282,18 @@ type RolePromptBlockProps = {
   onSave: ((role: string, text: string) => Promise<unknown>) | undefined;
 };
 
-/** An agent's Task, folded; the operator can rewrite it when the page allows. */
+/** An agent's Prompt, folded; the operator can rewrite it when the page allows. */
 function RolePromptBlock({ role, text, badge, reviewer, onSave }: RolePromptBlockProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   return (
-    <Fold title="Task" badge={badge} reviewer={reviewer}>
+    <Fold title="Prompt" badge={badge} reviewer={reviewer}>
       {draft !== null ? (
         <div className="flex flex-col gap-2">
           <TextAreaField
             tone="surface"
             font="mono"
-            aria-label="Task"
+            aria-label="Prompt"
             rows={10}
             value={draft}
             onChange={(event) => setDraft(event.currentTarget.value)}
@@ -314,7 +314,7 @@ function RolePromptBlock({ role, text, badge, reviewer, onSave }: RolePromptBloc
                 );
               }}
             >
-              {saving ? "Saving…" : "Save Task"}
+              {saving ? "Saving…" : "Save Prompt"}
             </Button>
             <Button variant="ghost" size="sm" disabled={saving} onClick={() => setDraft(null)}>
               Cancel
@@ -326,16 +326,16 @@ function RolePromptBlock({ role, text, badge, reviewer, onSave }: RolePromptBloc
           {text ? (
             <Markdown density="compact">{text}</Markdown>
           ) : (
-            <p className="text-sm text-muted">No Task written yet.</p>
+            <p className="text-sm text-muted">No Prompt written yet.</p>
           )}
           <div className="flex items-center gap-2">
             {onSave ? (
               <Button variant="outline" size="xs" onClick={() => setDraft(text)}>
                 <Icon icon={PenLine} size={14} />
-                Edit Task
+                Edit Prompt
               </Button>
             ) : null}
-            {text ? <CopyButton text={text} what="Task" size={24} /> : null}
+            {text ? <CopyButton text={text} what="Prompt" size={24} /> : null}
           </div>
         </div>
       )}

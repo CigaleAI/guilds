@@ -153,7 +153,7 @@ test("embedTagName names the element after the file", () => {
   assert.equal(embedTagName("trading-rules.md"), "trading-rules");
   assert.equal(embedTagName("Desk Protocol v1.2.md"), "Desk-Protocol-v1-2");
   assert.equal(embedTagName("2026-plan.md"), "note-2026-plan");
-  assert.equal(embedTagName("task.md"), "note-task");
+  assert.equal(embedTagName("agent_prompt.md"), "note-agent_prompt");
   assert.equal(embedTagName("Memory.md"), "note-Memory");
   assert.equal(embedTagName("unreachable.md"), "note-unreachable");
   assert.equal(embedTagName("---.md"), "note");
@@ -183,7 +183,7 @@ test("unreachableMarker names the path and says the file is not reachable", () =
   );
 });
 
-test("inlinePromptEmbeds still refuses a Task past the embed budget", async () => {
+test("inlinePromptEmbeds still refuses a Prompt past the embed budget", async () => {
   const store = {
     async getByDisplayPath() {
       return { row: { kind: "note", key: "big.md", content_text: "x".repeat(EMBED_BUDGET + 1) } };
@@ -243,10 +243,10 @@ test("snapshotPromptEmbeds and snapshotPromptCollections keep only what the acto
     },
   };
   const actor = operatorActor({ orgId: "org_1", actorId: "u", actorName: "op" });
-  const task = "![[org/org_1/a.md]] ![[org/org_1/b.md]] ![[org/org_1/collections/leads]] ![[org/org_1/collections/shut]]";
-  const notes = await snapshotPromptEmbeds(store as unknown as EmbedSource, actor, task);
+  const prompt = "![[org/org_1/a.md]] ![[org/org_1/b.md]] ![[org/org_1/collections/leads]] ![[org/org_1/collections/shut]]";
+  const notes = await snapshotPromptEmbeds(store as unknown as EmbedSource, actor, prompt);
   assert.deepEqual(notes.map((item) => [item.display_path, item.version]), [["org/org_1/a.md", 2]]);
-  assert.deepEqual(await snapshotPromptCollections(store as unknown as EmbedSource, actor, task), [
+  assert.deepEqual(await snapshotPromptCollections(store as unknown as EmbedSource, actor, prompt), [
     "org/org_1/collections/leads",
   ]);
 });

@@ -1123,7 +1123,7 @@ describe("generation", { concurrency: 1 }, () => {
     restoreBindings();
   });
 
-  test("create_run_without_message_stores_task_as_system_and_stays_idle", async () => {
+  test("create_run_without_message_stores_prompt_as_system_and_stays_idle", async () => {
     const { loop, db } = await seededLoop();
     loop.generateInBackground = () => undefined;
     const result = await loop.runs.createRun("a_1", null);
@@ -1147,7 +1147,7 @@ describe("generation", { concurrency: 1 }, () => {
     assert.deepEqual(state.scripts, []);
     assert.deepEqual(state.environment, []);
     assert.ok(!("database" in state));
-    assert.ok(String(db.create_args.task_content).includes("Assist the user and collaborate with the guild members."));
+    assert.ok(String(db.create_args.prompt_content).includes("Assist the user and collaborate with the guild members."));
     assert.equal(db.create_args.user_content, null);
     const snapshot = db.run?.config_snapshot as Record<string, unknown>;
     assert.equal(snapshot.browser, false);
@@ -1159,7 +1159,7 @@ describe("generation", { concurrency: 1 }, () => {
     assert.equal(snapshot.projection_policy_version, 1);
     assert.deepEqual(snapshot.mcp, []);
     assert.ok(system.startsWith("<guidelines>"));
-    assert.ok(system.includes("<task>"));
+    assert.ok(system.includes("<agent_prompt>"));
     assert.ok(system.includes("<state>"));
     assert.ok(system.includes("<memory>"));
     assert.ok(system.includes("There is no required format"));
@@ -2596,7 +2596,7 @@ describe("generation", { concurrency: 1 }, () => {
     );
   });
 
-  test("hydrate_runs_with_the_inlined_task_and_the_memory_the_store_gives_the_agent", async () => {
+  test("hydrate_runs_with_the_inlined_prompt_and_the_memory_the_store_gives_the_agent", async () => {
     const { notes, tmp } = await seededLoop();
     const asked: string[] = [];
     const artifacts = {
@@ -2608,13 +2608,13 @@ describe("generation", { concurrency: 1 }, () => {
     const loop = makeLoop(new FakeDB({}), notes, path.join(tmp, "workspaces"), new FakeSandboxes(), {
       artifacts: artifacts as never,
     });
-    const [, task, memory] = await loop.preparation.prompts(agentRow({ task: "Follow ![[org/org_1/rules.md]]" }));
-    assert.equal(task, "Follow the inlined rules.");
+    const [, prompt, memory] = await loop.preparation.prompts(agentRow({ prompt: "Follow ![[org/org_1/rules.md]]" }));
+    assert.equal(prompt, "Follow the inlined rules.");
     assert.equal(memory, "- remembered");
     assert.deepEqual(asked, ["a_1"]);
   });
 
-  test("hydrate_refuses_a_run_whose_task_embeds_the_store_refuses", async () => {
+  test("hydrate_refuses_a_run_whose_prompt_embeds_the_store_refuses", async () => {
     const { notes, tmp } = await seededLoop();
     const artifacts = {
       async agentPrompt() {

@@ -6,7 +6,7 @@ one run to the next. The agent writes it with one tool,
 [system prompt](system-prompt.md). There is no required format: the
 agent writes whatever will help it next time.
 
-Memory sits next to the [Task](prompt.md). The Task is what the
+Memory sits next to the [Prompt](prompt.md). The Prompt is what the
 operator asks, and only the operator writes it. Memory is what the
 agent chose to keep, and the agent writes it. Long-form knowledge
 belongs in [notes](notes.md), and structured records belong in
@@ -74,7 +74,7 @@ What passes the test:
 - where things live: a pointer to the note, record, or collection that
   holds the detail
 
-What does not: a log of the run, anything the Task, State, notes,
+What does not: a log of the run, anything the Prompt, State, notes,
 records, or history already hold, anything one tool call finds again,
 and secrets. Since a write replaces the whole file, each write is also
 the moment to drop what is done or stale.
@@ -202,7 +202,7 @@ and may call `memory_write`. When it is `false`:
 
 - the system prompt omits the `<memory>` section
 - the Guidelines drop their memory instructions
-- the Task intro does not mention `memory_write`
+- the Prompt intro does not mention `memory_write`
 - `memory_write` is not offered, whatever the bindings say
 
 The State › Memory view stays. Missing means on. It is not itself a
@@ -212,7 +212,7 @@ binding.
 
 With `memory_write` offered, the `<memory>` section opens with
 `### Your Memory`. Its text says that Memory is private, that
-`memory_write` rewrites it, and that the Task stays as written. It
+`memory_write` rewrites it, and that the Prompt stays as written. It
 then states the test and the lists of
 [When the agent writes](#when-the-agent-writes), and that a write
 replaces the whole file. The text is `MEMORY_INTRO` in
@@ -220,7 +220,7 @@ replaces the whole file. The text is `MEMORY_INTRO` in
 
 With `memory_write` resolved off, the section says only that Memory
 is a private place for whatever future runs should remember, that
-the Task stays as written, and that there is no required format.
+the Prompt stays as written, and that there is no required format.
 
 The live text follows. A missing row hydrates as empty. The prompt
 never mentions earlier versions.

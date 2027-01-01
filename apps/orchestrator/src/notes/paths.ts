@@ -13,7 +13,8 @@ import { isRelativeTo } from "../lib/contain.js";
 import { LEGACY_MEMORY_DIR, MEMORY_DIR, MEMORY_FILE } from "../memory/index.js";
 import { NotesError } from "./errors.js";
 
-export const FIXED_AGENT_FILES = ["task.md", MEMORY_FILE] as const;
+export const PROMPT_FILE = "prompt.md";
+export const FIXED_AGENT_FILES = [PROMPT_FILE, MEMORY_FILE] as const;
 export const ROUTINES_DIR = "routines";
 export const HOST_FOLDERS = ["notes", ROUTINES_DIR, MEMORY_DIR, LEGACY_MEMORY_DIR] as const;
 

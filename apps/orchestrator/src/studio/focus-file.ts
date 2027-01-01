@@ -23,8 +23,8 @@ import { findGuildAgent, requireGuildAgent } from "./source-guild.js";
 // A file pin: the file or record a display path names, refused outside what the session reaches,
 // with its recorded changes, quoted to the coach.
 
-/** What a file pin's path holds: an agent's Task, an archived Memory revision, or an artifact of its kind. */
-export type FocusFileKind = "task" | "memory_revision" | ArtifactRow["kind"];
+/** What a file pin's path holds: an agent's Prompt, an archived Memory revision, or an artifact of its kind. */
+export type FocusFileKind = "prompt" | "memory_revision" | ArtifactRow["kind"];
 
 /**
  * A file as a pin quotes it: the agent whose file the path names (null for an organisation file),
@@ -69,19 +69,19 @@ async function requireFileAgent(
   return null;
 }
 
-/** An agent's Task as a file pin quotes it. */
+/** An agent's Prompt as a file pin quotes it. */
 async function loadPromptFile(
   deps: StudioReachDeps,
   operator: StudioOperator,
   owner: AgentRow,
 ): Promise<FocusFile> {
-  const task = await getAgentPrompt(deps.db, operator.orgId, owner.id);
+  const prompt = await getAgentPrompt(deps.db, operator.orgId, owner.id);
   return {
     owner,
-    kind: "task",
+    kind: "prompt",
     deleted: false,
-    version: task?.version ?? null,
-    content: task?.content_text ?? "",
+    version: prompt?.version ?? null,
+    content: prompt?.content_text ?? "",
   };
 }
 

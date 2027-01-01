@@ -13,26 +13,26 @@ import {
   withoutEmbeds,
 } from "../artifacts/embeds.js";
 
-export type ReferenceNodeKind = "task" | "note" | "table" | "unresolved";
+export type ReferenceNodeKind = "prompt" | "note" | "table" | "unresolved";
 
-/** A Task, a note or table, or a link target that does not resolve. */
+/** A Prompt, a note or table, or a link target that does not resolve. */
 export type ReferenceNode = {
   /** The display path, or the link as written when it does not resolve. */
   id: string;
   kind: ReferenceNodeKind;
   label: string;
-  /** The agent whose Task it is; null for a note, a table, and a link that does not resolve. */
+  /** The agent whose Prompt it is; null for a note, a table, and a link that does not resolve. */
   agent_id: string | null;
   collection_id: string | null;
   /** Part of the guild's state, rather than only reached from it. */
   in_state: boolean;
   /** UTF-8 size of its text. */
   bytes: number;
-  /** For a Task: the note text a run inlines, counted against the embed budget. */
+  /** For a Prompt: the note text a run inlines, counted against the embed budget. */
   inlined_bytes: number | null;
-  /** The hop at which each agent's run meets it: 0 its own Task, 1 and 2 inlined, 3 left as text. */
+  /** The hop at which each agent's run meets it: 0 its own Prompt, 1 and 2 inlined, 3 left as text. */
   hops: Record<string, number>;
-  /** Embed hops from the nearest Task; null when no Task reaches it. */
+  /** Embed hops from the nearest Prompt; null when no Prompt reaches it. */
   depth: number | null;
   /** Why a link does not resolve. */
   reason: string | null;
@@ -42,7 +42,7 @@ export type ReferenceNode = {
 
 /**
  * `inlined`: the holder's embeds are expanded in some run. `too_deep`: runs meet the holder only at
- * the last inlined level, so the embed stays text. `unreached`: no Task reaches the holder.
+ * the last inlined level, so the embed stays text. `unreached`: no Prompt reaches the holder.
  * `broken`: the target does not resolve, or a run that inlines the holder cannot read it. `named`: the text names the path without embedding it.
  */
 export type ReferenceEdgeStatus = "inlined" | "too_deep" | "unreached" | "broken" | "named";
@@ -64,7 +64,7 @@ export type GuildReferences = {
 
 export type ReferencePrompt = { agent_id: string; label: string; display_path: string; text: string };
 
-/** A note or table; `text` is null for a table, and for a note too far from any Task to be read. */
+/** A note or table; `text` is null for a table, and for a note too far from any Prompt to be read. */
 export type ReferenceFile = {
   display_path: string;
   kind: "note" | "table";
@@ -78,10 +78,10 @@ export type UnresolvedLink = { href: string; reason: string };
 
 export type ReferenceInput = {
   guild_id: string;
-  tasks: ReferencePrompt[];
+  prompts: ReferencePrompt[];
   files: ReferenceFile[];
   unresolved: UnresolvedLink[];
-  /** Each agent's run of its Task as that agent reads, by agent id. */
+  /** Each agent's run of its Prompt as that agent reads, by agent id. */
   runs: Map<string, PromptEmbedRun>;
   /** How many embed levels a run inlines. */
   depth: number;
@@ -104,7 +104,7 @@ const TRAILING_PUNCTUATION = /[.,;:!?]+$/;
 
 const byteSize = (text: string | null): number => Buffer.byteLength(text ?? "", "utf8");
 
-/** What each Task and file embeds or names, how deep each run meets it, and what does not resolve. */
+/** What each Prompt and file embeds or names, how deep each run meets it, and what does not resolve. */
 export function buildReferences(input: ReferenceInput): GuildReferences {
   const hops = hopsByTarget(input);
   const blocked = blockedAgents(input.runs);
@@ -112,7 +112,7 @@ export function buildReferences(input: ReferenceInput): GuildReferences {
   const nodes = new Map<string, ReferenceNode>();
   for (const item of input.unresolved) nodes.set(item.href, unresolvedNode(item, hops));
   for (const file of input.files) nodes.set(file.display_path, fileNode(file, hops));
-  for (const task of input.tasks) nodes.set(task.display_path, promptNode(task, input.runs.get(task.agent_id), texts));
+  for (const prompt of input.prompts) nodes.set(prompt.display_path, promptNode(prompt, input.runs.get(prompt.agent_id), texts));
   for (const node of nodes.values()) node.unreachable_for = blocked.get(node.id) ?? [];
   const edges = referenceEdges(input, [...nodes.values()], {
     hops,
@@ -145,7 +145,7 @@ function hopsByTarget(input: ReferenceInput): Map<string, Record<string, number>
     met[agentId] = Math.min(met[agentId] ?? hop, hop);
     hops.set(id, met);
   };
-  for (const task of input.tasks) meet(task.display_path, task.agent_id, 0);
+  for (const prompt of input.prompts) meet(prompt.display_path, prompt.agent_id, 0);
   for (const [agentId, run] of input.runs) {
     for (const step of run.steps) meet(step.href, agentId, step.depth);
   }
@@ -161,19 +161,19 @@ function blockedAgents(runs: Map<string, PromptEmbedRun>): Map<string, string[]>
   return blocked;
 }
 
-function promptNode(task: ReferencePrompt, run: PromptEmbedRun | undefined, texts: Map<string, string>): ReferenceNode {
+function promptNode(prompt: ReferencePrompt, run: PromptEmbedRun | undefined, texts: Map<string, string>): ReferenceNode {
   const unreachable = run?.unreachable ?? new Set<string>();
   const inlined = (run?.steps ?? []).filter((step) => step.inlined && !unreachable.has(step.href));
   return {
-    id: task.display_path,
-    kind: "task",
-    label: task.label,
-    agent_id: task.agent_id,
+    id: prompt.display_path,
+    kind: "prompt",
+    label: prompt.label,
+    agent_id: prompt.agent_id,
     collection_id: null,
     in_state: true,
-    bytes: byteSize(task.text),
+    bytes: byteSize(prompt.text),
     inlined_bytes: inlined.reduce((sum, step) => sum + byteSize(texts.get(step.href) ?? null), 0),
-    hops: { [task.agent_id]: 0 },
+    hops: { [prompt.agent_id]: 0 },
     depth: 0,
     reason: null,
     unreachable_for: [],
@@ -223,7 +223,7 @@ function referenceEdges(
   context: EdgeContext,
 ): ReferenceEdge[] {
   const sources = [
-    ...input.tasks.map((task) => ({ id: task.display_path, text: task.text })),
+    ...input.prompts.map((prompt) => ({ id: prompt.display_path, text: prompt.text })),
     ...input.files.flatMap((file) =>
       file.text === null ? [] : [{ id: file.display_path, text: file.text }],
     ),
@@ -297,15 +297,15 @@ function deepen(
 }
 
 // ---------------------------------------------------------------------------
-// Loading: the guild's files as the operator may read them, each Task's run as its agent reads.
+// Loading: the guild's files as the operator may read them, each Prompt's run as its agent reads.
 
 export type ReferenceDeps = { db: Queryable; artifacts: ArtifactStore };
 
 /**
- * What every Task and file in a guild's state embeds or names, read as `actor`: the notes whose
+ * What every Prompt and file in a guild's state embeds or names, read as `actor`: the notes whose
  * access list names the guild, one of its agents, or the organisation, the guild's and the
  * organisation's tables, and what their embeds reach.
- * Each Task's run is walked as its agent, so an embed the agent cannot read shows as broken.
+ * Each Prompt's run is walked as its agent, so an embed the agent cannot read shows as broken.
  */
 export async function loadGuildReferences(
   deps: ReferenceDeps,
@@ -313,12 +313,12 @@ export async function loadGuildReferences(
   guildId: string,
 ): Promise<GuildReferences> {
   const agents = await listAgents(deps.db, guildId);
-  const tasks = agents.map((agent) => referencePrompt(actor.orgId, agent));
+  const prompts = agents.map((agent) => referencePrompt(actor.orgId, agent));
   const state = await loadStateFiles(deps.artifacts, actor, guildId);
   const graph = await embedGraph(
     deps.artifacts,
     actor,
-    [...tasks.map((task) => task.text), ...state.flatMap((file) => (file.text === null ? [] : [file.text]))],
+    [...prompts.map((prompt) => prompt.text), ...state.flatMap((file) => (file.text === null ? [] : [file.text]))],
     new Set(state.map((file) => file.display_path)),
   );
   const runs = new Map<string, PromptEmbedRun>();
@@ -327,7 +327,7 @@ export async function loadGuildReferences(
   }
   return buildReferences({
     guild_id: guildId,
-    tasks,
+    prompts,
     files: [...state, ...graph.targets.map(reachedFile)],
     unresolved: graph.unresolved,
     runs,
@@ -345,13 +345,13 @@ function reachedFile(target: EmbedGraph["targets"][number]): ReferenceFile {
   return tableFile({ id: target.collection.id, name: target.collection.name, display_path: target.href, scope }, false);
 }
 
-function referencePrompt(orgId: string, agent: Pick<AgentRow, "id" | "name" | "task">): ReferencePrompt {
+function referencePrompt(orgId: string, agent: Pick<AgentRow, "id" | "name" | "prompt">): ReferencePrompt {
   const agentId = agent.id;
   return {
     agent_id: agentId,
     label: agent.name,
     display_path: promptDisplayPath(orgId, agentId),
-    text: agent.task,
+    text: agent.prompt,
   };
 }
 

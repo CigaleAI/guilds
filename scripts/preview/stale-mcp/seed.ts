@@ -102,7 +102,7 @@ async function insertBundleGuild(db: Queryable, bundle: StaleBundle, now: Date):
     const config = validateAgentConfig({ model: OFFLINE_MODEL, browser: false });
     const agent = { agentId, guildId, name: agentName, config };
     const actor = await loadOperatorActor(db, user, { orgId, guildId, agentId });
-    await addAgent(services, { agent, task: "", placement: {} }, actor, now);
+    await addAgent(services, { agent, prompt: "", placement: {} }, actor, now);
   }
   return user;
 }

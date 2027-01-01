@@ -63,7 +63,7 @@ function AgentStrip({ current }: AgentStripProps) {
         id: item.id,
         name: item.name,
         ...agentLook(item),
-        version: item.task_version,
+        version: item.prompt_version,
         title: item.warnings.map((warning) => warningLabel[warning]).join(", ") || item.focus,
         marks: <AgentMarks agent={item} pending={counts[item.id] ?? 0} />,
       }))}

@@ -15,7 +15,7 @@ Collections carry an access list too, beside the
 guild or organisation that owns them. The access list decides which
 agents read and write the item
 ([Access](access.md#access-lists-for-notes-collections-and-files)).
-Memory, the Task, and scripts belong to one agent.
+Memory, the Prompt, and scripts belong to one agent.
 
 ## Why it exists
 
@@ -29,7 +29,7 @@ and where to write:
 
 | What | Home |
 |---|---|
-| The operator's standing purpose | the [Task](prompt.md), on the agent, outside the store |
+| The operator's standing purpose | the [Prompt](prompt.md), on the agent, outside the store |
 | What the agent wants its future runs to remember | its [Memory](memory.md) |
 | Long-form knowledge, for one agent's work or shared | [notes](notes.md), reached through their access lists |
 | Structured records | [collections](collections.md) |
@@ -92,7 +92,7 @@ Renaming an agent does not change its paths, and a reused name gets
 fresh paths. A note's or a file's path holds its own name.
 
 A tool returns the display path of what it wrote. That path is the
-canonical way to link to the item elsewhere. In a Task or a note,
+canonical way to link to the item elsewhere. In a Prompt or a note,
 `![[display path]]` embeds the item and `[[display path]]` references
 it ([Notes](notes.md#embeds-and-references)). Nothing rewrites other
 text into a link.
@@ -104,7 +104,7 @@ id.
 
 ### Every change is recorded
 
-A write to a note, a file, Memory, a record, a script, or the Task records a
+A write to a note, a file, Memory, a record, a script, or the Prompt records a
 change: which item, what operation, the version it produced, who did
 it, and when. A change made by a run also records the run and the
 exact tool call. A change the operator applies from a Prompt Studio
@@ -123,7 +123,7 @@ It appears:
 
 - in the notes browser ([Notes](notes.md))
 - in the files browser ([Files](files.md))
-- on the agent's **Prompt** tab ([Task](prompt.md))
+- on the agent's **Prompt** tab ([Prompt](prompt.md))
 - on the agent's **State** tab, in the **Memory** and **Scripts**
   views ([Memory](memory.md), [Scripts](scripts.md))
 - in the record dialog of the **Tables** page
@@ -144,7 +144,7 @@ in the agent's Chat tab, or in Studio's History tab inside Studio.
 | Live files of an organisation together | 1 GiB |
 | Live notes and files per organisation | 10 000 together |
 | Live records per collection | 10 000 ([Collections](collections.md)) |
-| `task.md` and `memory.md` | reserved names at the agent root; neither can be deleted |
+| `prompt.md` and `memory.md` | reserved names at the agent root; neither can be deleted |
 | Previous Memory versions | read only, and only by the operator |
 | Paths | built from ids, never names, except a note's or a file's own name |
 | Note and file names | unique in the organisation |
@@ -205,7 +205,7 @@ the page lists, which select by home, and the foreign key's action
 when a guild goes.
 
 A collection itself is an `artifact_collections` row, not an
-artifact kind. The live Task is `agents.task`.
+artifact kind. The live Prompt is `agents.prompt`.
 
 Access is checked in the application, from the `artifact_access`
 rows ([Access](access.md#access-lists)). The database has no
@@ -214,7 +214,7 @@ row-level security on these tables.
 ### Display paths
 
 ```text
-org/<org_id>/agents/<agent_id>/task.md
+org/<org_id>/agents/<agent_id>/prompt.md
 org/<org_id>/agents/<agent_id>/memory.md
 org/<org_id>/agents/<agent_id>/history-archive/<stamp>-<source>.md
 org/<org_id>/agents/<agent_id>/scripts/<name>
@@ -236,7 +236,7 @@ org/<org_id>/collections/<name>/<id>
 - Files are `org/<org_id>/files/{name}` ([Files](files.md#storage)).
 - A note or a file sits at most one folder down: a path under
   `org/<org_id>/` that is deeper does not parse.
-- `task.md` is a virtual path over `agents.task`. `memory.md` is the
+- `prompt.md` is a virtual path over `agents.prompt`. `memory.md` is the
   agent's `memory` artifact. Neither is deletable (422
   `cannot delete this file`).
 - `history-archive/<stamp>-<source>.md` names a previous Memory
@@ -248,7 +248,7 @@ Code: `apps/orchestrator/src/artifacts/paths.ts`.
 
 ### File provenance
 
-Every note, file, memory, record, script, or task create, update, or
+Every note, file, memory, record, script, or Prompt create, update, or
 delete appends a `file_changes` row in the same transaction as the
 write. **Delete all** (`DELETE /api/collections/:id/records`),
 deleting a collection, and a column rename or removal append a
@@ -260,7 +260,7 @@ deleting a collection, and a column rename or removal append a
 | `id` | the change id |
 | `org_id` | the organisation |
 | `display_path` | the canonical display path |
-| `artifact_id` or `task_agent_id` | the item changed; exactly one is set (`task_agent_id` for a Task) |
+| `artifact_id` or `prompt_agent_id` | the item changed; exactly one is set (`prompt_agent_id` for a Prompt) |
 | `operation` | `create`, `update`, or `delete` |
 | `version` | the version the write produced |
 | `actor_type`, `actor_id`, `actor_name` | `user`, `agent`, or `run`, and who |
@@ -288,7 +288,7 @@ another type is 422 naming the field, before the caller is identified.
 A path's history is read by item, not by text: the path resolves to
 the notes, files, Memory, and scripts that ever sat there, live or
 deleted, that the caller reads, a record of a collection the caller
-reads, or an agent's Task the caller reaches, and only those items'
+reads, or an agent's Prompt the caller reaches, and only those items'
 changes are returned. A name a hidden deleted note or file held, and
 another item holds now, shows only the visible item's changes. Memory
 history and Studio's file history, focus, and State read changes the
@@ -302,7 +302,7 @@ null otherwise.
 
 A path with no recorded change but a live row falls back to that
 row's last-saved facts: `recorded: false`, the saver's name, the
-version, and the time. A Task falls back to its version and time.
+version, and the time. A Prompt falls back to its version and time.
 
 Code: `apps/orchestrator/src/db/file-changes.ts`,
 `apps/orchestrator/src/artifacts/host-files.ts`.
@@ -344,8 +344,8 @@ Code: `apps/orchestrator/src/db/config-changes.ts`.
 ### Kept outside the store
 
 - Routines: `schedules.instruction` ([Routines](routines.md)).
-- The live Task: `agents.task`. Previous Task saves: `task_revisions`,
-  50 kept ([Task](prompt.md)).
+- The live Prompt: `agents.prompt`. Previous Prompt saves: `prompt_revisions`,
+  50 kept ([Prompt](prompt.md)).
 - Previous Memory versions: `memory_revisions`, 50 kept
   ([Memory](memory.md)).
 - Access lists of notes, collections, and files: `artifact_access` rows

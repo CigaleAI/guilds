@@ -40,7 +40,7 @@ type InsertPickerProps = {
   /** What to pick; null keeps the dialog closed. */
   kind: InsertKind | null;
   /**
-   * The notes to offer: the operator's list, or the Task's agent's sections, where a note the
+   * The notes to offer: the operator's list, or the Prompt's agent's sections, where a note the
    * agent does not reach is greyed and cannot be inserted; undefined while they load.
    */
   notes: EmbeddableNotes | undefined;
@@ -106,7 +106,7 @@ const modeDescription: Record<EmbedMode, string> = {
 };
 
 /**
- * Picks what to insert in a Task or note: a note, embedded as `![[path]]` or referenced as
+ * Picks what to insert in a Prompt or note: a note, embedded as `![[path]]` or referenced as
  * `[[path]]`; a table, embedded; or one of a table's columns, named as `table.column`.
  */
 export function InsertPicker({

@@ -30,7 +30,7 @@ export type RunBaseRow = Pick<
   | "created_at"
   | "updated_at"
   | "system_prompt_hash"
-  | "task_prompt_hash"
+  | "agent_prompt_hash"
   | "memory_prompt_hash"
   | "metadata"
   | "kind"
@@ -53,7 +53,7 @@ const RUN_SUMMARY_KEYS = [
   "created_at",
   "updated_at",
   "system_prompt_hash",
-  "task_prompt_hash",
+  "agent_prompt_hash",
   "memory_prompt_hash",
   "metadata",
   "kind",
@@ -171,14 +171,14 @@ type RoutineRunStatsQueryRow = RunHeaderRow & {
 
 // The columns a run header reads: no config snapshot, and only the metadata keys a header shows.
 const RUN_HEADER_COLUMNS = `id, agent_id, kind, status, errors, created_at, updated_at,
-       system_prompt_hash, task_prompt_hash, memory_prompt_hash, group_chat_through_seq, schedule_id,
+       system_prompt_hash, agent_prompt_hash, memory_prompt_hash, group_chat_through_seq, schedule_id,
        instance_id, instance_ordinal,
-       jsonb_strip_nulls(jsonb_build_object('instruction_hash', metadata->'instruction_hash', 'task_source', metadata->'task_source')) AS metadata`;
+       jsonb_strip_nulls(jsonb_build_object('instruction_hash', metadata->'instruction_hash', 'prompt_source', metadata->'prompt_source')) AS metadata`;
 
 const RUN_HEADER_EQUALS: Array<[keyof RunHeaderFilter, string]> = [
   ["kind", "kind"],
   ["status", "status"],
-  ["agentPromptHash", "task_prompt_hash"],
+  ["agentPromptHash", "agent_prompt_hash"],
   ["scheduleId", "schedule_id"],
 ];
 
@@ -212,7 +212,7 @@ export async function listActiveRuns(pool: Queryable): Promise<ActiveRunRow[]> {
   const result = await pool.query<ActiveRunRow>(
     `SELECT id, agent_id, status, config_snapshot, errors,
             created_at, updated_at,
-            system_prompt_hash, task_prompt_hash, memory_prompt_hash,
+            system_prompt_hash, agent_prompt_hash, memory_prompt_hash,
             metadata, kind, group_chat_through_seq, instance_id, instance_ordinal
      FROM runs
      WHERE status = 'active'
@@ -225,7 +225,7 @@ export async function listRuns(pool: Queryable, agentId: string): Promise<RunRow
   const result = await pool.query<RunRow>(
     `SELECT id, agent_id, status, config_snapshot, errors,
             created_at, updated_at,
-            system_prompt_hash, task_prompt_hash, memory_prompt_hash,
+            system_prompt_hash, agent_prompt_hash, memory_prompt_hash,
             metadata, kind, group_chat_through_seq, schedule_id, instance_id, instance_ordinal
      FROM runs WHERE agent_id = $1 ORDER BY updated_at DESC`,
     [agentId],
@@ -286,7 +286,7 @@ export async function getRun(pool: Queryable, runId: string): Promise<RunRow | n
   const result = await pool.query<RunRow>(
     `SELECT id, agent_id, status, config_snapshot, errors,
             created_at, updated_at,
-            system_prompt_hash, task_prompt_hash, memory_prompt_hash,
+            system_prompt_hash, agent_prompt_hash, memory_prompt_hash,
             metadata, kind, group_chat_through_seq, schedule_id, instance_id, instance_ordinal
      FROM runs WHERE id = $1`,
     [runId],
@@ -296,8 +296,8 @@ export async function getRun(pool: Queryable, runId: string): Promise<RunRow | n
 
 export async function insertRun(pool: Queryable, run: NewRun, now: Date): Promise<void> {
   const systemMetadata: MessageMetadata = { source: "system" };
-  if (run.runMetadata?.task_source) {
-    systemMetadata.task_source = run.runMetadata.task_source;
+  if (run.runMetadata?.prompt_source) {
+    systemMetadata.prompt_source = run.runMetadata.prompt_source;
   }
   const rows: RunMessage[] = [
     [{ role: "system", content: run.systemContent }, systemMetadata],
@@ -316,7 +316,7 @@ export async function insertRun(pool: Queryable, run: NewRun, now: Date): Promis
     await client.query(
       `INSERT INTO runs (
          id, agent_id, org_id, status, config_snapshot, created_at, updated_at,
-         system_prompt_hash, task_prompt_hash, memory_prompt_hash,
+         system_prompt_hash, agent_prompt_hash, memory_prompt_hash,
          kind, group_chat_through_seq, metadata, schedule_id,
          wake_group_message_id, started_by_user_id, instance_id, instance_ordinal, scheduled_for
        )

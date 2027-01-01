@@ -2,8 +2,8 @@ import type { ItemSections } from "../../api/types/access";
 import type { NoteItem } from "../../api/types/notes";
 import { filterSections } from "../access/listedItems";
 
-/** Names a note cannot take: the agent's Task and memory live under them. */
-const reservedFiles = ["task.md", "memory.md"];
+/** Names a note cannot take: the agent's Prompt and memory live under them. */
+const reservedFiles = ["prompt.md", "memory.md"];
 
 /** A page's notes whose key or title holds the search, in each section; all of them without one. */
 export function searchNotes(sections: ItemSections<NoteItem>, query: string): ItemSections<NoteItem> {

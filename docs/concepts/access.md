@@ -203,7 +203,7 @@ rows, shown and changed like any other:
 
 Some things sit outside the access lists:
 
-- An agent's [Memory](memory.md), its [Task](prompt.md), and its
+- An agent's [Memory](memory.md), its [Prompt](prompt.md), and its
   [scripts](scripts.md) belong to that agent and have no access list.
   The agent always reads and writes them.
 - An operator reads and writes every note and file, except one that
@@ -222,9 +222,9 @@ Some things sit outside the access lists:
   Hiding never changes what an agent reaches: an agent of another
   guild that an organisation row reaches still reads a private
   guild's note. An
-  operator also reaches every collection, Memory, Task, and script,
+  operator also reaches every collection, Memory, Prompt, and script,
   except a private guild's own collections and its agents' Memory,
-  Tasks, and scripts when they do not operate it
+  Prompts, and scripts when they do not operate it
   ([Guilds](guilds.md#visibility)).
 
 Agents never change an access list. Only an operator does.
@@ -377,7 +377,7 @@ Each item opens where its access is changed:
 | What decides who reaches a note or a file | Its access list alone |
 | Starting rows of a note or a file | The creating agent at `write` and its guild at `read`, or the one subject the operator names (the organisation at `write` by default) |
 | Starting rows of a collection | Placed in a guild: the guild at `write`. Placed at the organisation: the organisation at `read` |
-| Always reached by an agent | Its own Memory, Task, and scripts |
+| Always reached by an agent | Its own Memory, Prompt, and scripts |
 | Hidden from an operator | A note or a file homed in a private guild they do not operate, whatever its rows; or one with no home whose rows all name private guilds they do not operate or those guilds' agents. Never one homed in a guild they can see, nor one with no home and no row |
 | Who changes an access list | Any member of the organisation, on items they can see; never an agent |
 
@@ -574,7 +574,7 @@ rows never read the home. The same rule over an item's listed rows
 gives the modes Studio shows for a table and the access a recipe
 captures and raises.
 
-An agent reaches its own Memory, Task, and scripts without a row.
+An agent reaches its own Memory, Prompt, and scripts without a row.
 They never have rows. A note or a file is reached through its rows
 alone, the agent that created it included.
 

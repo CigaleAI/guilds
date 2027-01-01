@@ -25,15 +25,15 @@ export type InsertKind = Exclude<EmbedKind, "file"> | "column";
 export type PromptEditorProps = Omit<ComponentProps<"div">, "onChange"> & {
   value: string;
   onChange: (value: string) => void;
-  /** The live Task. The editor is dirty while `value` differs from it. */
+  /** The live Prompt. The editor is dirty while `value` differs from it. */
   savedValue: string;
-  /** Saves `value` as the new Task; the previous one is kept as a revision. */
+  /** Saves `value` as the new Prompt; the previous one is kept as a revision. */
   onSave: () => void;
   /** Reverts `value` to `savedValue`. */
   onDiscard: () => void;
-  /** Version of the live Task, shown as "v8". */
+  /** Version of the live Prompt, shown as "v8". */
   revision?: number;
-  /** Tokens in the Task; without it the footer counts characters. */
+  /** Tokens in the Prompt; without it the footer counts characters. */
   tokenCount?: number;
   saving?: boolean;
   /**
@@ -55,7 +55,7 @@ export type PromptEditorProps = Omit<ComponentProps<"div">, "onChange"> & {
    * newly opened note opens in Preview even if the last one was in Edit.
    */
   sourceKey?: string;
-  /** What is edited, naming the text box and the view switch: "Task", "Note". */
+  /** What is edited, naming the text box and the view switch: "Prompt", "Note". */
   label?: string;
   /** Shown in Preview when there is no text. */
   emptyText?: string;
@@ -85,7 +85,7 @@ const insertChoices: { kind: InsertKind; label: string; icon: typeof FileText }[
 ];
 
 /**
- * Markdown an operator writes and agents read: an agent's Task, the only part of the system prompt
+ * Markdown an operator writes and agents read: an agent's Prompt, the only part of the system prompt
  * an operator writes, or a note. Notes and tables are embedded with `![[path]]` and expanded when
  * a run reads the text; a note referenced with `[[path]]` is read by the agent when it needs it.
  */
@@ -104,8 +104,8 @@ export function PromptEditor({
   placeholder = "Describe this agent's standing purpose…",
   defaultMode = "edit",
   sourceKey,
-  label = "Task",
-  emptyText = "The Task is empty.",
+  label = "Prompt",
+  emptyText = "The Prompt is empty.",
   className,
   onKeyDown,
   ...props

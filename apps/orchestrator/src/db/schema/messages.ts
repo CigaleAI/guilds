@@ -146,8 +146,8 @@ export type RunMessageSource = "system" | "ui" | "schedule" | "group_chat" | "wa
 /** What a run's system or user message records about where it came from. */
 export type RunInputMetadata = {
   source: RunMessageSource;
-  /** The run's task source, copied from the run's metadata. */
-  task_source?: RunPromptSource;
+  /** The run's Prompt source, copied from the run's metadata. */
+  prompt_source?: RunPromptSource;
   attachments?: AttachmentRef[];
   schedule_id?: string;
   instruction_hash?: string;
@@ -236,7 +236,7 @@ export type ConversationResolutionMetadata = {
 };
 
 /**
- * The metadata of a Studio or Builder message. A system message records its prompt's hash, a
+ * The metadata of a Studio or Builder message. A system message records its Prompt's hash, a
  * user message its source, an assistant message the completion, a tool result the tool and how
  * the call ended, and a Studio edit or login request how the operator answered it.
  */

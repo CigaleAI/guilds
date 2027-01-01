@@ -54,9 +54,9 @@ A recipe carries the design of a guild:
 
 - the roster: each agent as a *role*, with its focus, avatar, and
   configuration
-- each role's Task, scripts, and routines
+- each role's Prompt, scripts, and routines
 - the collections the guild uses, with their columns and who may write
-- seed notes the Tasks rely on, with who may read and write them
+- seed notes the Prompts rely on, with who may read and write them
 - the tools and connectors each role may use
 - the secrets each role needs, by name only
 - the repositories the roles work in, by name only
@@ -72,7 +72,7 @@ you to connect logins, add secret values, and add repositories again.
 Capturing a guild reads it as it is today and writes a new draft. The
 agents' names become role handles, and tags and note links become the
 recipe's [placeholders](recipe-format.md#placeholders-that-apply-resolves).
-Notes a Task embeds come along as seed notes. Each table and seed note
+Notes a Prompt embeds come along as seed notes. Each table and seed note
 keeps what its access list gives the guild and its agents. Rows that
 name other guilds or their agents stay behind. Secrets come along by
 name, with the roles that use them.
@@ -83,7 +83,7 @@ A recipe says which connector tools each role may use. On the recipe's
 page you can switch a tool off for one role, or remove a connector
 from the recipe altogether. The recipe records each cut. The
 [Guild builder](guild-builder.md) sees those cuts so it can fix the
-Tasks that relied on them, or ask you why.
+Prompts that relied on them, or ask you why.
 
 ## In the app
 
@@ -144,8 +144,8 @@ Below the header is the plan: everything the recipe creates and needs.
 - A **Capabilities** row lists **Browser**, whose hover gives the
   login step and notes, and **Subscription** for a subscription role,
   with the [harness](coding/harnesses.md) the role names.
-- Each agent's **Task** folds open. It has a copy button and
-  **Edit Task**, which lets you rewrite it and **Save Task**. Each
+- Each agent's **Prompt** folds open. It has a copy button and
+  **Edit Prompt**, which lets you rewrite it and **Save Prompt**. Each
   script folds open under it.
 - Each connector card shows its login, its setup, and its tools per
   agent. You can switch a tool off, or **Remove** the connector
@@ -181,18 +181,18 @@ the agent's own setup act on it. The issues list leaves out
 recipe with `status=draft`, `visibility=private`, `source_kind=guild`,
 `source_guild_id`, and `body_version=1`, and returns it with 201. The
 body may carry `include_notes`, a list of note display paths or keys to
-capture besides the ones a Task embeds. A guild with no agents is
+capture besides the ones a Prompt embeds. A guild with no agents is
 refused with 422 (`guild has no agents to capture`).
 
 What capture writes:
 
 - `meta.name` and `guild.name_suggestion` are the guild's name.
   `meta.description` and `guild.about` are its about text.
-  `guild.objective` is the guild's description.
+  `guild.description` is the guild's description.
   `guild.group_agent_message_limit` is the guild's limit.
 - Each agent becomes a role whose `role` and `name_suggestion` are the
-  agent's name. Its focus, wake triggers, avatar, and Task travel. The
-  Task is marked `author: { by: "operator", reviewed: true }`, like
+  agent's name. Its focus, wake triggers, avatar, and Prompt travel. The
+  Prompt is marked `author: { by: "operator", reviewed: true }`, like
   every captured field.
 - The role's `config` keeps the agent's configuration keys. The
   agent-optimized browser stays behind (`browser_optimized` and
@@ -254,7 +254,7 @@ What capture writes:
   `guild` when it is granted to the source guild, otherwise `agent`.
   The first role holding it is `recommended_role` when the scope is
   `agent`. Values are never captured.
-- Notes a Task embeds are always captured as seed notes. Notes listed
+- Notes a Prompt embeds are always captured as seed notes. Notes listed
   in `include_notes` are captured too. A capture reads notes as the
   user who captures: a note hidden from the user is left out, by
   display path or by key. Memory (`memory.md`) is never captured.
@@ -269,7 +269,7 @@ What capture writes:
   other guilds or their agents are not carried.
 - Capture rewrites display paths of captured notes to recipe-local refs,
   in embeds (`![[org/<key>]]`) and as plain text (`org/<key>`).
-  It rewrites tags of source agent names to `@{role}` in Tasks,
+  It rewrites tags of source agent names to `@{role}` in Prompts,
   routine instructions, script sources, and notes. `@user` is never
   rewritten.
 - Capture fills the design metadata the checks need, so a captured
@@ -292,7 +292,7 @@ What capture writes:
   `{ path, action, value? }`. `action: "confirm"` marks the field
   reviewed. `action: "edit"` sets `value` and marks the field
   `{ by: "operator", reviewed: true }`. Paths are
-  `roles.<role>.task`, `roles.<role>.browser`,
+  `roles.<role>.prompt`, `roles.<role>.browser`,
   `roles.<role>.scripts.<name>`, `roles.<role>.schedules.<key>`,
   `connections.<server>.setup`, `notes.<id>`, and `external[<n>]`. An
   unknown path is 404 (`field not found`).
@@ -332,7 +332,7 @@ The blueprint is a preview: nothing live changes until apply.
 
 A document "looks like a credential" when its JSON text, in any case,
 contains `ciphertext`, `oauth_client`, `refresh_token`, `access_token`,
-or `private_key`. The check reads every string, so a Task or script
+or `private_key`. The check reads every string, so a Prompt or script
 that only names one of these words, for example an `access_token`
 parameter, also blocks import and export.
 

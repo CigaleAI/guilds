@@ -37,7 +37,7 @@ test("builder write example is a valid recipe using real field names", () => {
     parsed.roles.map((role) => role.role),
     ["scout", "archivist"],
   );
-  assert.ok(parsed.roles[0]?.task.body);
+  assert.ok(parsed.roles[0]?.prompt.body);
   assert.equal(parsed.roles[0]?.schedules[0]?.key, "scout-sweep");
   assert.equal(typeof parsed.roles[0]?.schedules[0]?.instruction, "string");
   assert.deepEqual(
@@ -49,9 +49,9 @@ test("builder write example is a valid recipe using real field names", () => {
     assert.equal("path" in note, false);
     assert.match(String(note.key), /^[^/]+\.md$/);
   }
-  assert.match(parsed.roles[0]?.task.body ?? "", /note_get org\/playbook\.md/);
-  assert.equal(parsed.roles[1]?.task.embeds[0], "org/notion-map.md");
-  assert.match(parsed.roles[1]?.task.body ?? "", /!\[\[org\/notion-map\.md\]\]/);
+  assert.match(parsed.roles[0]?.prompt.body ?? "", /note_get org\/playbook\.md/);
+  assert.equal(parsed.roles[1]?.prompt.embeds[0], "org/notion-map.md");
+  assert.match(parsed.roles[1]?.prompt.body ?? "", /!\[\[org\/notion-map\.md\]\]/);
   assert.equal(parsed.roles[0]?.native_tools.tavily_search, undefined);
   assert.equal(parsed.roles[0]?.native_tools.record_add, true);
   assert.equal(parsed.roles[1]?.native_tools.record_add, false);
@@ -71,7 +71,7 @@ test("builder write example is a valid recipe using real field names", () => {
 test("builder system prompt maps Memory and routines onto recipe fields", () => {
   const text = readBuilderSystemTemplate();
   assert.match(text, /## Recipe fields/);
-  assert.match(text, /task\.body/);
+  assert.match(text, /prompt\.body/);
   assert.match(text, /schedules\[\]\.instruction/);
   assert.match(text, /design\.routines/);
   assert.match(text, /take control of that agent's/);
@@ -107,15 +107,15 @@ test("builder system prompt states each design rule once and leaves field names 
   assert.match(text, /A new file starts with its first working content/);
 });
 
-test("builder system prompt carries the Task shape and what every agent already reads", () => {
+test("builder system prompt carries the Prompt shape and what every agent already reads", () => {
   const text = readBuilderSystemTemplate();
   assert.match(text, /## Writing\n/);
   assert.match(text, /Shorter is better/);
-  assert.match(text, /## Task shape/);
+  assert.match(text, /## Prompt shape/);
   assert.match(text, /## Inputs/);
-  assert.match(text, /A Task never:/);
+  assert.match(text, /A Prompt never:/);
   assert.match(text, /## What every agent already reads/);
-  assert.match(text, /<agent_task_intro>\nThe operator's standing purpose for you/);
+  assert.match(text, /<agent_prompt_intro>\nThe operator's standing purpose for you/);
   assert.match(text, /<agent_state_intro>\nA snapshot of the guild at the start of this run/);
   assert.match(text, /<agent_memory_rules>\n### Your Memory/);
   assert.match(text, /<agent_guidelines>\nYou are an agent in a work guild/);
@@ -243,7 +243,7 @@ test("builder system message lists operator access cuts", () => {
   assert.match(composed.content, /connector crm/);
 });
 
-test("builder_write_recipe tool schema names role and task.body", () => {
+test("builder_write_recipe tool schema names role and prompt.body", () => {
   const params = (
     builderWriteRecipe.schema as { function: { parameters: Record<string, unknown> } }
   ).function.parameters;
@@ -284,16 +284,16 @@ test("builder_write_recipe tool schema names role and task.body", () => {
   ]);
   const roleProps = recipe.recipe.properties.roles.items.properties;
   assert.ok(roleProps.role);
-  assert.ok(roleProps.task);
+  assert.ok(roleProps.prompt);
   assert.equal(roleProps.name, undefined);
   assert.equal(roleProps.wake_triggers, undefined);
-  const task = roleProps.task as {
+  const prompt = roleProps.prompt as {
     properties: Record<string, unknown>;
     additionalProperties?: boolean;
   };
-  assert.ok(task.properties.body);
-  assert.equal(task.properties.text, undefined);
-  assert.equal("additionalProperties" in task, false);
+  assert.ok(prompt.properties.body);
+  assert.equal(prompt.properties.text, undefined);
+  assert.equal("additionalProperties" in prompt, false);
   const collection = recipe.recipe.properties.collections.items;
   assert.deepEqual(Object.keys(collection.properties).sort(), [
     "columns",

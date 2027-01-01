@@ -350,12 +350,12 @@ const draftOutcomeLabel: Partial<Record<StudioDraft["status"], string>> = {
 
 type DraftCardProps = CardProps & { widget: DraftWidget };
 
-/** A Task draft: decided in its agent's Draft tab, where its diff, Publish, Edit and Discard are. */
+/** A Prompt draft: decided in its agent's Draft tab, where its diff, Publish, Edit and Discard are. */
 function DraftCard({ proposal, showable, widget }: DraftCardProps) {
   const status = proposal.draft?.status;
   return (
     <RequestCard
-      title={`Task draft for ${widget.agent.name}`}
+      title={`Prompt draft for ${widget.agent.name}`}
       reason={widget.rationale}
       show={<ShowButton proposal={proposal} showable={showable} />}
     >
@@ -369,7 +369,7 @@ function DraftCard({ proposal, showable, widget }: DraftCardProps) {
       ) : (
         <p className={cn("text-sm text-fg-2", status === "conflicted" && "text-plum-t")}>
           {status === "conflicted"
-            ? "The Task changed since this draft; review it in the Draft tab."
+            ? "The Prompt changed since this draft; review it in the Draft tab."
             : "Review the diff in the Draft tab, then publish, edit or discard it."}
         </p>
       )}

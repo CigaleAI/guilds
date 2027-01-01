@@ -17,17 +17,17 @@ import {
 
 // A file pin: the file a display path names, with its recorded changes, quoted to the coach.
 
-test("a file pin on an agent's Task quotes the Task", async () => {
+test("a file pin on an agent's Prompt quotes the Prompt", async () => {
   const resolved = await resolveFocus(focusTables(), {
     kind: "file",
-    display_path: "org/org_1/agents/a_1/task.md",
+    display_path: "org/org_1/agents/a_1/prompt.md",
   });
   assert.equal(resolved.focus.kind, "file");
   assert.equal(resolved.focus.agent_id, "a_1");
-  assert.equal(resolved.focus.display_path, "org/org_1/agents/a_1/task.md");
+  assert.equal(resolved.focus.display_path, "org/org_1/agents/a_1/prompt.md");
   assert.equal(resolved.focus.change_id, null);
-  assert.equal(resolved.focus.label, "File · task.md");
-  assert.match(resolved.content, /task org\/org_1\/agents\/a_1\/task\.md \(v3\)\./);
+  assert.equal(resolved.focus.label, "File · prompt.md");
+  assert.match(resolved.content, /prompt org\/org_1\/agents\/a_1\/prompt\.md \(v3\)\./);
   assert.match(resolved.content, /No recorded change history for this path\./);
   assert.match(resolved.content, /Keep the digest\./);
 });
@@ -36,7 +36,7 @@ function change(overrides: Partial<FileChangeRecord> = {}): FileChangeRecord {
   return {
     id: "fc_1",
     artifact_id: "art_1",
-    task_agent_id: null,
+    prompt_agent_id: null,
     display_path: "org/org_1/agents/a_1/scripts/calc",
     operation: "update",
     version: 2,
@@ -187,7 +187,7 @@ test("a file pin refuses a pin without a path, a collection, and a change the pa
   await assert.rejects(
     resolveFocus(focusTables(), {
       kind: "file",
-      display_path: "org/org_1/agents/a_1/task.md",
+      display_path: "org/org_1/agents/a_1/prompt.md",
       change_id: "fc_gone",
     }),
     isUnprocessable("focus file change not found"),
@@ -196,7 +196,7 @@ test("a file pin refuses a pin without a path, a collection, and a change the pa
 
 test("a file pin refuses a file of an agent outside the source guild", async () => {
   await assert.rejects(
-    resolveFocus(focusTables(), { kind: "file", display_path: "org/org_1/agents/a_far/task.md" }),
+    resolveFocus(focusTables(), { kind: "file", display_path: "org/org_1/agents/a_far/prompt.md" }),
     StudioNotFoundError,
   );
 });
@@ -220,7 +220,7 @@ function fileChange(overrides: Partial<FileChangeView> = {}): FileChangeView {
   return {
     id: "fc_1",
     artifact_id: "art_1",
-    task_agent_id: null,
+    prompt_agent_id: null,
     display_path: "org/org_1/brief.md",
     operation: "update",
     version: 2,

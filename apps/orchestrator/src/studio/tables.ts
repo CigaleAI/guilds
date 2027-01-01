@@ -315,7 +315,7 @@ function render(tc: TableContext, shape: Shape): string {
 function effectSentence(effect: GuildTableEffect): string {
   switch (effect.kind) {
     case "table_renamed":
-      return `Renames the table from ${effect.from} to ${effect.to}; Tasks, notes, and routines that name ${effect.from} keep the old name until they change too.`;
+      return `Renames the table from ${effect.from} to ${effect.to}; Prompts, notes, and routines that name ${effect.from} keep the old name until they change too.`;
     case "column_dropped":
       return `Drops ${effect.column} from ${plural(effect.records, "record")}.`;
     case "column_moved":

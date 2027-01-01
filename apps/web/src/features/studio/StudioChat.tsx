@@ -104,7 +104,7 @@ export function StudioChat({ session, messages, live, pin, onUnpin }: StudioChat
         live={live}
         generating={generating}
         coach={coach}
-        empty="Ask the coach about this guild: why an agent did something, or how to change its Task."
+        empty="Ask the coach about this guild: why an agent did something, or how to change its Prompt."
         widgetsAfter={widgetsAfter}
         operatorNote={(message) => {
           const focus = focusOf(message);

@@ -7,18 +7,18 @@ import type {
 import { formatSize } from "../../../app/format";
 import type { StudioSearch } from "../location";
 
-const HOP_LABELS = ["Embedded in a Task", "One hop further"];
+const HOP_LABELS = ["Embedded in a Prompt", "One hop further"];
 
-/** The map's columns, left to right: the Tasks, each inlined level, and the level left as text. */
+/** The map's columns, left to right: the Prompts, each inlined level, and the level left as text. */
 export function referenceColumnLabels(depth: number): string[] {
   const inlined = Array.from(
     { length: depth },
     (_, index) => HOP_LABELS[index] ?? `${index} hops further`,
   );
-  return ["Tasks", ...inlined, "Too deep"];
+  return ["Prompts", ...inlined, "Too deep"];
 }
 
-/** Where the map puts each node: a column, the band of files no Task reaches, or the list below. */
+/** Where the map puts each node: a column, the band of files no Prompt reaches, or the list below. */
 export type ReferenceMapView = {
   columns: ReferenceNode[][];
   band: ReferenceNode[];
@@ -26,7 +26,7 @@ export type ReferenceMapView = {
   deeper: ReferenceNode[];
 };
 
-/** The hop a node is met at: in the filtered agent's runs, or from the nearest Task. */
+/** The hop a node is met at: in the filtered agent's runs, or from the nearest Prompt. */
 export function nodeHop(node: ReferenceNode, agentId?: string): number | null {
   return agentId ? (node.hops[agentId] ?? null) : node.depth;
 }
@@ -73,11 +73,11 @@ export function isBroken(node: ReferenceNode): boolean {
   return node.kind === "unresolved" || node.unreachable_for.length > 0;
 }
 
-/** The names of the agents whose runs cannot reach a file, from their Tasks' labels. */
+/** The names of the agents whose runs cannot reach a file, from their Prompts' labels. */
 export function unreachableNames(data: StudioReferences, node: ReferenceNode): string {
   const names = new Map(
     data.nodes.flatMap((item) =>
-      item.kind === "task" && item.agent_id ? [[item.agent_id, item.label]] : [],
+      item.kind === "prompt" && item.agent_id ? [[item.agent_id, item.label]] : [],
     ),
   );
   return node.unreachable_for.map((agentId) => names.get(agentId) ?? agentId).join(", ");
@@ -89,7 +89,7 @@ function brokenReason(data: StudioReferences, node: ReferenceNode): string {
   return `not reachable for ${unreachableNames(data, node)}`;
 }
 
-/** Whether a Task inlines more note text than one run may hold. */
+/** Whether a Prompt inlines more note text than one run may hold. */
 export function isOverBudget(node: ReferenceNode, budget: number): boolean {
   return (node.inlined_bytes ?? 0) > budget;
 }
@@ -97,7 +97,7 @@ export function isOverBudget(node: ReferenceNode, budget: number): boolean {
 export type ReferenceStandouts = {
   /** Links that do not resolve, and files some run that inlines them cannot reach. */
   broken: ReferenceNode[];
-  /** Tasks that inline more note text than one run may hold. */
+  /** Prompts that inline more note text than one run may hold. */
   overBudget: ReferenceNode[];
   /** Notes inlined into more than one agent's prompt. */
   shared: ReferenceNode[];
@@ -121,7 +121,7 @@ export function referenceStandouts(
   const isFile = (node: ReferenceNode) => node.kind === "note" || node.kind === "table";
   return {
     broken: nodes.filter(isBroken),
-    overBudget: nodes.filter((node) => node.kind === "task" && isOverBudget(node, data.budget)),
+    overBudget: nodes.filter((node) => node.kind === "prompt" && isOverBudget(node, data.budget)),
     shared: nodes.filter(
       (node) => node.kind === "note" && reachedAgents(node, data.depth).length > 1,
     ),
@@ -166,7 +166,7 @@ export function standoutGroups(
     },
     {
       title: "Too deep to be inlined",
-      rows: standouts.tooDeep.map((node) => ({ node, meta: `${node.depth} hops from a Task` })),
+      rows: standouts.tooDeep.map((node) => ({ node, meta: `${node.depth} hops from a Prompt` })),
     },
     {
       title: "Nothing points here",
@@ -179,7 +179,7 @@ export function standoutGroups(
 const linkLabels: Record<ReferenceEdgeStatus, string> = {
   inlined: "embed",
   too_deep: "embed · stays text",
-  unreached: "embed · no Task reaches it",
+  unreached: "embed · no Prompt reaches it",
   broken: "embed · not reachable",
   named: "named, not embedded",
 };
@@ -207,12 +207,12 @@ export function referenceLinks(data: StudioReferences, id: string): ReferenceLin
   };
 }
 
-/** A file a Task's runs meet: inlined, left as text past the inlined levels, or not reachable for its agent. */
+/** A file a Prompt's runs meet: inlined, left as text past the inlined levels, or not reachable for its agent. */
 export type PromptPull = { node: ReferenceNode; hop: number; inlined: boolean; reachable: boolean };
 
-/** Everything a Task's runs meet through its embeds, nearest first: inlined, then left as text. */
-export function promptPulls(data: StudioReferences, task: ReferenceNode): PromptPull[] {
-  const agentId = task.agent_id ?? "";
+/** Everything a Prompt's runs meet through its embeds, nearest first: inlined, then left as text. */
+export function promptPulls(data: StudioReferences, prompt: ReferenceNode): PromptPull[] {
+  const agentId = prompt.agent_id ?? "";
   return data.nodes
     .flatMap((node) => {
       const hop = node.hops[agentId];
@@ -249,9 +249,9 @@ function followEmbeds(embeds: ReferenceEdge[], start: string, side: "from" | "to
   return [...seen];
 }
 
-/** What a box says under its name: a Task's budget, a note's size or that it is a table, or why it is broken. */
+/** What a box says under its name: a Prompt's budget, a note's size or that it is a table, or why it is broken. */
 export function referenceMeta(node: ReferenceNode, data: StudioReferences): string {
-  if (node.kind === "task")
+  if (node.kind === "prompt")
     return `${formatSize(node.inlined_bytes ?? 0)} of ${formatSize(data.budget)} inlined`;
   if (isBroken(node)) return brokenReason(data, node);
   return node.kind === "note" ? formatSize(node.bytes) : "table";

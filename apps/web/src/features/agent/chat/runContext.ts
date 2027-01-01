@@ -1,7 +1,7 @@
 import type { Run } from "../../../api/types/runs";
 import { promptSections } from "@guildsrun/ui";
 import type { PromptSection, OfferedToolGroup } from "@guildsrun/ui";
-/** The system message's four sections, as the run hydrated them. */
+/** The system message's sections, as the run hydrated them, each under the element the message holds it in. */
 export function promptSectionsOf(content: string): Partial<Record<PromptSection, string>> {
   const sections: Partial<Record<PromptSection, string>> = {};
   for (const name of promptSections) {

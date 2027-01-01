@@ -31,8 +31,8 @@ class FailingNotes extends NotesStore {
   }
 }
 
-function draftFor(agentId: string, name: string, task: string) {
-  return { agent: { agentId, guildId: GUILD, name, config: agentConfig({}), focus: task }, task, placement: {} };
+function draftFor(agentId: string, name: string, prompt: string) {
+  return { agent: { agentId, guildId: GUILD, name, config: agentConfig({}), focus: prompt }, prompt, placement: {} };
 }
 
 before(async () => {
@@ -47,25 +47,25 @@ after(async () => {
   await dropIsolatedDatabase(dbName);
 });
 
-test("an agent with an artifact store gets its Memory, its task, and no notes folder", async () => {
+test("an agent with an artifact store gets its Memory, its prompt, and no notes folder", async () => {
   const db = database.pool;
   const store = artifactStore(db);
   const actor = systemActor("org_home", { guildId: GUILD, agentId: "a_memory" });
   const created = await addAgent({ db, notes, artifacts: store }, draftFor("a_memory", "keeper", ""), actor, new Date());
   assert.equal(created.name, "keeper");
-  assert.equal(created.task, "Assist the user and collaborate with the guild members.\n");
+  assert.equal(created.prompt, "Assist the user and collaborate with the guild members.\n");
   assert.ok(await getMemoryRow(store, actor, "a_memory"));
   const logged = await changesAt(db, "org_home", promptDisplayPath("org_home", "a_memory"));
   assert.deepEqual(logged.map((change) => change.operation), ["create"]);
   assert.equal(existsSync(path.join(notes.root, "orgs", "home", "guilds", "desk", "agents", "keeper")), false);
 });
 
-test("an agent without an artifact store gets its notes folder seeded from the draft's task", async () => {
+test("an agent without an artifact store gets its notes folder seeded from the draft's prompt", async () => {
   const db = database.pool;
   const actor = systemActor("org_home", { guildId: GUILD, agentId: "a_folder" });
   const created = await addAgent({ db, notes, artifacts: null }, draftFor("a_folder", "researcher", "read papers"), actor, new Date());
-  assert.equal(created.task, "read papers\n");
-  const promptFile = path.join(notes.root, "orgs", "home", "guilds", "desk", "agents", "researcher", "task.md");
+  assert.equal(created.prompt, "read papers\n");
+  const promptFile = path.join(notes.root, "orgs", "home", "guilds", "desk", "agents", "researcher", "prompt.md");
   assert.equal(readFileSync(promptFile, "utf8"), "read papers\n");
 });
 

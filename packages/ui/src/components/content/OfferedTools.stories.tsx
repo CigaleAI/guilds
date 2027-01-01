@@ -67,7 +67,7 @@ export const InInspector: Story = {
   render: () => (
     <div className="flex flex-col gap-3">
       <OfferedTools groups={groups} />
-      <PromptSections sections={{ guidelines: "…", task: "…", state: "…", memory: "…" }} />
+      <PromptSections sections={{ guidelines: "…", agent_prompt: "…", state: "…", memory: "…" }} />
     </div>
   ),
 };

@@ -6,8 +6,8 @@ sections:
 
 - **Guidelines**: how every agent works, from a template in the
   repository, plus the agent's name, id, and home.
-- **Task**: the operator's standing purpose for this agent
-  ([Task](prompt.md)).
+- **Prompt**: the operator's standing purpose for this agent
+  ([Prompt](prompt.md)).
 - **State**: a snapshot of the guild at that moment: the time, the
   members and each one's purpose, recent group-chat messages, the
   collections and scripts the agent can use.
@@ -25,7 +25,7 @@ everything it needs to act well from the first step: who it is, what
 it is for, what the world looks like now, and what it learned before.
 
 Each part has one owner, so each stays readable. The repository owns
-the Guidelines. The operator owns the Task. The orchestrator builds
+the Guidelines. The operator owns the Prompt. The orchestrator builds
 State. The agent owns its Memory.
 
 ## How it works
@@ -35,14 +35,14 @@ State. The agent owns its Memory.
 ```mermaid
 flowchart LR
   G["Guidelines template<br/>+ name, id, and home"] --> S["System message"]
-  T["Task<br/>with embeds inlined"] --> S
+  T["Prompt<br/>with embeds inlined"] --> S
   St["State snapshot<br/>at run creation"] --> S
   M["Memory<br/>live version"] --> S
   S --> R["Run, message 0"]
 ```
 
 The four sections appear in that order, each in its own XML element:
-`<guidelines>`, `<task>`, `<state>`, `<memory>`. Guidelines, Task, and
+`<guidelines>`, `<agent_prompt>`, `<state>`, `<memory>`. Guidelines, Prompt, and
 State are always present. Memory is present when the agent's
 **Memory** switch is on.
 
@@ -85,7 +85,7 @@ read this one as rules beside it, the part also says so. A
 subscription agent that picks repositories also gets a part on them:
 where they are, where its turn starts, that git refuses to push the
 ones it only reads, that it can branch, commit, and push in the
-writable ones through git's credential helper and follows its Task for
+writable ones through git's credential helper and follows its Prompt for
 the workflow, and the tool that opens a pull request, or that its run
 offers none. An agent on a key that picks
 repositories gets the same part, which says, in place of where its
@@ -139,7 +139,7 @@ The Guidelines teach a few habits every agent shares:
   uses that list to decide who to tag.
 - **The guild's goal.** State `group.about` and `group.description` are
   the goal the guild exists to reach. Every agent works toward it
-  relentlessly, through its own Task. When a specific item needs
+  relentlessly, through its own Prompt. When a specific item needs
   another agent's action, it tags that agent once, naming the item. It
   never tags an agent to acknowledge, confirm, or say nothing is
   needed.
@@ -147,9 +147,9 @@ The Guidelines teach a few habits every agent shares:
   another agent, to ask another agent for help or a question, and to
   talk with an operator. Work products stay in their canonical
   artifact. Each post is short. A run that changes nothing posts
-  nothing, whatever its Task says about reporting. Any `@name` in a
+  nothing, whatever its Prompt says about reporting. Any `@name` in a
   post wakes that agent, so the agent writes one only to hand work or
-  ask a question. The agent checks each request against its Task.
+  ask a question. The agent checks each request against its Prompt.
 - **Report what blocks the run.** `report_issue` files a problem the
   run cannot get past for the operator, never one it got past; it
   does not go to group chat.
@@ -159,15 +159,15 @@ The Guidelines teach a few habits every agent shares:
 - The **System** tab of a run's transcript shows the composed system
   message, one card per section
   ([Run transcript](run-transcript.md#three-tabs)).
-- The agent's **Prompt** tab edits the Task ([Task](prompt.md)). The
+- The agent's **Prompt** tab edits the Prompt ([Prompt](prompt.md)). The
   **State › Memory** view edits Memory ([Memory](memory.md)).
 - Prompt Studio previews the system message an agent would get. A
   preview calls no connector: each connector's State key reads
   `{ unavailable: "fetched live at run start" }`
   ([Prompt Studio](prompt-studio.md)).
 - Prompt Studio and the Guild builder read this message's shape in
-  their own system messages, with the Guidelines template, the Task
-  and State intros, and the Memory rules inlined, so the Tasks they
+  their own system messages, with the Guidelines template, the Prompt
+  and State intros, and the Memory rules inlined, so the Prompts they
   write repeat none of it ([Prompt Studio](prompt-studio.md),
   [Guild builder](guild-builder.md)).
 
@@ -182,8 +182,8 @@ The Guidelines teach a few habits every agent shares:
 | Notes in State | not listed |
 | A connector's State hook | 5 seconds for all hooks together; 32,000 bytes at most per key |
 | Missing Guidelines template | the agent stays visible but cannot start a run |
-| An embed the agent cannot reach | the run starts, with a marker in its place ([Task](prompt.md#an-embed-the-agent-cannot-reach)) |
-| More than 64 KB of embedded text | the agent cannot start a run ([Task](prompt.md)) |
+| An embed the agent cannot reach | the run starts, with a marker in its place ([Prompt](prompt.md#an-embed-the-agent-cannot-reach)) |
+| More than 64 KB of embedded text | the agent cannot start a run ([Prompt](prompt.md)) |
 
 ## Reference
 
@@ -197,10 +197,10 @@ The Guidelines teach a few habits every agent shares:
    `# Guidelines` heading is dropped. Short `[[name]]` in the
    template is text, not a resolved link. The template does not
    catalogue native tools.
-2. **Task**: an intro saying this is the operator's standing purpose
+2. **Prompt**: an intro saying this is the operator's standing purpose
    and that the agent does not rewrite it (with "it is not yours to
    edit with memory_write" when `memory_write` is offered), then the
-   agent's `task` with its embeds expanded ([Task](prompt.md)).
+   agent's `prompt` with its embeds expanded ([Prompt](prompt.md)).
 3. **State**: an intro, then a roster of each agent and its purpose
    and of the operators, then `State: ` and the snapshot as indented
    JSON. The intro says this is a snapshot at run creation to use as
@@ -213,13 +213,13 @@ The Guidelines teach a few habits every agent shares:
    missing row hydrates as empty. When `config.memory` is false the
    section is omitted.
 
-The run's system row metadata records `task_source`
-([Task](prompt.md#storage)).
+The run's system row metadata records `prompt_source`
+([Prompt](prompt.md#storage)).
 
 ### Opening rows
 
 ```text
-0  system   composed prompt (<guidelines>, <task>, <state>, <memory>)
+0  system   composed prompt (<guidelines>, <agent_prompt>, <state>, <memory>)
 1  user     the operator's message, if any (direct)
             Group Chat info: { addressedMessages, replyParents, latestMessage, youWereTagged } (group)
             Schedule wake-up: { id, cron or window, instruction, previous_run_at } (schedule)
@@ -277,7 +277,7 @@ line on `repositories`.
 
 ### Tool names
 
-Where the prompt's own text names a tool, in `system.md`, the Task and
+Where the prompt's own text names a tool, in `system.md`, the Prompt and
 Memory intros, and a connector's `prompt.guidance`, it writes
 `<tool>name</tool>`. Composition writes each such tag as the name the
 run's model calls the tool by: the tool's own name on a key, and for
@@ -286,7 +286,7 @@ orchestrator's MCP server, the name its harness gives them:
 `mcp__guilds__<name>` on Claude Code and Codex, `mcp_guilds_<name>` on
 Antigravity, and the tool's own name on Cursor. The coach's
 copy of the agent prompt in Studio and Builder names each tool by its
-own name. A tag anywhere in the composed prompt, the Task's text
+own name. A tag anywhere in the composed prompt, the Prompt's text
 included, is written the same way.
 
 ### State keys
@@ -328,12 +328,12 @@ Guidelines through its manifest's `prompt.guidance`.
 `system.md` is the source. Every run reads that file. It covers, in
 this order:
 
-1. The opening message: Task, State, and Memory are its sections;
+1. The opening message: Prompt, State, and Memory are its sections;
    State carries the UTC clock, the public-history snapshot, the
    roster of agents and their purposes, the guild's goal
    (`group.about`, `group.description`), and the catalogs. The guild
    exists to move toward that goal; every agent works toward it
-   relentlessly through its Task. The tool budget: each result ends
+   relentlessly through its Prompt. The tool budget: each result ends
    with `remaining_tool_calls: N`, a batch costs one call each, and
    with N at 8 or fewer the agent writes durable findings and
    finishes. It calls only the tools the run offered.
@@ -346,7 +346,7 @@ this order:
 3. Group chat, when the run offers `group_post`: the shared chat is only for handing a task to another
    agent, asking another agent for help or a question, and talking
    with an operator. Work products stay in their canonical artifact.
-   Check each delivery against the Task. Tag an agent. Ask one
+   Check each delivery against the Prompt. Tag an agent. Ask one
    operator for an answer the work needs with `request_answer_from`,
    wait for it before the dependent work, and carry on with the rest
    ([Group chat](group-chat.md#requests)). The Group Chat info message: evaluate each addressed
@@ -363,7 +363,7 @@ this order:
    guild's tools come from; on Cursor and Antigravity, that the
    vendor's system prompt stays in force beside these rules; with
    repositories, where they are, what it can do in the writable ones,
-   that its Task sets the workflow, and whether it has a tool that
+   that its Prompt sets the workflow, and whether it has a tool that
    opens a pull request.
 7. `report_issue`: file a problem the run cannot get past, a tool, a
    login, an API, or the platform that keeps blocking the work, or
@@ -379,7 +379,7 @@ section owns the `memory_write` guidance. `system.md` names
 | Case | Result |
 |---|---|
 | `system.md` missing | 422 `system.md not found`; the agent stays visible and cannot create a run |
-| the Task's embeds hold more than 64 KB of note text | 422 `embed budget exceeded` ([Task](prompt.md#embed-expansion)) |
+| the Prompt's embeds hold more than 64 KB of note text | 422 `embed budget exceeded` ([Prompt](prompt.md#embed-expansion)) |
 | `memory` row missing | Memory hydrates as empty |
 
 Code: `apps/orchestrator/src/prompts/index.ts` (composition),

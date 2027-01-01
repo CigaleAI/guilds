@@ -18,14 +18,14 @@ export function finding(
 export function deskRecipe(): RecipeDraft {
   return {
     meta: { name: "Desk", description: "Watch and write" },
-    guild: { name_suggestion: "desk", about: "Watches posts", objective: "Draft replies" },
+    guild: { name_suggestion: "desk", about: "Watches posts", description: "Draft replies" },
     roles: [
       {
         role: "watcher",
         name_suggestion: "desk-watcher",
         focus: "Watch the feed",
         config: { model: "fast-model", browser: true },
-        task: { body: "Watch the feed and queue posts.", author: builder },
+        prompt: { body: "Watch the feed and queue posts.", author: builder },
         browser: { required: true, instructions: "", author: builder },
         native_tools: { note_find: true, web_fetch: false },
         schedules: [
@@ -44,7 +44,7 @@ export function deskRecipe(): RecipeDraft {
       {
         role: "writer",
         focus: "Write replies",
-        task: { body: "", author: operator },
+        prompt: { body: "", author: operator },
       },
     ],
     collections: [

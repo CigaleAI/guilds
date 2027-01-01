@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Run } from "../../../api/types/runs";
 import { defaultAgentConfig } from "../settings/configForm";
-import { offeredToolGroups } from "./runContext";
+import { offeredToolGroups, promptSectionsOf } from "./runContext";
 
 function runOffering(tools: Run["config_snapshot"]["tools"]): Run {
   return {
@@ -43,4 +43,19 @@ test("offered tools group under the connected server that serves them, the rest 
     { server: "guilds.run", tools: [{ name: "note_get", description: "Reads a note." }] },
     { server: "github", tools: [{ name: "github_search" }] },
   ]);
+});
+
+test("a system message's Prompt is read from the element it holds, agent_prompt or task", () => {
+  const message = (element: string) =>
+    `<guidelines>\nBe brief.\n</guidelines>\n\n<${element}>\nFind leads.\n</${element}>\n\n<state>\nNow.\n</state>`;
+  assert.deepEqual(promptSectionsOf(message("agent_prompt")), {
+    guidelines: "Be brief.",
+    agent_prompt: "Find leads.",
+    state: "Now.",
+  });
+  assert.deepEqual(promptSectionsOf(message("task")), {
+    guidelines: "Be brief.",
+    task: "Find leads.",
+    state: "Now.",
+  });
 });

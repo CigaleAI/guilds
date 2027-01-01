@@ -6,8 +6,8 @@ import { finding } from "./planFixtures";
 test("findings attach by path to roles, the blocking banner, and the issues list", () => {
   const findings = [
     finding("schedule.missing", "roles.writer.schedules"),
-    finding("task.derived", "roles.writer.task"),
-    finding("task.derived", "roles.writer2.task"),
+    finding("prompt.derived", "roles.writer.prompt"),
+    finding("prompt.derived", "roles.writer2.prompt"),
     finding("review.script", "roles.watcher.scripts.scrape", "info"),
     finding("design.poll_dedupe", "design.routines.read", "error", "needs dedupe"),
     finding("collection.conflict", "collections.queue", "error", "queue exists"),
@@ -20,13 +20,13 @@ test("findings attach by path to roles, the blocking banner, and the issues list
     ),
     finding("harness.credential", "roles.writer.config.harness"),
   ];
-  assert.equal(findingsByPath(findings).get("roles.writer.task")?.length, 1);
+  assert.equal(findingsByPath(findings).get("roles.writer.prompt")?.length, 1);
 
   const writer = roleFindings(findings, "writer");
   assert.equal(writer.routine?.code, "schedule.missing");
   assert.deepEqual(
     writer.notices.map((item) => item.path),
-    ["roles.writer.task"],
+    ["roles.writer.prompt"],
   );
 
   assert.deepEqual(blockingSummary(findings), {

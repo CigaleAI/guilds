@@ -21,11 +21,11 @@ import { collectionDisplayPath, noteEmbed } from "./embeds";
 type EmbedPreviewProps = {
   /** The embed to show; null keeps the dialog closed. */
   path: string | null;
-  /** The notes the Task or note can embed; undefined while they load. */
+  /** The notes the Prompt or note can embed; undefined while they load. */
   notes: EmbeddableNotes | undefined;
   /** Why the notes did not load; null while they load or once they have. */
   notesError: Error | null;
-  /** The tables the Task or note can embed; undefined while they load. */
+  /** The tables the Prompt or note can embed; undefined while they load. */
   collections: readonly Collection[] | undefined;
   /** Why the tables did not load; null while they load or once they have. */
   collectionsError: Error | null;
@@ -34,7 +34,7 @@ type EmbedPreviewProps = {
 };
 
 type TablePreviewProps = {
-  /** The tables the Task or note can embed; undefined while they load. */
+  /** The tables the Prompt or note can embed; undefined while they load. */
   collections: readonly Collection[] | undefined;
   /** Why the tables did not load; null while they load or once they have. */
   collectionsError: Error | null;
@@ -65,7 +65,7 @@ function TablePreview({ collections, collectionsError, collection }: TablePrevie
 
 type NotePreviewProps = {
   path: string | null;
-  /** The notes the Task or note can embed; a note they cannot tell of is fetched by its path. */
+  /** The notes the Prompt or note can embed; a note they cannot tell of is fetched by its path. */
   notes: EmbeddableNotes | undefined;
 };
 

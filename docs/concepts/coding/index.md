@@ -27,7 +27,7 @@ means to push to it
 
 Coding CLIs are tuned for code work, and many operators already pay
 for one. A subscription agent puts that CLI inside a guild: the notes
-and collections shared with the agent, its Memory, its Task, the group
+and collections shared with the agent, its Memory, its Prompt, the group
 chat, and the guild's tools reach the harness through the
 orchestrator's MCP server. Several such agents can share a guild and
 pass work along as branches
@@ -56,7 +56,7 @@ flowchart TD
    ([Generation-start checks](#generation-start-checks)).
 3. The CLI runs one turn in the repository's working tree when the
    agent picks one, and in its home when it picks several. It works,
-   commits, and pushes as its [Task](../prompt.md) says; git's credential
+   commits, and pushes as its [Prompt](../prompt.md) says; git's credential
    helper answers a push with the turn's token
    ([What a generation does with them](repositories.md#what-a-generation-does-with-them)).
 4. It can open a pull request with the repository host's
@@ -86,7 +86,7 @@ It says:
 - for a repository it only reads, that git refuses to push it, and to
   fetch it and never commit to it;
 - in writable ones, that it can create branches, commit, and push;
-  that it follows its Task for the workflow; that access alone does
+  that it follows its Prompt for the workflow; that access alone does
   not authorize changes; and to respect repository permissions and
   branch protections;
 - that git's credential helper answers with the token, for these
@@ -100,7 +100,7 @@ It says:
   conventions only.
 
 It prescribes no branch name, review, or delivery rule: those belong in
-the agent's Task. A Task guides the agent and enforces nothing; branch
+the agent's Prompt. A Prompt guides the agent and enforces nothing; branch
 protection on the host does.
 
 #### Upgrading
@@ -108,7 +108,7 @@ protection on the host does.
 Earlier versions told every agent to work on an
 `agent/<its name>/<topic>` branch, stay off the default branch, and
 open a pull request. A guild that relied on that convention puts its
-branch, review, and delivery rules in its agents' Tasks, and enforces
+branch, review, and delivery rules in its agents' Prompts, and enforces
 branch protection on the host
 ([SEC-85](../../architecture/security-register.md#sec-85--guilds-that-relied-on-the-platforms-branch-and-pull-request-convention-lose-it)).
 
@@ -140,14 +140,14 @@ reviews.
 The agents pick among the guild's repositories, each the ones its role
 needs, and never share a working tree: each clones its own copy of the
 ones it picks into its home. Work moves between them the way it moves
-between people, through the remote. The guild's Tasks set how branches
+between people, through the remote. The guild's Prompts set how branches
 are named and how work is handed off, such as by a pull request. A
-Task may, for example, ask for branches named
+Prompt may, for example, ask for branches named
 `agent/<its name>/<topic>`, which show whose work each one holds. A
 commit names the agent and the run in its trailers
 ([Commit trailers](reviewing-changes.md#commit-trailers)).
 
-An example hand-off, in a guild whose Tasks ask for a branch and a
+An example hand-off, in a guild whose Prompts ask for a branch and a
 pull request:
 
 ```mermaid
@@ -175,7 +175,7 @@ Such a team needs nothing beyond what every guild has:
   next agent. The tag wakes that agent ([Group chat](../group-chat.md));
 - **a note per repository**, shared with the guild, holding what the
   code does not say: layout, build and test commands, and conventions.
-  Each agent's [Task](../prompt.md) embeds it.
+  Each agent's [Prompt](../prompt.md) embeds it.
 
 A pushing agent needs its repository added with a credential: a
 GitHub login, or an access token for any HTTPS git host. It gives the
@@ -235,7 +235,7 @@ own, and a **Changes** panel under the transcript
 | Subscription agents per organisation | `maxSubscriptionAgents` in the organisation's policy; core sets no bound |
 | Repositories | The guild's, each agent picking the ones it works on; a pick the agent can no longer use fails the run at start |
 | Working trees | One per agent, never shared |
-| Branch name | Set by the agent's Task; the platform prescribes none |
+| Branch name | Set by the agent's Prompt; the platform prescribes none |
 | Pushes | By the harness with git, on the turn's token |
 | Pull requests | Optional: with the host's connector tool when the run offers it, under that connector's login; never with a repository token |
 

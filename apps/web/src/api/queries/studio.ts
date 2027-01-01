@@ -62,7 +62,7 @@ export const studioKeys = {
 const studioPath = (id: string) => `/api/studio/sessions/${encodeURIComponent(id)}`;
 
 /**
- * Saves the session's guild as one Markdown document: each agent's Task, Memory, routines, and
+ * Saves the session's guild as one Markdown document: each agent's Prompt, Memory, routines, and
  * scripts, and the notes, tables, and files of its state.
  */
 export function useDownloadStudioExport(id: string) {
@@ -235,7 +235,7 @@ export function useStudioDrafts(id: string) {
 
 const draftPath = (id: string) => `/api/studio/drafts/${encodeURIComponent(id)}`;
 
-/** Publishes a draft as the agent's new Task; one written over a changed Task becomes conflicted. */
+/** Publishes a draft as the agent's new Prompt; one written over a changed Prompt becomes conflicted. */
 export function useDraftAction(sessionId: string) {
   const refresh = useStudioRefresh(sessionId);
   return useMutation({
@@ -413,7 +413,7 @@ export function useStudioToolCalls(id: string, name: string, hours: number, erro
   });
 }
 
-/** What each Task and file in the session's guild embeds or names; re-read when files change. */
+/** What each Prompt and file in the session's guild embeds or names; re-read when files change. */
 export function useStudioReferences(id: string) {
   return useQuery({
     queryKey: studioKeys.studioReferences(id),

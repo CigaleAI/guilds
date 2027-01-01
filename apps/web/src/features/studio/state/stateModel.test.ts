@@ -143,7 +143,7 @@ test("sizes, shares, reads and links read as words", () => {
     actorShare({ actor: { kind: "agent", id: "a", name: "scout" }, share: 0.5 }),
     "scout · 50%",
   );
-  assert.equal(readHow("embed"), "embedded in its Task");
+  assert.equal(readHow("embed"), "embedded in its Prompt");
   assert.equal(readHow("custom"), "custom");
   assert.equal(linkLabel(null, "s"), null);
   assert.equal(

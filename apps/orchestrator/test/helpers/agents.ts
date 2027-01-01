@@ -25,7 +25,7 @@ export function systemActor(orgId: string, agent: Pick<NewAgent, "guildId" | "ag
 
 /**
  * Adds an agent to a guild of the organisation `orgId` the way the app does: on the
- * organisation's only machine, with the fallback task and its Memory, logged against the system
+ * organisation's only machine, with the fallback prompt and its Memory, logged against the system
  * operator.
  */
 export async function addTestAgent(
@@ -39,5 +39,5 @@ export async function addTestAgent(
     notes: new NotesStore(tempDir("guilds-test-agent-notes-"), templatesRoot()),
     artifacts: artifactStore(db),
   };
-  return addAgent(services, { agent, task: "", placement: {} }, systemActor(orgId, agent), now);
+  return addAgent(services, { agent, prompt: "", placement: {} }, systemActor(orgId, agent), now);
 }

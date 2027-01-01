@@ -111,7 +111,7 @@ type ListFileChangesArguments = Static<typeof ListFileChangesArguments>;
 export const studioListFileChanges: StudioTool = studioTool({
   name: "studio_list_file_changes",
   description:
-    "List who changed one file and when, newest first: notes, objects, scripts, memory, and standing tasks by display path. A run-written change carries the run id and the tool call that wrote it; read that run with studio_get_run.",
+    "List who changed one file and when, newest first: notes, objects, scripts, memory, and Prompts by display path. A run-written change carries the run id and the tool call that wrote it; read that run with studio_get_run.",
   parameters: ListFileChangesArguments,
   async run(deps, call, input: ListFileChangesArguments) {
     const displayPath = input.display_path;
@@ -158,7 +158,7 @@ async function noteAgentId(
 export const studioEditNote: StudioTool = studioTool({
   name: "studio_edit_note",
   description:
-    "Propose a change to one note the source guild reaches. Nothing is written: the turn pauses and the operator applies or declines. create: a new note, read and written by the source guild's agents, or by the one agent agent_id names; a note name is unique across the organisation, so search with studio_find_artifacts first and edit a note that fits instead; the result's target carries the display path to embed or name in a Task draft. edit: a complete replacement of an existing note's body. delete: applying fails while any Task embeds the note, so draft those Tasks first. edit and delete name the note by display_path and pass the version studio_get_artifact returned as base_version. Memory, Tasks, scripts, and records are not changed here.",
+    "Propose a change to one note the source guild reaches. Nothing is written: the turn pauses and the operator applies or declines. create: a new note, read and written by the source guild's agents, or by the one agent agent_id names; a note name is unique across the organisation, so search with studio_find_artifacts first and edit a note that fits instead; the result's target carries the display path to embed or name in a Prompt draft. edit: a complete replacement of an existing note's body. delete: applying fails while any Prompt embeds the note, so draft those Prompts first. edit and delete name the note by display_path and pass the version studio_get_artifact returned as base_version. Memory, Prompts, scripts, and records are not changed here.",
   parameters: EditNoteArguments,
   async run(deps, call, input: EditNoteArguments) {
     const { action } = input;

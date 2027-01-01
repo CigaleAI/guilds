@@ -47,7 +47,7 @@
       "path": "http/routes.json",
       "source": "recorded HTTP request/response pairs",
       "generator_version": "1",
-      "sha256": "1602597b926fb73077eb280f3466a774eb437ba9c4bd50559db25e203549f472"
+      "sha256": "cdfdbaf6bac87151e65fd303b4aeeb137204201b62329633fb49bc100aaf17fb"
     },
     {
       "path": "ids/shape.json",
@@ -59,7 +59,7 @@
       "path": "memory/cases.json",
       "source": "src/memory parse and render",
       "generator_version": "1",
-      "sha256": "f9ef0cab665c4089b7669e556eb52da4cbba5154c27793d98ab0202ed6b4bd14"
+      "sha256": "b27c7ed4b40d3c45ed7015004e7da4813428107df6b8fe6e4f965dd7936d921d"
     },
     {
       "path": "notes/confinement.json",
@@ -71,19 +71,19 @@
       "path": "prompts/compose.txt",
       "source": "src/prompts composeSystemPrompt",
       "generator_version": "1",
-      "sha256": "776dcc270c4303c5802f749ec62ec8904158e2ddbcb8e7689cc4612f3797972c"
+      "sha256": "5e09a3bfd96631b1a241ed3ba4869e98971d4faa81d3668da25bc9c7883d299f"
     },
     {
       "path": "prompts/hashes.json",
       "source": "src/prompts promptHash",
       "generator_version": "1",
-      "sha256": "26c484853077977eb55b43bc1f2de0f5d2d6ed55b2235d918b9cf60b73a5fdfa"
+      "sha256": "ea3b97b8ff8caa16f5d1ab6bc5d7e083c85b7eff9fec1b72fc370cf2abcae3d2"
     },
     {
       "path": "prompts/hydrate.json",
       "source": "src/prompts hydratePrompts",
       "generator_version": "1",
-      "sha256": "4bcacd96ccf8415a57d96825ff59d21743a96587a2d0821787bf07eec911d144"
+      "sha256": "e424cb4528bd81a960bf93bd08ff186930974ba3693e273da272b3f33f669d9e"
     },
     {
       "path": "schedules/cron.json",
@@ -113,7 +113,7 @@
       "path": "sse/group.txt",
       "source": "GET /api/guilds/{guild_id}/group-chat/stream",
       "generator_version": "1",
-      "sha256": "d2b6064034109279494662f8c5a54d9336c680eae247cfc708023dba7d340e51"
+      "sha256": "8dd2334c45778f861d426e254c3fb59e71001d577593c49f76dcd4f6137233c6"
     },
     {
       "path": "sse/run-cancel.txt",
@@ -143,7 +143,7 @@
       "path": "views/run-message.json",
       "source": "orchestrator.db:message_item",
       "generator_version": "1",
-      "sha256": "6eb7c786297fbaa6e0a30322080c0c07d3a843c31c4984a8f3acbbd4a9f8508a"
+      "sha256": "6a79b5d06e77edacef76764d71874f88234fc4f40c3973894c5fbd7171c51500"
     },
     {
       "path": "ws/browser.json",

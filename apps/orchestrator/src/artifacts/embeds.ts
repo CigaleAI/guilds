@@ -21,7 +21,7 @@ const UNREACHABLE_TAG = "unreachable";
 // Element names an inlined note must not take: the prompt sections it sits
 // inside and the marker for an unreachable embed, where a same-named element
 // would be ambiguous.
-const RESERVED_TAGS = new Set(["guidelines", "task", "state", "memory", UNREACHABLE_TAG]);
+const RESERVED_TAGS = new Set(["guidelines", "agent_prompt", "state", "memory", UNREACHABLE_TAG]);
 
 // The XML element name for an inlined note: its file name without `.md`,
 // reduced to the characters an element name allows.
@@ -44,7 +44,7 @@ export function unreachableMarker(href: string): string {
   return `<${UNREACHABLE_TAG} path="${escapeXml(href)}" message="This file is not reachable." />`;
 }
 
-/** The actor a Task's embeds resolve as: the agent whose Task it is. */
+/** The actor a Prompt's embeds resolve as: the agent whose Prompt it is. */
 export function promptEmbedActor(orgId: string, agent: Pick<AgentRow, "id" | "guild_id" | "name">): ArtifactActor {
   return agentActor({
     orgId,
@@ -66,10 +66,10 @@ function collectionEmbed(href: string): CollectionEmbed | null {
   }
 }
 
-export function collectPromptEmbeds(task: string): string[] {
+export function collectPromptEmbeds(prompt: string): string[] {
   const found: string[] = [];
   const seen = new Set<string>();
-  for (const match of task.matchAll(EMBED_RE)) {
+  for (const match of prompt.matchAll(EMBED_RE)) {
     const href = (match[1] ?? "").trim();
     if (!href || seen.has(href)) {
       continue;
@@ -91,7 +91,7 @@ type EmbedBudget = { used: number };
 type EmbedMemory = { seen: Set<string>; titles: Map<string, string> };
 type InlineContext = { source: EmbedSource; actor: ArtifactActor; budget: EmbedBudget; memory: EmbedMemory };
 
-/** What task embeds read, as an actor: what a display path holds, and a collection's description. */
+/** What a Prompt's embeds read, as an actor: what a display path holds, and a collection's description. */
 export type EmbedSource = {
   getByDisplayPath(actor: ArtifactActor, href: string): Promise<DisplayPathRead>;
   describeCollection(actor: ArtifactActor, name: string): Promise<CollectionDescription | null>;
@@ -122,7 +122,7 @@ export function embedSourceShownTo(store: ArtifactStore, viewer: ArtifactActor):
   };
 }
 
-/** One embed a run meets: the note that holds it (null for the Task), its depth, and whether the run inlines it. */
+/** One embed a run meets: the note that holds it (null for the Prompt), its depth, and whether the run inlines it. */
 export type EmbedStep = { from: string | null; href: string; depth: number; inlined: boolean };
 
 /** The text of a live note the walk goes into, or null for anything it does not open. */
@@ -132,13 +132,13 @@ type EmbedWalk = { read: EmbedReader; levels: number; seen: Set<string>; steps: 
 type EmbedLayer = { text: string; from: string | null; depth: number };
 
 /**
- * The embeds a run meets in a Task, in the order it inlines them: each one within EMBED_DEPTH
+ * The embeds a run meets in a Prompt, in the order it inlines them: each one within EMBED_DEPTH
  * once, as the run inlines it. Levels past EMBED_DEPTH are walked too, their embeds marked as
  * staying text, without changing what the inlined levels see.
  */
-export async function walkPromptEmbeds(task: string, read: EmbedReader, levels = EMBED_DEPTH): Promise<EmbedStep[]> {
+export async function walkPromptEmbeds(prompt: string, read: EmbedReader, levels = EMBED_DEPTH): Promise<EmbedStep[]> {
   const walk: EmbedWalk = { read, levels, seen: new Set(), steps: [] };
-  await walkEmbedLayer(walk, { text: task, from: null, depth: 1 });
+  await walkEmbedLayer(walk, { text: prompt, from: null, depth: 1 });
   return walk.steps;
 }
 
@@ -233,10 +233,10 @@ export type PromptEmbedInspection = {
 export async function inspectPromptEmbeds(
   source: EmbedSource,
   actor: ArtifactActor,
-  task: string,
+  prompt: string,
 ): Promise<PromptEmbedInspection[]> {
   const items: PromptEmbedInspection[] = [];
-  for (const href of await collectEmbedsDeep(source, actor, task)) {
+  for (const href of await collectEmbedsDeep(source, actor, prompt)) {
     items.push(await inspectEmbed(source, actor, href));
   }
   return items;
@@ -331,14 +331,14 @@ export async function embedGraph(
   return { ...reach, depth: EMBED_DEPTH, budget: EMBED_BUDGET };
 }
 
-/** The notes a run inlines from a Task, directly or through other notes, as the actor reads them. */
+/** The notes a run inlines from a Prompt, directly or through other notes, as the actor reads them. */
 export async function snapshotPromptEmbeds(
   source: EmbedSource,
   actor: ArtifactActor,
-  task: string,
+  prompt: string,
 ): Promise<PromptEmbedSnapshot[]> {
   const items: PromptEmbedSnapshot[] = [];
-  for (const href of await collectEmbedsDeep(source, actor, task)) {
+  for (const href of await collectEmbedsDeep(source, actor, prompt)) {
     const note = collectionEmbed(href) ? null : await readEmbedNote(source, actor, href);
     if (note?.row) {
       items.push(noteSnapshot(href, note.row));
@@ -356,14 +356,14 @@ function noteSnapshot(href: string, row: ArtifactRow): PromptEmbedSnapshot {
   };
 }
 
-/** The collections a Task embeds that the actor can read, directly or through the notes it inlines, by display path. */
+/** The collections a Prompt embeds that the actor can read, directly or through the notes it inlines, by display path. */
 export async function snapshotPromptCollections(
   source: EmbedSource,
   actor: ArtifactActor,
-  task: string,
+  prompt: string,
 ): Promise<string[]> {
   const found: string[] = [];
-  for (const href of await collectEmbedsDeep(source, actor, task)) {
+  for (const href of await collectEmbedsDeep(source, actor, prompt)) {
     const collection = collectionEmbed(href);
     if (collection && (await readsEmbedCollection(source, actor, collection))) {
       found.push(href);
@@ -378,16 +378,16 @@ function hashFromRow(row: Pick<ArtifactRow, "content_text" | "content_json">): s
 }
 
 /**
- * The Task with its embeds inlined as the actor reads them: a note as an element holding its text,
+ * The Prompt with its embeds inlined as the actor reads them: a note as an element holding its text,
  * a collection as its name, and anything else as the unreachable marker. Throws past the embed budget.
  */
 export async function inlinePromptEmbeds(
   source: EmbedSource,
   actor: ArtifactActor,
-  task: string,
+  prompt: string,
 ): Promise<string> {
   const context: InlineContext = { source, actor, budget: { used: 0 }, memory: { seen: new Set(), titles: new Map() } };
-  return expandEmbedLayer(context, task, EMBED_DEPTH);
+  return expandEmbedLayer(context, prompt, EMBED_DEPTH);
 }
 
 async function expandEmbedLayer(context: InlineContext, text: string, depth: number): Promise<string> {

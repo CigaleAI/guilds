@@ -463,7 +463,7 @@ export type MarkdownProps = Omit<ComponentProps<"div">, "children"> & {
   cached?: boolean;
 };
 
-/** Agent- or operator-written Markdown: notes, messages, Task previews. A single line break stays a break; `![[path]]` embeds, `[[path]]` references and tagged `@handles` show as chips. A link whose destination no browser opens shows as its text. */
+/** Agent- or operator-written Markdown: notes, messages, Prompt previews. A single line break stays a break; `![[path]]` embeds, `[[path]]` references and tagged `@handles` show as chips. A link whose destination no browser opens shows as its text. */
 export function Markdown({
   children,
   density = "document",

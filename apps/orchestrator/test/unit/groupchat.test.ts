@@ -78,7 +78,7 @@ class MemoryGroupDB {
       guild_id: guildId,
       name,
       focus: "",
-      task: "",
+      prompt: "",
       created_at: this.created,
       group_chat_delivered_through:
         options.deliveredThrough === undefined ? seq : options.deliveredThrough,

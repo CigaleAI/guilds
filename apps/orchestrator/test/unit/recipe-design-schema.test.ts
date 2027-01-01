@@ -73,9 +73,9 @@ test("hand-off and dedupe roles must be able to write the collection", () => {
   assert.match(dedupe.message, /watcher cannot write seen-posts \(dedupe store of routine watch-feed\)/);
 });
 
-test("the builder example declares columns for every collection and its tasks name the state", () => {
+test("the builder example declares columns for every collection and its prompts name the state", () => {
   const example = parseRecipe(readBuilderWriteExample());
-  assert.equal(example.version, 2);
+  assert.equal(example.version, 3);
   assert.equal(example.collections.length, 2);
   for (const collection of example.collections) {
     assert.ok(collection.columns.length > 0, collection.name);
@@ -99,14 +99,14 @@ test("the builder example declares columns for every collection and its tasks na
   assert.equal(findings.includes("collection.writer"), false);
   const scout = example.roles.find((role) => role.role === "scout")!;
   const archivist = example.roles.find((role) => role.role === "archivist")!;
-  assert.match(scout.task.body, /status `new`/);
-  assert.match(scout.task.body, /`seen-set`/);
-  assert.match(archivist.task.body, /status `new`/);
-  assert.match(archivist.task.body, /`archived`, or `rejected`/);
+  assert.match(scout.prompt.body, /status `new`/);
+  assert.match(scout.prompt.body, /`seen-set`/);
+  assert.match(archivist.prompt.body, /status `new`/);
+  assert.match(archivist.prompt.body, /`archived`, or `rejected`/);
   for (const role of [scout, archivist]) {
-    assert.match(role.task.body, /^## Inputs$/m);
-    assert.match(role.task.body, /^## Outputs$/m);
-    assert.doesNotMatch(role.task.body, /Memory|record_list|record_add|record_update/);
+    assert.match(role.prompt.body, /^## Inputs$/m);
+    assert.match(role.prompt.body, /^## Outputs$/m);
+    assert.doesNotMatch(role.prompt.body, /Memory|record_list|record_add|record_update/);
   }
   assert.equal(scout.native_tools.record_add, true);
   assert.equal(archivist.native_tools.record_update, true);
@@ -130,7 +130,7 @@ test("validation warns when a builder design loads roles with what their work do
     writers: [],
   } as (typeof example.notes)[number]);
   for (const role of example.roles) {
-    role.task.body = `${role.task.body}\n\n![[org/roles.md]]`;
+    role.prompt.body = `${role.prompt.body}\n\n![[org/roles.md]]`;
   }
   example.roles[0]!.native_tools = { note_get: true };
   example.connections[1]!.roles.archivist!.tools = {};

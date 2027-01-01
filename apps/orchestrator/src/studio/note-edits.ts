@@ -167,7 +167,7 @@ async function reviewNoteCreate(
     proposed: content,
     effects: [
       `Creates ${displayPath}. ${reader}`,
-      "An agent reads it once its Task embeds it or names it for note_get.",
+      "An agent reads it once its Prompt embeds it or names it for note_get.",
     ],
     plan: { action: "create", key, title, content, startingAccess },
   };
@@ -183,16 +183,16 @@ async function reviewNoteDelete(
     throw new StudioUnprocessableError("only notes can be deleted here");
   }
   const members = await listAgents(deps.db, scope.sourceGuildId);
-  const embedding = members.filter((row) => row.task.includes(`![[${base.displayPath}]]`));
+  const embedding = members.filter((row) => row.prompt.includes(`![[${base.displayPath}]]`));
   const naming = members.filter(
-    (row) => !embedding.includes(row) && row.task.includes(base.displayPath),
+    (row) => !embedding.includes(row) && row.prompt.includes(base.displayPath),
   );
   const effects = [`Deletes ${base.displayPath} from Files; its change history stays.`];
   if (embedding.length) {
-    effects.push(`${names(embedding)} embed it in their Task; applying fails until no Task embeds it.`);
+    effects.push(`${names(embedding)} embed it in their Prompt; applying fails until no Prompt embeds it.`);
   }
   if (naming.length) {
-    effects.push(`${names(naming)} name it in their Task and can no longer read it.`);
+    effects.push(`${names(naming)} name it in their Prompt and can no longer read it.`);
   }
   return {
     action: "delete",

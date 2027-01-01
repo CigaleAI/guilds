@@ -107,7 +107,7 @@ async function seedRun(agentId: string, runId: string, instanceId = primaryInsta
       instanceId,
       configSnapshot: runSnapshot(),
       systemContent: "sys",
-      promptContent: "task",
+      promptContent: "prompt",
       userContent: "go",
       systemPromptHash: "s",
       agentPromptHash: "t",

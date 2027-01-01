@@ -44,7 +44,7 @@ const splitKey = "builder.split";
 
 /**
  * One Builder session: the recipe blueprint as the coach writes it, beside the conversation that
- * designs it. The operator rewrites Tasks and cuts access in the blueprint, approves the draft,
+ * designs it. The operator rewrites Prompts and cuts access in the blueprint, approves the draft,
  * and deploys it as a new guild.
  */
 export function BuilderWorkspace() {
@@ -220,7 +220,7 @@ type BlueprintPaneProps = {
   width: number | null;
 };
 
-/** The recipe blueprint with its findings, where the operator rewrites Tasks and cuts access. */
+/** The recipe blueprint with its findings, where the operator rewrites Prompts and cuts access. */
 function BlueprintPane({ session, pending, onPendingChange, width }: BlueprintPaneProps) {
   const recipe = session.recipe;
   const capabilities = useCapabilities();
@@ -261,11 +261,11 @@ function BlueprintPane({ session, pending, onPendingChange, width }: BlueprintPa
             catalog={capabilities.data?.catalog}
             onEditPrompt={(role, text) =>
               review
-                .mutateAsync({ path: `roles.${role}.task`, action: "edit", value: text })
+                .mutateAsync({ path: `roles.${role}.prompt`, action: "edit", value: text })
                 .catch((error: Error) => {
                   toast({
                     kind: "error",
-                    title: "Couldn't save the Task",
+                    title: "Couldn't save the Prompt",
                     description: error.message,
                   });
                   throw error;

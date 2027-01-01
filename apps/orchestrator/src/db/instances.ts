@@ -1,5 +1,5 @@
 /**
- * An agent's instances: the seats it works from. The agent is the definition (name, Task,
+ * An agent's instances: the seats it works from. The agent is the definition (name, Prompt,
  * configuration, access, Memory); an instance is a home and a claim on one
  * generation at a time. Every agent has a primary instance, ordinal 1, that carries the agent's id.
  */

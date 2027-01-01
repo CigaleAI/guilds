@@ -72,7 +72,7 @@ const noteAccessIntro = "Who reads and writes this note.";
  * A guild's or an agent's notes, the guild's own and those shared with it, grouped by who their
  * access lists reach, beside the open note in an editor. A greyed note, which no row reaches for the page, opens its access
  * list. A save over a version someone saved since is refused and the text kept; embeds work as in
- * the Task.
+ * the Prompt.
  */
 export function NotesBrowser({ page, guildId, onOpenStep, initialPath, onAsk }: NotesBrowserProps) {
   const wide = useMediaQuery(wideScreen);
@@ -446,8 +446,8 @@ function NoteView({
         title={`Delete ${item.path}?`}
         description={
           draft !== undefined
-            ? "The note and its unsaved changes are removed. A Task that embeds it keeps it from being deleted."
-            : "The note is removed. A Task that embeds it keeps it from being deleted."
+            ? "The note and its unsaved changes are removed. A Prompt that embeds it keeps it from being deleted."
+            : "The note is removed. A Prompt that embeds it keeps it from being deleted."
         }
         confirmLabel="Delete note"
         onConfirm={() =>

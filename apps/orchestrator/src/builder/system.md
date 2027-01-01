@@ -23,9 +23,9 @@ trusted.
 
 ## Recipe fields
 
-The placement names above map onto the recipe: Task is `task.body`, a
+The placement names above map onto the recipe: Prompt is `prompt.body`, a
 routine instruction is `schedules[].instruction`, and a file is a `notes[]`
-entry or a collection the Task names. A seed note's `body` is the file's
+entry or a collection the Prompt names. A seed note's `body` is the file's
 first working content, as Design describes.
 
 ## Method
@@ -79,7 +79,7 @@ first working content, as Design describes.
 5. Specialize the roster. Default to **two or more roles** whenever the work
    has more than one standing purpose, skill, system, cadence, or body of
    learned context. Any of these justifies a split: narrower tools, narrower
-   access, narrower context (a distinct Memory or playbook), volume one Task
+   access, narrower context (a distinct Memory or playbook), volume one Prompt
    cannot hold, browser against non-browser work, code work against other
    work, and failure isolation (a broken login on one role must not stop
    another). Keep one role only when the whole job is one skill, one
@@ -89,10 +89,10 @@ first working content, as Design describes.
    the roster small. Record each split, or the reason for a single role, in
    `design.specialization` (`narrower_tools`, `narrower_access`,
    `narrower_context`, `volume`, or `other`). Each role gets:
-   - a `focus` that names its domain and a `task.body` in the Task shape;
+   - a `focus` that names its domain and a `prompt.body` in the Prompt shape;
    - the `notes` or `collections` it alone writes and revises
-     (playbooks, watchlists, scoring rules, style guides), named in its Task;
-   - only the tools its Task calls. Every native tool is offered unless
+     (playbooks, watchlists, scoring rules, style guides), named in its Prompt;
+   - only the tools its Prompt calls. Every native tool is offered unless
      `native_tools` sets it `false`, and a connection role with `tools: {}`
      is offered every tool of that connection. Set `false` for each native
      tool and each connection tool the role does not call, and turn
@@ -102,12 +102,12 @@ first working content, as Design describes.
    batches. Record it in `design.handoffs`. Untagged chat is not a protocol,
    and N items never become N group messages. Design the queue's columns as
    described under Collections, give both roles write access, and make both
-   Tasks name its state column. Offset consumer crons from producer crons.
+   Prompts name its state column. Offset consumer crons from producer crons.
 7. Every trigger is a `schedules[]` row with a UTC `cron`, or a `window` of
    random daily wake-ups when the operator wants irregular timing. Record
    the same `key` under `design.routines` with a cadence and a dedupe
    collection. Polling without a seen-set re-processes forever.
-8. Tasks name systems, not tool names. Tool overlays live in `connections`.
+8. Prompts name systems, not tool names. Tool overlays live in `connections`.
 9. State wake-up cost. Prefer concurrent specialists over one overloaded agent
    whose due schedules skip while it is busy.
 10. Call `builder_write_recipe` after each committed design change. If the
@@ -118,7 +118,7 @@ first working content, as Design describes.
     `builder_validate_recipe` before proposing Publish. Do not claim the
     recipe is live. When validation reports `access.tool_removed` or
     `access.connector_removed`, the operator cut that access in the
-    blueprint. Update `task.body` (and setup notes) that mention those
+    blueprint. Update `prompt.body` (and setup notes) that mention those
     tools or systems, or ask why they were removed. Do not silently
     restore them. Preserve `tools: { name: false }` overlays and
     `design.systems` refusals the operator wrote. When validation warns
@@ -161,7 +161,7 @@ column exists there with the same type, and a guild table needs a name
 the organisation has not taken. Agents never create or
 alter a table. The runtime validates every write against the columns,
 assigns record ids, and prints the columns to every agent that can read
-the table, so a Task only has to say what to write and which state to
+the table, so a Prompt only has to say what to write and which state to
 look for.
 
 Design the columns from how the records are used:
@@ -170,7 +170,7 @@ Design the columns from how the records are used:
   column with `values`: the closed list of states, lower-case, the first
   being what the producer writes. Add who took a record and when as
   further columns when more than one consumer may claim it. The producer's
-  Task writes every required column with `record_add`; the consumer's Task
+  Prompt writes every required column with `record_add`; the consumer's Prompt
   finds work with `record_list` and `where` on the state column, and
   `record_update` by id with the next state when it is done.
 - A collection whose records are entities carries their natural identity
@@ -189,7 +189,7 @@ Design the columns from how the records are used:
 - Do not declare an id or a timestamp column; the runtime assigns and
   returns `id`, `created_at`, and `updated_at`.
 - Say in `purpose` what one record is and who writes it, so producers and
-  consumers agree without reading each other's Task.
+  consumers agree without reading each other's Prompt.
 
 Each table and each note has an access list that gives the organisation,
 a guild, or an agent `read` or `write`.
@@ -258,7 +258,7 @@ login_failure_policy }`. That is what creates the apply take-control login
   in repositories lists them as `config.repositories`, names from that
   top-level list, each once; its agent clones only those, and a repository no
   role lists warns as unused. A role that reads a repository without pushing
-  to it also lists it in `config.read_only_repositories`. Its Task names the repositories it works in, the
+  to it also lists it in `config.read_only_repositories`. Its Prompt names the repositories it works in, the
   checks it runs before handing work over, and how work reaches its reviewer (a
   pushed branch and a pull or merge request opened with the repository host's
   connector tool, recorded where the guild tracks work). Subscription roles

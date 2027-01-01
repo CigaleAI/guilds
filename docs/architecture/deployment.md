@@ -75,12 +75,12 @@ and creates the trees. `make state` creates them too.
 
 Notes, files, collection records, `memory`, and scripts are artifact
 rows.
-`task` is a column on the agent. Display paths are the unique
+`prompt` is a column on the agent. Display paths are the unique
 reference
 ([Artifacts](../concepts/artifacts.md#display-paths)):
 
 ```text
-org/<org_id>/agents/<agent_id>/task.md
+org/<org_id>/agents/<agent_id>/prompt.md
 org/<org_id>/agents/<agent_id>/memory.md
 org/<org_id>/agents/<agent_id>/history-archive/<stamp>-<source>.md
 org/<org_id>/agents/<agent_id>/scripts/<name>
@@ -371,10 +371,10 @@ bindings.
 The PostgreSQL artifact store is the prompt, memory, note,
 collection, and script store. The Host Finder reads it and writes
 Markdown. Agents write notes, records, memory, and scripts, not
-`task`.
+`prompt`.
 
 The orchestrator hydrates Markdown from the `system.md` template,
-`agents.task`, and the `memory` artifact. Agent homes contain no
+`agents.prompt`, and the `memory` artifact. Agent homes contain no
 executable prompt code.
 
 A run sends its complete history on every model call. Context is

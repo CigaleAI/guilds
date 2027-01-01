@@ -3,7 +3,7 @@
 The Guild builder turns a sentence or two about what you want into a
 [recipe](recipes.md): a full design for a [guild](guilds.md). You
 describe an outcome. A coach, an AI designer, interviews you, splits
-the work into specialised [agents](agents.md), writes their Tasks and
+the work into specialised [agents](agents.md), writes their Prompts and
 [routines](routines.md), and names the access each one needs. The
 result is a draft recipe you review, approve, and deploy.
 
@@ -31,7 +31,7 @@ flowchart LR
   C -->|asks questions, connects org logins| O
   C -->|reads| K[Capabilities: connectors, models, limits]
   C -->|writes and validates| R[Draft recipe]
-  O -->|edits Tasks, cuts tools| R
+  O -->|edits Prompts, cuts tools| R
   R -->|Approve| Y[Ready recipe]
   Y -->|Deploy guild| A[Apply preview and checklist]
 ```
@@ -56,21 +56,21 @@ The coach follows a design method:
   or more agents. One agent stays one only when the whole job is one
   skill, one cadence, one login, and one playbook, and the coach
   records why.
-- **Keep each agent narrow.** An agent carries only the Task, notes,
+- **Keep each agent narrow.** An agent carries only the Prompt, notes,
   and tools its own work uses. Agents meet only in the collections and
-  tagged messages their Tasks name.
+  tagged messages their Prompts name.
 - **Seed files with working content.** A new note starts with the
   rules, rows, or entries its agent acts on at its first wake, never a
   line describing what the file will hold. A part still unknown is one
   line saying what is missing.
-- **Write for a human reader.** Every Task, note, routine
+- **Write for a human reader.** Every Prompt, note, routine
   instruction, table purpose, and guild description is ELI5, in a
   clear structure, each thing said once, and as short as it can be.
-- **Write every Task to one shape.** An opening line, then Inputs,
+- **Write every Prompt to one shape.** An opening line, then Inputs,
   Work, Outputs, and Files, in headings and bullets, about 300 words.
   The coach's own system message carries what every agent already
-  reads: the [system prompt](system-prompt.md)'s Guidelines, Task and
-  State intros, and Memory rules. A Task repeats none of it.
+  reads: the [system prompt](system-prompt.md)'s Guidelines, Prompt and
+  State intros, and Memory rules. A Prompt repeats none of it.
 - **Hand off through a collection.** Agents pass work through a queue
   [collection](collections.md) by default. Tagged messages in
   [group chat](group-chat.md) are only for small, budgeted batches.
@@ -85,9 +85,9 @@ The coach follows a design method:
 
 Everything the coach writes is marked as written by the Builder and
 not reviewed. That is provenance, not a gate. You read the blueprint,
-edit a Task yourself or ask the coach to revise, switch off tools or
+edit a Prompt yourself or ask the coach to revise, switch off tools or
 drop connectors, and approve. A cut you make is sent back to the coach
-so it can fix the Tasks that relied on it, or ask why.
+so it can fix the Prompts that relied on it, or ask why.
 
 ### Looks
 
@@ -132,7 +132,7 @@ The header shows the recipe's name, its body version, and a status:
   [apply preview](applying-recipes.md#in-the-app)
 
 The blueprint is the same plan as a [recipe's page](recipes.md#a-recipes-page).
-In it you rewrite Tasks, switch connector tools per role, or drop
+In it you rewrite Prompts, switch connector tools per role, or drop
 connectors. **Save and tell the coach** writes those access cuts and
 posts them to the coach.
 
@@ -178,7 +178,7 @@ The coach's spend counts toward the organisation's usage. Settings ›
 | One generation at a time | A message while the coach works is refused |
 | Sessions | Visible only to the user who started them |
 | Drafts | One recipe per session |
-| Coach writes | Refused when every role has an empty Task, or when they drop roles from a roster of two or more |
+| Coach writes | Refused when every role has an empty Prompt, or when they drop roles from a roster of two or more |
 | Connectors | Only those in the catalog; never invented |
 | Credentials | The coach never holds one |
 | Logins in chat | An organisation login connects in the chat. A guild or agent login is chosen in the chat and connected on the apply checklist. Browser logins happen on the live agent after apply |
@@ -194,10 +194,10 @@ The coach's system message is
 `prompt-placement.md` (the design rules and where each kind of text
 belongs, stated once for both coaches), `writing.md`
 (how every document the coach writes reads: ELI5, structured, each
-thing once, short), `prompt-shape.md` (the shape every Task takes), and
+thing once, short), `prompt-shape.md` (the shape every Prompt takes), and
 `agent-prompt.md`
 (what every agent already reads, with the live Guidelines template,
-the Task and State intros, and the Memory rules inlined). The rules
+the Prompt and State intros, and the Memory rules inlined). The rules
 below are the ones the [checks](recipe-format.md#findings) enforce or
 the recipe records.
 
@@ -210,7 +210,7 @@ the recipe records.
   `design.specialization`.
 - **Hand-offs.** Two or more roles need a queue collection or a
   tagged protocol with a budget, recorded in `design.handoffs`. Each
-  Task names its own side of a hand-off, not the peer's job. N items
+  Prompt names its own side of a hand-off, not the peer's job. N items
   never produce N group messages.
 - **Routines.** Each trigger is a `schedules` row, recorded under the
   same `key` in `design.routines` with a cadence and a dedupe
@@ -224,9 +224,9 @@ the recipe records.
   `false` in `native_tools` and in each connection role's `tools` for
   every tool a role does not call, and turns `config.scripting` off
   for a role that writes no scripts.
-- **Working files.** A file the agent revises is named in the Task and
+- **Working files.** A file the agent revises is named in the Prompt and
   read with `note_get`. A file that must enter every run is embedded
-  with `![[org/<key>]]` ([Task](prompt.md)). Tasks name systems and
+  with `![[org/<key>]]` ([Prompt](prompt.md)). Prompts name systems and
   outcomes, not namespaced tool ids.
 - **Subscription.** Every role that changes, runs, and ships code in
   git repositories is a subscription role, and so is any other role
@@ -244,7 +244,7 @@ the recipe records.
   `config.secret_aliases` only when the operator named them, and no
   model-loop settings. The recipe lists the repositories by name and
   purpose, never a URL or credential; each role that works in them
-  lists them in `config.repositories`, and its Task names its
+  lists them in `config.repositories`, and its Prompt names its
   repositories, the checks it runs, and how work reaches its reviewer:
   a pushed branch and a pull request opened with the host's connector
   tool. Apply creates it as a subscription agent
@@ -290,7 +290,7 @@ from how the records are used:
 - no id or timestamp column is declared
 - `purpose` says what one record is and who writes it
 
-Both Tasks name the state column. The producer writes every required
+Both Prompts name the state column. The producer writes every required
 column with `record_add`. The consumer finds work with `record_list`
 and `where` on it, and moves the record to the next state with
 `record_update` by id.
@@ -308,7 +308,7 @@ organisation gets on it (see [Recipe format](recipe-format.md#notes)).
 `builder_write_recipe` replaces the whole draft. It sends the
 `expected_body_version` it last saw; a stale one returns
 `recipe body_version conflict` with the current `body_version`. A
-write is refused when every role has an empty `task.body`, and when it
+write is refused when every role has an empty `prompt.body`, and when it
 would drop roles from a roster of two or more. A column that breaks a
 rule is refused (`collections[i].columns: column "x": …`). Each
 accepted write:

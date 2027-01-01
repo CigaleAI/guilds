@@ -169,13 +169,13 @@ test("studio sessions, inventory, drafts, and authorization", { timeout: 60_000 
   );
   await addAgent(
     { db, notes, artifacts },
-    { agent: { agentId: "a_studio", guildId: "guild_studio", name: "writer", config: CONFIG, focus: "Write notes" }, task: "Write notes", placement: {} },
+    { agent: { agentId: "a_studio", guildId: "guild_studio", name: "writer", config: CONFIG, focus: "Write notes" }, prompt: "Write notes", placement: {} },
     systemActor("org_home", { guildId: "guild_studio", agentId: "a_studio" }),
     now,
   );
   await addAgent(
     { db, notes, artifacts },
-    { agent: { agentId: "a_other", guildId: "guild_other", name: "outsider", config: CONFIG }, task: "", placement: {} },
+    { agent: { agentId: "a_other", guildId: "guild_other", name: "outsider", config: CONFIG }, prompt: "", placement: {} },
     systemActor("org_home", { guildId: "guild_other", agentId: "a_other" }),
     now,
   );
@@ -183,8 +183,8 @@ test("studio sessions, inventory, drafts, and authorization", { timeout: 60_000 
   await insertMember(db, { org_id: "org_home", user_id: String(teammate.id), role: "member" }, now);
 
   generationLive.streamCompletion = async function* stream() {
-    yield ["delta", "Looking at the standing task."];
-    yield ["done", completionReply("The current task is short. I would keep the same purpose.")];
+    yield ["delta", "Looking at the Prompt."];
+    yield ["done", completionReply("The current prompt is short. I would keep the same purpose.")];
   };
 
   try {
@@ -203,12 +203,12 @@ test("studio sessions, inventory, drafts, and authorization", { timeout: 60_000 
       id: string;
       coach: { model: string };
       source_guild_id: string;
-      source_guild: { about?: string; objective?: string };
+      source_guild: { about?: string; description?: string };
     };
     assert.equal(session.source_guild_id, "guild_studio");
     assert.equal(session.coach.model, TEST_MODEL);
     assert.equal(session.source_guild.about, "Optimize this guild");
-    assert.match(String(session.source_guild.objective ?? ""), /Coordinate research and writing/);
+    assert.match(String(session.source_guild.description ?? ""), /Coordinate research and writing/);
 
     const systemMessages = await app.inject({
       method: "GET",
@@ -221,8 +221,8 @@ test("studio sessions, inventory, drafts, and authorization", { timeout: 60_000 
     );
     assert.ok(systemRow);
     assert.match(String(systemRow?.payload.content ?? ""), /source="guild.about"/);
-    assert.match(String(systemRow?.payload.content ?? ""), /source="guild.objective"/);
-    assert.match(String(systemRow?.payload.content ?? ""), /source="task.excerpt"/);
+    assert.match(String(systemRow?.payload.content ?? ""), /source="guild.description"/);
+    assert.match(String(systemRow?.payload.content ?? ""), /source="prompt.excerpt"/);
     assert.match(String(systemRow?.payload.content ?? ""), /Coordinate research and writing/);
     assert.match(String(systemRow?.payload.content ?? ""), /Write notes/);
     assert.match(String(systemRow?.payload.content ?? ""), /a_studio/);
@@ -318,15 +318,15 @@ test("studio sessions, inventory, drafts, and authorization", { timeout: 60_000 
       headers: AUTH,
     });
     assert.equal(inspector.statusCode, 200);
-    const inspect = inspector.json() as { task: { editable: boolean }; memory: { editable: boolean } };
-    assert.equal(inspect.task.editable, true);
+    const inspect = inspector.json() as { prompt: { editable: boolean }; memory: { editable: boolean } };
+    assert.equal(inspect.prompt.editable, true);
     assert.equal(inspect.memory.editable, false);
 
     const posted = await app.inject({
       method: "POST",
       url: `/api/studio/sessions/${session.id}/messages`,
       headers: AUTH,
-      payload: { content: "What should change in the standing task?" },
+      payload: { content: "What should change in the Prompt?" },
     });
     assert.equal(posted.statusCode, 200);
     const numberedContent = await app.inject({
@@ -371,13 +371,13 @@ test("studio sessions, inventory, drafts, and authorization", { timeout: 60_000 
       {
         agent_id: "writer",
         proposed_content: "Write concise notes and stop when the artifact exists.\n",
-        rationale: "The current task has no completion criteria.",
+        rationale: "The current prompt has no completion criteria.",
         evidence_refs: [],
       },
     );
     const draft = createdDraft.draft as Record<string, unknown>;
     assert.equal(draft.status, "draft");
-    assert.equal(createdDraft.widget, "studio_task_draft");
+    assert.equal(createdDraft.widget, "studio_prompt_draft");
     assert.equal(createdDraft.await_operator, true);
     assert.equal(createdDraft.draft_id, draft.id);
     assert.deepEqual(createdDraft.agent, { id: "a_studio", name: "writer" });
@@ -426,7 +426,7 @@ test("studio sessions, inventory, drafts, and authorization", { timeout: 60_000 
 
     const hostConflict = await app.inject({
       method: "PUT",
-      url: "/api/agents/a_studio/notes/task.md",
+      url: "/api/agents/a_studio/notes/prompt.md",
       headers: AUTH,
       payload: { content: "host overwrite\n", expected_version: 1 },
     });
@@ -572,7 +572,7 @@ test("studio reads agent access, script source, and granted connections", { time
   );
   await addAgent(
     { db, notes, artifacts },
-    { agent: { agentId: "a_access", guildId: "guild_access", name: "curator", config: CONFIG, focus: "Curate the database" }, task: "Curate the database", placement: {} },
+    { agent: { agentId: "a_access", guildId: "guild_access", name: "curator", config: CONFIG, focus: "Curate the database" }, prompt: "Curate the database", placement: {} },
     systemActor("org_home", { guildId: "guild_access", agentId: "a_access" }),
     now,
   );
@@ -704,7 +704,7 @@ test("studio reads agent access, script source, and granted connections", { time
 
     const requested = (await studioRequestConnectionAccess.handler(toolDeps, await toolContext(), {
       connection_id: String(connection.id),
-      reason: "Check the roadmap database schema named in the task.",
+      reason: "Check the roadmap database schema named in the prompt.",
     })) as { widget?: string; await_operator?: boolean; granted?: boolean };
     assert.equal(requested.widget, "studio_connection_access");
     assert.equal(requested.await_operator, true);
@@ -876,7 +876,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
   );
   await addAgent(
     { db, notes, artifacts },
-    { agent: { agentId: "a_ev", guildId: "guild_ev", name: "curator", config: CONFIG, focus: "Keep the digest" }, task: "Keep the digest", placement: {} },
+    { agent: { agentId: "a_ev", guildId: "guild_ev", name: "curator", config: CONFIG, focus: "Keep the digest" }, prompt: "Keep the digest", placement: {} },
     systemActor("org_home", { guildId: "guild_ev", agentId: "a_ev" }),
     now,
   );
@@ -915,7 +915,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
       instanceId: primaryInstanceId("a_ev"),
       configSnapshot: runSnapshot(CONFIG),
       systemContent: "system prompt",
-      promptContent: "task prompt",
+      promptContent: "prompt",
       projected: [
         [
           { role: "user", content: "Schedule wake-up: {}" },
@@ -955,7 +955,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
       instanceId: primaryInstanceId("a_ev"),
       configSnapshot: runSnapshot(CONFIG),
       systemContent: "system prompt",
-      promptContent: "task prompt",
+      promptContent: "prompt",
       userContent: "hello",
       systemPromptHash: "s",
       agentPromptHash: "t",
@@ -984,15 +984,15 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
     const inspector = await app.inject({ method: "GET", url: `/api/studio/sessions/${session.id}/agents/a_ev`, headers: AUTH });
     assert.equal(inspector.statusCode, 200, inspector.body);
     const inspect = inspector.json() as {
-      effective_prompt: { content: string; task_content: string; sections: { task_hash: string }; latest_run: { id: string; task_match: boolean } | null };
-      task: { effective_hash: string };
+      effective_prompt: { content: string; prompt_content: string; sections: { prompt_hash: string }; latest_run: { id: string; prompt_match: boolean } | null };
+      prompt: { effective_hash: string };
     };
-    assert.match(inspect.effective_prompt.task_content, /Always cite the source/);
-    assert.match(inspect.effective_prompt.content, /<task>[\s\S]*Always cite the source[\s\S]*<\/task>/);
+    assert.match(inspect.effective_prompt.prompt_content, /Always cite the source/);
+    assert.match(inspect.effective_prompt.content, /<agent_prompt>[\s\S]*Always cite the source[\s\S]*<\/agent_prompt>/);
     assert.match(inspect.effective_prompt.content, /<memory>[\s\S]*digest lives in notes[\s\S]*<\/memory>/);
-    assert.equal(inspect.effective_prompt.sections.task_hash, inspect.task.effective_hash);
+    assert.equal(inspect.effective_prompt.sections.prompt_hash, inspect.prompt.effective_hash);
     assert.ok(inspect.effective_prompt.latest_run);
-    assert.equal(inspect.effective_prompt.latest_run?.task_match, false);
+    assert.equal(inspect.effective_prompt.latest_run?.prompt_match, false);
 
     // Runs filtered by routine, and routine counts.
     const wakes = await app.inject({
@@ -1127,7 +1127,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
     );
     await addAgent(
       { db, notes, artifacts },
-      { agent: { agentId: "a_far", guildId: "guild_far", name: "stranger", config: CONFIG }, task: "", placement: {} },
+      { agent: { agentId: "a_far", guildId: "guild_far", name: "stranger", config: CONFIG }, prompt: "", placement: {} },
       systemActor("org_home", { guildId: "guild_far", agentId: "a_far" }),
       now,
     );
@@ -1138,7 +1138,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
         instanceId: primaryInstanceId("a_far"),
         configSnapshot: runSnapshot(CONFIG),
         systemContent: "system",
-        promptContent: "task",
+        promptContent: "prompt",
         userContent: "hi",
         systemPromptHash: "s",
         agentPromptHash: "t",
@@ -1244,7 +1244,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
     assert.deepEqual(paused.routines, []);
     await assert.rejects(studioGetRun.handler(toolDeps, toolCtx(), { run_id: 5 }), /^StudioUnprocessableError: \/run_id: must be string$/);
     await assert.rejects(studioListRoutines.handler(toolDeps, toolCtx(), { limit: "5" }), /\/limit: must be integer/);
-    await assert.rejects(studioGetAgentContext.handler(toolDeps, toolCtx(), { sections: ["task"] }), /agent_id is required/);
+    await assert.rejects(studioGetAgentContext.handler(toolDeps, toolCtx(), { sections: ["prompt"] }), /agent_id is required/);
     await postUserGroupMessage(
       db,
       { guildId: "guild_ev", content: "Ship the digest on Monday.", taggedNames: [], taggedAgentIds: [], taggedUserIds: [], authorName: "operator", authorUserId: "user_operator" },
@@ -1324,7 +1324,7 @@ test("studio proposes memory, note, and guild edits that the operator applies or
   );
   await addAgent(
     { db, notes, artifacts },
-    { agent: { agentId: "a_ed", guildId: "guild_ed", name: "curator", config: CONFIG, focus: "Keep the digest" }, task: "Keep the digest", placement: {} },
+    { agent: { agentId: "a_ed", guildId: "guild_ed", name: "curator", config: CONFIG, focus: "Keep the digest" }, prompt: "Keep the digest", placement: {} },
     systemActor("org_home", { guildId: "guild_ed", agentId: "a_ed" }),
     now,
   );
@@ -1438,7 +1438,7 @@ test("studio proposes memory, note, and guild edits that the operator applies or
     const liveGuild = await getGuild(db, "guild_ed");
     assert.equal(liveGuild?.description, "Coordinate the digest.");
     assert.equal(liveGuild?.about, "Old about");
-    assert.equal((await getStudioSession(db, session.id))?.source_guild_snapshot.objective, "Coordinate the digest.");
+    assert.equal((await getStudioSession(db, session.id))?.source_guild_snapshot.description, "Coordinate the digest.");
     const [guildChange] = await listConfigChanges(db, "org_home", { kind: "guild_text", id: "guild_ed" });
     assert.equal(guildChange?.summary, "Changed the description");
     assert.deepEqual(guildChange?.actor, { type: "user", id: "user_operator", name: "operator" });
@@ -1481,7 +1481,7 @@ test("studio proposes memory, note, and guild edits that the operator applies or
     // Memory: an agent without a Memory row is edited from an empty Memory at version 0.
     await addAgent(
       { db, notes, artifacts },
-      { agent: { agentId: "a_blank", guildId: "guild_ed", name: "blank", config: CONFIG, focus: "Start fresh" }, task: "Start fresh", placement: {} },
+      { agent: { agentId: "a_blank", guildId: "guild_ed", name: "blank", config: CONFIG, focus: "Start fresh" }, prompt: "Start fresh", placement: {} },
       systemActor("org_home", { guildId: "guild_ed", agentId: "a_blank" }),
       now,
     );
@@ -1594,7 +1594,7 @@ test("studio proposes tables to create, change, and delete that the operator app
   ] as const) {
     await addAgent(
       { db, notes, artifacts },
-      { agent: { agentId, guildId, name, config: CONFIG, focus: "Keep the tables" }, task: "Keep the tables", placement: {} },
+      { agent: { agentId, guildId, name, config: CONFIG, focus: "Keep the tables" }, prompt: "Keep the tables", placement: {} },
       systemActor("org_home", { guildId, agentId }),
       now,
     );
@@ -1731,7 +1731,7 @@ test("studio proposes tables to create, change, and delete that the operator app
       purpose: "One lead per company the scout finds.",
       columns: [column("email", "text", { required: true, unique: true }), column("status", "text", { values: ["new", "won"] })],
       access: { agents: [{ agent_id: "writer", mode: "read" }] },
-      reason: "Leads are copied between Tasks as prose.",
+      reason: "Leads are copied between Prompts as prose.",
     };
     await assert.rejects(studioEditCollection.handler(toolDeps, await ctx(), { ...createArgs, name: "shared" }), /already exists/);
     await assert.rejects(
@@ -1953,13 +1953,13 @@ test("studio proposes notes to create and delete and narrows an agent's access",
     startingAccess: [{ type: "guild", id: "guild_nw", mode: "write" }],
   });
   const rolesPath = noteDisplayPath("org_home", roles.key);
-  for (const [agentId, name, task] of [
+  for (const [agentId, name, prompt] of [
     ["a_sc", "scout", `Find candidates.\n\n![[${rolesPath}]]\n`],
     ["a_ar", "archivist", "File candidates."],
   ] as const) {
     await addAgent(
       { db, notes, artifacts },
-      { agent: { agentId, guildId: "guild_nw", name, config: CONFIG, focus: `The ${name}` }, task: task, placement: {} },
+      { agent: { agentId, guildId: "guild_nw", name, config: CONFIG, focus: `The ${name}` }, prompt: prompt, placement: {} },
       systemActor("org_home", { guildId: "guild_nw", agentId }),
       now,
     );
@@ -2096,7 +2096,7 @@ test("studio proposes notes to create and delete and narrows an agent's access",
     assert.deepEqual(playbookRows.rows.map((row) => row.subject), ["agent a_sc write"]);
     await assert.rejects(studioEditNote.handler(toolDeps, await ctx(), createArgs), /already exists/);
 
-    // Delete: refused while a Task embeds the note, applied once none does.
+    // Delete: refused while a Prompt embeds the note, applied once none does.
     await assert.rejects(studioEditNote.handler(toolDeps, await ctx(), { action: "delete", display_path: rolesPath, base_version: 0, reason: "r" }), /stale/);
     const deleteArgs = { action: "delete", display_path: rolesPath, base_version: roles.version, reason: "Each role now has its own note." };
     const deleteWidget = (await studioEditNote.handler(toolDeps, await ctx(), deleteArgs)) as { edit: { action: string; effects: string[] } };
@@ -2247,7 +2247,7 @@ test("studio proposes routines to create, change, and delete that the operator a
   await insertGuild(db, { guildId: "guild_rt", name: "routine-guild", orgId: "org_home" }, now);
   await addAgent(
     { db, notes, artifacts },
-    { agent: { agentId: "a_wt", guildId: "guild_rt", name: "watcher", config: CONFIG, focus: "The watcher" }, task: "Watch the feed.", placement: {} },
+    { agent: { agentId: "a_wt", guildId: "guild_rt", name: "watcher", config: CONFIG, focus: "The watcher" }, prompt: "Watch the feed.", placement: {} },
     systemActor("org_home", { guildId: "guild_rt", agentId: "a_wt" }),
     now,
   );
@@ -2462,7 +2462,7 @@ test("studio proposes routines to create, change, and delete that the operator a
         instanceId: primaryInstanceId("a_wt"),
         configSnapshot: runSnapshot(),
         systemContent: "system prompt",
-        promptContent: "task prompt",
+        promptContent: "prompt",
         userContent: null,
         systemPromptHash: "s",
         agentPromptHash: "t",
@@ -2560,7 +2560,7 @@ test("studio records provider-reported input tokens per turn, sums them across t
     );
     await addAgent(
       { db, notes, artifacts },
-      { agent: { agentId: "a_hist", guildId: "guild_hist", name: "writer", config: CONFIG, focus: "Write notes" }, task: "Write notes", placement: {} },
+      { agent: { agentId: "a_hist", guildId: "guild_hist", name: "writer", config: CONFIG, focus: "Write notes" }, prompt: "Write notes", placement: {} },
       systemActor("org_home", { guildId: "guild_hist", agentId: "a_hist" }),
       now,
     );
@@ -2627,7 +2627,7 @@ test("studio records provider-reported input tokens per turn, sums them across t
       method: "POST",
       url: `/api/studio/sessions/${session.id}/messages`,
       headers: AUTH,
-      payload: { content: "What still belongs in the standing task?" },
+      payload: { content: "What still belongs in the Prompt?" },
     });
     assert.equal(posted.statusCode, 200, posted.body);
     await studio.runner.wait(session.id);
@@ -2651,7 +2651,7 @@ test("studio records provider-reported input tokens per turn, sums them across t
       method: "POST",
       url: `/api/studio/sessions/${session.id}/messages`,
       headers: AUTH,
-      payload: { content: "What still belongs in the standing task?" },
+      payload: { content: "What still belongs in the Prompt?" },
     });
     assert.equal(postedAgain.statusCode, 200, postedAgain.body);
     await studio.runner.wait(session.id);
@@ -2722,7 +2722,7 @@ test("a post the admission refuses answers 409 and records nothing; a turn that 
     await insertGuild(db, { guildId: "guild_admit", name: "admission-guild", orgId: "org_home", about: "Admission" }, now);
     await addAgent(
       { db, notes, artifacts },
-      { agent: { agentId: "a_admit", guildId: "guild_admit", name: "writer", config: CONFIG, focus: "Write notes" }, task: "Write notes", placement: {} },
+      { agent: { agentId: "a_admit", guildId: "guild_admit", name: "writer", config: CONFIG, focus: "Write notes" }, prompt: "Write notes", placement: {} },
       systemActor("org_home", { guildId: "guild_admit", agentId: "a_admit" }),
       now,
     );
@@ -2739,7 +2739,7 @@ test("a post the admission refuses answers 409 and records nothing; a turn that 
         method: "POST",
         url: `/api/studio/sessions/${session.id}/messages`,
         headers: AUTH,
-        payload: { content: "What should change in the standing task?" },
+        payload: { content: "What should change in the Prompt?" },
       });
     const recorded = async () => {
       const row = await getStudioSession(db, session.id);

@@ -30,11 +30,11 @@ export type RecipeMeta = {
   source: { kind: "guild" | "builder" | "file"; guild_id?: string; session_id?: string };
 };
 
-/** The guild a recipe creates: its suggested slug, about text, objective, and group message cap (db/schema/recipe-document.ts). */
+/** The guild a recipe creates: its suggested slug, about text, description, and group message cap (db/schema/recipe-document.ts). */
 export type RecipeGuild = {
   name_suggestion: string;
   about: string;
-  objective: string;
+  description: string;
   group_agent_message_limit: number;
 };
 
@@ -67,7 +67,7 @@ export type RecipeRole = {
   avatar_color: string;
   /** The author's agent config keys; validation reports the ones the box does not take. */
   config: JsonObject;
-  task: { body: string; embeds: string[]; author: FieldAuthor };
+  prompt: { body: string; embeds: string[]; author: FieldAuthor };
   scripts: RecipeScript[];
   schedules: RecipeSchedule[];
   native_tools: Record<string, boolean>;
@@ -251,7 +251,7 @@ export type RecipeFieldReview = { path: string; action: "confirm" | "edit"; valu
 /** How serious a validation finding is (recipes/validate.ts). */
 export type FindingSeverity = "error" | "warning" | "info";
 
-/** One validation finding, anchored to a dotted recipe path such as `roles.writer.task` (recipes/validate.ts). */
+/** One validation finding, anchored to a dotted recipe path such as `roles.writer.prompt` (recipes/validate.ts). */
 export type RecipeFinding = {
   code: string;
   severity: FindingSeverity;
@@ -324,7 +324,7 @@ export type CreatedAgent = {
   focus: string;
   model: string;
   browser: boolean;
-  task: string;
+  prompt: string;
   native_tools: string[];
 };
 
@@ -340,7 +340,7 @@ export type CreatedRoutine = {
 
 /** Everything apply creates, as the preview lists it (db/schema/apply-preview.ts). */
 export type ApplyCreates = {
-  guild: { name: string; about: string; objective: string };
+  guild: { name: string; about: string; description: string };
   agents: CreatedAgent[];
   collections: CollectionPlan[];
   notes: Array<{ key: string; org: AccessMode | null; guild: AccessMode | null; writers: string[] }>;

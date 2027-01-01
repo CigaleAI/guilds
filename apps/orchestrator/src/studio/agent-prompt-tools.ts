@@ -1,4 +1,4 @@
-// The Studio tools for a source-guild agent's standing task: its prior versions and a task draft.
+// The Studio tools for a source-guild agent's Prompt: its prior versions and a draft of it.
 
 import { Type, type Static } from "typebox";
 import { hashArtifactContent } from "../artifacts/store.js";
@@ -13,8 +13,8 @@ import { wrapEvidence } from "./system.js";
 import type { StudioTool } from "./tools.js";
 
 export const studioListPromptRevisions: StudioTool = studioTool({
-  name: "studio_list_task_revisions",
-  description: "Inspect prior operator task versions.",
+  name: "studio_list_prompt_revisions",
+  description: "Inspect prior operator Prompt versions.",
   parameters: AgentHistoryArguments,
   async run(deps, call, input: AgentHistoryArguments) {
     const agent = await resolveHandle(deps, call, input.agent_id);
@@ -29,7 +29,7 @@ export const studioListPromptRevisions: StudioTool = studioTool({
         replaced_by_name: row.replaced_by_name,
         content_hash: hashArtifactContent(row.content),
         content: wrapEvidence({
-          source: "task_revision",
+          source: "prompt_revision",
           coordinates: { agent_id: agent.id, version: row.version },
           body: capBytes(row.content, STUDIO_TOOL_RESULT_MAX_BYTES)[0],
         }),
@@ -43,7 +43,7 @@ const CreatePromptDraftArguments = Type.Object({
   agent_id: Type.String({ description: "Source-guild agent id or name from the roster. Required." }),
   proposed_content: Type.String({
     description:
-      "Complete standing task in the Task shape: an opening line, then Inputs, Work, Outputs, and Files as headings with bullets. Shared files that must enter every run use ![[display-path]] from studio_find_artifacts / studio_get_artifact. A bare filename does not inline.",
+      "Complete Prompt in the Prompt shape: an opening line, then Inputs, Work, Outputs, and Files as headings with bullets. Shared files that must enter every run use ![[display-path]] from studio_find_artifacts / studio_get_artifact. A bare filename does not inline.",
   }),
   rationale: Type.String(),
   evidence_refs: Type.Optional(
@@ -59,9 +59,9 @@ const CreatePromptDraftArguments = Type.Object({
 export type CreatePromptDraftArguments = Static<typeof CreatePromptDraftArguments>;
 
 export const studioCreatePromptDraft: StudioTool = studioTool({
-  name: "studio_create_task_draft",
+  name: "studio_create_prompt_draft",
   description:
-    "Create or replace a standing task draft for a source-guild agent, named by agent_id; the operator's inspector selection plays no part. Drafts for several agents may be created in one turn. Supply complete proposed content.",
+    "Create or replace a Prompt draft for a source-guild agent, named by agent_id; the operator's inspector selection plays no part. Drafts for several agents may be created in one turn. Supply complete proposed content.",
   parameters: CreatePromptDraftArguments,
   async run(deps, call, input: CreatePromptDraftArguments) {
     return deps.drafts.createFromTool(deps.db, call, input);

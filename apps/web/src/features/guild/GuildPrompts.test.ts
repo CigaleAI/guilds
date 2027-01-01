@@ -69,12 +69,12 @@ const roster = [
   agent("a6", "sixth"),
 ];
 
-const tasks: Record<string, string> = {
+const prompts: Record<string, string> = {
   a1: "Find leads.\nKeep them short. ![[org/o1/plan.md]]",
   a2: "Write the digest",
   a3: "  ",
-  a5: "Fifth task",
-  a6: "Sixth task",
+  a5: "Fifth prompt",
+  a6: "Sixth prompt",
 };
 
 function routine(id: string, agentId: string, description: string, instruction: string) {
@@ -122,7 +122,7 @@ type PromptsTab = {
   settle: () => Promise<void>;
 };
 
-/** Mounts the prompt map of guild g1 over `roster`, with every Task read held until answered. */
+/** Mounts the prompt map of guild g1 over `roster`, with every Prompt read held until answered. */
 async function withPromptsTab(
   cache: { staleTime: number; cachedPrompts: boolean },
   check: (tab: PromptsTab) => Promise<void>,
@@ -141,7 +141,7 @@ async function withPromptsTab(
     if (String(input).endsWith("/embed-status")) return Response.json({ agents: [] });
     if (String(input).endsWith("/org/notes/plan.md"))
       return Response.json({ ...linked, path: linked.key });
-    const id = /\/api\/agents\/([^/]+)\/notes\/task\.md$/.exec(String(input))?.[1];
+    const id = /\/api\/agents\/([^/]+)\/notes\/prompt\.md$/.exec(String(input))?.[1];
     if (String(input).endsWith("/schedules")) {
       return new Response(JSON.stringify(routines), {
         headers: { "content-type": "application/json" },
@@ -163,10 +163,10 @@ async function withPromptsTab(
     await new Promise<void>((resolve) => pending.push(resolve));
     inFlight -= 1;
     answered += 1;
-    const content = tasks[id];
+    const content = prompts[id];
     return content === undefined
       ? new Response(JSON.stringify({ detail: "read failed" }), { status: 500 })
-      : new Response(JSON.stringify({ path: "task.md", content }), {
+      : new Response(JSON.stringify({ path: "prompt.md", content }), {
           headers: { "content-type": "application/json" },
         });
   };
@@ -234,7 +234,7 @@ async function withPromptsTab(
     if (cache.cachedPrompts) {
       for (const member of roster) {
         client.setQueryData(noteKeys.agentPrompt(member.id), {
-          path: "task.md",
+          path: "prompt.md",
           content: `cached ${member.name}`,
         });
       }
@@ -313,25 +313,25 @@ async function withPromptsTab(
 }
 
 function promptLabels(container: Element) {
-  return [...container.querySelectorAll('button[aria-label$=" Task"]')].map(
+  return [...container.querySelectorAll('button[aria-label$=" Prompt"]')].map(
     (node) => node.lastElementChild?.textContent,
   );
 }
 
-test("the map shows Tasks in roster order, isolates failed reads and shares link targets across prompts", async () => {
+test("the map shows Prompts in roster order, isolates failed reads and shares link targets across prompts", async () => {
   await withPromptsTab({ staleTime: Infinity, cachedPrompts: false }, async (tab) => {
     const { container, readsInFlight, mostReadsInFlight, readsAnswered, answerReads } = tab;
-    assert.equal(readsInFlight(), 4, "the first four Tasks are read together");
+    assert.equal(readsInFlight(), 4, "the first four Prompts are read together");
     while (readsAnswered() < roster.length) await answerReads();
     assert.equal(mostReadsInFlight(), 4, "never more than four reads at once");
 
     assert.deepEqual(promptLabels(container), [
       "Find leads.",
       "Write the digest",
-      "Empty task",
-      "Couldn't load this Task",
-      "Fifth task",
-      "Sixth task",
+      "Empty prompt",
+      "Couldn't load this Prompt",
+      "Fifth prompt",
+      "Sixth prompt",
     ]);
     assert.deepEqual(
       [...container.querySelectorAll('[role="img"]')].map((el) => el.getAttribute("aria-label")),
@@ -372,13 +372,13 @@ test("manual triggers work from the map during a guild hold, with individually p
   );
 });
 
-test("Tasks and shared notes reopen in Preview after switching to Edit", async () => {
+test("Prompts and shared notes reopen in Preview after switching to Edit", async () => {
   await withPromptsTab(
     { staleTime: Infinity, cachedPrompts: true },
     async ({ container, settle }) => {
       const { act } = await import("react");
       for (const selector of [
-        'button[aria-label$=" Task"]',
+        'button[aria-label$=" Prompt"]',
         'button[aria-label="Edit note plan.md"]',
       ]) {
         const icon = container.querySelector<HTMLButtonElement>(selector)!;
@@ -460,15 +460,15 @@ test("a routine opens in Preview, can run its saved instruction and offers the a
   });
 });
 
-test("the prompt map refreshes stale cached Tasks, on return and on focus, at most four at once", async () => {
+test("the prompt map refreshes stale cached Prompts, on return and on focus, at most four at once", async () => {
   await withPromptsTab({ staleTime: 0, cachedPrompts: true }, async (tab) => {
     const { container, readsInFlight, mostReadsInFlight, readsAnswered, answerReads, settle } = tab;
     const shownPrompts = () => promptLabels(container);
-    assert.equal(readsInFlight(), 4, "four of the six stale Tasks refresh first");
+    assert.equal(readsInFlight(), 4, "four of the six stale Prompts refresh first");
     assert.deepEqual(
       shownPrompts(),
       roster.map((member) => `cached ${member.name}`),
-      "cached Tasks stay shown while they refresh",
+      "cached Prompts stay shown while they refresh",
     );
     while (readsAnswered() < roster.length) await answerReads();
     assert.equal(mostReadsInFlight(), 4, "never more than four refreshes at once");
@@ -481,7 +481,7 @@ test("the prompt map refreshes stale cached Tasks, on return and on focus, at mo
       focusManager.setFocused(true);
     });
     await settle();
-    assert.equal(readsInFlight(), 4, "a focus refresh also reads four Tasks first");
+    assert.equal(readsInFlight(), 4, "a focus refresh also reads four Prompts first");
     while (readsAnswered() < 2 * roster.length) await answerReads();
     assert.equal(mostReadsInFlight(), 4, "never more than four focus refreshes at once");
   });
@@ -504,10 +504,10 @@ test("the map traces cyclic note links once, keeps missing targets and recognise
   };
   const map = promptMap({
     agents: [roster[0]!],
-    tasks: [
+    prompts: [
       {
         data: {
-          path: "task.md",
+          path: "prompt.md",
           content:
             "[[org/o1/plan.md]] ![[org/o1/plan.md]] ![[org/o1/gone.md]] [[org/o1/files/archive.zip]]",
         },

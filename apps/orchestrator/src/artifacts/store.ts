@@ -20,7 +20,7 @@ import {
 /** What notes, Memory, collections, records, and access lists are read and written through. */
 export type ArtifactStore = {
   db: Queryable;
-  /** The folder a new agent's task template is read from; empty for none. */
+  /** The folder a new agent's Prompt template is read from; empty for none. */
   templatesRoot: string;
 };
 
@@ -151,7 +151,7 @@ export async function assertLiveCount(store: ArtifactStore, orgId: string): Prom
 }
 
 /**
- * Whether the actor reaches what one agent holds outside any access list: its Task, Memory,
+ * Whether the actor reaches what one agent holds outside any access list: its Prompt, Memory,
  * scripts, and Memory revisions. The operator reaches every agent's but a hidden guild's; an agent
  * reaches its own.
  */

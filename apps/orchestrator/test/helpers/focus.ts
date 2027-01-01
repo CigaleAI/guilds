@@ -38,7 +38,7 @@ export type FocusTables = {
 export type FileChangeRecord = {
   id: string;
   artifact_id: string | null;
-  task_agent_id: string | null;
+  prompt_agent_id: string | null;
   display_path: string;
   operation: "create" | "update" | "delete";
   version: number;
@@ -68,11 +68,11 @@ export function focusDatabase(tables: FocusTables): Queryable {
       ([guildId]) => tables.agents.filter((row) => row.guild_id === guildId),
     ],
     [
-      /task AS content_text/,
+      /prompt AS content_text/,
       ([orgId, id]) =>
         tables.agents
           .filter((row) => row.org_id === orgId && row.id === id)
-          .map((row) => ({ agent_id: row.id, content_text: row.task, version: row.task_version })),
+          .map((row) => ({ agent_id: row.id, content_text: row.prompt, version: row.prompt_version })),
     ],
     [
       /FROM schedules WHERE id = \$1 AND agent_id = \$2/,
@@ -111,8 +111,8 @@ export function focusTables(overrides: Partial<FocusTables> = {}): FocusTables {
         guild_id: "guild_1",
         org_id: "org_1",
         name: "curator",
-        task: "Keep the digest.",
-        task_version: 3,
+        prompt: "Keep the digest.",
+        prompt_version: 3,
       }),
       agentRow({ id: "a_far", guild_id: "guild_far", org_id: "org_1", name: "stranger" }),
     ],

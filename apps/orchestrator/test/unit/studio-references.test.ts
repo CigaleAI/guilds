@@ -27,30 +27,30 @@ function note(name: string, text: string | null, inState = true): ReferenceFile 
   };
 }
 
-function task(agentId: string, text: string): ReferencePrompt {
+function prompt(agentId: string, text: string): ReferencePrompt {
   return {
     agent_id: agentId,
     label: agentId,
-    display_path: `org/o/agents/${agentId}/task.md`,
+    display_path: `org/o/agents/${agentId}/prompt.md`,
     text,
   };
 }
 
-/** The input as loading builds it: each agent walks its Task reading only what it can reach. */
+/** The input as loading builds it: each agent walks its Prompt reading only what it can reach. */
 async function input(
-  tasks: ReferencePrompt[],
+  prompts: ReferencePrompt[],
   files: ReferenceFile[],
   unresolved: ReferenceInput["unresolved"] = [],
   blocked: Record<string, string[]> = {},
 ): Promise<ReferenceInput> {
   const texts = noteTexts(files);
   const runs = new Map<string, PromptEmbedRun>();
-  for (const item of tasks) {
+  for (const item of prompts) {
     const cannotRead = new Set(blocked[item.agent_id] ?? []);
     const read = async (href: string) => (cannotRead.has(href) ? null : (texts.get(href) ?? null));
     runs.set(item.agent_id, { steps: await walkPromptEmbeds(item.text, read, EMBED_DEPTH + 1), unreachable: cannotRead });
   }
-  return { guild_id: "g", tasks, files, unresolved, runs, depth: EMBED_DEPTH, budget: EMBED_BUDGET };
+  return { guild_id: "g", prompts, files, unresolved, runs, depth: EMBED_DEPTH, budget: EMBED_BUDGET };
 }
 
 const leads: ReferenceFile = {
@@ -66,8 +66,8 @@ async function sample() {
   return buildReferences(
     await input(
       [
-        task("a", `![[${path("one")}]] ![[${LEADS}]] ![[org/o/gone.md]] See ${path("named")}.`),
-        task("b", `![[${path("one")}]]`),
+        prompt("a", `![[${path("one")}]] ![[${LEADS}]] ![[org/o/gone.md]] See ${path("named")}.`),
+        prompt("b", `![[${path("one")}]]`),
       ],
       [
         note("one", `![[${path("two")}]]`),
@@ -91,13 +91,13 @@ test("buildReferences gives each file the hop each agent's run meets it at", asy
   assert.deepEqual(hops[path("two")], { a: 2, b: 2 });
   assert.deepEqual(hops[path("three")], { a: 3, b: 3 });
   assert.deepEqual(hops[LEADS], { a: 1 });
-  assert.deepEqual(hops["org/o/agents/a/task.md"], { a: 0 });
+  assert.deepEqual(hops["org/o/agents/a/prompt.md"], { a: 0 });
 });
 
 test("buildReferences sets the depth past the walked levels and leaves unreached files without one", async () => {
   const references = await sample();
   const depth = Object.fromEntries(references.nodes.map((node) => [node.id, node.depth]));
-  assert.equal(depth["org/o/agents/a/task.md"], 0);
+  assert.equal(depth["org/o/agents/a/prompt.md"], 0);
   assert.equal(depth[path("one")], 1);
   assert.equal(depth[path("three")], 3);
   assert.equal(depth[path("four")], 4);
@@ -110,7 +110,7 @@ test("buildReferences marks each embed inlined, too deep, unreached, or broken, 
   const references = await sample();
   const status = (from: string, to: string) =>
     references.edges.find((edge) => edge.from === from && edge.to === to)?.status;
-  const promptA = "org/o/agents/a/task.md";
+  const promptA = "org/o/agents/a/prompt.md";
   assert.equal(status(promptA, path("one")), "inlined");
   assert.equal(status(promptA, LEADS), "inlined");
   assert.equal(status(promptA, "org/o/gone.md"), "broken");
@@ -129,16 +129,16 @@ test("buildReferences keeps why a link does not resolve on its node", async () =
   assert.deepEqual(gone?.hops, { a: 1 });
 });
 
-test("buildReferences counts the note text each Task inlines against the budget", async () => {
+test("buildReferences counts the note text each Prompt inlines against the budget", async () => {
   const big = "x".repeat(EMBED_BUDGET);
   const references = buildReferences(
     await input(
-      [task("a", `![[${path("one")}]] ![[${path("big")}]]`), task("b", `![[${path("one")}]]`)],
+      [prompt("a", `![[${path("one")}]] ![[${path("big")}]]`), prompt("b", `![[${path("one")}]]`)],
       [note("one", `12345![[${path("two")}]]`), note("two", "abc"), note("big", big)],
     ),
   );
   const inlined = (agentId: string) =>
-    references.nodes.find((node) => node.id === `org/o/agents/${agentId}/task.md`)?.inlined_bytes;
+    references.nodes.find((node) => node.id === `org/o/agents/${agentId}/prompt.md`)?.inlined_bytes;
   const one = Buffer.byteLength(`12345![[${path("two")}]]`, "utf8");
   assert.equal(inlined("b"), one + 3);
   assert.equal(inlined("a"), one + 3 + EMBED_BUDGET);
@@ -149,7 +149,7 @@ test("buildReferences counts the note text each Task inlines against the budget"
 test("buildReferences marks an embed broken for the run whose agent cannot read the target", async () => {
   const references = buildReferences(
     await input(
-      [task("a", `![[${path("one")}]] ![[${path("shut")}]]`), task("b", `![[${path("one")}]]`)],
+      [prompt("a", `![[${path("one")}]] ![[${path("shut")}]]`), prompt("b", `![[${path("one")}]]`)],
       [note("one", `![[${path("two")}]]`), note("two", "two"), note("shut", "secret text")],
       [],
       { a: [path("shut")], b: [path("two")] },
@@ -158,26 +158,26 @@ test("buildReferences marks an embed broken for the run whose agent cannot read 
   const status = (from: string, to: string) =>
     references.edges.find((edge) => edge.from === from && edge.to === to)?.status;
   const node = (id: string) => references.nodes.find((item) => item.id === id);
-  assert.equal(status("org/o/agents/a/task.md", path("shut")), "broken");
-  assert.equal(status("org/o/agents/a/task.md", path("one")), "inlined");
+  assert.equal(status("org/o/agents/a/prompt.md", path("shut")), "broken");
+  assert.equal(status("org/o/agents/a/prompt.md", path("one")), "inlined");
   assert.equal(status(path("one"), path("two")), "broken");
   assert.deepEqual(node(path("shut"))?.unreachable_for, ["a"]);
   assert.deepEqual(node(path("two"))?.unreachable_for, ["b"]);
   assert.deepEqual(node(path("one"))?.unreachable_for, []);
   assert.equal(
-    node("org/o/agents/a/task.md")?.inlined_bytes,
+    node("org/o/agents/a/prompt.md")?.inlined_bytes,
     byteLength(`![[${path("two")}]]`) + 3,
   );
-  assert.equal(node("org/o/agents/b/task.md")?.inlined_bytes, byteLength(`![[${path("two")}]]`));
+  assert.equal(node("org/o/agents/b/prompt.md")?.inlined_bytes, byteLength(`![[${path("two")}]]`));
 });
 
 test("buildReferences draws no edges out of a note it did not read", async () => {
   const references = buildReferences(
-    await input([task("a", `![[${path("far")}]]`)], [note("far", null, false)]),
+    await input([prompt("a", `![[${path("far")}]]`)], [note("far", null, false)]),
   );
   assert.deepEqual(
     references.edges.map((edge) => edge.from),
-    ["org/o/agents/a/task.md"],
+    ["org/o/agents/a/prompt.md"],
   );
   assert.equal(references.nodes.find((node) => node.id === path("far"))?.in_state, false);
 });
@@ -185,13 +185,13 @@ test("buildReferences draws no edges out of a note it did not read", async () =>
 test("buildReferences draws no name edge beside an embed of the same file or to the file itself", async () => {
   const references = buildReferences(
     await input(
-      [task("a", `![[${path("one")}]] as ${path("one")} says`)],
+      [prompt("a", `![[${path("one")}]] as ${path("one")} says`)],
       [note("one", `This is ${path("one")}.`)],
     ),
   );
   assert.deepEqual(
     references.edges.map((edge) => [edge.from, edge.to, edge.kind]),
-    [["org/o/agents/a/task.md", path("one"), "embed"]],
+    [["org/o/agents/a/prompt.md", path("one"), "embed"]],
   );
 });
 

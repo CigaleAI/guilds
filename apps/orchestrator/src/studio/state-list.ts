@@ -199,11 +199,11 @@ function itemAt(items: StateItem[], test: (item: StateItem) => boolean): string 
   return items.find(test)?.display_path ?? null;
 }
 
-/** What one run read by being woken: its Task's embedded notes and tables, and its agent's Memory. */
+/** What one run read by being woken: its Prompt's embedded notes and tables, and its agent's Memory. */
 function runReads(run: WindowRunRow, context: StateContext): StateEvent[] {
   const embedded = [
-    ...(run.task_source?.embeds ?? []).map((embed) => embed.display_path),
-    ...(run.task_source?.collections ?? []),
+    ...(run.prompt_source?.embeds ?? []).map((embed) => embed.display_path),
+    ...(run.prompt_source?.collections ?? []),
   ].filter((path) => context.items.some((item) => item.display_path === path));
   const memory = itemAt(context.items, (item) => item.kind === "memory" && item.agent_id === run.agent_id);
   const source: ReadSource = { run_id: run.run_id, agent_id: run.agent_id, created_at: run.created_at, call_id: null };

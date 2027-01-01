@@ -582,11 +582,11 @@ test(
       assert.equal((await remove(brief)).statusCode, 204);
       assert.equal((await get(brief)).statusCode, 404);
 
-      const stale = await put(`${agent}/notes/task.md`, { content: "day one\n", expected_version: "first" });
+      const stale = await put(`${agent}/notes/prompt.md`, { content: "day one\n", expected_version: "first" });
       assert.equal(stale.statusCode, 422, "an expected version is a number");
       assert.deepEqual(stale.json().detail[0].loc, ["body", "expected_version"]);
       assert.equal((await put(`${agent}/notes/memory.md`, { content: "day one\n" })).statusCode, 200);
-      assert.equal((await get(`${agent}/notes/log.md`)).statusCode, 404, "an agent's notes routes serve its Task and Memory alone");
+      assert.equal((await get(`${agent}/notes/log.md`)).statusCode, 404, "an agent's notes routes serve its Prompt and Memory alone");
       assert.equal((await get(`${agent}/memory`)).statusCode, 200);
     } finally {
       await app.close();

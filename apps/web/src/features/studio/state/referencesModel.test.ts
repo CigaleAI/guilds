@@ -51,25 +51,25 @@ const embed = (
 });
 
 /**
- * Two Tasks share `rules`, which embeds `style`, which embeds `glossary` (left as text), which
- * embeds `deep`. `b`'s Task names `aside` and embeds a link that does not resolve. `lonely` and
- * `draft` are reached by no Task.
+ * Two Prompts share `rules`, which embeds `style`, which embeds `glossary` (left as text), which
+ * embeds `deep`. `b`'s Prompt names `aside` and embeds a link that does not resolve. `lonely` and
+ * `draft` are reached by no Prompt.
  */
 const data: StudioReferences = {
   guild_id: "g",
   budget: 100,
   depth: 2,
   nodes: [
-    node("task-a", {
-      kind: "task",
+    node("prompt-a", {
+      kind: "prompt",
       label: "Alpha",
       agent_id: "a",
       hops: { a: 0 },
       depth: 0,
       inlined_bytes: 30,
     }),
-    node("task-b", {
-      kind: "task",
+    node("prompt-b", {
+      kind: "prompt",
       label: "Beta",
       agent_id: "b",
       hops: { b: 0 },
@@ -93,11 +93,11 @@ const data: StudioReferences = {
     }),
   ],
   edges: [
-    embed("task-a", "rules"),
-    embed("task-a", "leads"),
-    embed("task-b", "rules"),
-    embed("task-b", "gone", "broken"),
-    { from: "task-b", to: "aside", kind: "name", status: "named" },
+    embed("prompt-a", "rules"),
+    embed("prompt-a", "leads"),
+    embed("prompt-b", "rules"),
+    embed("prompt-b", "gone", "broken"),
+    { from: "prompt-b", to: "aside", kind: "name", status: "named" },
     embed("rules", "style"),
     embed("style", "glossary", "too_deep"),
     embed("glossary", "deep", "too_deep"),
@@ -106,10 +106,10 @@ const data: StudioReferences = {
 
 const ids = (nodes: ReferenceNode[]) => nodes.map((item) => item.id);
 
-test("the map has a column for the Tasks, each inlined level, and the level left as text", () => {
+test("the map has a column for the Prompts, each inlined level, and the level left as text", () => {
   assert.deepEqual(referenceColumnLabels(2), [
-    "Tasks",
-    "Embedded in a Task",
+    "Prompts",
+    "Embedded in a Prompt",
     "One hop further",
     "Too deep",
   ]);
@@ -119,7 +119,7 @@ test("the map has a column for the Tasks, each inlined level, and the level left
 test("without an agent, each node sits at its depth, unreached ones in the band, deeper ones listed", () => {
   const view = referenceMapView(data);
   assert.deepEqual(view.columns.map(ids), [
-    ["task-a", "task-b"],
+    ["prompt-a", "prompt-b"],
     ["gone", "leads", "rules"],
     ["style"],
     ["glossary"],
@@ -130,10 +130,10 @@ test("without an agent, each node sits at its depth, unreached ones in the band,
 
 test("with an agent, the map shows only what its run meets", () => {
   const view = referenceMapView(data, "b");
-  assert.deepEqual(view.columns.map(ids), [["task-b"], ["gone", "rules"], ["style"], ["glossary"]]);
+  assert.deepEqual(view.columns.map(ids), [["prompt-b"], ["gone", "rules"], ["style"], ["glossary"]]);
   assert.deepEqual(ids(view.band), []);
   assert.deepEqual(ids(view.deeper), []);
-  assert.equal(shownIds(view).has("task-a"), false);
+  assert.equal(shownIds(view).has("prompt-a"), false);
 });
 
 test("nodeHop reads the agent's hop, or the depth without one", () => {
@@ -149,10 +149,10 @@ test("a file reaches the prompts of the agents whose runs inline it, not those t
   assert.deepEqual(reachedAgents(data.nodes[0] as ReferenceNode, 2), []);
 });
 
-test("what stands out: broken links, Tasks over budget, shared notes, notes too deep, files nothing points to", () => {
+test("what stands out: broken links, Prompts over budget, shared notes, notes too deep, files nothing points to", () => {
   const standouts = referenceStandouts(data, shownIds(referenceMapView(data)), new Set());
   assert.deepEqual(ids(standouts.broken), ["gone"]);
-  assert.deepEqual(ids(standouts.overBudget), ["task-b"]);
+  assert.deepEqual(ids(standouts.overBudget), ["prompt-b"]);
   assert.deepEqual(ids(standouts.shared), ["rules", "style"]);
   assert.deepEqual(ids(standouts.tooDeep), ["glossary", "deep"]);
   assert.deepEqual(ids(standouts.unpointed), ["lonely", "draft"]);
@@ -166,7 +166,7 @@ test("what stands out keeps to the nodes the map shows", () => {
   assert.deepEqual(ids(standouts.overBudget), []);
 });
 
-test("a Task is over budget only past the budget", () => {
+test("a Prompt is over budget only past the budget", () => {
   assert.equal(isOverBudget(node("t", { inlined_bytes: 100 }), 100), false);
   assert.equal(isOverBudget(node("t", { inlined_bytes: 101 }), 100), true);
   assert.equal(isOverBudget(node("t"), 100), false);
@@ -180,12 +180,12 @@ test("referenceLinks lists what a node embeds or names and what points at it", (
   );
   assert.deepEqual(
     links.in.map((link) => link.id),
-    ["task-a", "task-b"],
+    ["prompt-a", "prompt-b"],
   );
   assert.equal(links.in[0]?.node?.label, "Alpha");
 });
 
-test("promptPulls lists everything a Task's runs meet, nearest first, marking what stays text", () => {
+test("promptPulls lists everything a Prompt's runs meet, nearest first, marking what stays text", () => {
   const pulls = promptPulls(data, data.nodes[1] as ReferenceNode);
   assert.deepEqual(
     pulls.map((pull) => [pull.node.id, pull.hop, pull.inlined]),
@@ -202,12 +202,12 @@ test("selecting a node lights what it pulls in, what pulls it in, and what it na
   assert.deepEqual([...litIds(data, "style")].sort(), [
     "deep",
     "glossary",
+    "prompt-a",
+    "prompt-b",
     "rules",
     "style",
-    "task-a",
-    "task-b",
   ]);
-  assert.deepEqual([...litIds(data, "aside")].sort(), ["aside", "task-b"]);
+  assert.deepEqual([...litIds(data, "aside")].sort(), ["aside", "prompt-b"]);
 });
 
 test("selection follows an embed loop without walking forever", () => {
@@ -220,8 +220,8 @@ test("layoutReferences places columns across the width and the band below them",
   const layout = layoutReferences(view, data, 1000);
   const at = (id: string) => layout.nodes.find((item) => item.node.id === id);
   assert.equal(layout.columnX.length, 4);
-  assert.equal(at("task-a")?.x, 0);
-  assert.ok((at("rules")?.x ?? 0) > (at("task-a")?.x ?? 0));
+  assert.equal(at("prompt-a")?.x, 0);
+  assert.ok((at("rules")?.x ?? 0) > (at("prompt-a")?.x ?? 0));
   assert.ok((at("lonely")?.y ?? 0) > (at("gone")?.y ?? 0) + 2 * 52);
   assert.ok(layout.bandY !== null);
   assert.equal(at("deep"), undefined);
@@ -246,7 +246,7 @@ test("linkPath runs side to side toward the right, and top to bottom otherwise",
   assert.equal(linkPath(box(0, 100), box(0, 0)), "M50,100 C50,70 50,70 50,40");
 });
 
-test("referenceMeta reads a Task's budget, a note's size, a table, and why a link fails", () => {
+test("referenceMeta reads a Prompt's budget, a note's size, a table, and why a link fails", () => {
   assert.equal(referenceMeta(data.nodes[1] as ReferenceNode, data), "120 B of 100 B inlined");
   assert.equal(referenceMeta(node("n", { bytes: 2048 }), data), "2.0 KB");
   assert.equal(referenceMeta(node("t", { kind: "table" }), data), "table");
@@ -268,7 +268,7 @@ test("stateListLocation opens a note or a table by path, and nothing else", () =
     { section: "state", tab: "list", item: "org/o/collections/leads" },
   );
   assert.equal(stateListLocation(node("gone", { kind: "unresolved" })), null);
-  assert.equal(stateListLocation(node("task", { kind: "task" })), null);
+  assert.equal(stateListLocation(node("prompt", { kind: "prompt" })), null);
 });
 
 test("standoutGroups titles each kind of standout and leaves out the empty ones", () => {
@@ -278,7 +278,7 @@ test("standoutGroups titles each kind of standout and leaves out the empty ones"
     [
       ["Broken embeds", ["not reachable · in Beta", "inlines 120 B, over the 100 B budget"]],
       ["Shared by several prompts", ["inlined for 2 agents", "inlined for 2 agents"]],
-      ["Too deep to be inlined", ["3 hops from a Task", "4 hops from a Task"]],
+      ["Too deep to be inlined", ["3 hops from a Prompt", "4 hops from a Prompt"]],
       ["Nothing points here", ["10 B", "10 B"]],
     ],
   );
@@ -320,20 +320,20 @@ test("what stands out names the agents that cannot reach a file", () => {
   ]);
 });
 
-test("promptPulls marks a file the Task's agent cannot reach", () => {
-  const reach = (task: string) =>
-    promptPulls(shut, shut.nodes.find((item) => item.id === task) as ReferenceNode).map((pull) => [
+test("promptPulls marks a file the Prompt's agent cannot reach", () => {
+  const reach = (prompt: string) =>
+    promptPulls(shut, shut.nodes.find((item) => item.id === prompt) as ReferenceNode).map((pull) => [
       pull.node.id,
       pull.reachable,
     ]);
-  assert.deepEqual(reach("task-b"), [
+  assert.deepEqual(reach("prompt-b"), [
     ["gone", false],
     ["rules", true],
     ["style", false],
     ["glossary", true],
   ]);
   assert.deepEqual(
-    reach("task-a").find(([id]) => id === "style"),
+    reach("prompt-a").find(([id]) => id === "style"),
     ["style", true],
   );
 });

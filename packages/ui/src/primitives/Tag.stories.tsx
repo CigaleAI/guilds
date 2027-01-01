@@ -20,7 +20,7 @@ export const Tones: Story = {
       <Tag tone="term">term</Tag>
       <Tag tone="ink">ink</Tag>
       <Tag tone="signal">&lt;guidelines&gt;</Tag>
-      <Tag tone="plum">&lt;task&gt;</Tag>
+      <Tag tone="plum">&lt;agent_prompt&gt;</Tag>
       <Tag tone="tide">&lt;state&gt;</Tag>
       <Tag tone="ochre">&lt;memory&gt;</Tag>
       <Tag tone="plum" font="sans">

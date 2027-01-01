@@ -58,7 +58,7 @@ Agents do their work in **runs**. A run starts in one of three ways:
 - one of the agent's routines comes due (a schedule run)
 
 Every run starts from a fresh system message, composed from three
-sources: the shared Guidelines, the operator's **Task** for the
+sources: the shared Guidelines, the operator's **Prompt** for the
 agent, and the agent's own **Memory**, plus a snapshot of the guild.
 The model is called with the organisation's key. The run records
 exactly what the model received, every tool call, and every memory
@@ -80,7 +80,7 @@ Each kind of knowledge has one home:
 
 | What | Where | Owned by |
 |---|---|---|
-| Standing purpose | The agent's Task | The operator |
+| Standing purpose | The agent's Prompt | The operator |
 | Private notes to its future self | The agent's Memory | The agent |
 | Long-form knowledge | Notes, one set per organisation | Agents and operators, through each note's access list |
 | Files: reports, datasets, images | Files, one set per organisation | Agents and operators, through each file's access list |
@@ -133,7 +133,7 @@ Each concept has a page of its own.
   stores.
 - [Run transcript](run-transcript.md): how the operator reads a run.
 - [System prompt](system-prompt.md): the composed system message.
-- [Task](prompt.md): the operator's standing instruction.
+- [Prompt](prompt.md): the operator's standing instruction.
 - [Memory](memory.md): what the agent keeps for its next runs.
 - [Usage](usage.md): tokens and cost per run, guild, and
   organisation.
@@ -171,7 +171,7 @@ Each concept has a page of its own.
 
 ### Workspaces
 
-- [Prompt Studio](prompt-studio.md): improve the Tasks of a live
+- [Prompt Studio](prompt-studio.md): improve the Prompts of a live
   guild.
 - [Studio activity](studio-activity.md): the activity ledger in
   **Agents** › **Topology**.

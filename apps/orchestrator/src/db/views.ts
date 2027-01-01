@@ -53,7 +53,7 @@ export type RunSummaryView = Pick<
   | "status"
   | "errors"
   | "system_prompt_hash"
-  | "task_prompt_hash"
+  | "agent_prompt_hash"
   | "memory_prompt_hash"
   | "kind"
   | "group_chat_through_seq"
@@ -87,7 +87,7 @@ export function runSummaryItem(row: RunSummaryRow, generating: boolean): RunSumm
     errors: row.errors,
     generating,
     system_prompt_hash: row.system_prompt_hash,
-    task_prompt_hash: row.task_prompt_hash,
+    agent_prompt_hash: row.agent_prompt_hash,
     memory_prompt_hash: row.memory_prompt_hash,
     created_at: iso(row.created_at),
     updated_at: iso(row.updated_at),

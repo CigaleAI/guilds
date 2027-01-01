@@ -27,7 +27,7 @@ export type Column = {
 
 /**
  * A database: records with typed columns, placed in a guild or at the organisation. Its access list
- * says who reaches it. A Task embeds one as `![[org/<org_id>/collections/<name>]]`.
+ * says who reaches it. A Prompt embeds one as `![[org/<org_id>/collections/<name>]]`.
  */
 export type Collection = {
   id: string;

@@ -83,8 +83,8 @@ function newRun(runId: string, agentId: string, instanceId: InstanceId) {
   return {
     runId, agentId, instanceId,
     configSnapshot: runSnapshot(agentConfig()),
-    systemContent: "system", promptContent: "task", userContent: null,
-    systemPromptHash: "system", agentPromptHash: "task", memoryPromptHash: "memory",
+    systemContent: "system", promptContent: "prompt", userContent: null,
+    systemPromptHash: "system", agentPromptHash: "prompt", memoryPromptHash: "memory",
   };
 }
 

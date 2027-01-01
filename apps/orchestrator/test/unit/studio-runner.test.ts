@@ -21,22 +21,22 @@ function call(id: string): ToolCall {
   return { id, type: "function", function: { name: "studio_get_agent_context", arguments: "{}" } };
 }
 
-test("projection keeps current-generation tool results including standing tasks", async () => {
+test("projection keeps current-generation tool results including Prompts", async () => {
   const stubbed: number[] = [];
   const messages = await projectConversationHistory({
     history: [
       row(0, 0, { role: "system", content: "studio" }),
       row(1, 1, { role: "user", content: "Review this guild" }),
       row(2, 1, { role: "assistant", content: "", tool_calls: [call("c1")] }),
-      row(3, 1, { role: "tool", tool_call_id: "c1", content: '{"task":{"content":"Write the digest."}}' }, { tool_name: "studio_get_agent_context" }),
+      row(3, 1, { role: "tool", tool_call_id: "c1", content: '{"prompt":{"content":"Write the digest."}}' }, { tool_name: "studio_get_agent_context" }),
       row(4, 1, { role: "assistant", content: "", tool_calls: [call("c2")] }),
-      row(5, 1, { role: "tool", tool_call_id: "c2", content: '{"task":{"content":"Scout listings."}}' }, { tool_name: "studio_get_agent_context" }),
+      row(5, 1, { role: "tool", tool_call_id: "c2", content: '{"prompt":{"content":"Scout listings."}}' }, { tool_name: "studio_get_agent_context" }),
       row(6, 1, { role: "assistant", content: "", tool_calls: [call("c3")] }),
-      row(7, 1, { role: "tool", tool_call_id: "c3", content: '{"task":{"content":"Post the brief."}}' }, { tool_name: "studio_get_agent_context" }),
+      row(7, 1, { role: "tool", tool_call_id: "c3", content: '{"prompt":{"content":"Post the brief."}}' }, { tool_name: "studio_get_agent_context" }),
       row(8, 1, { role: "assistant", content: "", tool_calls: [call("c4")] }),
-      row(9, 1, { role: "tool", tool_call_id: "c4", content: '{"task":{"content":"Manage the wallet."}}' }, { tool_name: "studio_get_agent_context" }),
+      row(9, 1, { role: "tool", tool_call_id: "c4", content: '{"prompt":{"content":"Manage the wallet."}}' }, { tool_name: "studio_get_agent_context" }),
       row(10, 1, { role: "assistant", content: "", tool_calls: [call("c5")] }),
-      row(11, 1, { role: "tool", tool_call_id: "c5", content: '{"task":{"content":"Track the fund."}}' }, { tool_name: "studio_get_agent_context" }),
+      row(11, 1, { role: "tool", tool_call_id: "c5", content: '{"prompt":{"content":"Track the fund."}}' }, { tool_name: "studio_get_agent_context" }),
     ],
     generationContext: "roster",
     currentGeneration: 1,
@@ -51,14 +51,14 @@ test("projection keeps current-generation tool results including standing tasks"
   assert.deepEqual(stubbed, []);
 });
 
-test("projection stubs older generations and tells the coach to refetch the task", async () => {
+test("projection stubs older generations and tells the coach to refetch the prompt", async () => {
   const stubbed: number[] = [];
   const messages = await projectConversationHistory({
     history: [
       row(0, 0, { role: "system", content: "studio" }),
-      row(1, 1, { role: "tool", tool_call_id: "old", content: large('{"task":{"content":"Write the digest."}}') }, { tool_name: "studio_get_agent_context" }),
+      row(1, 1, { role: "tool", tool_call_id: "old", content: large('{"prompt":{"content":"Write the digest."}}') }, { tool_name: "studio_get_agent_context" }),
       row(2, 2, { role: "user", content: "Look again" }),
-      row(3, 2, { role: "tool", tool_call_id: "new", content: '{"task":{"content":"Scout listings."}}' }, { tool_name: "studio_get_agent_context" }),
+      row(3, 2, { role: "tool", tool_call_id: "new", content: '{"prompt":{"content":"Scout listings."}}' }, { tool_name: "studio_get_agent_context" }),
     ],
     generationContext: "roster",
     currentGeneration: 2,
@@ -69,7 +69,7 @@ test("projection stubs older generations and tells the coach to refetch the task
   assert.equal(tools.length, 2);
   assert.match(String(tools[0]?.content), /"stub":true/);
   assert.match(String(tools[0]?.content), /studio_get_agent_context/);
-  assert.match(String(tools[0]?.content), /sections=\['task'\]/);
+  assert.match(String(tools[0]?.content), /sections=\['prompt'\]/);
   assert.doesNotMatch(String(tools[0]?.content), /narrower range/);
   assert.match(String(tools[1]?.content), /Scout listings/);
   assert.deepEqual(stubbed, [1]);
@@ -146,14 +146,14 @@ test("projection stubs oldest current-generation tools only after the token budg
 test("projection replaces a stale stored system prompt with the live system content", async () => {
   const stubbed: number[] = [];
   const messages = await projectConversationHistory({
-    history: [row(0, 0, { role: "system", content: "studio_create_task_draft requires an active target" })],
+    history: [row(0, 0, { role: "system", content: "studio_create_prompt_draft requires an active target" })],
     generationContext: "roster",
     currentGeneration: 1,
     stubHint: STUDIO_TOOL_RESULT_STUB_HINT,
     stubbed,
-    systemContent: "Call studio_create_task_draft with agent_id of a source-guild member.",
+    systemContent: "Call studio_create_prompt_draft with agent_id of a source-guild member.",
   });
-  assert.equal(messages[0]?.content, "Call studio_create_task_draft with agent_id of a source-guild member.");
+  assert.equal(messages[0]?.content, "Call studio_create_prompt_draft with agent_id of a source-guild member.");
   assert.match(String(messages[1]?.content), /roster/);
 });
 

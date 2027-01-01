@@ -68,7 +68,7 @@ the most severe. The agent picks it when it files the issue.
 
 An agent files a blocking issue for a problem that makes every
 further run pointless or harmful until an operator fixes it, such as
-a revoked login its Task depends on.
+a revoked login its Prompt depends on.
 
 Filing one ends the generation it is filed from at once: the calls
 the model made after it in the same reply get the interrupted result,

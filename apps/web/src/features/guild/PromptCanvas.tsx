@@ -30,7 +30,7 @@ const symbols = {
 type SymbolProps = { node: MapNode };
 
 function MapSymbol({ node }: SymbolProps) {
-  if (node.target.kind === "task") {
+  if (node.target.kind === "prompt") {
     return (
       <Avatar size={64} name={node.name} {...agentLook(node.target.agent)} className="shadow-pop" />
     );

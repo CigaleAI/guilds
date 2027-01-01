@@ -231,14 +231,14 @@ function collectionFindings(recipe: RecipeDocument): RecipeFinding[] {
   });
 }
 
-/** The roles whose Task or routines embed or name a note. */
+/** The roles whose Prompt or routines embed or name a note. */
 function noteReaders(recipe: RecipeDocument, note: RecipeNote): string[] {
   const path = recipeNotePath(note);
   const refs = new Set([path, note.id, `recipe:${note.id}`]);
   return recipe.roles
     .filter((role) => {
-      if (collectPromptEmbeds(role.task.body).some((href) => refs.has(href))) return true;
-      return [role.task.body, ...role.schedules.map((schedule) => schedule.instruction)].some((text) =>
+      if (collectPromptEmbeds(role.prompt.body).some((href) => refs.has(href))) return true;
+      return [role.prompt.body, ...role.schedules.map((schedule) => schedule.instruction)].some((text) =>
         collectRecipeNotePaths(text).includes(path),
       );
     })
@@ -282,7 +282,7 @@ function broadNative(recipe: RecipeDocument): RecipeFinding[] {
         "access.broad_native",
         "warning",
         `roles.${role.role}.native_tools`,
-        "every native tool stays on for this role; set false for each tool its Task does not call",
+        "every native tool stays on for this role; set false for each tool its Prompt does not call",
       ),
     );
 }
@@ -297,7 +297,7 @@ function broadConnection(recipe: RecipeDocument): RecipeFinding[] {
           "access.broad_connection",
           "warning",
           `connections.${connection.server}.roles.${role}.tools`,
-          `${role} lists no ${connection.server} tools, so it is offered every one; set false for each tool its Task does not call`,
+          `${role} lists no ${connection.server} tools, so it is offered every one; set false for each tool its Prompt does not call`,
         ),
       ),
   );

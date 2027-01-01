@@ -28,7 +28,7 @@ each could read the others' files, tokens and browser sessions
    `SANDBOX_NETWORK=bridge` in `.env`, or change the rules: the paragraph on
    the sandboxes' network below says how.
 4. When a guild's agents rely on the platform's branch and pull request
-   convention, write it into their Tasks: the paragraph on the platform
+   convention, write it into their Prompts: the paragraph on the platform
    Guidelines below says how.
 5. Stop every orchestrator on the host. This version and the one before
    are not run against one host at the same time.
@@ -152,6 +152,53 @@ sandbox on the default bridge, since its first start removes them all. A
 later change of `SANDBOX_NETWORK` moves an instance when its container is
 next created
 ([Maintain](docs/operations/maintain.md#move-running-instances-to-another-network)).
+
+**Breaking.** An agent's Task is its **Prompt**: in the app, the API,
+the database, recipes, the Studio coach's tools, and the system prompt,
+whose section is `<agent_prompt>` ([Prompt](docs/concepts/prompt.md)). A
+recipe holds the guild's description in `guild.description`, and a recipe
+document is `version: 3`
+([Recipe format](docs/concepts/recipe-format.md)). No earlier name is
+kept as an alias.
+
+| Before | Now |
+| --- | --- |
+| `GET` and `PUT /api/agents/:agent_id/notes/task.md`, and the display path `org/<org_id>/agents/<agent_id>/task.md` | `…/notes/prompt.md`, `…/agents/<agent_id>/prompt.md` |
+| System prompt section `<task>`; an embedded note's element may not be named `task` | `<agent_prompt>`; `agent_prompt` |
+| `agents.task`, `task_version`, `task_hash`, `task_updated_at`; the table `task_revisions` | `agents.prompt`, `prompt_version`, `prompt_hash`, `prompt_updated_at`; `prompt_revisions` |
+| `runs.task_prompt_hash`, and the `task_prompt_hash` filter and field of the runs API and of `studio_list_runs` | `agent_prompt_hash` |
+| `file_changes.task_agent_id` | `file_changes.prompt_agent_id` |
+| `task_source` in a run's metadata and its system message's | `prompt_source` |
+| Every other `task` field of the API's JSON, such as `task_version`, `task_excerpt`, `task_match`, `empty_task`, a Studio inspector's `task`, and the reference kind `task` | the same name with `prompt` |
+| Coach tools `studio_create_task_draft`, `studio_list_task_revisions`; the `studio_get_agent_context` section `task` | `studio_create_prompt_draft`, `studio_list_prompt_revisions`; `prompt` |
+| Studio draft kind `agent_task`, evidence kind `task_revision`, widget `studio_task_draft` | `agent_prompt`, `prompt_revision`, `studio_prompt_draft` |
+| Recipe `version: 2`, `roles[].task`, `guild.objective` | `version: 3`, `roles[].prompt`, `guild.description` |
+| Recipe findings `task.empty`, `task.derived`, `task.embed`, `task.note_path`, at `roles.<role>.task` | `prompt.empty`, `prompt.derived`, `prompt.embed`, `prompt.note_path`, at `roles.<role>.prompt` |
+| The new agent's template `task.md` in `TEMPLATES_ROOT` | `prompt.md` |
+
+**Upgrade.** [Back up](docs/operations/maintain.md#back-up) first:
+migration `0048` cannot be undone, and the version before does not run on
+the database it leaves. It renames the columns, the table, and their
+indexes and constraints, and rewrites the data that named them: the
+display path of each Prompt change, `prompt_source` in runs and their
+system messages, stored recipes (to version 3), stored apply previews,
+and stored Studio drafts and sessions. The text of stored messages is
+not rewritten: a run created earlier keeps `<task>` in its system
+message, and its transcript shows it. At its start the orchestrator
+renames each agent's `task.md` under `NOTES_ROOT` to `prompt.md`.
+
+- A box with its own `TEMPLATES_ROOT` renames its `task.md` to
+  `prompt.md`; without it a new agent with no focus starts from the
+  one-line default Prompt.
+- A recipe file kept outside the box is refused with `unsupported recipe
+  version 2; this build reads guilds.recipe version 3` until it says
+  `version: 3` and names `roles[].prompt` and `guild.description`.
+- An API client reads and sends the new names.
+
+**Breaking for extensions.** The exports that named an agent's Task name
+its Prompt, such as `PromptEditor` of `@guildsrun/ui` and the
+orchestrator's `PROMPT_FILE`, and an extension's SQL reads the columns
+above.
 
 **Added.** An agent asks one operator for an answer its work needs:
 `group_post` takes `request_answer_from`, the operator's name, and the
@@ -370,10 +417,10 @@ the scripted model call a tool that fails, at once or after 20 seconds.
 
 **Changed.** The platform Guidelines describe what an agent can do in
 its writable repositories, and leave branch naming, pushes, pull
-requests, review, and delivery to its Task. **Breaking for a guild that
+requests, review, and delivery to its Prompt. **Breaking for a guild that
 relied on the earlier convention** of an `agent/<name>/<topic>` branch
 and a pull request: before upgrading, put any required branch, pull
-request, and review rules into its agents' Tasks and enable branch
+request, and review rules into its agents' Prompts and enable branch
 protection on the git host. After upgrading, compare the prompt of a
 fresh run, and revert to the prior build if guidance or access
 boundaries regress

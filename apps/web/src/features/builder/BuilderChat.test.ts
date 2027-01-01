@@ -62,7 +62,7 @@ const session: BuilderSession = {
       guild: {
         name_suggestion: "research",
         about: "",
-        objective: "",
+        description: "",
         group_agent_message_limit: 20,
       },
       roles: [],

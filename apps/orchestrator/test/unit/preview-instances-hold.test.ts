@@ -65,7 +65,7 @@ function groupWakeMessages(rows: GroupMessageRow[], addressedSeqs: number[]): Ho
   const [wake] = groupChatUserMessage({ rows, viewerId: "a_1", addressedSeqs });
   assert.ok(wake.role === "user" && !Array.isArray(wake.content));
   return [
-    { role: "system", content: composeSystemPrompt(standing, "Read test-task.", state, "") },
+    { role: "system", content: composeSystemPrompt(standing, "Read test-prompt.", state, "") },
     { role: "user", content: wake.content },
   ];
 }

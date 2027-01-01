@@ -68,7 +68,7 @@ before(async () => {
   await insertGuild(db, { guildId: OTHER_GUILD, name: "other", orgId: ORG, about: "" }, new Date());
   await addAgent(
     { db, notes: new NotesStore(tempDir("guilds-svc-notes-"), templatesRoot()), artifacts: store },
-    { agent: { agentId: AGENT, guildId: GUILD, name: "svc", config: agentConfig({ model: "openrouter/openai/gpt-5.6-luna" }) }, task: "", placement: {} },
+    { agent: { agentId: AGENT, guildId: GUILD, name: "svc", config: agentConfig({ model: "openrouter/openai/gpt-5.6-luna" }) }, prompt: "", placement: {} },
     systemActor(ORG, { guildId: GUILD, agentId: AGENT }),
     new Date(),
   );
@@ -86,44 +86,44 @@ after(async () => {
   await dropIsolatedDatabase(dbName);
 });
 
-async function agentWithPrompt(task: string): Promise<AgentRow> {
-  await writeAgentPrompt(db, operator, AGENT, { content: task });
+async function agentWithPrompt(prompt: string): Promise<AgentRow> {
+  await writeAgentPrompt(db, operator, AGENT, { content: prompt });
   const row = await getAgent(db, AGENT);
   assert.ok(row);
   return row;
 }
 
 describe("artifact service", { concurrency: 1 }, () => {
-  test("agentPrompt inlines the Task as the agent reads it and carries its stored Memory", async () => {
+  test("agentPrompt inlines the Prompt as the agent reads it and carries its stored Memory", async () => {
     await writeMemory(store, operator, AGENT, { content: "- keep it short\n", detail: "test" });
     const row = await agentWithPrompt(`Follow ![[${rulesPath}]] and ![[${shutPath}]]\n`);
-    const task = await agentPrompt(store, row);
-    assert.equal(task.text, row.task);
-    assert.equal(task.version, row.task_version);
-    assert.equal(task.hash, row.task_hash);
-    assert.equal(task.displayPath, `org/${ORG}/agents/${AGENT}/task.md`);
-    assert.equal(task.hasEmbeds, true);
-    assert.deepEqual(task.expanded, {
+    const prompt = await agentPrompt(store, row);
+    assert.equal(prompt.text, row.prompt);
+    assert.equal(prompt.version, row.prompt_version);
+    assert.equal(prompt.hash, row.prompt_hash);
+    assert.equal(prompt.displayPath, `org/${ORG}/agents/${AGENT}/prompt.md`);
+    assert.equal(prompt.hasEmbeds, true);
+    assert.deepEqual(prompt.expanded, {
       ok: true,
       text: `Follow <rules path="${rulesPath}">\nCite sources.\n</rules> and ${unreachableMarker(shutPath)}\n`,
     });
-    assert.equal(task.memory?.content_text, "- keep it short\n");
-    assert.equal(task.memoryText, "- keep it short\n");
+    assert.equal(prompt.memory?.content_text, "- keep it short\n");
+    assert.equal(prompt.memoryText, "- keep it short\n");
   });
 
-  test("agentPrompt reports a Task whose embeds pass the embed budget as not inlined", async () => {
+  test("agentPrompt reports a Prompt whose embeds pass the embed budget as not inlined", async () => {
     await writeNote(store, operator, { key: "large.md", content: "x".repeat(EMBED_BUDGET + 1), startingAccess: guildWrite });
     const row = await agentWithPrompt(`Read ![[org/${ORG}/large.md]]\n`);
-    const task = await agentPrompt(store, row);
-    assert.deepEqual(task.expanded, { ok: false, error: "embed budget exceeded" });
-    assert.equal(task.text, row.task);
+    const prompt = await agentPrompt(store, row);
+    assert.deepEqual(prompt.expanded, { ok: false, error: "embed budget exceeded" });
+    assert.equal(prompt.text, row.prompt);
   });
 
-  test("agentPrompt reads a Task without embeds as it is written", async () => {
+  test("agentPrompt reads a Prompt without embeds as it is written", async () => {
     const row = await agentWithPrompt("Summarise the inbox.\n");
-    const task = await agentPrompt(store, row);
-    assert.equal(task.hasEmbeds, false);
-    assert.deepEqual(task.expanded, { ok: true, text: "Summarise the inbox.\n" });
+    const prompt = await agentPrompt(store, row);
+    assert.equal(prompt.hasEmbeds, false);
+    assert.deepEqual(prompt.expanded, { ok: true, text: "Summarise the inbox.\n" });
   });
 
   test("expandPromptText inlines a proposed text as the agent reads it and refuses one past the embed budget", async () => {
@@ -141,48 +141,48 @@ describe("artifact service", { concurrency: 1 }, () => {
   test("publishAgentPrompt writes a draft built on the live version and keeps the text it replaces", async () => {
     const row = await agentWithPrompt("Summarise the inbox.\n");
     const result = await withTransaction(db, (tx) =>
-      publishAgentPrompt(tx, operator, AGENT, { content: "Summarise the inbox daily.\n", baseVersion: row.task_version }),
+      publishAgentPrompt(tx, operator, AGENT, { content: "Summarise the inbox daily.\n", baseVersion: row.prompt_version }),
     );
     assert.ok(result.outcome === "published");
-    assert.equal(result.task.version, row.task_version + 1);
-    assert.equal(result.task.content_text, "Summarise the inbox daily.\n");
+    assert.equal(result.prompt.version, row.prompt_version + 1);
+    assert.equal(result.prompt.content_text, "Summarise the inbox daily.\n");
     const revisions = await listAgentPromptRevisions(db, ORG, AGENT);
     assert.equal(revisions[0]?.content, "Summarise the inbox.\n");
   });
 
-  test("publishAgentPrompt writes nothing when the Task moved on from the draft's version", async () => {
+  test("publishAgentPrompt writes nothing when the Prompt moved on from the draft's version", async () => {
     const row = await agentWithPrompt("Summarise the inbox.\n");
     const result = await withTransaction(db, (tx) =>
-      publishAgentPrompt(tx, operator, AGENT, { content: "Something else.\n", baseVersion: row.task_version - 1 }),
+      publishAgentPrompt(tx, operator, AGENT, { content: "Something else.\n", baseVersion: row.prompt_version - 1 }),
     );
     assert.deepEqual(result, { outcome: "conflict" });
-    assert.equal((await getAgent(db, AGENT))?.task, "Summarise the inbox.\n");
+    assert.equal((await getAgent(db, AGENT))?.prompt, "Summarise the inbox.\n");
   });
 
-  test("publishAgentPrompt writes nothing when the draft's text is the Task's", async () => {
+  test("publishAgentPrompt writes nothing when the draft's text is the Prompt's", async () => {
     const row = await agentWithPrompt("Summarise the inbox.\n");
     const result = await withTransaction(db, (tx) =>
-      publishAgentPrompt(tx, operator, AGENT, { content: "Summarise the inbox.\n", baseVersion: row.task_version }),
+      publishAgentPrompt(tx, operator, AGENT, { content: "Summarise the inbox.\n", baseVersion: row.prompt_version }),
     );
     assert.deepEqual(result, { outcome: "unchanged" });
-    assert.equal((await getAgent(db, AGENT))?.task_version, row.task_version);
+    assert.equal((await getAgent(db, AGENT))?.prompt_version, row.prompt_version);
   });
 
-  test("publishAgentPrompt answers missing for an agent without a Task", async () => {
+  test("publishAgentPrompt answers missing for an agent without a Prompt", async () => {
     const result = await withTransaction(db, (tx) =>
       publishAgentPrompt(tx, operator, "a_absent", { content: "Hello.\n", baseVersion: 1 }),
     );
     assert.deepEqual(result, { outcome: "missing" });
   });
 
-  test("promptSnapshot keeps the notes and collections the agent reads, with the Task's version, hash and path", async () => {
+  test("promptSnapshot keeps the notes and collections the agent reads, with the Prompt's version, hash and path", async () => {
     const papers = await createCollection(store, operator, { name: "papers", purpose: "reading list" });
     await grantAccess(store, operator, { kind: "collection", id: papers.id }, { type: "agent", id: AGENT, mode: "read" });
     const row = await agentWithPrompt(`Follow ![[${rulesPath}]], ![[${shutPath}]] and ![[${papers.display_path}]]\n`);
     const snapshot = await promptSnapshot(store, row);
-    assert.equal(snapshot.version, row.task_version);
-    assert.equal(snapshot.hash, row.task_hash);
-    assert.equal(snapshot.display_path, `org/${ORG}/agents/${AGENT}/task.md`);
+    assert.equal(snapshot.version, row.prompt_version);
+    assert.equal(snapshot.hash, row.prompt_hash);
+    assert.equal(snapshot.display_path, `org/${ORG}/agents/${AGENT}/prompt.md`);
     assert.equal(snapshot.has_embeds, true);
     assert.deepEqual(snapshot.embeds.map((item) => item.display_path), [rulesPath]);
     assert.deepEqual(snapshot.collections, [papers.display_path]);
@@ -414,7 +414,7 @@ describe("artifact service", { concurrency: 1 }, () => {
     assert.equal(written.row.agent_id, null);
   });
 
-  test("promptEmbedRun walks the Task as the agent reads it and names the inlined embeds the agent cannot read", async () => {
+  test("promptEmbedRun walks the Prompt as the agent reads it and names the inlined embeds the agent cannot read", async () => {
     const row = await agentWithPrompt(`Follow ![[${rulesPath}]] and ![[${shutPath}]]\n`);
     const run = await promptEmbedRun(store, row);
     assert.deepEqual(run.steps, [
@@ -424,7 +424,7 @@ describe("artifact service", { concurrency: 1 }, () => {
     assert.deepEqual([...run.unreachable], [shutPath]);
   });
 
-  test("brokenPromptEmbeds lists the embeds of the Task the agent cannot read", async () => {
+  test("brokenPromptEmbeds lists the embeds of the Prompt the agent cannot read", async () => {
     const row = await agentWithPrompt(`Follow ![[${rulesPath}]], ![[${shutPath}]] and ![[org/${ORG}/missing.md]]\n`);
     assert.deepEqual(await brokenPromptEmbeds(store, row), [shutPath, `org/${ORG}/missing.md`]);
   });

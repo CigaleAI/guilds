@@ -115,7 +115,7 @@ otherwise.
 ### Where a file is not
 
 A file is not searched by its content, only by its name and
-description. A file cannot be embedded in a Task. The notes browser
+description. A file cannot be embedded in a Prompt. The notes browser
 does not show it: files have their own view.
 
 ## In the app

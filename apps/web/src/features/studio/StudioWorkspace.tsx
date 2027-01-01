@@ -47,7 +47,7 @@ const splitKey = "studio.split";
 
 /**
  * One Studio session: the guild, its agents (topology, then prompt, drafts, history, memory,
- * routines, scripts and Task versions), its state, and the tools its agents call, beside the
+ * routines, scripts and Prompt versions), its state, and the tools its agents call, beside the
  * coach conversation, with evidence from any of them pinned to the next message.
  */
 export function StudioWorkspace() {

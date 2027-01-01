@@ -34,22 +34,22 @@ const currentVersion = "current";
 /** How a past version reads: its text, or its changes up to the live version. */
 type PastView = "text" | "changes";
 
-/** A save of the Task that failed and was reported; it rejects a dialog's confirm so it stays open. */
+/** A save of the Prompt that failed and was reported; it rejects a dialog's confirm so it stays open. */
 class PromptNotSaved extends Error {
   constructor() {
-    super("The Task was not saved");
+    super("The Prompt was not saved");
     this.name = "PromptNotSaved";
   }
 }
 
-/** A save of the Task's text, over the version it started from when it knows one. */
+/** A save of the Prompt's text, over the version it started from when it knows one. */
 function promptInput(content: string, expected: number | undefined): PromptInput {
   return { content, ...(expected !== undefined ? { expected_version: expected } : {}) };
 }
 
 type PromptIntroProps = { versioned: boolean };
 
-/** What the Task is, how its embeds and links reach a run, and that saving keeps the version it replaces. */
+/** What the Prompt is, how its embeds and links reach a run, and that saving keeps the version it replaces. */
 function PromptIntro({ versioned }: PromptIntroProps) {
   return (
     <p className="text-sm text-fg-2">
@@ -68,7 +68,7 @@ type BrokenEmbedsProps = { paths: readonly string[] };
 function BrokenEmbeds({ paths }: BrokenEmbedsProps) {
   if (!paths.length) return null;
   return (
-    <Banner tone="warning" title="The Task embeds files this agent can't reach">
+    <Banner tone="warning" title="The Prompt embeds files this agent can't reach">
       {paths.map((path) => embedLabel(path)).join(", ")}. Each run gets a line saying the file is
       not reachable in its place. Fix or remove {paths.length === 1 ? "the link" : "the links"}, or
       give the agent access.
@@ -111,7 +111,7 @@ function PromptConflict({ version, saved, value, onKeepMine, onUseTheirs }: Prom
       </Banner>
       {compared ? (
         <div className="max-h-80 shrink-0 overflow-y-auto">
-          <DiffView lines={diffLines(saved, value)} title={`task · v${version} → your edits`} />
+          <DiffView lines={diffLines(saved, value)} title={`prompt · v${version} → your edits`} />
         </div>
       ) : null}
     </>
@@ -119,7 +119,7 @@ function PromptConflict({ version, saved, value, onKeepMine, onUseTheirs }: Prom
 }
 
 type PromptVersionsProps = {
-  task: PromptFile;
+  prompt: PromptFile;
   guildId: string;
   /** The past version open; null for the live one. */
   viewing: number | null;
@@ -130,9 +130,9 @@ type PromptVersionsProps = {
   onRestore: (revision: PromptRevision) => void;
 };
 
-/** The version picker; beside it, how a past version reads and restoring it, or the live Task's latest change. */
+/** The version picker; beside it, how a past version reads and restoring it, or the live Prompt's latest change. */
 function PromptVersions({
-  task,
+  prompt,
   guildId,
   viewing,
   past,
@@ -150,8 +150,8 @@ function PromptVersions({
         value={viewing === null ? currentVersion : String(viewing)}
         onValueChange={(next) => onView(next === currentVersion ? null : Number(next))}
         options={[
-          { value: currentVersion, label: `v${task.version} · live` },
-          ...(task.revisions ?? []).map((revision) => ({
+          { value: currentVersion, label: `v${prompt.version} · live` },
+          ...(prompt.revisions ?? []).map((revision) => ({
             value: String(revision.version),
             label: `v${revision.version} · ${messageTime(revision.replaced_at)}`,
             ...(revision.replaced_by_name
@@ -177,10 +177,10 @@ function PromptVersions({
             Restore v{past.version}
           </Button>
         </>
-      ) : task.display_path ? (
+      ) : prompt.display_path ? (
         <LatestChange
           className="min-w-0 flex-1"
-          displayPath={task.display_path}
+          displayPath={prompt.display_path}
           guildId={guildId}
         />
       ) : null}
@@ -211,7 +211,7 @@ function PastVersion({
       <div className="min-h-80 flex-1 overflow-y-auto">
         <DiffView
           lines={diffLines(past.content, saved)}
-          title={`task · v${past.version} → v${liveVersion}`}
+          title={`prompt · v${past.version} → v${liveVersion}`}
         />
       </div>
     );
@@ -229,15 +229,15 @@ function PastVersion({
   );
 }
 
-type NoEarlierVersionsProps = { task: PromptFile };
+type NoEarlierVersionsProps = { prompt: PromptFile };
 
-/** That earlier versions come with the next save, for a versioned Task that has none yet. */
-function NoEarlierVersions({ task }: NoEarlierVersionsProps) {
-  if (task.version === undefined || (task.revisions ?? []).length > 0) return null;
+/** That earlier versions come with the next save, for a versioned Prompt that has none yet. */
+function NoEarlierVersions({ prompt }: NoEarlierVersionsProps) {
+  if (prompt.version === undefined || (prompt.revisions ?? []).length > 0) return null;
   return (
     <p className="flex items-center gap-1.5 text-xs text-muted">
       <Icon icon={History} size={14} />
-      Earlier versions appear here once the Task is saved again.
+      Earlier versions appear here once the Prompt is saved again.
     </p>
   );
 }
@@ -249,7 +249,7 @@ type RestoreVersionDialogProps = {
   onRestore: (revision: PromptRevision) => Promise<void>;
 };
 
-/** Restoring a past version as the live Task's next version; a failed save keeps it open. */
+/** Restoring a past version as the live Prompt's next version; a failed save keeps it open. */
 function RestoreVersionDialog({
   revision,
   liveVersion,
@@ -261,14 +261,14 @@ function RestoreVersionDialog({
       open={revision !== null}
       onOpenChange={(open) => !open && onClose()}
       title={revision ? `Restore v${revision.version}?` : ""}
-      description={`Its text becomes the live Task as a new version, v${(liveVersion ?? 0) + 1}. v${liveVersion} stays in the version list.`}
+      description={`Its text becomes the live Prompt as a new version, v${(liveVersion ?? 0) + 1}. v${liveVersion} stays in the version list.`}
       confirmLabel="Restore"
       onConfirm={() => (revision ? onRestore(revision) : undefined)}
     />
   );
 }
 
-/** The agent's Prompt tab: its Task, filling the inspector. */
+/** The agent's Prompt tab: its Prompt, filling the inspector. */
 export function AgentPrompt() {
   const { guildId, agentId } = useParams({ from: "/guilds/$guildId/agents/$agentId" });
   const [draft, setDraft] = useState<PromptDraft | null>(null);
@@ -284,7 +284,7 @@ export function AgentPrompt() {
 type AgentPromptEditorProps = {
   guildId: string;
   agentId: string;
-  /** What the operator is writing; null while the editor shows the saved Task. */
+  /** What the operator is writing; null while the editor shows the saved Prompt. */
   draft: PromptDraft | null;
   onDraftChange: Dispatch<SetStateAction<PromptDraft | null>>;
   /** The view the editor opens in; Preview unless given. */
@@ -292,7 +292,7 @@ type AgentPromptEditorProps = {
 };
 
 /**
- * The agent's Task: the part of its system prompt an operator writes. Saving keeps the previous
+ * The agent's Prompt: the part of its system prompt an operator writes. Saving keeps the previous
  * version; any earlier version can be read, compared with the live one, and restored. Its blocks
  * stack in the flex column that holds it, and the editor takes the height left.
  */
@@ -303,7 +303,7 @@ export function AgentPromptEditor({
   onDraftChange: setDraft,
   defaultMode = "preview",
 }: AgentPromptEditorProps) {
-  const task = useAgentPrompt(agentId);
+  const prompt = useAgentPrompt(agentId);
   const save = useSavePrompt(agentId, guildId);
   const embedStatus = useEmbedStatus(guildId);
 
@@ -311,7 +311,7 @@ export function AgentPromptEditor({
   const [pastView, setPastView] = useState<PastView>("text");
   const [restoring, setRestoring] = useState<PromptRevision | null>(null);
 
-  const { saved, value, dirty, conflict } = promptEdit(draft, task.data);
+  const { saved, value, dirty, conflict } = promptEdit(draft, prompt.data);
 
   const blocker = useBlocker({
     shouldBlockFn: () => dirty,
@@ -325,26 +325,26 @@ export function AgentPromptEditor({
   );
   const links = useAgentLinks(agentId, serverBroken);
 
-  /** Tells why the Task did not save: someone saved it meanwhile, or the error it failed with. */
+  /** Tells why the Prompt did not save: someone saved it meanwhile, or the error it failed with. */
   const reportSaveFailure = (error: Error) => {
     if (error instanceof ApiError && error.status === 409) {
-      void task.refetch();
+      void prompt.refetch();
       toast({
         kind: "warning",
-        title: "Someone saved the Task while you were editing",
+        title: "Someone saved the Prompt while you were editing",
         description: "Your text is kept. Compare it with theirs before saving.",
       });
     } else {
       toast({
         kind: "error",
-        title: "Couldn't save the Task",
+        title: "Couldn't save the Prompt",
         description: error.message,
       });
     }
   };
 
   /**
-   * Saves the Task's text over the version it started from: the saved file, or `null` when the
+   * Saves the Prompt's text over the version it started from: the saved file, or `null` when the
    * save failed and the operator was told why.
    */
   const savePrompt = async (
@@ -361,18 +361,18 @@ export function AgentPromptEditor({
   };
 
   const onSave = () => {
-    if (!task.data) return;
-    void savePrompt(value, draft?.base ?? task.data.version).then((next) => {
+    if (!prompt.data) return;
+    void savePrompt(value, draft?.base ?? prompt.data.version).then((next) => {
       if (!next) return;
       setDraft((current) => promptDraftAfterSave(current, value, next));
       toast({
         kind: "success",
-        title: next.version ? `Task saved as v${next.version}` : "Task saved",
+        title: next.version ? `Prompt saved as v${next.version}` : "Prompt saved",
       });
     });
   };
 
-  /** Restores a past version as the live Task; a failed save rejects, so the dialog stays open. */
+  /** Restores a past version as the live Prompt; a failed save rejects, so the dialog stays open. */
   const restore = async (revision: PromptRevision, expected: number | undefined) => {
     const next = await savePrompt(revision.content, expected);
     if (!next) throw new PromptNotSaved();
@@ -381,15 +381,15 @@ export function AgentPromptEditor({
     toast({ kind: "success", title: `Restored as v${next.version ?? ""}` });
   };
 
-  if (task.isPending) return <SkeletonRows rows={8} label="Loading the Task" />;
-  if (task.isError) {
+  if (prompt.isPending) return <SkeletonRows rows={8} label="Loading the Prompt" />;
+  if (prompt.isError) {
     return (
       <Banner
         tone="error"
-        title="Couldn't load the Task"
-        meta={task.error.message}
+        title="Couldn't load the Prompt"
+        meta={prompt.error.message}
         action={
-          <Button variant="outline" size="sm" onClick={() => void task.refetch()}>
+          <Button variant="outline" size="sm" onClick={() => void prompt.refetch()}>
             Retry
           </Button>
         }
@@ -397,7 +397,7 @@ export function AgentPromptEditor({
     );
   }
 
-  const current = task.data;
+  const current = prompt.data;
   const past =
     viewing === null
       ? undefined
@@ -421,7 +421,7 @@ export function AgentPromptEditor({
 
       {versioned ? (
         <PromptVersions
-          task={current}
+          prompt={current}
           guildId={guildId}
           viewing={viewing}
           past={past}
@@ -460,7 +460,7 @@ export function AgentPromptEditor({
         />
       )}
 
-      <NoEarlierVersions task={current} />
+      <NoEarlierVersions prompt={current} />
 
       {links.dialogs}
       <RestoreVersionDialog
@@ -474,7 +474,7 @@ export function AgentPromptEditor({
         onOpenChange={(open) => !open && blocker.reset?.()}
         kind="destructive"
         title="Leave without saving?"
-        description="Your changes to the Task are lost."
+        description="Your changes to the Prompt are lost."
         confirmLabel="Discard changes"
         cancelLabel="Keep editing"
         onConfirm={() => blocker.proceed?.()}

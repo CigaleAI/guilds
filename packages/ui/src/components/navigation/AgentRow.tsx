@@ -18,7 +18,7 @@ export type AgentRowProps = Omit<ComponentProps<"button">, "children"> & {
   browser?: boolean;
   /** The agent runs on a subscription, on its harness. */
   subscription?: boolean;
-  /** Embeds in its Task that do not resolve to a file the agent can read. */
+  /** Embeds in its Prompt that do not resolve to a file the agent can read. */
   brokenLinks?: readonly string[];
   /** The agent open in the inspector. */
   selected?: boolean;
@@ -77,7 +77,7 @@ export function AgentRow({
   const Comp = asChild ? Slot.Root : "button";
   const broken =
     brokenLinks && brokenLinks.length > 0
-      ? `Not reachable from the Task: ${brokenLinks.join(", ")}`
+      ? `Not reachable from the Prompt: ${brokenLinks.join(", ")}`
       : null;
   return (
     <Comp

@@ -166,7 +166,7 @@ async function replaceMemory(client: Queryable, actor: ArtifactActor, replaced: 
 
 /**
  * The Memory versions a run keeps in `metadata.memory`: whether it was created tracking them, the
- * version its prompt showed or its last accepted write made, and the version a refusal showed it.
+ * version its Prompt showed or its last accepted write made, and the version a refusal showed it.
  */
 export type RunMemoryState = { tracked?: boolean; seen_version?: number; conflict_version?: number };
 

@@ -44,7 +44,7 @@ function download(name: string, body: RecipeDocument) {
 
 /**
  * One recipe: everything it creates and needs, with what applying it now would reuse or collide
- * with. The operator rewrites Tasks, switches connector tools per agent or drops connectors,
+ * with. The operator rewrites Prompts, switches connector tools per agent or drops connectors,
  * approves it, exports it once approved, and applies it to a new guild.
  */
 export function RecipePage() {
@@ -135,11 +135,11 @@ function RecipeDetail({ recipeId, row }: RecipeDetailProps) {
             hideName
             onEditPrompt={(role, text) =>
               review
-                .mutateAsync({ path: `roles.${role}.task`, action: "edit", value: text })
+                .mutateAsync({ path: `roles.${role}.prompt`, action: "edit", value: text })
                 .catch((error: Error) => {
                   toast({
                     kind: "error",
-                    title: "Couldn't save the Task",
+                    title: "Couldn't save the Prompt",
                     description: error.message,
                   });
                   throw error;

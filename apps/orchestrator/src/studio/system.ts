@@ -22,7 +22,7 @@ import {
 import type { CoachSettings } from "../builder/system.js";
 import type { StudioSourceGuild } from "../db/schema/index.js";
 import type { StudioDraftRow, StudioInventoryRow } from "../db/studio.js";
-import { STUDIO_OBJECTIVE_EXCERPT_BYTES, STUDIO_PROMPT_EXCERPT_WORDS } from "./constants.js";
+import { STUDIO_DESCRIPTION_EXCERPT_BYTES, STUDIO_PROMPT_EXCERPT_WORDS } from "./constants.js";
 import { StudioUnprocessableError } from "./errors.js";
 
 export { escapeXml, excerptBytes, excerptWords, wrapEvidence, wrapUntrustedText };
@@ -55,22 +55,22 @@ export type StudioMemberHydration = {
   id: string;
   name: string;
   focus?: string;
-  task_excerpt?: string;
-  task_excerpt_truncated?: boolean;
-  task_version?: StudioInventoryRow["task_version"] | null;
-  task_hash?: StudioInventoryRow["task_hash"] | null;
+  prompt_excerpt?: string;
+  prompt_excerpt_truncated?: boolean;
+  prompt_version?: StudioInventoryRow["prompt_version"] | null;
+  prompt_hash?: StudioInventoryRow["prompt_hash"] | null;
 };
 
 export function hydrateStudioMember(row: StudioInventoryRow): StudioMemberHydration {
-  const excerpt = excerptWords(row.task_content, STUDIO_PROMPT_EXCERPT_WORDS);
+  const excerpt = excerptWords(row.prompt_content, STUDIO_PROMPT_EXCERPT_WORDS);
   return {
     id: row.id,
     name: row.name,
     focus: row.focus,
-    task_excerpt: excerpt.text,
-    task_excerpt_truncated: excerpt.truncated,
-    task_version: row.task_version,
-    task_hash: row.task_hash,
+    prompt_excerpt: excerpt.text,
+    prompt_excerpt_truncated: excerpt.truncated,
+    prompt_version: row.prompt_version,
+    prompt_hash: row.prompt_hash,
   };
 }
 
@@ -88,18 +88,18 @@ export function renderStudioBaseHydration(base: StudioBaseHydration): string {
   const about = base.sourceGuild.about.trim();
   if (about) {
     lines.push("");
-    lines.push(wrapUntrustedText("guild.about", excerptBytes(about, STUDIO_OBJECTIVE_EXCERPT_BYTES).text));
+    lines.push(wrapUntrustedText("guild.about", excerptBytes(about, STUDIO_DESCRIPTION_EXCERPT_BYTES).text));
   }
-  const objective = (base.sourceGuild.objective ?? "").trim();
-  if (objective) {
+  const description = (base.sourceGuild.description ?? "").trim();
+  if (description) {
     lines.push("");
-    lines.push(wrapUntrustedText("guild.objective", excerptBytes(objective, STUDIO_OBJECTIVE_EXCERPT_BYTES).text));
+    lines.push(wrapUntrustedText("guild.description", excerptBytes(description, STUDIO_DESCRIPTION_EXCERPT_BYTES).text));
   }
   lines.push("");
   lines.push(`members: ${base.members.length}`);
   for (const member of base.members) {
-    const excerpt = excerptWords(member.task_excerpt ?? "", STUDIO_PROMPT_EXCERPT_WORDS);
-    const truncated = Boolean(member.task_excerpt_truncated) || excerpt.truncated;
+    const excerpt = excerptWords(member.prompt_excerpt ?? "", STUDIO_PROMPT_EXCERPT_WORDS);
+    const truncated = Boolean(member.prompt_excerpt_truncated) || excerpt.truncated;
     lines.push("");
     lines.push(`### ${member.id}`);
     lines.push(`- name: ${wrapUntrustedText("agent.name", member.name)}`);
@@ -107,15 +107,15 @@ export function renderStudioBaseHydration(base: StudioBaseHydration): string {
     if (focus) {
       lines.push(`- focus: ${wrapUntrustedText("agent.focus", focus)}`);
     }
-    lines.push(`- task_version: ${member.task_version ?? "null"}`);
-    lines.push(`- task_hash: ${member.task_hash ?? "null"}`);
-    lines.push(`- task_excerpt_words: ${STUDIO_PROMPT_EXCERPT_WORDS}`);
-    lines.push(`- task_excerpt_truncated: ${truncated}`);
+    lines.push(`- prompt_version: ${member.prompt_version ?? "null"}`);
+    lines.push(`- prompt_hash: ${member.prompt_hash ?? "null"}`);
+    lines.push(`- prompt_excerpt_words: ${STUDIO_PROMPT_EXCERPT_WORDS}`);
+    lines.push(`- prompt_excerpt_truncated: ${truncated}`);
     lines.push(
       wrapEvidence({
-        source: "task.excerpt",
-        coordinates: { agent_id: member.id, version: member.task_version ?? "", truncated },
-        body: excerpt.text || "(empty task)",
+        source: "prompt.excerpt",
+        coordinates: { agent_id: member.id, version: member.prompt_version ?? "", truncated },
+        body: excerpt.text || "(empty Prompt)",
       }),
     );
   }
@@ -162,8 +162,8 @@ export type RosterAgent = {
   id: string;
   name: string;
   focus: string;
-  task_version: number;
-  task_hash: string;
+  prompt_version: number;
+  prompt_hash: string;
   has_embeds: boolean;
   routine_count: number;
   latest_run: { kind: string | null } | null;
@@ -176,13 +176,13 @@ function rosterHeader(agent: RosterAgent): string {
   const focus = agent.focus.trim();
   const focusBlock = focus ? ` focus=${wrapUntrustedText("agent.focus", focus)}` : "";
   const warnings = agent.warnings.length ? agent.warnings.join(",") : "none";
-  return `- ${agent.id} ${name}${focusBlock} task_version=${agent.task_version} source_hash=${agent.task_hash} has_embeds=${agent.has_embeds} routines=${agent.routine_count} latest_run=${agent.latest_run?.kind ?? "none"} draft=${agent.draft_id ?? "none"} warnings=${warnings}`;
+  return `- ${agent.id} ${name}${focusBlock} prompt_version=${agent.prompt_version} source_hash=${agent.prompt_hash} has_embeds=${agent.has_embeds} routines=${agent.routine_count} latest_run=${agent.latest_run?.kind ?? "none"} draft=${agent.draft_id ?? "none"} warnings=${warnings}`;
 }
 
 /** A draft as the generation map heads it. */
 export type StudioDraftHeader = Pick<StudioDraftRow, "id" | "status" | "base_version" | "draft_number" | "rationale">;
 
-/** The per-generation map: roster headers and the open draft. Task excerpts live in the system message only. */
+/** The per-generation map: roster headers and the open draft. Prompt excerpts live in the system message only. */
 export function composeGenerationContext(
   guildId: string,
   roster: RosterAgent[],

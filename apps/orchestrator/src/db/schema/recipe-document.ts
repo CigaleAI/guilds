@@ -39,7 +39,7 @@ export const RecipeSchema = Closed({
   guild: Closed({
     name_suggestion: Type.String({ minLength: 1, maxLength: 64 }),
     about: Type.String(),
-    objective: Type.String(),
+    description: Type.String(),
     group_agent_message_limit: Type.Integer({ minimum: 1, maximum: 10_000 }),
   }),
   roles: Type.Array(Type.Object({}, { additionalProperties: true })),
@@ -81,7 +81,7 @@ export type RecipeRole = {
   avatar_color: string;
   /** The author's agent config keys; validation reports the ones the box does not take. */
   config: JsonObject;
-  task: { body: string; embeds: string[]; author: FieldAuthor };
+  prompt: { body: string; embeds: string[]; author: FieldAuthor };
   scripts: RecipeScript[];
   schedules: RecipeSchedule[];
   native_tools: Record<string, boolean>;

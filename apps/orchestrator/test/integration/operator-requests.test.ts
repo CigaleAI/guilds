@@ -128,7 +128,7 @@ async function room(): Promise<Room> {
       instanceId: primaryInstanceId(agentId),
       configSnapshot: runSnapshot(),
       systemContent: "sys",
-      promptContent: "task",
+      promptContent: "prompt",
       userContent: null,
       ...HASHES,
     },

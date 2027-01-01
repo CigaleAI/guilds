@@ -1,7 +1,7 @@
 # Recipe format
 
 A [recipe](recipes.md) is one JSON document in the format
-`guilds.recipe`, version 2. The [Guild builder](guild-builder.md)
+`guilds.recipe`, version 3. The [Guild builder](guild-builder.md)
 writes it, capturing a guild writes it, a file or the registry brings
 it in, and [apply](applying-recipes.md) reads it. This page describes
 that document: its parts, what each part means, and the checks it
@@ -30,9 +30,9 @@ file can travel safely.
 ```mermaid
 flowchart TD
   R[Recipe] --> M[meta: name, description, source]
-  R --> G[guild: name, about, objective, group limit]
+  R --> G[guild: name, about, description, group limit]
   R --> Ro[roles: one per agent]
-  Ro --> T[Task]
+  Ro --> T[Prompt]
   Ro --> S[scripts]
   Ro --> Sc[routines]
   Ro --> Cf[config, native tools, browser]
@@ -49,11 +49,11 @@ flowchart TD
 - **guild** is what the new guild is called and what it is for.
 - **roles** are the agents. Each role has a handle, a suggested agent
   name, a focus, an avatar, an [agent configuration](agents.md), a
-  [Task](prompt.md), [scripts](scripts.md), [routines](routines.md), and
+  [Prompt](prompt.md), [scripts](scripts.md), [routines](routines.md), and
   its tool switches.
 - **collections** are the [collections](collections.md) the guild uses:
   their columns, who owns them, and who may write.
-- **notes** are seed [notes](notes.md) the Tasks rely on.
+- **notes** are seed [notes](notes.md) the Prompts rely on.
 - **connections** are the connectors each role may use, and which of
   their tools.
 - **secrets** are the [secrets](secrets.md) each role needs, by name.
@@ -69,15 +69,15 @@ their files will live. It uses placeholders instead:
 
 - **Role tags.** A tag to another agent is written `@{role}`. Apply
   replaces it with the new agent's name. `@user` stays as it is.
-- **Note links.** A Task embeds a seed note by its key in the
-  recipe: `![[org/<key>]]`. A Task or routine that names a working
+- **Note links.** A Prompt embeds a seed note by its key in the
+  recipe: `![[org/<key>]]`. A Prompt or routine that names a working
   note for `note_get` uses the same path as plain text, for example
   `note_get org/<key>`. Apply writes the note, then points both at
   the note's live path.
 
 ### Who wrote each field
 
-Text the Builder can write (a Task, login notes, a script, a routine,
+Text the Builder can write (a Prompt, login notes, a script, a routine,
 a note, a connector's setup, an external step) carries an `author`:
 who wrote it (`operator` or `builder`) and whether it was reviewed.
 That is provenance only. An unreviewed field does not block export or
@@ -108,12 +108,12 @@ See [Recipes](recipes.md#in-the-app).
 
 | Rule | Value |
 |---|---|
-| Format and version | `guilds.recipe`, version 2; any other version is refused |
+| Format and version | `guilds.recipe`, version 3; any other version is refused |
 | Unknown keys | Refused, at every level |
 | Whole document | 4 MiB |
 | Roles | 20 |
 | Scripts, routines per role | 50 each |
-| Task body, script source | 256 KiB each |
+| Prompt body, script source | 256 KiB each |
 | Note body | 256 KiB |
 | Notes | 64 |
 | Collections, connections, secrets, external steps, repositories | 50 each |
@@ -132,12 +132,12 @@ The document is stored in PostgreSQL and downloads as JSON.
 ```text
 {
   format: "guilds.recipe",
-  version: 2,
+  version: 3,
   meta: { name, description, created_at, source },
-  guild: { name_suggestion, about, objective, group_agent_message_limit },
+  guild: { name_suggestion, about, description, group_agent_message_limit },
   roles: [{
     role, name_suggestion, focus, wake_triggers?, avatar_shape, avatar_color, config,
-    task: { body, embeds[], author },
+    prompt: { body, embeds[], author },
     scripts, schedules,
     native_tools,
     browser: { required, instructions, author },
@@ -170,10 +170,11 @@ text looks like a credential (see
   message adds a hint. For example, `name` on a role points to `role`
   and `name_suggestion`, `routines` points to `schedules`, `model` on a
   role points to `config.model`, and `memory` says Memory instructions
-  belong in `task.body`.
-- `version` must be 2. Any other value is refused with
+  belong in `prompt.body`.
+- `version` must be 3. Any other value is refused, before the
+  document's keys are read, with
   `unsupported recipe version <n>; this build reads guilds.recipe
-  version 2`.
+  version 3`.
 - A parse error is a 422 with the message.
 
 ### meta and guild
@@ -186,7 +187,7 @@ text looks like a credential (see
 | `meta.source` | `{ kind: "guild" \| "builder" \| "file", guild_id?, session_id? }` |
 | `guild.name_suggestion` | 1 to 64 characters; the new guild's name unless the operator changes it |
 | `guild.about` | The new guild's about text |
-| `guild.objective` | The new guild's description |
+| `guild.description` | The new guild's description |
 | `guild.group_agent_message_limit` | An integer from 1 to 10,000 |
 
 ### roles
@@ -199,7 +200,7 @@ text looks like a credential (see
 | `wake_triggers` | At most 500 characters |
 | `avatar_shape`, `avatar_color` | Default `teardrop` and `#7c5cff` |
 | `config` | Agent configuration keys only (see below) |
-| `task` | `{ body, embeds[], author }`. `body` is at most 256 KiB. `embeds` lists the embeds of `body`; it is informational, since checks and apply read the embeds from `body` itself |
+| `prompt` | `{ body, embeds[], author }`. `body` is at most 256 KiB. `embeds` lists the embeds of `body`; it is informational, since checks and apply read the embeds from `body` itself |
 | `scripts` | `[{ name, description, parameters, source, secrets[], author }]`, at most 50. `source` is at most 256 KiB. `secrets` is informational: apply does not grant it, and capture writes it empty |
 | `schedules` | `[{ key, cron or window, description, instruction, author }]`, at most 50 |
 | `native_tools` | `{ [tool]: boolean }`. Each entry overlays a catalog where every native tool is on, so a tool the map leaves out stays on |
@@ -330,24 +331,24 @@ collection whose columns accept the recipe's; see
 
 ### Embeds and tags
 
-`task.body` embed syntax after capture is the destination file,
+`prompt.body` embed syntax after capture is the destination file,
 `![[org/<key>]]`.
 
 A leftover `![[recipe:<note-id>]]` still applies when `notes[].id`
 matches. An embed that is none of these, nor a live display path, is
-the `task.embed` error.
+the `prompt.embed` error.
 
-The same destination paths may appear as plain text in `task.body` and
+The same destination paths may appear as plain text in `prompt.body` and
 schedule `instruction`, where an agent reads the note with `note_get`.
 A plain-text `org/<key>.md` that matches no note in `notes[]` is the
-`task.note_path` error.
+`prompt.note_path` error.
 
 Apply rewrites embeds and plain-text note paths to live display paths.
 It fails if any stay unresolved.
 
 Agent tags are `@{role}` until apply. They appear in:
 
-- `task`
+- `prompt`
 - schedule `instruction`
 - notes
 - script source
@@ -440,7 +441,7 @@ When a role has no `schedules`, apply creates its routines from its
 
 `author` is `{ by: "operator" | "builder", reviewed }`. A missing
 `reviewed` is `false`. A missing `author` defaults to the Builder on a
-Task, login notes, script, routine, connection, or external step, and
+Prompt, login notes, script, routine, connection, or external step, and
 to the operator on a note.
 
 - An edit by the operator sets `by` to `operator`.
@@ -481,10 +482,10 @@ findings `collection.conflict` and `machine.*`
 | `harness_effort.model` | warning | `config.harness_model` does not run at `config.harness_effort`; apply leaves it out |
 | `secret_aliases.invalid` | warning | `config.secret_aliases` is not a map of variable names to secret names; apply leaves it out |
 | `browser.flag` | error | `browser.required` does not match `config.browser` |
-| `task.empty` | error | A role has no Task, no focus, and the guild has no objective or about text |
-| `task.derived` | warning | A role has no Task; apply uses its focus and the guild's objective |
-| `task.embed` | error | A Task embeds a file the recipe does not know |
-| `task.note_path` | error | A Task or routine instruction names a plain-text note path that matches no note in `notes[]` |
+| `prompt.empty` | error | A role has no Prompt, no focus, and the guild has no description or about text |
+| `prompt.derived` | warning | A role has no Prompt; apply uses its focus and the guild's description |
+| `prompt.embed` | error | A Prompt embeds a file the recipe does not know |
+| `prompt.note_path` | error | A Prompt or routine instruction names a plain-text note path that matches no note in `notes[]` |
 | `schedule.missing` | warning | A role has no routine and no `design.routines` entry |
 | `schedule.invalid` | error | A routine's timing is invalid |
 | `native.unknown` | error | A native tool switch names an unknown tool |

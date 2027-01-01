@@ -146,7 +146,7 @@ resumes it ([Runs](runs.md#cancel-interrupt-resume)).
 ### Links in instructions
 
 Each wake-up resolves embeds using the agent's current access. As in a
-[Task](prompt.md#embeds), `![[display-path]]` inserts a note's current
+[Prompt](prompt.md#embeds), `![[display-path]]` inserts a note's current
 text or a table's name. A note linked with `[[display-path]]` stays a
 reference for the agent to read when needed. The instruction has its
 own two-level, 64 KB embed limit. An inaccessible embed becomes a

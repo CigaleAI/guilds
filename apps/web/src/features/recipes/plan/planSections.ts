@@ -42,12 +42,12 @@ export type GuildHero = { name: string; about: string; groupLimit: number; goal:
 
 /** The guild header the plan page opens with. */
 export function guildHero(plan: RecipePlan): GuildHero {
-  const { name, about, objective, groupLimit } = plan.guild;
+  const { name, about, description, groupLimit } = plan.guild;
   return {
     name: name || "Untitled guild",
     about,
     groupLimit,
-    goal: objective && objective !== about ? objective : null,
+    goal: description && description !== about ? description : null,
   };
 }
 

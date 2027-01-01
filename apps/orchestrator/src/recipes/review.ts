@@ -15,7 +15,7 @@ export function unreviewedFields(recipe: RecipeDocument): string[] {
     }
   };
   for (const role of recipe.roles) {
-    push(`roles.${role.role}.task`, role.task.author);
+    push(`roles.${role.role}.prompt`, role.prompt.author);
     if (roleBrowses(role)) {
       push(`roles.${role.role}.browser`, role.browser.author);
     }
@@ -83,7 +83,7 @@ function stampSchedules(schedules: RecipeRole["schedules"], previous: RecipeRole
 }
 
 function stampRole(role: RecipeRole, prev: RecipeRole | undefined): void {
-  role.task.author = preserveOrBuilder(prev?.task.author, { before: prev?.task.body, after: role.task.body });
+  role.prompt.author = preserveOrBuilder(prev?.prompt.author, { before: prev?.prompt.body, after: role.prompt.body });
   role.browser.author = preserveOrBuilder(prev?.browser.author, {
     before: prev?.browser.instructions,
     after: role.browser.instructions,
@@ -154,10 +154,10 @@ function ownField<T extends { author: FieldAuthor }>(item: T | undefined, write:
 
 const REVIEW_PATHS: readonly ReviewPath[] = [
   {
-    pattern: /^roles\.([a-z][a-z0-9-]{0,62})\.task$/,
+    pattern: /^roles\.([a-z][a-z0-9-]{0,62})\.prompt$/,
     field: (recipe, match) =>
-      ownField(roleNamed(recipe, match[1])?.task, (task, value) => {
-        task.body = value;
+      ownField(roleNamed(recipe, match[1])?.prompt, (prompt, value) => {
+        prompt.body = value;
       }),
   },
   {

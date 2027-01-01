@@ -13,8 +13,8 @@ import { INSTRUCTION_MAX, validateCron } from "../schedules/cron.js";
 import { recommendedModelOf } from "./parse-roles.js";
 import { builderAuthor } from "./schema.js";
 
-// A recipe as apply creates it: each role's config settled, its task filled from its focus and
-// the guild's objective when it has none, and its routines read from the design when it lists none.
+// A recipe as apply creates it: each role's config settled, its Prompt filled from its focus and
+// the guild's description when it has none, and its routines read from the design when it lists none.
 
 export function clippedInstruction(text: string): string {
   const trimmed = text.trim();
@@ -27,11 +27,11 @@ export function withTrailingNewline(text: string): string {
   return trimmed.endsWith("\n") ? trimmed : `${trimmed}\n`;
 }
 
-/** The role's task: its own, else its focus with the guild's objective and about. */
+/** The role's Prompt: its own, else its focus with the guild's description and about. */
 export function rolePromptText(role: RecipeRole, recipe: RecipeDocument): string {
-  const body = role.task.body.trim();
+  const body = role.prompt.body.trim();
   if (body) return body;
-  return [role.focus.trim(), recipe.guild.objective.trim(), recipe.guild.about.trim()].filter(Boolean).join("\n\n");
+  return [role.focus.trim(), recipe.guild.description.trim(), recipe.guild.about.trim()].filter(Boolean).join("\n\n");
 }
 
 function validCron(value: string): boolean {
@@ -159,7 +159,7 @@ export function configFromRecipeRole(role: RecipeRole, choice: RoleChoice = {}):
 /** The model and harness chosen per role, by role. */
 export type RoleChoices = { models?: Map<string, string>; harnesses?: Map<string, Harness> };
 
-/** A copy of `document` as apply creates it: each role's config, task and routines settled. */
+/** A copy of `document` as apply creates it: each role's config, Prompt and routines settled. */
 export function prepareRecipeForApply(document: RecipeDocument, choices: RoleChoices = {}): RecipeDocument {
   const recipe = structuredClone(document);
   for (const role of recipe.roles) {
@@ -167,8 +167,8 @@ export function prepareRecipeForApply(document: RecipeDocument, choices: RoleCho
       model: choices.models?.get(role.role),
       harness: choices.harnesses?.get(role.role),
     });
-    if (!role.task.body.trim()) {
-      role.task.body = rolePromptText(role, recipe);
+    if (!role.prompt.body.trim()) {
+      role.prompt.body = rolePromptText(role, recipe);
     }
     if (!role.schedules.length) {
       role.schedules = schedulesForRole(role, recipe);

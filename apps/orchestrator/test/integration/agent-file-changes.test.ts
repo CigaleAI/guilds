@@ -38,9 +38,9 @@ async function changes(): Promise<Array<{ display_path: string; operation: strin
   return result.rows;
 }
 
-test("an agent's task and scripts log each create, update, and delete", async () => {
-  const task = await writeAgentPrompt(database.pool, ACTOR, AGENT, { content: "Keep the notes tidy.\n" });
-  assert.equal(task.content_hash, hashPromptContent("Keep the notes tidy.\n"));
+test("an agent's prompt and scripts log each create, update, and delete", async () => {
+  const prompt = await writeAgentPrompt(database.pool, ACTOR, AGENT, { content: "Keep the notes tidy.\n" });
+  assert.equal(prompt.content_hash, hashPromptContent("Keep the notes tidy.\n"));
   const script = {
     scriptId: "scr_tidy",
     agentId: AGENT,
@@ -66,5 +66,5 @@ test("an agent's task and scripts log each create, update, and delete", async ()
     ["create", 3],
   ]);
   const paths = new Set((await changes()).map((row) => row.display_path));
-  assert.equal(paths.size, 3, "the task, the Memory the agent was created with, and the script");
+  assert.equal(paths.size, 3, "the prompt, the Memory the agent was created with, and the script");
 });

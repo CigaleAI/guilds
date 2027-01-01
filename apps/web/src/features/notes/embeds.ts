@@ -8,7 +8,7 @@ export function collectionDisplayPath(orgId: string, collection: Pick<Collection
   return `org/${orgId}/collections/${collection.name}`;
 }
 
-/** A column as a Task names it: `table.column` in code, so the agent reads it as a machine name. */
+/** A column as a Prompt names it: `table.column` in code, so the agent reads it as a machine name. */
 function columnMarkup(table: string, column: string): string {
   return `\`${table}.${column}\``;
 }
@@ -56,8 +56,8 @@ export function noteEmbed(path: string, notes: EmbeddableNotes): NoteEmbed {
 }
 
 /**
- * What is known of where a Task's embeds lead: the embeds the server found broken in the saved
- * Task, the notes the Task can embed, and the tables the operator can see in the organisation
+ * What is known of where a Prompt's embeds lead: the embeds the server found broken in the saved
+ * Prompt, the notes the Prompt can embed, and the tables the operator can see in the organisation
  * (each `undefined` until it loads).
  */
 type KnownEmbeds = {
@@ -68,8 +68,8 @@ type KnownEmbeds = {
 };
 
 /**
- * Whether an embed shows as not reachable: the server's check of the saved Task, made as the
- * agent, found it broken; or, for every embed, saved or only in the draft, the notes the Task can
+ * Whether an embed shows as not reachable: the server's check of the saved Prompt, made as the
+ * agent, found it broken; or, for every embed, saved or only in the draft, the notes the Prompt can
  * embed (as `noteEmbed` reads them) or the tables the operator can see do not hold it. While a
  * list is not loaded, no embed it decides is called broken.
  */

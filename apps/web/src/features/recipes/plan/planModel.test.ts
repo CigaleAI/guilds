@@ -45,7 +45,7 @@ test("planFromRecipe shapes agents with defaults, enabled tools, and routines", 
   assert.deepEqual(plan.guild, {
     name: "Desk",
     about: "Watches posts",
-    objective: "Draft replies",
+    description: "Draft replies",
     groupLimit: 200,
   });
 });
@@ -53,15 +53,15 @@ test("planFromRecipe shapes agents with defaults, enabled tools, and routines", 
 test("planFromRecipe falls back on the guild slug, the created guild, and the meta description", () => {
   const plan = planFromRecipe(
     {
-      guild: { name_suggestion: "", about: "", objective: "", group_agent_message_limit: 5 },
+      guild: { name_suggestion: "", about: "", description: "", group_agent_message_limit: 5 },
       meta: { description: "From meta" },
     },
-    { creates: { guild: { name: "created", about: "", objective: "Created goal" } } },
+    { creates: { guild: { name: "created", about: "", description: "Created goal" } } },
   );
   assert.deepEqual(plan.guild, {
     name: "created",
     about: "From meta",
-    objective: "Created goal",
+    description: "Created goal",
     groupLimit: 5,
   });
 });
@@ -71,7 +71,7 @@ test("the API's row and preview shapes feed the plan directly", () => {
   const row = { id: "r1", status: "ready", body } as unknown as RecipeRow;
   const preview: Pick<ApplyPreview, "creates" | "connections" | "secrets"> = {
     creates: {
-      guild: { name: "desk", about: "", objective: "" },
+      guild: { name: "desk", about: "", description: "" },
       agents: [],
       collections: [],
       notes: [],

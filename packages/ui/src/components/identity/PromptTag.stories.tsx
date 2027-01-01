@@ -25,14 +25,14 @@ export const Sections: Story = {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-1.5 rounded-xl bg-surface p-6">
         <PromptTag section="guidelines" />
-        <PromptTag section="task" />
+        <PromptTag section="agent_prompt" />
         <PromptTag section="state" />
         <PromptTag section="memory" />
       </div>
       <div className="flex flex-wrap items-center gap-2 rounded-xl bg-paper p-6">
         <span className="mr-1 text-md font-semibold">System prompt</span>
         <PromptTag section="guidelines" />
-        <PromptTag section="task" />
+        <PromptTag section="agent_prompt" />
         <PromptTag section="state" />
         <PromptTag section="memory" />
       </div>

@@ -1,4 +1,4 @@
-/** Artifacts, their collections and access, task and memory revisions, and attachments. */
+/** Artifacts, their collections and access, Prompt and Memory revisions, and attachments. */
 import {
   check,
   foreignKey,
@@ -207,7 +207,7 @@ export const memoryRevisions = pgTable(
 );
 
 export const promptRevisions = pgTable(
-  "task_revisions",
+  "prompt_revisions",
   {
     id: text("id").primaryKey(),
     org_id: text("org_id").notNull(),
@@ -224,10 +224,10 @@ export const promptRevisions = pgTable(
     foreignKey({
       columns: [table.org_id],
       foreignColumns: [orgs.id],
-      name: "task_revisions_org_id_fkey",
+      name: "prompt_revisions_org_id_fkey",
     }),
-    unique("task_revisions_agent_version_unique").on(table.org_id, table.agent_id, table.version),
-    index("task_revisions_by_agent").on(table.org_id, table.agent_id, table.version),
+    unique("prompt_revisions_agent_version_unique").on(table.org_id, table.agent_id, table.version),
+    index("prompt_revisions_by_agent").on(table.org_id, table.agent_id, table.version),
   ],
 );
 

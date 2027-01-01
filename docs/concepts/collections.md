@@ -16,7 +16,7 @@ in a [note](notes.md) instead.
 
 The app calls a collection a **table**: the **Tables** page and its
 **New table** button, **Tables** for the record tools on the Tools
-view, and **Insert › Table** and **Insert › Column** in the Task and
+view, and **Insert › Table** and **Insert › Column** in the Prompt and
 note editor.
 
 ## When you use it
@@ -378,16 +378,16 @@ one is empty. The listing is read only. A table there opens its
 **Access** tab on the **Tables** page
 ([Access](access.md#what-a-guild-or-an-agent-reaches)).
 
-### Embedding in the Task
+### Embedding in the Prompt
 
-The Prompt tab's **Insert › Table** adds a collection to the Task as
+The Prompt tab's **Insert › Table** adds a collection to the Prompt as
 `![[display-path]]`. In the run's prompt it becomes the collection's
-name; records are not inlined ([Task](prompt.md)).
+name; records are not inlined ([Prompt](prompt.md)).
 
 **Insert › Column** picks a table, then one of its columns, and adds
 it as `` `table.column` ``. The picker shows each column's type and
-description, so the Task names the column exactly
-([Task](prompt.md#columns)).
+description, so the Prompt names the column exactly
+([Prompt](prompt.md#columns)).
 
 ## Rules and limits
 

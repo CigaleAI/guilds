@@ -8,12 +8,12 @@ const DESCRIPTION =
   "Use when this run cannot get past it and the operator must act: a tool, an API or " +
   "MCP login, or the sandbox keeps blocking the work this run needs, or output the work " +
   "needs was cut off and no other way reaches it. Do not use for what this run got past " +
-  "(a corrected call, a narrower read, a retry), missing facts, Task questions, or " +
+  "(a corrected call, a narrower read, a retry), missing facts, Prompt questions, or " +
   "ordinary empty search results. kind is tool_failure, " +
   "truncated, api, or other. Name the failing tool when you know it. summary is one " +
   "line; detail is what happened and any error text. severity blocking is for a problem " +
   "that makes every further run of this agent pointless or harmful until the operator " +
-  "fixes it, such as a revoked login the Task depends on: it ends this run at once and " +
+  "fixes it, such as a revoked login the Prompt depends on: it ends this run at once and " +
   "disables this agent until the operator resolves the issue.";
 
 export const reportIssue = nativeTool({

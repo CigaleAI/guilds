@@ -35,7 +35,7 @@ type StandardAgentFormProps = {
  * A new agent, step by step: its identity; its model source, a model on a key or a
  * subscription on a harness, with its capabilities and run limits; the machine it goes on, with
  * its disk cap; and the guild's repositories it works on, if any, each writable or read-only. Its
- * focus seeds its Task.
+ * focus seeds its Prompt.
  */
 export function StandardAgentForm({ guild, onClose }: StandardAgentFormProps) {
   const navigate = useNavigate();

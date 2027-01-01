@@ -107,12 +107,12 @@ export async function previewStateShownTo(deps: PreviewDeps, viewer: ArtifactAct
 }
 
 /**
- * The hash a run of the agent records as its `task_prompt_hash`: of its Task with the embeds inlined
- * as the agent reads them, or of the Task as written when the store refuses inlining them.
+ * The hash a run of the agent records as its `agent_prompt_hash`: of its Prompt with the embeds inlined
+ * as the agent reads them, or of the Prompt as written when the store refuses inlining them.
  */
 export async function nextRunPromptHash(store: ArtifactStore, agent: AgentRow): Promise<string> {
-  const task = await agentPrompt(store, agent);
-  return promptHash(task.expanded.ok ? task.expanded.text : task.text);
+  const prompt = await agentPrompt(store, agent);
+  return promptHash(prompt.expanded.ok ? prompt.expanded.text : prompt.text);
 }
 
 /**

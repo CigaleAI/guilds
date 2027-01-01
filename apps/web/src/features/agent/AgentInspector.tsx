@@ -92,7 +92,7 @@ type AgentActionsProps = {
 };
 
 /**
- * The header's actions: what the Task embeds that the agent cannot reach, the sheet or
+ * The header's actions: what the Prompt embeds that the agent cannot reach, the sheet or
  * full-window toggle, the agent's menu, and Close.
  */
 function AgentActions({
@@ -110,8 +110,8 @@ function AgentActions({
       {broken.length ? (
         <IconButton
           icon={Unlink}
-          label={`Not reachable from the Task: ${broken.join(", ")}`}
-          title={`Not reachable from the Task: ${broken.join(", ")}`}
+          label={`Not reachable from the Prompt: ${broken.join(", ")}`}
+          title={`Not reachable from the Prompt: ${broken.join(", ")}`}
           variant="surface"
           className="text-t-ochre-fg"
           onClick={() =>

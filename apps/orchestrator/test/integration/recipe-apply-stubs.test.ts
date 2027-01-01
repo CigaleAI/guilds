@@ -153,7 +153,7 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
       errors: Array<{ code: string; message: string }>;
       findings: unknown[];
       creates: {
-        agents: Array<{ role: string; name: string; task: string }>;
+        agents: Array<{ role: string; name: string; prompt: string }>;
         routines: Array<{ role: string; key: string; cron: string }>;
         connections: Array<{
           server: string;
@@ -241,7 +241,7 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
     assert.equal(plannedInbox?.action, "create");
     assert.equal(plannedInbox?.collection_id, null);
     assert.equal(plannedInbox?.guild, "write");
-    assert.ok(beforeConnect.creates.agents.every((item) => item.task.trim().length > 20));
+    assert.ok(beforeConnect.creates.agents.every((item) => item.prompt.trim().length > 20));
     assert.equal(beforeConnect.creates.routines.length, 0);
     assert.equal(beforeConnect.creates.connections.length, 0);
     const huskBlocked = await app.inject({
@@ -308,8 +308,8 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
     const completePreview = await previewRecipe(completeId);
     assert.equal(completePreview.errors.length, 0);
     assert.equal(completePreview.creates.agents.length, 2);
-    assert.match(completePreview.creates.agents.find((item) => item.role === "reader")?.task ?? "", /mail_ping/);
-    assert.match(completePreview.creates.agents.find((item) => item.role === "writer")?.task ?? "", /crm_ping/);
+    assert.match(completePreview.creates.agents.find((item) => item.role === "reader")?.prompt ?? "", /mail_ping/);
+    assert.match(completePreview.creates.agents.find((item) => item.role === "writer")?.prompt ?? "", /crm_ping/);
     assert.deepEqual(
       completePreview.creates.routines.map((item) => `${item.role}:${item.cron}`).sort(),
       ["reader:*/15 * * * *", "writer:*/20 * * * *"],
@@ -488,11 +488,11 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
         writers: [],
       },
     ];
-    mixed.roles[0]!.task.body += "\n\n![[org/desk-rules.md]]";
-    mixed.roles[0]!.task.embeds = ["org/desk-rules.md"];
-    mixed.roles[1]!.task.body += "\n\n![[org/crm-map.md]]\n\nThen note_get org/desk-rules.md.";
+    mixed.roles[0]!.prompt.body += "\n\n![[org/desk-rules.md]]";
+    mixed.roles[0]!.prompt.embeds = ["org/desk-rules.md"];
+    mixed.roles[1]!.prompt.body += "\n\n![[org/crm-map.md]]\n\nThen note_get org/desk-rules.md.";
     mixed.roles[1]!.schedules[0]!.instruction += " Read org/crm-map.md first.";
-    mixed.roles[1]!.task.embeds = ["org/crm-map.md"];
+    mixed.roles[1]!.prompt.embeds = ["org/crm-map.md"];
     const mixedId = await importReady(mixed);
     const mixedApply = await applyRecipe(mixedId, "fixture-desk-mixed");
     const mixedAgents = await listAgents(db, mixedApply.guild_id);
@@ -500,7 +500,7 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
     const mixedWriter = mixedAgents.find((row) => row.name === "mixed-writer");
     assert.ok(mixedReader && mixedWriter);
 
-    // Recipe notes land flat at the organisation, and task embeds point at the written files.
+    // Recipe notes land flat at the organisation, and prompt embeds point at the written files.
     const rulesPath = "org/org_home/desk-rules.md";
     const mapPath = "org/org_home/crm-map.md";
     const mixedReaderPrompt = await getAgentPrompt(db, "org_home", String(mixedReader.id));
@@ -539,7 +539,7 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
     assert.equal(modeOf(glossaryAccess, mixedGuild), "write");
     assert.equal(modeOf(rulesAccess, { type: "org", id: "org_home" }), null);
 
-    // A note key the organisation already uses is written under the new guild's name, and the Task points at it.
+    // A note key the organisation already uses is written under the new guild's name, and the Prompt points at it.
     const repeat = (guildName: string, prefix: string) => {
       const recipe = fixtureDeskRecipe();
       recipe.guild.name_suggestion = guildName;
@@ -550,8 +550,8 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
       recipe.notes = [
         { id: "desk-rules", key: "desk-rules.md", body: "Again.\n", kind: "seed", author: operatorAuthor(), writers: [] },
       ];
-      recipe.roles[0]!.task.body += "\n\n![[org/desk-rules.md]]";
-      recipe.roles[0]!.task.embeds = ["org/desk-rules.md"];
+      recipe.roles[0]!.prompt.body += "\n\n![[org/desk-rules.md]]";
+      recipe.roles[0]!.prompt.embeds = ["org/desk-rules.md"];
       return recipe;
     };
     const againApply = await applyRecipe(await importReady(repeat("fixture-desk-again", "again")), "fixture-desk-again");
@@ -609,8 +609,8 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
       { id: "abort-glossary", key: "abort-glossary.md", body: "Read by all.\n", kind: "seed", author: operatorAuthor(), org: "read", writers: [] },
       { id: "abort-rules", key: "abort-rules.md", body: "Ours.\n", kind: "seed", author: operatorAuthor(), writers: [] },
     ];
-    aborting.roles[0]!.task.body = aborting.roles[0]!.task.body.replace("![[org/desk-rules.md]]", "![[org/abort-rules.md]]");
-    aborting.roles[0]!.task.embeds = ["org/abort-rules.md"];
+    aborting.roles[0]!.prompt.body = aborting.roles[0]!.prompt.body.replace("![[org/desk-rules.md]]", "![[org/abort-rules.md]]");
+    aborting.roles[0]!.prompt.embeds = ["org/abort-rules.md"];
     const abortApplied = await applyRecipe(await importReady(aborting), "fixture-desk-abort");
     assert.equal((await getByDisplayPath(artifacts, noteReader, "org/org_home/abort-glossary.md")).tombstone, undefined);
     const aborted = await app.inject({ method: "POST", url: `/api/applies/${abortApplied.id}/abort`, headers: AUTH });
@@ -627,8 +627,8 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
     const solo = (guildName: string, prefix: string, key: string) => {
       const recipe = repeat(guildName, prefix);
       recipe.notes = [{ id: key, key, body: "Mine.\n", kind: "seed", author: operatorAuthor(), writers: [] }];
-      recipe.roles[0]!.task.body = recipe.roles[0]!.task.body.replace("![[org/desk-rules.md]]", `![[org/${key}]]`);
-      recipe.roles[0]!.task.embeds = [`org/${key}`];
+      recipe.roles[0]!.prompt.body = recipe.roles[0]!.prompt.body.replace("![[org/desk-rules.md]]", `![[org/${key}]]`);
+      recipe.roles[0]!.prompt.embeds = [`org/${key}`];
       return recipe;
     };
 
@@ -666,7 +666,7 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
     await writeAgentPrompt(db, noteReader, String(mixedReader.id), { content: "Follow ![[org/org_home/embed-rules.md]]\n" });
     const refusedAbort = await abort(embedApplied.id);
     assert.equal(refusedAbort.statusCode, 409, refusedAbort.body);
-    assert.match(refusedAbort.body, /undoing the apply left part of it in place: note [^:]+: note is embedded in task/);
+    assert.match(refusedAbort.body, /undoing the apply left part of it in place: note [^:]+: note is embedded in prompt/);
     assert.notEqual(await applyStatus(embedApplied.id), "aborted");
     assert.equal((await getByDisplayPath(artifacts, noteReader, "org/org_home/embed-rules.md")).tombstone, undefined);
     await writeAgentPrompt(db, noteReader, String(mixedReader.id), { content: "Read the inbox.\n" });

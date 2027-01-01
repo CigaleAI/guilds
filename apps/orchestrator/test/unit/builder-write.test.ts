@@ -39,10 +39,10 @@ test("builder_write_recipe receipt does not echo the recipe body", () => {
   assert.ok(result.roles.length > 0);
 });
 
-test("builderWriteRejection blocks empty-task probes and roster shrink", () => {
+test("builderWriteRejection blocks empty-prompt probes and roster shrink", () => {
   const empty = parseRecipe(emptyRecipe({ source: { kind: "builder", session_id: "s" } }));
   const husk = parseRecipe(huskLeadMatcherRecipe());
-  assert.match(String(builderWriteRejection(empty, husk)), /empty task\.body/);
+  assert.match(String(builderWriteRejection(empty, husk)), /empty prompt\.body/);
   const full = parseRecipe(linkedInNotionRecipe());
   const shrunk = parseRecipe({ ...full, roles: [full.roles[0]] });
   assert.match(String(builderWriteRejection(full, shrunk)), /drop roles/);

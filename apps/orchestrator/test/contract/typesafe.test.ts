@@ -7,7 +7,7 @@ import { RECIPIENT_CONFIDENCE_MIN, createGroupRouter } from "../../src/typesafe/
 
 // Live Jev contract for recipient Choice and history Noul. The desk is
 // inline so a change to the wording is judged on many message shapes,
-// never on one guild's Task files. Gated: the wording pin in
+// never on one guild's Prompt files. Gated: the wording pin in
 // test/unit/typesafe.test.ts stays the source of truth until this suite
 // is run on the full case set.
 const gated =
@@ -21,25 +21,25 @@ const DESK = [
     id: "a_scout",
     name: "scout",
     focus: "finds new names",
-    task: "Hunt new metas and projects. Report leads. Do not research or trade.",
+    prompt: "Hunt new metas and projects. Report leads. Do not research or trade.",
   },
   {
     id: "a_researcher",
     name: "researcher",
     focus: "deep-dives named projects",
-    task: "Research projects the scout or manager names. Do not hunt or trade.",
+    prompt: "Research projects the scout or manager names. Do not hunt or trade.",
   },
   {
     id: "a_manager",
     name: "manager",
     focus: "portfolio calls",
-    task: "Decide buy, sell, watch, or hold. Do not hunt, research, or sign.",
+    prompt: "Decide buy, sell, watch, or hold. Do not hunt, research, or sign.",
   },
   {
     id: "a_wallet",
     name: "wallet",
     focus: "onchain lookups and signing",
-    task: "Look up chain state and sign explicit orders. Do not decide what to buy.",
+    prompt: "Look up chain state and sign explicit orders. Do not decide what to buy.",
   },
 ];
 

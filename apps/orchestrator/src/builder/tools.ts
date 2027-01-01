@@ -143,8 +143,8 @@ export function builderWriteRejection(
   previous: RecipeDocument,
   next: RecipeDocument,
 ): string | null {
-  if (next.roles.length > 0 && next.roles.every((role) => !role.task.body.trim())) {
-    return "refusing a roster with empty task.body on every role. Write standing tasks on the full specialized roster; do not probe the schema with an empty one-role document.";
+  if (next.roles.length > 0 && next.roles.every((role) => !role.prompt.body.trim())) {
+    return "refusing a roster with empty prompt.body on every role. Write standing prompts on the full specialized roster; do not probe the schema with an empty one-role document.";
   }
   if (previous.roles.length >= 2 && next.roles.length < previous.roles.length) {
     const from = previous.roles.map((role) => role.role).join(", ");
@@ -183,7 +183,7 @@ const recipeDocumentParameter: ToolSchema = {
       properties: {
         name_suggestion: { type: "string" },
         about: { type: "string" },
-        objective: { type: "string" },
+        description: { type: "string" },
         group_agent_message_limit: { type: "integer" },
       },
       additionalProperties: false,
@@ -213,7 +213,7 @@ const recipeDocumentParameter: ToolSchema = {
             description:
               "Agent configuration: model (left out of a subscription role), run limits, browser, harness (a subscription role's harness: claude-code, codex, cursor, or antigravity; the one the operator named, else claude-code; see the subscription capability), harness_model (the model that harness runs; leave it out unless the operator named one), harness_effort (the reasoning effort that model runs at: none, minimal, low, medium, high, xhigh, max, or ultra; leave it out unless the operator named one), repositories (a role's list of the recipe's repositories it works on, by name, each once, on a key or a subscription; its agent clones only those), read_only_repositories (the ones of its repositories the role only reads, each once: cloned and fetched, never pushed to), secret_aliases (variable names the role's commands see beside its secrets, each holding the value of the secret it names; leave it out unless the operator asked), and memory (false to omit Memory and memory_write).",
           },
-          task: {
+          prompt: {
             type: "object",
             properties: {
               body: { type: "string", description: "Standing prompt. Never `text`." },
@@ -221,7 +221,7 @@ const recipeDocumentParameter: ToolSchema = {
                 type: "array",
                 items: { type: "string" },
                 description:
-                  "org/<key> for each ![[…]] in task.body. A bare filename does not inline.",
+                  "org/<key> for each ![[…]] in prompt.body. A bare filename does not inline.",
               },
               author: authorProperties,
             },
@@ -271,7 +271,7 @@ const recipeDocumentParameter: ToolSchema = {
             additionalProperties: false,
           },
         },
-        required: ["role", "task"],
+        required: ["role", "prompt"],
         additionalProperties: false,
       },
     },
@@ -471,7 +471,7 @@ export const builderWriteRecipe = builderTool({
     recipe: jsonArgument(recipeDocumentParameter),
   }),
   mismatchHint:
-    "The recipe or expected_body_version was missing or truncated: send complete JSON with expected_body_version from the Session block. Shrink task prose, not the roster. This is not a version conflict.",
+    "The recipe or expected_body_version was missing or truncated: send complete JSON with expected_body_version from the Session block. Shrink Prompt prose, not the roster. This is not a version conflict.",
   async run(ctx: BuilderToolContext, input): Promise<BuilderWriteReceipt | BuilderToolRefusal> {
     try {
       const row = await getRecipe(ctx.connection, ctx.recipeId);

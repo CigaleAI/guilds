@@ -251,14 +251,14 @@ function browserFlag(role: RecipeRole): RecipeFinding[] {
   return [finding("browser.flag", "error", `roles.${role.role}.browser`, "browser.required must match config.browser")];
 }
 
-/** A role with no task: nothing to derive one from, or one apply derives from the focus and objective. */
+/** A role with no Prompt: nothing to derive one from, or one apply derives from the focus and description. */
 function promptFindings(role: RecipeRole, recipe: RecipeDocument): RecipeFinding[] {
-  if (role.task.body.trim()) return [];
-  const path = `roles.${role.role}.task`;
-  if (!role.focus.trim() && !recipe.guild.objective.trim() && !recipe.guild.about.trim()) {
-    return [finding("task.empty", "error", path, "role needs a task prompt")];
+  if (role.prompt.body.trim()) return [];
+  const path = `roles.${role.role}.prompt`;
+  if (!role.focus.trim() && !recipe.guild.description.trim() && !recipe.guild.about.trim()) {
+    return [finding("prompt.empty", "error", path, "role needs a prompt")];
   }
-  return [finding("task.derived", "warning", path, "task is empty; apply will use the role focus and guild objective")];
+  return [finding("prompt.derived", "warning", path, "prompt is empty; apply will use the role focus and guild description")];
 }
 
 /** A role with no routine of its own or in the design. */
@@ -389,24 +389,24 @@ function knownEmbed(href: string, notes: NoteRefs): boolean {
   return notes.ids.has(href) || notes.paths.has(href) || isDisplayPath(href);
 }
 
-/** Embeds in a role's task that name no recipe note and no display path. */
+/** Embeds in a role's Prompt that name no recipe note and no display path. */
 function unknownEmbeds(role: RecipeRole, notes: NoteRefs): RecipeFinding[] {
-  return collectPromptEmbeds(role.task.body)
+  return collectPromptEmbeds(role.prompt.body)
     .filter((href) => !knownEmbed(href, notes))
     .map((href) =>
       finding(
-        "task.embed",
+        "prompt.embed",
         "error",
-        `roles.${role.role}.task`,
+        `roles.${role.role}.prompt`,
         `unknown file link ${href}. Use the note's destination path (org/<key>) or ![[recipe:<note-id>]].`,
       ),
     );
 }
 
-/** Note paths in a role's task and routine instructions that name no recipe note. */
+/** Note paths in a role's Prompt and routine instructions that name no recipe note. */
 function unknownNotePaths(role: RecipeRole, notes: NoteRefs): RecipeFinding[] {
   const texts = [
-    { path: `roles.${role.role}.task`, text: role.task.body },
+    { path: `roles.${role.role}.prompt`, text: role.prompt.body },
     ...role.schedules.map((schedule) => ({ path: `roles.${role.role}.schedules.${schedule.key}`, text: schedule.instruction })),
   ];
   return texts.flatMap(({ path, text }) =>
@@ -414,7 +414,7 @@ function unknownNotePaths(role: RecipeRole, notes: NoteRefs): RecipeFinding[] {
       .filter((notePath) => !notes.paths.has(notePath))
       .map((notePath) =>
         finding(
-          "task.note_path",
+          "prompt.note_path",
           "error",
           path,
           `unknown note path ${notePath}. Name a note from notes[] by its destination path (org/<key>).`,

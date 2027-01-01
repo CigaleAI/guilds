@@ -216,7 +216,7 @@ export type RunHarnessTurn = {
   launching?: true;
 };
 
-/** A note a run's task inlines, as the run's agent read it when the run started. */
+/** A note a run's Prompt inlines, as the run's agent read it when the run started. */
 export type PromptEmbedSnapshot = {
   display_path: string;
   version: number;
@@ -224,7 +224,7 @@ export type PromptEmbedSnapshot = {
   kind: string;
 };
 
-/** Where a run's task came from: its version, hash and path, and what it embeds as the agent may read it. */
+/** Where a run's Prompt came from: its version, hash and path, and what it embeds as the agent may read it. */
 export type RunPromptSource = {
   version: number;
   hash: string;
@@ -276,7 +276,7 @@ export type RunTypesafe = { history?: HistoryRouting; recipients?: RunRecipientR
  * run that knows it, so every key is optional.
  */
 export type RunMetadata = {
-  task_source?: RunPromptSource;
+  prompt_source?: RunPromptSource;
   typesafe?: RunTypesafe;
   instruction_hash?: string;
   /** What each turn of a subscription agent's run changed, in order; a turn that changed nothing has no entry. */
@@ -313,10 +313,10 @@ export const agents = pgTable(
     avatar_shape: text("avatar_shape").notNull().default("teardrop"),
     avatar_color: text("avatar_color").notNull().default("#7c5cff"),
     org_id: text("org_id").notNull(),
-    task: text("task").notNull(),
-    task_version: integer("task_version").notNull().default(1),
-    task_hash: text("task_hash").notNull(),
-    task_updated_at: timestamptz("task_updated_at").notNull(),
+    prompt: text("prompt").notNull(),
+    prompt_version: integer("prompt_version").notNull().default(1),
+    prompt_hash: text("prompt_hash").notNull(),
+    prompt_updated_at: timestamptz("prompt_updated_at").notNull(),
     machine_id: text("machine_id").notNull(),
     deleting_at: timestamptz("deleting_at"),
   },
@@ -453,7 +453,7 @@ export const runs = pgTable(
     created_at: timestamptz("created_at").notNull(),
     updated_at: timestamptz("updated_at").notNull(),
     system_prompt_hash: text("system_prompt_hash"),
-    task_prompt_hash: text("task_prompt_hash"),
+    agent_prompt_hash: text("agent_prompt_hash"),
     kind: text("kind", { enum: ["direct", "group", "schedule"] }).notNull().default("direct"),
     group_chat_through_seq: bigint("group_chat_through_seq", { mode: "number" }),
     memory_prompt_hash: text("memory_prompt_hash"),
@@ -502,7 +502,7 @@ export const runs = pgTable(
     }).onDelete("set null"),
     index("runs_by_agent").on(table.agent_id, table.updated_at),
     index("runs_by_org").on(table.org_id),
-    index("runs_by_agent_task_hash").on(table.agent_id, table.task_prompt_hash),
+    index("runs_by_agent_prompt_hash").on(table.agent_id, table.agent_prompt_hash),
     index("runs_by_schedule").on(table.schedule_id, table.created_at),
   ],
 );

@@ -167,11 +167,11 @@ test(
       });
 
       // The open guild's agent embeds the homed note, which its organisation row lets the agent read.
-      await call("PUT", `/api/agents/${String(writer.id)}/notes/task.md`, INSIDER, { content: `Follow ![[${homedPath}]]\n` });
+      await call("PUT", `/api/agents/${String(writer.id)}/notes/prompt.md`, INSIDER, { content: `Follow ![[${homedPath}]]\n` });
       /** The inspector's effective prompt and Studio's effective_prompt of the writer, as one operator's session shows them. */
       const prompts = async (headers: Record<string, string>, user: UserRow, sessionId: string) => {
         const inspected = (await call("GET", `/api/studio/sessions/${sessionId}/agents/${String(writer.id)}`, headers)) as {
-          effective_prompt: { content: string; task_content: string };
+          effective_prompt: { content: string; prompt_content: string };
         };
         const toolCall: StudioToolCall = {
           orgId: "org_home",
@@ -185,7 +185,7 @@ test(
           agent_id: String(writer.id),
           sections: ["effective_prompt"],
         })) as { effective_prompt: { content: string } };
-        return [inspected.effective_prompt.content, inspected.effective_prompt.task_content, context.effective_prompt.content];
+        return [inspected.effective_prompt.content, inspected.effective_prompt.prompt_content, context.effective_prompt.content];
       };
       for (const text of await prompts(OWNER, owner, ownerSession)) {
         assert.ok(!text.includes("kept in the vault"), "the note's text is not shown to an operator outside its home");
@@ -195,7 +195,7 @@ test(
         assert.ok(text.includes("kept in the vault"), "the home's operator is shown what the agent reads");
       }
 
-      // The writer's latest run read the Task as the agent reads it; both operators' inspectors call it current.
+      // The writer's latest run read the Prompt as the agent reads it; both operators' inspectors call it current.
       const writerRow = await getAgent(db, String(writer.id));
       assert.ok(writerRow);
       const runPromptHash = await nextRunPromptHash(artifacts, writerRow);
@@ -208,7 +208,7 @@ test(
           kind: "direct",
           configSnapshot: runSnapshot(writerRow.config),
           systemContent: "system prompt",
-          promptContent: "task prompt",
+          promptContent: "prompt",
           opening: [],
           systemPromptHash: "s",
           agentPromptHash: runPromptHash,
@@ -218,12 +218,12 @@ test(
       );
       for (const [headers, sessionId] of [[OWNER, ownerSession], [INSIDER, insiderSession]] as const) {
         const inspected = (await call("GET", `/api/studio/sessions/${sessionId}/agents/${String(writer.id)}`, headers)) as {
-          task: { effective_hash: string };
-          effective_prompt: { sections: { task_hash: string }; latest_run: { id: string; task_match: boolean } | null };
+          prompt: { effective_hash: string };
+          effective_prompt: { sections: { prompt_hash: string }; latest_run: { id: string; prompt_match: boolean } | null };
         };
-        assert.equal(inspected.task.effective_hash, runPromptHash, "the effective hash is the agent's, not the masked text's");
-        assert.equal(inspected.effective_prompt.sections.task_hash, runPromptHash);
-        assert.deepEqual(inspected.effective_prompt.latest_run && [inspected.effective_prompt.latest_run.id, inspected.effective_prompt.latest_run.task_match], [
+        assert.equal(inspected.prompt.effective_hash, runPromptHash, "the effective hash is the agent's, not the masked text's");
+        assert.equal(inspected.effective_prompt.sections.prompt_hash, runPromptHash);
+        assert.deepEqual(inspected.effective_prompt.latest_run && [inspected.effective_prompt.latest_run.id, inspected.effective_prompt.latest_run.prompt_match], [
           "r_writer_latest",
           true,
         ]);

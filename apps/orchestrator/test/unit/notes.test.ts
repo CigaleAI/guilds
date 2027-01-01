@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { pythonQuote } from "../../src/lib/contain.js";
@@ -41,24 +41,24 @@ test("create_guild and create_agent layout", async () => {
   const files = notes.listAgentNotesFiles("acme", "research", "researcher");
   assert.deepEqual(
     files.map((item) => item.path),
-    ["task.md", "memory.md"],
+    ["prompt.md", "memory.md"],
   );
-  const task = files.find((item) => item.path === "task.md");
-  const absolute = path.resolve(path.join(agent, "task.md"));
-  assert.equal(task?.obsidian, `obsidian://open?path=${pythonQuote(absolute)}`);
-  assert.equal(notes.readAgentNotesFile("acme", "research", "researcher", "task.md"), readFileSync(path.join(agent, "task.md"), "utf8"));
+  const prompt = files.find((item) => item.path === "prompt.md");
+  const absolute = path.resolve(path.join(agent, "prompt.md"));
+  assert.equal(prompt?.obsidian, `obsidian://open?path=${pythonQuote(absolute)}`);
+  assert.equal(notes.readAgentNotesFile("acme", "research", "researcher", "prompt.md"), readFileSync(path.join(agent, "prompt.md"), "utf8"));
   assert.equal(
-    notes.readAgentNotesFile("acme", "research", "researcher", "task.md"),
-    readFileSync(path.join(templatesRoot(), "task.md"), "utf8"),
+    notes.readAgentNotesFile("acme", "research", "researcher", "prompt.md"),
+    readFileSync(path.join(templatesRoot(), "prompt.md"), "utf8"),
   );
   assert.deepEqual(notes.listSharedNotesFiles("acme", "research"), []);
 });
 
-test("create_agent uses task as the starting prompt", async () => {
+test("create_agent uses prompt as the starting prompt", async () => {
   const notes = notesStore();
   await notes.createGuild("acme", "research");
   await notes.createAgent("acme", "research", "researcher", "  Watch the inbox.  ");
-  assert.equal(notes.readAgentNotesFile("acme", "research", "researcher", "task.md"), "Watch the inbox.\n");
+  assert.equal(notes.readAgentNotesFile("acme", "research", "researcher", "prompt.md"), "Watch the inbox.\n");
 });
 
 test("delete_agent and delete_guild remove trees", async () => {
@@ -124,7 +124,7 @@ test("shared and private path confinement", async () => {
   );
   assert.equal(notes.readSharedNotesFile("acme", "research", "note.md"), confinement.shared_ok);
   const cases: Record<string, () => void> = {
-    shared_escape: () => notes.readSharedNotesFile("acme", "research", "../agents/researcher/task.md"),
+    shared_escape: () => notes.readSharedNotesFile("acme", "research", "../agents/researcher/prompt.md"),
     shared_gitkeep: () => notes.readSharedNotesFile("acme", "research", ".gitkeep"),
     agent_escape: () => notes.readAgentNotesFile("acme", "research", "researcher", "../shared/note.md"),
     agent_nested_escape: () =>
@@ -182,7 +182,7 @@ test("write existing markdown files", async () => {
   const shared = path.join(notes.root, "orgs", "acme", "guilds", "research", "shared", "note.md");
   writeFileSync(privateFile, "old private");
   writeFileSync(shared, "old shared");
-  const promptRepo = await notes.writeAgentNotesFile("acme", "research", "researcher", "task.md", "updated task", null);
+  const promptRepo = await notes.writeAgentNotesFile("acme", "research", "researcher", "prompt.md", "updated prompt", null);
   const privateRepo = await notes.writeAgentNotesFile(
     "acme",
     "research",
@@ -192,10 +192,10 @@ test("write existing markdown files", async () => {
     null,
   );
   const sharedRepo = await notes.writeSharedNotesFile("acme", "research", "note.md", "updated shared");
-  assert.equal(promptRepo, "orgs/acme/guilds/research/agents/researcher/task.md");
+  assert.equal(promptRepo, "orgs/acme/guilds/research/agents/researcher/prompt.md");
   assert.equal(privateRepo, "orgs/acme/guilds/research/agents/researcher/notes/scratch.md");
   assert.equal(sharedRepo, "orgs/acme/guilds/research/shared/note.md");
-  assert.equal(notes.readAgentNotesFile("acme", "research", "researcher", "task.md"), "updated task");
+  assert.equal(notes.readAgentNotesFile("acme", "research", "researcher", "prompt.md"), "updated prompt");
   assert.equal(notes.readAgentNotesFile("acme", "research", "researcher", "notes/scratch.md"), "updated private");
   assert.equal(notes.readSharedNotesFile("acme", "research", "note.md"), "updated shared");
 });
@@ -243,8 +243,8 @@ test("write markdown creates missing notes and rejects escape", async () => {
     () => notes.writeAgentNotesFile("acme", "research", "researcher", "../shared/note.md", "nope", null),
     /invalid path/,
   );
-  rmSync(path.join(notes.agentDir("acme", "research", "researcher"), "task.md"));
-  for (const relative of ["task.md", "routines/missing.md", "notes/routines/missing.md"]) {
+  rmSync(path.join(notes.agentDir("acme", "research", "researcher"), "prompt.md"));
+  for (const relative of ["prompt.md", "routines/missing.md", "notes/routines/missing.md"]) {
     await assert.rejects(
       () => notes.writeAgentNotesFile("acme", "research", "researcher", relative, "nope", null),
       /file not found/,
@@ -255,7 +255,7 @@ test("write markdown creates missing notes and rejects escape", async () => {
   assert.equal(sharedCreated, "orgs/acme/guilds/research/shared/missing.md");
   assert.equal(notes.readSharedNotesFile("acme", "research", "missing.md"), "shared");
   await assert.rejects(
-    () => notes.writeSharedNotesFile("acme", "research", "../agents/researcher/task.md", "nope"),
+    () => notes.writeSharedNotesFile("acme", "research", "../agents/researcher/prompt.md", "nope"),
     /invalid path/,
   );
 });
@@ -285,7 +285,7 @@ test("delete private and shared notes prunes empty parents", async () => {
   await notes.deleteSharedNotesFile("acme", "research", "handoff/note.md");
   assert.deepEqual(
     notes.listAgentNotesFiles("acme", "research", "researcher").map((item) => item.path),
-    ["task.md", "memory.md"],
+    ["prompt.md", "memory.md"],
   );
   assert.deepEqual(notes.listSharedNotesFiles("acme", "research"), []);
 });
@@ -303,7 +303,7 @@ test("delete rejects protected agent files", async () => {
   const archive = listed.find((item) => item.endsWith(".md"));
   const archiveRel = (archive ?? "").split("/agents/researcher/")[1] ?? "";
   await assert.rejects(
-    () => notes.deleteAgentNotesFile("acme", "research", "researcher", "task.md"),
+    () => notes.deleteAgentNotesFile("acme", "research", "researcher", "prompt.md"),
     /cannot delete this file/,
   );
   await assert.rejects(
@@ -384,12 +384,12 @@ test("list notes at a note, a file that is not one, a missing folder, and the pr
   ]);
 });
 
-test("list agent notes files lists its Task, Memory and the files under its folders, without .gitkeep", async () => {
+test("list agent notes files lists its Prompt, Memory and the files under its folders, without .gitkeep", async () => {
   const notes = notesStore();
   await notes.createGuild("acme", "research");
   await notes.createAgent("acme", "research", "researcher");
   const agent = notes.agentDir("acme", "research", "researcher");
-  rmSync(path.join(agent, "task.md"));
+  rmSync(path.join(agent, "prompt.md"));
   mkdirSync(path.join(agent, "notes", "ideas"));
   writeFileSync(path.join(agent, "notes", "ideas", "first.md"), "first");
   writeFileSync(path.join(agent, "notes", "data.csv"), "a,b");
@@ -400,4 +400,25 @@ test("list agent notes files lists its Task, Memory and the files under its fold
     notes.listAgentNotesFiles("acme", "research", "researcher").map((item) => item.path),
     ["memory.md", "notes/data.csv", "notes/ideas/first.md", "routines/sch_1.md"],
   );
+});
+
+test("renamePromptFiles names an agent's task.md prompt.md, and leaves a folder that holds a prompt.md", async () => {
+  const notes = notesStore();
+  await notes.createGuild("acme", "research");
+  await notes.createAgent("acme", "research", "researcher");
+  await notes.createAgent("acme", "research", "writer");
+  const agents = path.join(notes.root, "orgs", "acme", "guilds", "research", "agents");
+  const former = path.join(agents, "researcher", "task.md");
+  renameSync(path.join(agents, "researcher", "prompt.md"), former);
+  writeFileSync(former, "Find leads.\n");
+  writeFileSync(path.join(agents, "writer", "prompt.md"), "Write posts.\n");
+  writeFileSync(path.join(agents, "writer", "task.md"), "An older text.\n");
+
+  await notes.renamePromptFiles();
+  await notes.renamePromptFiles();
+
+  assert.equal(existsSync(former), false);
+  assert.equal(notes.readAgentNotesFile("acme", "research", "researcher", "prompt.md"), "Find leads.\n");
+  assert.equal(readFileSync(path.join(agents, "writer", "prompt.md"), "utf8"), "Write posts.\n");
+  assert.equal(readFileSync(path.join(agents, "writer", "task.md"), "utf8"), "An older text.\n");
 });

@@ -39,7 +39,7 @@ export async function recordFileChange(
   const id = newId("fchg");
   await db.query(
     `INSERT INTO file_changes (
-       id, org_id, artifact_id, task_agent_id, display_path, operation, version,
+       id, org_id, artifact_id, prompt_agent_id, display_path, operation, version,
        actor_type, actor_id, actor_name, run_id, tool_call_id, tool_name,
        studio_session_id, studio_seq, created_at
      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
@@ -61,7 +61,7 @@ export async function recordFileChange(
 export type FileChangeView = {
   id: string;
   artifact_id: string | null;
-  task_agent_id: string | null;
+  prompt_agent_id: string | null;
   display_path: string;
   operation: FileChangeOperation;
   version: number;
@@ -83,7 +83,7 @@ export type FileChangeView = {
 };
 
 const CHANGE_SELECT = `
-  SELECT fc.id, fc.artifact_id, fc.task_agent_id, fc.display_path,
+  SELECT fc.id, fc.artifact_id, fc.prompt_agent_id, fc.display_path,
          fc.operation, fc.version, fc.actor_type, fc.actor_id, fc.actor_name,
          fc.run_id, fc.tool_call_id, fc.tool_name, fc.studio_session_id, fc.studio_seq, fc.created_at,
          r.agent_id AS run_agent_id, r.kind AS run_kind, r.status AS run_status,
@@ -97,7 +97,7 @@ function mapChange(orgId: string, row: FileChangeRow): FileChangeView {
   return {
     id: row.id,
     artifact_id: row.artifact_id,
-    task_agent_id: row.task_agent_id,
+    prompt_agent_id: row.prompt_agent_id,
     display_path: row.display_path,
     operation: row.operation,
     version: row.version,
@@ -122,7 +122,7 @@ function mapChange(orgId: string, row: FileChangeRow): FileChangeView {
 
 /**
  * What a history is read for: the artifacts whose changes it holds, live or deleted, and the agent
- * whose Task's changes it holds. A display path names one of these; it never selects changes itself,
+ * whose Prompt's changes it holds. A display path names one of these; it never selects changes itself,
  * since a name an item held may be held by another item later.
  */
 export type ChangeTarget = { artifactIds: string[]; promptAgentId: string | null };
@@ -136,7 +136,7 @@ export async function listFileChanges(db: Queryable, orgId: string, target: Chan
     `SELECT * FROM (
        ${CHANGE_SELECT} WHERE fc.org_id = $1 AND fc.artifact_id = ANY($2::text[])
        UNION ALL
-       ${CHANGE_SELECT} WHERE fc.org_id = $1 AND fc.task_agent_id = $3
+       ${CHANGE_SELECT} WHERE fc.org_id = $1 AND fc.prompt_agent_id = $3
      ) changes
      ORDER BY created_at DESC, id DESC`,
     [orgId, target.artifactIds, target.promptAgentId],
@@ -171,12 +171,12 @@ export async function listLatestFileChanges(
   }
   const result = await db.query<FileChangeRow & { requested_path: string }>(
     `SELECT DISTINCT ON (p.path) p.path AS requested_path, latest.*
-       FROM unnest($2::text[], $3::text[], $4::text[]) AS p(path, artifact_id, task_agent_id)
+       FROM unnest($2::text[], $3::text[], $4::text[]) AS p(path, artifact_id, prompt_agent_id)
        CROSS JOIN LATERAL (
          (${CHANGE_SELECT} WHERE fc.org_id = $1 AND fc.artifact_id = p.artifact_id
            ORDER BY fc.created_at DESC, fc.id DESC LIMIT 1)
          UNION ALL
-         (${CHANGE_SELECT} WHERE fc.org_id = $1 AND fc.task_agent_id = p.task_agent_id
+         (${CHANGE_SELECT} WHERE fc.org_id = $1 AND fc.prompt_agent_id = p.prompt_agent_id
            ORDER BY fc.created_at DESC, fc.id DESC LIMIT 1)
        ) latest
       ORDER BY p.path, latest.created_at DESC, latest.id DESC`,

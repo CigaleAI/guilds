@@ -1,6 +1,6 @@
 ## Writing
 
-Everything you write is a document a human scans: a Task, a note, a
+Everything you write is a document a human scans: a Prompt, a note, a
 routine instruction, a table's purpose and column descriptions, a
 guild's description. Write every one of them the same way:
 

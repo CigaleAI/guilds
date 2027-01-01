@@ -11,17 +11,17 @@ type OverviewTabProps = { pending: StudioDraft[] };
 export function OverviewTab({ pending }: OverviewTabProps) {
   const { session, agents, go } = useStudio();
   const about = session.source_guild?.about;
-  const objective = session.source_guild?.objective?.trim();
+  const description = session.source_guild?.description?.trim();
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
       {about ? <p className="text-md text-fg-2">{about}</p> : null}
-      {objective && objective !== about ? (
+      {description && description !== about ? (
         <details className="group rounded-xl bg-surface px-4 py-3">
           <summary className="cursor-pointer text-sm font-semibold text-fg-2">
             Guild description
           </summary>
           <div className="mt-2">
-            <Markdown density="compact">{objective}</Markdown>
+            <Markdown density="compact">{description}</Markdown>
           </div>
         </details>
       ) : null}
@@ -56,10 +56,10 @@ export function OverviewTab({ pending }: OverviewTabProps) {
             <Avatar name={agent.name} size={32} {...agentLook(agent)} />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="font-mono text-sm font-medium">
-                {agent.name} <span className="text-xs text-muted">v{agent.task_version ?? 0}</span>
+                {agent.name} <span className="text-xs text-muted">v{agent.prompt_version ?? 0}</span>
               </span>
               <span className="line-clamp-2 text-xs text-fg-2">
-                {agent.task_excerpt || "Empty Task."}
+                {agent.prompt_excerpt || "Empty Prompt."}
               </span>
               <span className="text-xs text-muted">
                 {agent.routine_count} routine{agent.routine_count === 1 ? "" : "s"}

@@ -55,7 +55,7 @@ async function addRun(): Promise<string> {
       instanceId: primaryInstanceId("a_waker"),
       configSnapshot: runSnapshot(agentConfig()),
       systemContent: "system",
-      promptContent: "task",
+      promptContent: "prompt",
       userContent: "start",
       systemPromptHash: "s",
       agentPromptHash: "t",

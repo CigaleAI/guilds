@@ -64,14 +64,14 @@ export type PlatformSetup = { server: string; integration: string | null; label:
 
 /** What the guild will hold once applied, as the preview lists it. */
 export type ApplyInventory = {
-  guild: { name: string; about: string; objective: string };
+  guild: { name: string; about: string; description: string };
   agents: Array<{
     role: string;
     name: string;
     focus: string;
     model: string;
     browser: boolean;
-    task: string;
+    prompt: string;
     native_tools: string[];
   }>;
   collections: CollectionPlan[];

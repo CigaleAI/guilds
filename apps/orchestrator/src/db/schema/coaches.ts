@@ -24,13 +24,13 @@ import { guilds, orgs, users } from "./organisations.js";
 import type { ApplyPreview } from "./apply-preview.js";
 import type { RecipeDocument } from "./recipe-document.js";
 
-/** The source guild of a Studio session as the coach is shown it; `objective` when the guild has a description. */
-export type StudioSourceGuild = { id: string; name: string; about: string; objective?: string };
+/** The source guild of a Studio session as the coach is shown it; `description` when the guild has one. */
+export type StudioSourceGuild = { id: string; name: string; about: string; description?: string };
 
 /** The agent a Studio draft is for, as it was when the draft was made. */
 export type StudioDraftTarget = { id: string; name: string; focus: string };
 
-export const EVIDENCE_REF_KINDS = ["run_message", "group_message", "artifact", "task_revision", "memory_revision", "routine"] as const;
+export const EVIDENCE_REF_KINDS = ["run_message", "group_message", "artifact", "prompt_revision", "memory_revision", "routine"] as const;
 export type EvidenceRefKind = (typeof EVIDENCE_REF_KINDS)[number];
 
 /**
@@ -41,7 +41,7 @@ export const EvidenceCoordinates = {
   run_message: Type.Object({ run_id: Type.String(), seq: Type.Integer() }),
   group_message: Type.Object({ seq: Type.Integer() }),
   artifact: Type.Object({ display_path: Type.String(), version: Type.Integer() }),
-  task_revision: Type.Object({ agent_id: Type.String(), version: Type.Integer() }),
+  prompt_revision: Type.Object({ agent_id: Type.String(), version: Type.Integer() }),
   memory_revision: Type.Object({ revision_id: Type.String() }),
   routine: Type.Object({ schedule_id: Type.String(), instruction: Type.Optional(Type.String()) }),
 } satisfies Record<EvidenceRefKind, TObject>;
@@ -208,7 +208,7 @@ export const studioDrafts = pgTable(
     discarded_by_user_id: text("discarded_by_user_id"),
   },
   (table) => [
-    check("studio_drafts_resource_kind_check", sql`${table.resource_kind} = 'agent_task'`),
+    check("studio_drafts_resource_kind_check", sql`${table.resource_kind} = 'agent_prompt'`),
     check(
       "studio_drafts_status_check",
       sql`${table.status} IN ('draft', 'superseded', 'published', 'unchanged', 'discarded', 'conflicted')`,

@@ -269,7 +269,7 @@ const isStudioChangeView = (query: Query) =>
 
 /**
  * Replaces a note's, a file's or a table's access list with the full list given. The change
- * refreshes every access list and reach, the notes and files lists and the notes a Task can embed,
+ * refreshes every access list and reach, the notes and files lists and the notes a Prompt can embed,
  * which show how each page reaches an item, and the Studio views that record it.
  */
 export function useSetItemAccess(target: AccessTarget) {
@@ -284,7 +284,7 @@ export function useSetItemAccess(target: AccessTarget) {
       void client.invalidateQueries({ queryKey: fileKeys.fileLists });
       void client.invalidateQueries({ queryKey: noteKeys.embeddableNotes });
       void client.invalidateQueries({ predicate: isStudioChangeView });
-      // A Task embed resolves as its agent, so a changed list can mend or break one.
+      // A Prompt embed resolves as its agent, so a changed list can mend or break one.
       void client.invalidateQueries({ queryKey: noteKeys.embedStatuses });
     },
   });

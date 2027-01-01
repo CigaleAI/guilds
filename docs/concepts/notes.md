@@ -23,7 +23,7 @@ runs to remember in its [Memory](memory.md).
 - Several guilds share knowledge: a note with a row for each guild,
   or for the organisation.
 - An operator wants a rule in every run of an agent: a note embedded
-  in the agent's [Task](prompt.md).
+  in the agent's [Prompt](prompt.md).
 
 ## How it works
 
@@ -114,21 +114,21 @@ agent links to the note elsewhere, for example from its Memory.
 
 ### Embeds and references
 
-An operator embeds a note in an agent's Task with
+An operator embeds a note in an agent's Prompt with
 `![[display-path]]`. Each run then carries the note's text in its
 system prompt. A note can embed other notes and collections the same
-way. A Task's embeds expand two levels deep: the Task's own embeds,
+way. A Prompt's embeds expand two levels deep: the Prompt's own embeds,
 and the embeds inside those notes. All embedded text in one run
-shares a 64 KB budget ([Task](prompt.md#embeds)).
+shares a 64 KB budget ([Prompt](prompt.md#embeds)).
 
-Embeds are resolved as the agent whose Task it is. A note is inlined
+Embeds are resolved as the agent whose Prompt it is. A note is inlined
 only when its access list gives that agent, its guild, or the
 organisation `read` or `write`. Any other embed, a note the agent
 cannot read as much as a deleted one, becomes a marker saying the file
 is not reachable, and the run still starts
-([Task](prompt.md#an-embed-the-agent-cannot-reach)).
+([Prompt](prompt.md#an-embed-the-agent-cannot-reach)).
 
-A note that a live Task embeds cannot be deleted. A note that only
+A note that a live Prompt embeds cannot be deleted. A note that only
 another note embeds can be, and that embed then stops reaching a file.
 
 A reference, `[[display-path]]`, adds only the path. The run keeps it
@@ -200,12 +200,12 @@ pane says that no row reaches them.
   it gets `.md` added. It cannot be the name of a note the
   organisation already holds: the dialog creates the note only while
   no note of that name is live, and shows the refusal otherwise.
-- A note opens in the same Markdown editor as the Task, in preview
+- A note opens in the same Markdown editor as the Prompt, in preview
   first. Its header shows its name, with **Access**, a copy button,
   and a delete button. In Studio it also has **Ask the coach**.
 - **Insert** adds a note, a table, or a column. A note goes in as
   **Embed** (`![[…]]`) or **Reference** (`[[…]]`). A table goes in as
-  an embed, and a column as `` `table.column` `` ([Task](prompt.md)).
+  an embed, and a column as `` `table.column` `` ([Prompt](prompt.md)).
 - Clicking an embed previews it: the note's text, or the table's
   purpose. An embed that leads to no note or table the operator can
   see is marked as not reachable.
@@ -223,11 +223,11 @@ pane says that no row reaches them.
   ([Artifact store](artifacts.md#file-provenance)).
 - A link with a display path opens that note first. A `note_write`
   chip in the chat leads there.
-- Deleting a note asks first. A note a live Task embeds is not
+- Deleting a note asks first. A note a live Prompt embeds is not
   deleted.
 
-The notes browser lists notes only. The agent's Task and Memory have
-their own tabs ([Task](prompt.md), [Memory](memory.md)). Scripts appear
+The notes browser lists notes only. The agent's Prompt and Memory have
+their own tabs ([Prompt](prompt.md), [Memory](memory.md)). Scripts appear
 on the agent's **State › Scripts** view ([Scripts](scripts.md)).
 
 An open note has an **Access** button in its header, wherever notes
@@ -237,7 +237,7 @@ are browsed: the guild's **State › Notes**, the agent's
 organisation, the guilds, and the agents on its access list, each
 with its mode ([Access](access.md#the-access-panel)). A greyed note
 opens the same dialog. A change to the list refreshes both sections,
-the files lists, and the notes a Task can embed at once, so a note
+the files lists, and the notes a Prompt can embed at once, so a note
 the change reaches loses its grey, and one it no longer reaches
 gains it.
 
@@ -262,8 +262,8 @@ or a note's deletion. The operator applies or declines each one
 | Home guild | the guild the note is made in, or none; no write changes it; groups the lists and hides the note from operators who cannot see that guild; never decides an agent's reach |
 | Starting access | the creating agent at `write` and its guild at `read`, or the one subject the operator names (the organisation at `write` by default) |
 | Changing a note's access list | operators only |
-| Deleting a note a live Task embeds | refused (409) |
-| Embed depth | two levels from the Task |
+| Deleting a note a live Prompt embeds | refused (409) |
+| Embed depth | two levels from the Prompt |
 | Embedded text per run | 64 KB in total |
 
 ## Reference
@@ -296,7 +296,7 @@ note_delete  { path }                returns the display path
 - `note_write` with `path` rewrites the live note that display path
   names, with `write` on it. The note keeps its key and title. `key`
   is then ignored.
-- `note_delete` soft-deletes the note. It needs `write`. `task.md` and
+- `note_delete` soft-deletes the note. It needs `write`. `prompt.md` and
   `memory.md` cannot be deleted.
 - A successful write or delete publishes `guild.artifacts.changed`
   to the guilds an operator's write of that note is published to
@@ -329,7 +329,7 @@ Other errors:
 | `note_write` with a `path` that names no live note | 404 `artifact not found` |
 | more than 256 KB | 422 `write exceeds 256 KB` |
 | the organisation already holds 10 000 live notes and files | 422 `artifact limit reached` |
-| deleting a note embedded in a live Task | 409 `note is embedded in task (<agent ids>)` |
+| deleting a note embedded in a live Prompt | 409 `note is embedded in prompt (<agent ids>)` |
 
 ### Access list
 
@@ -366,8 +366,8 @@ GET    /api/agents/:agent_id/notes        { own, shared }: the agent's page, by 
 GET    /api/org/notes/*                   one note, by key
 PUT    /api/org/notes/*                   { content, expected_version?, access?, home_guild_id? }
 DELETE /api/org/notes/*                   204
-GET    /api/agents/:agent_id/notes/task.md, …/memory.md
-PUT    /api/agents/:agent_id/notes/task.md, …/memory.md    { content, expected_version? }
+GET    /api/agents/:agent_id/notes/prompt.md, …/memory.md
+PUT    /api/agents/:agent_id/notes/prompt.md, …/memory.md    { content, expected_version? }
 GET    /api/org/embeddable-notes          every live note the caller may read, by key (500 at most)
 GET    /api/org/embeddable-notes?display_path=…   one note: display_path, title, content; 404 if missing
 GET    /api/org/embeddable-notes?agent_id=…       { own, shared }: the agent's page, each note with its text
@@ -403,9 +403,9 @@ agent's page, each note as `note_find` gives it, with its `id`,
 is 404. `display_path` names one note, whatever `agent_id` says.
 
 A read or a write answers `{ id, path, display_path, content, version }`;
-`task.md` and `memory.md` carry no `id`. A deleted or missing note is
-404. The agent routes serve `task.md` and `memory.md` alone
-([Task](prompt.md), [Memory](memory.md)); both check
+`prompt.md` and `memory.md` carry no `id`. A deleted or missing note is
+404. The agent routes serve `prompt.md` and `memory.md` alone
+([Prompt](prompt.md), [Memory](memory.md)); both check
 `expected_version`, which must be the live version, else 409 `version
 conflict`. Saving the text a file already holds keeps its version.
 
@@ -440,12 +440,12 @@ so its name reaches no other guild's listeners. The guilds come from
 every row of the list, those of guilds hidden from the writer
 included. A replaced access list publishes it the same way, to the
 guilds named before the change and those named after
-([Access](access.md#access-lists)). A Task or Memory write publishes
+([Access](access.md#access-lists)). A Prompt or Memory write publishes
 it on the agent's guild.
 
 A write's `content` is a string, empty when left out. Its
 `expected_version` is an integer on `PUT /api/org/notes/*`, and a
-number or null on the `task.md` and `memory.md` routes. A body that is not a JSON object,
+number or null on the `prompt.md` and `memory.md` routes. A body that is not a JSON object,
 a field of another type, and a `display_path` given more than once are
 422 naming the field, before the caller is identified.
 

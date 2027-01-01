@@ -194,8 +194,9 @@ sequenceDiagram
    the operator and its organisation on a box that still has no user;
    start the runtime metrics; with `OPERATOR_EMAIL` set, give
    `user_operator` that address
-3. construct `NotesStore` and check that `system.md` exists in
-   `TEMPLATES_ROOT`
+3. construct `NotesStore`, check that `system.md` exists in
+   `TEMPLATES_ROOT`, and rename an agent folder's `task.md` under
+   `NOTES_ROOT` to `prompt.md` where the folder holds no `prompt.md`
 4. load the registry connectors' code (`registry/code.ts`), derive
    the connector-declared integrations (`connectors/instance.ts`),
    load the instance keys into their snapshot (`instance/keys.ts`),
@@ -382,7 +383,7 @@ flowchart TD
 ```
 
 `RunPreparation` (`generation/prepare.ts`) builds the `PreparedRun`:
-it hydrates `task` + `memory`, builds the State JSON, and resolves
+it hydrates `prompt` + `memory`, builds the State JSON, and resolves
 bindings and the agent's secrets. The run row keeps the hashes of
 its opening prompts.
 
@@ -514,14 +515,14 @@ compile.
 | `assistant.reasoning.delta` | run, Studio, Builder | ephemeral | Reasoning being written |
 | `tool.progress` | run | ephemeral | `{run_id, tool_call_id, lines}`: a running `browse` call's redacted step line |
 | `session.error` | Studio, Builder | durable | An error of a coach session's running generation; a post the admission refuses publishes none |
-| `draft.changed` | Studio | durable | A Task draft changed |
+| `draft.changed` | Studio | durable | A Prompt draft changed |
 | `recipe.changed` | Builder | durable | The draft recipe changed |
 | `group.message.committed` | guild | durable | A group message committed |
 | `group.cleared` | guild | durable | An operator cleared the group chat |
 | `group.limit_reached` | guild | durable | The guild's message budget is spent |
 | `group.idle` | guild | durable | Group dispatch has nothing left to deliver |
 | `group.delivery.started`, `group.delivery.finished`, `group.delivery.failed` | guild | durable | A delivery run's progress |
-| `guild.artifacts.changed` | guild | invalidation | A note, file, record, or agent item the guild's page shows changed. An agent's write of a record or of its own items is announced on its guild. A write or delete of a note or a file, by an agent or an operator, and a replaced access list of one, are announced on each guild whose page lists the item, before or after the change: its home guild and the guilds in its scope, every guild of the organisation when its access list has an organisation row, read from every row of the list; an item homed in a private guild is announced on that guild alone. `{ path, scope?, agent_id? }`, `scope` `agent` for an agent's Task or Memory and `files` for a shared file; re-read them |
+| `guild.artifacts.changed` | guild | invalidation | A note, file, record, or agent item the guild's page shows changed. An agent's write of a record or of its own items is announced on its guild. A write or delete of a note or a file, by an agent or an operator, and a replaced access list of one, are announced on each guild whose page lists the item, before or after the change: its home guild and the guilds in its scope, every guild of the organisation when its access list has an organisation row, read from every row of the list; an item homed in a private guild is announced on that guild alone. `{ path, scope?, agent_id? }`, `scope` `agent` for an agent's Prompt or Memory and `files` for a shared file; re-read them |
 | `guild.issues.changed` | guild | invalidation | Re-read the guild's issues. The guild's group chat also looks again for agents to deliver to, since a resolved blocking issue enables its agent |
 | `agent.scripts.changed` | guild | invalidation | Re-read an agent's scripts |
 | `agent.routines.changed` | guild | invalidation | Re-read an agent's routines |
@@ -630,7 +631,7 @@ Core's tables:
 - file_changes
 - config_changes
 - memory_revisions
-- task_revisions
+- prompt_revisions
 - studio_sessions
 - studio_messages
 - studio_drafts
@@ -685,7 +686,7 @@ takes every note and file homed in it, live or deleted, with its
 a guild open to the organisation and an agent take no note or file
 ([Access](../concepts/access.md#access-lists)).
 
-The standing task lives on `agents.task`. Agent names are globally
+The Prompt lives on `agents.prompt`. Agent names are globally
 unique.
 
 The host-side trees beside PostgreSQL are in

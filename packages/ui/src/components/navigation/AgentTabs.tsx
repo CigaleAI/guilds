@@ -12,7 +12,7 @@ export type AgentTab = {
   tone: IdentityTone;
   /** Mascot art for the avatar. */
   src?: string;
-  /** The agent's Task version, shown as `v12`. */
+  /** The agent's Prompt version, shown as `v12`. */
   version?: number | null;
   /** Marks after the name, such as a draft tag or a warning icon. */
   marks?: ReactNode;

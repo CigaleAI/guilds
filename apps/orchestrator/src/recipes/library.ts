@@ -152,7 +152,7 @@ async function markRecipeReady(db: Queryable, recipe: RecipeRow, now: Date): Pro
 /** The document as it is imported: every reviewable field unreviewed, and a file as its source. */
 function resetImported(recipe: RecipeDocument): RecipeDocument {
   for (const role of recipe.roles) {
-    role.task.author = resetReview(role.task.author);
+    role.prompt.author = resetReview(role.prompt.author);
     role.browser.author = resetReview(role.browser.author);
     for (const script of role.scripts) script.author = resetReview(script.author);
     for (const schedule of role.schedules) schedule.author = resetReview(schedule.author);

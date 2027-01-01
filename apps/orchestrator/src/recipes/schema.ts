@@ -5,7 +5,7 @@ import type { FieldAuthor, RecipeDocument } from "../db/schema/index.js";
 // `recipes` table (db/schema/recipe-document.ts), and code imports them from db/schema; the box
 // reads a document into them in parse.ts.
 
-export const RECIPE_VERSION = 2;
+export const RECIPE_VERSION = 3;
 export const RECIPE_BODY_MAX_BYTES = 4 * 1024 * 1024;
 export const RECIPE_ROLES_MAX = 20;
 export const RECIPE_PROMPT_MAX_BYTES = 256 * 1024;
