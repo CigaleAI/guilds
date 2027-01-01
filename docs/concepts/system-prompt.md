@@ -7,7 +7,7 @@ sections:
 - **Guidelines**: how every agent works, from a template in the
   repository, plus the agent's name, id, and home.
 - **Task**: the operator's standing purpose for this agent
-  ([Task](task.md)).
+  ([Task](prompt.md)).
 - **State**: a snapshot of the guild at that moment: the time, the
   members and each one's purpose, recent group-chat messages, the
   collections and scripts the agent can use.
@@ -159,7 +159,7 @@ The Guidelines teach a few habits every agent shares:
 - The **System** tab of a run's transcript shows the composed system
   message, one card per section
   ([Run transcript](run-transcript.md#three-tabs)).
-- The agent's **Prompt** tab edits the Task ([Task](task.md)). The
+- The agent's **Prompt** tab edits the Task ([Task](prompt.md)). The
   **State › Memory** view edits Memory ([Memory](memory.md)).
 - Prompt Studio previews the system message an agent would get. A
   preview calls no connector: each connector's State key reads
@@ -182,8 +182,8 @@ The Guidelines teach a few habits every agent shares:
 | Notes in State | not listed |
 | A connector's State hook | 5 seconds for all hooks together; 32,000 bytes at most per key |
 | Missing Guidelines template | the agent stays visible but cannot start a run |
-| An embed the agent cannot reach | the run starts, with a marker in its place ([Task](task.md#an-embed-the-agent-cannot-reach)) |
-| More than 64 KB of embedded text | the agent cannot start a run ([Task](task.md)) |
+| An embed the agent cannot reach | the run starts, with a marker in its place ([Task](prompt.md#an-embed-the-agent-cannot-reach)) |
+| More than 64 KB of embedded text | the agent cannot start a run ([Task](prompt.md)) |
 
 ## Reference
 
@@ -200,7 +200,7 @@ The Guidelines teach a few habits every agent shares:
 2. **Task**: an intro saying this is the operator's standing purpose
    and that the agent does not rewrite it (with "it is not yours to
    edit with memory_write" when `memory_write` is offered), then the
-   agent's `task` with its embeds expanded ([Task](task.md)).
+   agent's `task` with its embeds expanded ([Task](prompt.md)).
 3. **State**: an intro, then a roster of each agent and its purpose
    and of the operators, then `State: ` and the snapshot as indented
    JSON. The intro says this is a snapshot at run creation to use as
@@ -214,7 +214,7 @@ The Guidelines teach a few habits every agent shares:
    section is omitted.
 
 The run's system row metadata records `task_source`
-([Task](task.md#storage)).
+([Task](prompt.md#storage)).
 
 ### Opening rows
 
@@ -379,7 +379,7 @@ section owns the `memory_write` guidance. `system.md` names
 | Case | Result |
 |---|---|
 | `system.md` missing | 422 `system.md not found`; the agent stays visible and cannot create a run |
-| the Task's embeds hold more than 64 KB of note text | 422 `embed budget exceeded` ([Task](task.md#embed-expansion)) |
+| the Task's embeds hold more than 64 KB of note text | 422 `embed budget exceeded` ([Task](prompt.md#embed-expansion)) |
 | `memory` row missing | Memory hydrates as empty |
 
 Code: `apps/orchestrator/src/prompts/index.ts` (composition),

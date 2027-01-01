@@ -8,7 +8,7 @@ and a few switches that decide what it can do. It works in
 
 Every agent belongs to exactly one guild for its whole life, and sits
 on one of the organisation's [machines](machines.md). What it is told
-to do lives in its [Task](task.md). What it remembers between runs
+to do lives in its [Task](prompt.md). What it remembers between runs
 lives in its [Memory](memory.md). The tools and secrets it may use
 come from [access](access.md), not from the agent itself.
 
@@ -241,7 +241,7 @@ is disabled once the guild is full. Each agent row shows:
 - a code marker, "Runs on a subscription", on a subscription agent;
 - a marker for browser access;
 - a marker naming the notes or collections its Task embeds that the
-  agent cannot reach ([Task](task.md#an-embed-the-agent-cannot-reach)).
+  agent cannot reach ([Task](prompt.md#an-embed-the-agent-cannot-reach)).
 
 ### Create an agent
 
@@ -300,7 +300,7 @@ agent, a red band names the blocking issue and offers **Mark as
 resolved** and **Open issue**
 ([Inbox and issues](inbox.md#disabled-agents)). When the Task embeds notes or collections the agent cannot reach, an
 unlink button in the header names them and opens the Prompt tab
-([Task](task.md#an-embed-the-agent-cannot-reach)).
+([Task](prompt.md#an-embed-the-agent-cannot-reach)).
 
 A **Browser login needed** strip can show after a recipe apply
 ([Browser](browser.md)).
@@ -316,7 +316,7 @@ sideways when they do not fit.
 | Tab | What it holds | Explained in |
 | --- | --- | --- |
 | **Chat** | sessions with the agent, their transcripts, and **History** | [Runs](runs.md), [Run transcript](run-transcript.md) |
-| **Prompt** | the standing Task | [Task](task.md) |
+| **Prompt** | the standing Task | [Task](prompt.md) |
 | **State** | Memory, Notes, Files, Tables, Access, Scripts (with scripting on) | [Memory](memory.md), [Notes](notes.md), [Files](files.md), [Collections](collections.md#what-a-guild-or-an-agent-reaches), [Access](access.md#what-a-guild-or-an-agent-reaches), [Scripts](scripts.md) |
 | **Routine** | the agent's routines | [Routines](routines.md) |
 | **Browser** | the agent's live Chrome, only with Browser on | [Browser](browser.md) |

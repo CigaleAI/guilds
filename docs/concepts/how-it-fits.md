@@ -133,7 +133,7 @@ Each concept has a page of its own.
   stores.
 - [Run transcript](run-transcript.md): how the operator reads a run.
 - [System prompt](system-prompt.md): the composed system message.
-- [Task](task.md): the operator's standing instruction.
+- [Task](prompt.md): the operator's standing instruction.
 - [Memory](memory.md): what the agent keeps for its next runs.
 - [Usage](usage.md): tokens and cost per run, guild, and
   organisation.

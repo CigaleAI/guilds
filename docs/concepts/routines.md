@@ -146,7 +146,7 @@ resumes it ([Runs](runs.md#cancel-interrupt-resume)).
 ### Links in instructions
 
 Each wake-up resolves embeds using the agent's current access. As in a
-[Task](task.md#embeds), `![[display-path]]` inserts a note's current
+[Task](prompt.md#embeds), `![[display-path]]` inserts a note's current
 text or a table's name. A note linked with `[[display-path]]` stays a
 reference for the agent to read when needed. The instruction has its
 own two-level, 64 KB embed limit. An inaccessible embed becomes a
@@ -205,7 +205,7 @@ wake-ups run in UTC and random windows run in their own timezone.
 - In **Instruction**, use **Insert** to embed or reference a note,
   embed a table, or name a column. **Preview** opens links for
   inspection. You can also edit instructions from the guild's
-  [prompt map](task.md#guild-prompt-map).
+  [prompt map](prompt.md#guild-prompt-map).
 - **Delete routine** asks first. Past wake-ups stay in the Chat tab's
   **History**.
 - **New routine** opens a form: **Timing** is **Cron** (UTC) or

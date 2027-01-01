@@ -203,7 +203,7 @@ rows, shown and changed like any other:
 
 Some things sit outside the access lists:
 
-- An agent's [Memory](memory.md), its [Task](task.md), and its
+- An agent's [Memory](memory.md), its [Task](prompt.md), and its
   [scripts](scripts.md) belong to that agent and have no access list.
   The agent always reads and writes them.
 - An operator reads and writes every note and file, except one that

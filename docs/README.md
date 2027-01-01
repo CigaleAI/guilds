@@ -120,7 +120,7 @@ How the product works, for the operator. Start with
   the app
 - [System prompt](concepts/system-prompt.md) — Guidelines and the
   State snapshot
-- [Task](concepts/task.md) — the operator's standing instructions
+- [Task](concepts/prompt.md) — the operator's standing instructions
 - [Memory](concepts/memory.md) — what an agent keeps between runs
 - [Usage](concepts/usage.md) — tokens and cost
 

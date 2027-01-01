@@ -49,7 +49,7 @@ flowchart TD
 - **guild** is what the new guild is called and what it is for.
 - **roles** are the agents. Each role has a handle, a suggested agent
   name, a focus, an avatar, an [agent configuration](agents.md), a
-  [Task](task.md), [scripts](scripts.md), [routines](routines.md), and
+  [Task](prompt.md), [scripts](scripts.md), [routines](routines.md), and
   its tool switches.
 - **collections** are the [collections](collections.md) the guild uses:
   their columns, who owns them, and who may write.

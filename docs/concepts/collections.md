@@ -382,12 +382,12 @@ one is empty. The listing is read only. A table there opens its
 
 The Prompt tab's **Insert › Table** adds a collection to the Task as
 `![[display-path]]`. In the run's prompt it becomes the collection's
-name; records are not inlined ([Task](task.md)).
+name; records are not inlined ([Task](prompt.md)).
 
 **Insert › Column** picks a table, then one of its columns, and adds
 it as `` `table.column` ``. The picker shows each column's type and
 description, so the Task names the column exactly
-([Task](task.md#columns)).
+([Task](prompt.md#columns)).
 
 ## Rules and limits
 

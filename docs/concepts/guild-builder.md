@@ -226,7 +226,7 @@ the recipe records.
   for a role that writes no scripts.
 - **Working files.** A file the agent revises is named in the Task and
   read with `note_get`. A file that must enter every run is embedded
-  with `![[org/<key>]]` ([Task](task.md)). Tasks name systems and
+  with `![[org/<key>]]` ([Task](prompt.md)). Tasks name systems and
   outcomes, not namespaced tool ids.
 - **Subscription.** Every role that changes, runs, and ships code in
   git repositories is a subscription role, and so is any other role

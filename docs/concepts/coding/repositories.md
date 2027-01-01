@@ -123,7 +123,7 @@ The system prompt of an agent that picks repositories says which ones
 it has and where, which of them it only reads, how it works in them (a
 subscription agent's turn starts in them; an agent on a key reads that
 a script runs git in them), that it can branch, commit, and push in the
-writable ones and follows its [Task](../task.md) for the workflow, and
+writable ones and follows its [Task](../prompt.md) for the workflow, and
 whether it has a tool that opens a pull request
 ([System prompt](../system-prompt.md#capability-parts-of-the-guidelines)).
 

@@ -23,7 +23,7 @@ runs to remember in its [Memory](memory.md).
 - Several guilds share knowledge: a note with a row for each guild,
   or for the organisation.
 - An operator wants a rule in every run of an agent: a note embedded
-  in the agent's [Task](task.md).
+  in the agent's [Task](prompt.md).
 
 ## How it works
 
@@ -119,14 +119,14 @@ An operator embeds a note in an agent's Task with
 system prompt. A note can embed other notes and collections the same
 way. A Task's embeds expand two levels deep: the Task's own embeds,
 and the embeds inside those notes. All embedded text in one run
-shares a 64 KB budget ([Task](task.md#embeds)).
+shares a 64 KB budget ([Task](prompt.md#embeds)).
 
 Embeds are resolved as the agent whose Task it is. A note is inlined
 only when its access list gives that agent, its guild, or the
 organisation `read` or `write`. Any other embed, a note the agent
 cannot read as much as a deleted one, becomes a marker saying the file
 is not reachable, and the run still starts
-([Task](task.md#an-embed-the-agent-cannot-reach)).
+([Task](prompt.md#an-embed-the-agent-cannot-reach)).
 
 A note that a live Task embeds cannot be deleted. A note that only
 another note embeds can be, and that embed then stops reaching a file.
@@ -205,7 +205,7 @@ pane says that no row reaches them.
   and a delete button. In Studio it also has **Ask the coach**.
 - **Insert** adds a note, a table, or a column. A note goes in as
   **Embed** (`![[…]]`) or **Reference** (`[[…]]`). A table goes in as
-  an embed, and a column as `` `table.column` `` ([Task](task.md)).
+  an embed, and a column as `` `table.column` `` ([Task](prompt.md)).
 - Clicking an embed previews it: the note's text, or the table's
   purpose. An embed that leads to no note or table the operator can
   see is marked as not reachable.
@@ -227,7 +227,7 @@ pane says that no row reaches them.
   deleted.
 
 The notes browser lists notes only. The agent's Task and Memory have
-their own tabs ([Task](task.md), [Memory](memory.md)). Scripts appear
+their own tabs ([Task](prompt.md), [Memory](memory.md)). Scripts appear
 on the agent's **State › Scripts** view ([Scripts](scripts.md)).
 
 An open note has an **Access** button in its header, wherever notes
@@ -405,7 +405,7 @@ is 404. `display_path` names one note, whatever `agent_id` says.
 A read or a write answers `{ id, path, display_path, content, version }`;
 `task.md` and `memory.md` carry no `id`. A deleted or missing note is
 404. The agent routes serve `task.md` and `memory.md` alone
-([Task](task.md), [Memory](memory.md)); both check
+([Task](prompt.md), [Memory](memory.md)); both check
 `expected_version`, which must be the live version, else 409 `version
 conflict`. Saving the text a file already holds keeps its version.
 

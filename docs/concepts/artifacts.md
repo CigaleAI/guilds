@@ -29,7 +29,7 @@ and where to write:
 
 | What | Home |
 |---|---|
-| The operator's standing purpose | the [Task](task.md), on the agent, outside the store |
+| The operator's standing purpose | the [Task](prompt.md), on the agent, outside the store |
 | What the agent wants its future runs to remember | its [Memory](memory.md) |
 | Long-form knowledge, for one agent's work or shared | [notes](notes.md), reached through their access lists |
 | Structured records | [collections](collections.md) |
@@ -123,7 +123,7 @@ It appears:
 
 - in the notes browser ([Notes](notes.md))
 - in the files browser ([Files](files.md))
-- on the agent's **Prompt** tab ([Task](task.md))
+- on the agent's **Prompt** tab ([Task](prompt.md))
 - on the agent's **State** tab, in the **Memory** and **Scripts**
   views ([Memory](memory.md), [Scripts](scripts.md))
 - in the record dialog of the **Tables** page
@@ -345,7 +345,7 @@ Code: `apps/orchestrator/src/db/config-changes.ts`.
 
 - Routines: `schedules.instruction` ([Routines](routines.md)).
 - The live Task: `agents.task`. Previous Task saves: `task_revisions`,
-  50 kept ([Task](task.md)).
+  50 kept ([Task](prompt.md)).
 - Previous Memory versions: `memory_revisions`, 50 kept
   ([Memory](memory.md)).
 - Access lists of notes, collections, and files: `artifact_access` rows

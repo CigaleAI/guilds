@@ -71,7 +71,7 @@ and a copy button.
 | Chat History drawer | `/guilds/<id>/agents/<id>/history` (`?history=true`) | [Run transcript](../concepts/run-transcript.md) |
 | Chat **Changes** panel | agent **Chat** tab | [Reviewing changes](../concepts/coding/reviewing-changes.md) |
 | Chat secret request card | agent **Chat** tab | [Run transcript](../concepts/run-transcript.md), [Secrets](../concepts/secrets.md) |
-| Agent **Prompt** tab | `/guilds/<id>/agents/<id>/prompt` | [Task](../concepts/task.md) |
+| Agent **Prompt** tab | `/guilds/<id>/agents/<id>/prompt` | [Task](../concepts/prompt.md) |
 | Agent **State › Memory** | `/guilds/<id>/agents/<id>/state/memory` | [Memory](../concepts/memory.md) |
 | Agent **State › Notes** | `/guilds/<id>/agents/<id>/state/notes` | [Notes](../concepts/notes.md) |
 | Agent **State › Tables** | `/guilds/<id>/agents/<id>/state/tables` | [Collections](../concepts/collections.md#what-a-guild-or-an-agent-reaches) |

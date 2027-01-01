@@ -56,7 +56,7 @@ flowchart TD
    ([Generation-start checks](#generation-start-checks)).
 3. The CLI runs one turn in the repository's working tree when the
    agent picks one, and in its home when it picks several. It works,
-   commits, and pushes as its [Task](../task.md) says; git's credential
+   commits, and pushes as its [Task](../prompt.md) says; git's credential
    helper answers a push with the turn's token
    ([What a generation does with them](repositories.md#what-a-generation-does-with-them)).
 4. It can open a pull request with the repository host's
@@ -175,7 +175,7 @@ Such a team needs nothing beyond what every guild has:
   next agent. The tag wakes that agent ([Group chat](../group-chat.md));
 - **a note per repository**, shared with the guild, holding what the
   code does not say: layout, build and test commands, and conventions.
-  Each agent's [Task](../task.md) embeds it.
+  Each agent's [Task](../prompt.md) embeds it.
 
 A pushing agent needs its repository added with a credential: a
 GitHub login, or an access token for any HTTPS git host. It gives the

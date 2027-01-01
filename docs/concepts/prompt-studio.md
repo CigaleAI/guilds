@@ -2,7 +2,7 @@
 
 Prompt Studio is the workspace where an operator debugs and improves a
 guild that already exists. It loads the live guild as evidence: each
-agent's [Task](task.md), [memory](memory.md), [runs](runs.md),
+agent's [Task](prompt.md), [memory](memory.md), [runs](runs.md),
 [routines](routines.md), [scripts](scripts.md), [notes](notes.md),
 [collections](collections.md), and access. The operator looks at that
 evidence in an inspector and talks about it with a built-in coach.
@@ -217,7 +217,7 @@ selected item on the right.
 
 | Tab | List | Selected item |
 |---|---|---|
-| **Prompt** | none | The live Task and its version, with **Edit in agent**. An embed opens that note or table in **State**. Then what a run gets: the effective prompt, a projection of the opening system message the next run would get, with note embeds expanded to their text and collection embeds replaced by the collection's name, split into guidelines, task, state, and (when Memory is on) memory. An embed the agent cannot reach shows as the marker its run gets, and so does one hidden from the operator, by its rows or by its home, which the run inlines ([Task](task.md#embed-expansion)). Its state lists the tables the run gets, less those hidden from the operator, and the repositories the run works in, unless the agent or its guild is hidden from the operator. The repository parts of the guidelines are the ones the run gets; what the projection leaves out or shows otherwise is in [HTTP](#http). It says whether the latest run used this Task and this memory, whatever is hidden from the operator. Banners say when the agent is running and when the embeds hold more than the 64 KB budget |
+| **Prompt** | none | The live Task and its version, with **Edit in agent**. An embed opens that note or table in **State**. Then what a run gets: the effective prompt, a projection of the opening system message the next run would get, with note embeds expanded to their text and collection embeds replaced by the collection's name, split into guidelines, task, state, and (when Memory is on) memory. An embed the agent cannot reach shows as the marker its run gets, and so does one hidden from the operator, by its rows or by its home, which the run inlines ([Task](prompt.md#embed-expansion)). Its state lists the tables the run gets, less those hidden from the operator, and the repositories the run works in, unless the agent or its guild is hidden from the operator. The repository parts of the guidelines are the ones the run gets; what the projection leaves out or shows otherwise is in [HTTP](#http). It says whether the latest run used this Task and this memory, whatever is hidden from the operator. Banners say when the agent is running and when the embeds hold more than the 64 KB budget |
 | **Draft** | none | The pending draft: its number and status, a **removes a lot** tag when it deletes much of the Task, why, and a side-by-side diff against its base version. **Publish** and **Discard** ask for confirmation first. **Edit** opens the proposed Task in a dialog, and your version replaces the coach's. A draft over a Task that changed since says **the live Task changed** |
 | **History** | Every run: what started it, time, older Task, generating, error count; filters by kind, errors, and current Task | The run transcript, as in the agent's Chat tab: offered tools, system prompt sections with note text filled in, the run flow; whether it ran on the current Task, guidelines, and memory; **Open in agent** |
 | **Memory** | Every version memory has held, newest first: version, author (run kind, person, or agent), added and removed lines; filter by author | Diff against the previous version, or the whole version. **Open step** on a version a run wrote opens the run at its `memory_write` call |
@@ -330,7 +330,7 @@ what embeds or names what:
 
 With the agent filter, the map shows what that agent's runs meet. The
 map counts hops the way a run
-inlines embeds ([Task](task.md#embeds)): a note met first deeper in the
+inlines embeds ([Task](prompt.md#embeds)): a note met first deeper in the
 walk is inlined there once, so its own embeds can fall past the last
 inlined hop. Each Task's run is walked as its agent, so a file the
 agent cannot reach gets the marker in that run, and the walk does not
@@ -975,7 +975,7 @@ do not operate, are never listed
 ([Access](access.md#access-lists-for-notes-collections-and-files)); an
 embed of one is a link that does not resolve. Each Task's walk, `hops`, `inlined_bytes`, and
 `unreachable_for` are read as that Task's agent, the way its run
-inlines ([Task](task.md#embed-expansion)).
+inlines ([Task](prompt.md#embed-expansion)).
 
 The export returns the guild as `text/markdown`, as an attachment, for
 a live session. It reads the notes, tables, and files with the viewing

@@ -6,7 +6,7 @@ one run to the next. The agent writes it with one tool,
 [system prompt](system-prompt.md). There is no required format: the
 agent writes whatever will help it next time.
 
-Memory sits next to the [Task](task.md). The Task is what the
+Memory sits next to the [Task](prompt.md). The Task is what the
 operator asks, and only the operator writes it. Memory is what the
 agent chose to keep, and the agent writes it. Long-form knowledge
 belongs in [notes](notes.md), and structured records belong in
