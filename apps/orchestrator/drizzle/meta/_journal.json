@@ -344,6 +344,13 @@
       "when": 1797642000000,
       "tag": "0049_tool_result_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797645600000,
+      "tag": "0050_objectives",
+      "breakpoints": true
     }
   ]
 }

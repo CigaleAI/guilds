@@ -29,7 +29,7 @@ export type GroupChatStateRow = {
 
 export type ActivityGroupMessageRow = Omit<
   GroupMessageRow,
-  "guild_id" | "tagged_agent_ids" | "tagged_user_ids" | "request_id" | "answer_to_request_id"
+  "guild_id" | "tagged_agent_ids" | "tagged_user_ids" | "request_id" | "answer_to_request_id" | "objective_id"
 >;
 
 export type PendingGroupAgentRow = Pick<

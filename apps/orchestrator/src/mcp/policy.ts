@@ -44,6 +44,7 @@ export const RESERVED_TOOL_PREFIXES = new Set([
   "native",
   "note",
   "oauth",
+  "objective",
   "object",
   "platform",
   "schedule",

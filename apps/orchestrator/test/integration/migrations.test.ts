@@ -41,9 +41,11 @@ const imageModelDb = uniqueDbName("agent_platform_migrate_image_model");
 const videoJobsDb = uniqueDbName("agent_platform_migrate_video_jobs");
 const promptNamesDb = uniqueDbName("agent_platform_migrate_prompt_names");
 const toolResultLimitsDb = uniqueDbName("agent_platform_migrate_tool_result_limits");
+const objectivesDb = uniqueDbName("agent_platform_migrate_objectives");
 
 after(async () => {
   await dropIsolatedDatabase(freshDb);
+  await dropIsolatedDatabase(objectivesDb);
   await dropIsolatedDatabase(extensionDb);
   await dropIsolatedDatabase(driftDb);
   await dropIsolatedDatabase(cliDb);
@@ -1655,6 +1657,75 @@ test("the tool result limits migration starts every organisation at 64 KB and ke
        VALUES ('cchg_1', 'org_new', 'tool_result_limit', 'note_get', 'update', 'Set', 'user', 'user_1', 'operator', $1)`,
       [now],
     );
+  } finally {
+    await pool.end();
+  }
+});
+
+test("the objectives migration stops while a connector holds the objective prefix or a script an objective tool's name", async () => {
+  const pool = await createPool(await createIsolatedDatabase(objectivesDb), reportPoolError);
+  try {
+    const folder = chainBefore("0050_objectives");
+    await migrate(drizzle(pool), { migrationsFolder: folder, migrationsSchema: "public", migrationsTable: "__drizzle_migrations" });
+    const now = new Date().toISOString();
+    await pool.query("INSERT INTO public.orgs (id, name, slug, created_at, updated_at) VALUES ('org_1', 'Org', 'org', $1, $1)", [now]);
+    await pool.query("INSERT INTO public.guilds (id, name, org_id, created_at, updated_at) VALUES ('guild_1', 'g', 'org_1', $1, $1)", [now]);
+    await pool.query(
+      `INSERT INTO public.connectors (id, slug, tool_prefix, manifest, source, installed_at, updated_at)
+       VALUES ('mcp_okr', 'okr', 'objective', '{}', 'core', $1, $1)`,
+      [now],
+    );
+    await pool.query(
+      "INSERT INTO public.machines (id, org_id, name, box, created_at, updated_at) VALUES ('mach_1', 'org_1', 'default', 'standard', $1, $1)",
+      [now],
+    );
+    await pool.query(
+      `INSERT INTO public.agents (id, guild_id, name, config, created_at, updated_at, org_id, prompt, prompt_hash, prompt_updated_at, machine_id)
+       VALUES ('a_1', 'guild_1', 'scout', $1, $2, $2, 'org_1', '', '', $2, 'mach_1')`,
+      [JSON.stringify(agentConfig()), now],
+    );
+    const script = (id: string, key: string, deletedAt: string | null) =>
+      pool.query(
+        `INSERT INTO public.artifacts (
+           id, org_id, agent_id, kind, path, key, title, content_text, content_json, search_text, content_hash, version,
+           created_by_type, created_by_id, created_by_name, updated_by_type, updated_by_id, updated_by_name,
+           created_at, updated_at, deleted_at
+         ) VALUES ($1, 'org_1', 'a_1', 'script', 'scripts', $2, $2, 'print(1)', '{}'::jsonb, '', 'h', 1,
+                   'agent', 'a_1', 'scout', 'agent', 'a_1', 'scout', $3, $3, $4)`,
+        [id, key, now, deletedAt],
+      );
+    await script("art_held", "objective_get", null);
+    await script("art_deleted", "objective_list", now);
+    await script("art_other", "objectives", null);
+
+    await assert.rejects(applyMigrations(pool), (error: Error) => {
+      const cause = String(error.cause);
+      assert.match(cause, /rename connector okr \(tool prefix objective\), script objective_get of agent scout, then upgrade/);
+      return true;
+    });
+    const tables = await pool.query("SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'objectives'");
+    assert.equal(tables.rowCount, 0, "a stopped upgrade changes nothing");
+
+    await pool.query("UPDATE public.connectors SET tool_prefix = 'okr' WHERE id = 'mcp_okr'");
+    await pool.query("UPDATE public.artifacts SET key = 'read_objective' WHERE id = 'art_held'");
+    await applyMigrations(pool);
+
+    const objective = (id: string, state: string, waiting: string) =>
+      pool.query(
+        `INSERT INTO public.objectives (
+           id, org_id, guild_id, title, summary, state, state_before_blocked, waiting_kind, waiting_text,
+           agent_name, spec_hash, created_by_type, created_by_id, created_by_name, created_at, updated_at
+         ) VALUES ($1, 'org_1', 'guild_1', 'Ship', 'Ship it', $2, ${waiting}, 'scout', 'h', 'agent', 'a_1', 'scout', $3, $3)`,
+        [id, state, now],
+      );
+    await objective("obj_open", "open", "NULL, NULL, NULL");
+    await objective("obj_blocked", "blocked", "'open', 'other', 'the vendor'");
+    await assert.rejects(objective("obj_bad_1", "blocked", "NULL, NULL, NULL"), /objectives_waiting_check/);
+    await assert.rejects(objective("obj_bad_2", "open", "'open', 'other', 'the vendor'"), /objectives_waiting_check/);
+    await assert.rejects(objective("obj_bad_3", "blocked", "'done', 'other', 'the vendor'"), /objectives_state_before_blocked_check/);
+    await pool.query("DELETE FROM public.guilds WHERE id = 'guild_1'");
+    const left = await pool.query("SELECT 1 FROM public.objectives");
+    assert.equal(left.rowCount, 0, "deleting the guild deletes its objectives");
   } finally {
     await pool.end();
   }

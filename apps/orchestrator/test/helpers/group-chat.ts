@@ -14,6 +14,7 @@ export function groupMessageRow(seq: number, overrides: Partial<GroupMessageRow>
     reply_to_seq: null,
     request_id: null,
     answer_to_request_id: null,
+    objective_id: null,
     content: "",
     created_at: "2026-01-01T00:00:00.000Z",
     tagged_names: [],

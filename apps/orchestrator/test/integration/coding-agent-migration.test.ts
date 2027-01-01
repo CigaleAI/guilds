@@ -98,6 +98,11 @@ async function rewindPromptNamesMigration(pool: Parameters<typeof applyMigration
 }
 
 async function rewindSubscriptionOnlyMigration(pool: Parameters<typeof applyMigrations>[0]): Promise<void> {
+  await pool.query("ALTER TABLE public.group_messages DROP COLUMN objective_id");
+  await pool.query("ALTER TABLE public.operator_requests DROP COLUMN objective_id");
+  await pool.query(
+    "DROP TABLE public.objective_runs, public.objective_activity, public.objective_spec_revisions, public.objective_brief_entries, public.objectives",
+  );
   await pool.query("DROP TABLE public.org_tool_result_limits");
   await pool.query("ALTER TABLE public.orgs DROP COLUMN tool_result_max_bytes");
   await pool.query("ALTER TABLE public.config_changes DROP CONSTRAINT config_changes_target_kind_check");

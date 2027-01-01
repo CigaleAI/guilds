@@ -612,6 +612,11 @@ Core's tables:
 - video_jobs
 - group_messages
 - operator_requests
+- objectives
+- objective_brief_entries
+- objective_spec_revisions
+- objective_activity
+- objective_runs
 - group_chat_reads
 - schedules
 - secrets

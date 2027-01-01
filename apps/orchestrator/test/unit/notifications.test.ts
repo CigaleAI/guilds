@@ -366,6 +366,7 @@ function requestRow(overrides: Partial<InboxRequestRow> = {}): InboxRequestRow {
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
     closed_at: null,
+    objective_id: null,
     needs_assignment: false,
     question_in_chat: true,
     guild_name: "alpha",

@@ -549,12 +549,17 @@ export const groupMessages = pgTable(
     request_id: text("request_id"),
     /** The operator request this message answers. */
     answer_to_request_id: text("answer_to_request_id"),
+    /** The objective this message mentions; the database holds its foreign key to `objectives`. */
+    objective_id: text("objective_id"),
   },
   (table) => [
     unique("group_messages_guild_id_seq_key").on(table.guild_id, table.seq),
     uniqueIndex("group_messages_answer_to_request_key")
       .on(table.answer_to_request_id)
       .where(sql`${table.answer_to_request_id} IS NOT NULL`),
+    index("group_messages_by_objective")
+      .on(table.objective_id, table.seq)
+      .where(sql`${table.objective_id} IS NOT NULL`),
     check("group_messages_author_type_check", sql`${table.author_type} IN ('user', 'agent')`),
     foreignKey({
       columns: [table.guild_id],

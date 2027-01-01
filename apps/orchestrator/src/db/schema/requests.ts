@@ -33,6 +33,8 @@ export const operatorRequests = pgTable(
     created_at: timestamptz("created_at").notNull(),
     updated_at: timestamptz("updated_at").notNull(),
     closed_at: timestamptz("closed_at"),
+    /** The objective of the request's question; the database holds its foreign key to `objectives`. */
+    objective_id: text("objective_id"),
   },
   (table) => [
     check("operator_requests_state_check", sql`${table.state} IN ('open', 'answered', 'withdrawn')`),

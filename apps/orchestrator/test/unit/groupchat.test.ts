@@ -860,6 +860,7 @@ describe("groupchat", { concurrency: 1 }, () => {
       reply_to_seq: 3,
       request_id: null,
       answer_to_request_id: null,
+      objective_id: null,
       content: "found it",
       tagged_names: ["writer"],
       tagged_agent_ids: ["a_2"],

@@ -51,6 +51,13 @@ export const NATIVE_TOOL_NAMES = new Set([
   "browser_eval",
   "secret_store",
   "secret_request",
+  "objective_create",
+  "objective_list",
+  "objective_get",
+  "objective_brief_write",
+  "objective_spec_write",
+  "objective_update",
+  "objective_note",
 ]);
 
 /** A refused script request, with the HTTP status it answers with: 404 for one that does not exist, else 422. */
