@@ -38,6 +38,7 @@ import { bindQuery, type Queryable } from "../db/pg.js";
 import { newId } from "../lib/ids.js";
 import { positiveIntegerUpTo } from "../lib/numbers.js";
 import { SETTING_LIMITS } from "../lib/setting-limits.js";
+import type { ObjectivesChanged } from "../objectives/index.js";
 
 const EVENT_QUEUE_LIMIT = 4096;
 
@@ -146,6 +147,7 @@ export type GuildEvents = {
   "group.delivery.failed": GroupChatFailure;
   "group.request.changed": OperatorRequestView;
   "guild.issues.changed": IssuesChanged;
+  "guild.objectives.changed": ObjectivesChanged;
   "guild.artifacts.changed": ArtifactsChanged;
   "agent.routines.changed": RoutinesChanged;
   "agent.scripts.changed": ScriptsChanged;
