@@ -2,11 +2,11 @@ import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import type pg from "pg";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { writeAgentTask } from "../../src/artifacts/prompt.js";
+import { writeAgentPrompt } from "../../src/artifacts/prompt.js";
 import { artifactStore, type ArtifactStore, artifactView, rowDisplayPath } from "../../src/artifacts/store.js";
 import { agentActor, operatorActor } from "../../src/artifacts/actors.js";
 import { changesAt } from "../helpers/artifacts.js";
-import { unreachableMarker, embedSource, inlineTaskEmbeds, inspectTaskEmbeds } from "../../src/artifacts/embeds.js";
+import { unreachableMarker, embedSource, inlinePromptEmbeds, inspectPromptEmbeds } from "../../src/artifacts/embeds.js";
 import { revisionDisplayPath } from "../../src/artifacts/paths.js";
 import { addAgent } from "../../src/agents/service.js";
 import { systemActor } from "../helpers/agents.js";
@@ -22,7 +22,7 @@ import { listConfigChanges } from "../../src/db/config-changes.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
 import { deleteGuild, insertGuild } from "../../src/db/guilds.js";
 import { insertOrg } from "../../src/db/orgs.js";
-import { getAgentTask, listAgentTaskRevisions } from "../../src/db/agents.js";
+import { getAgentPrompt, listAgentPromptRevisions } from "../../src/db/agents.js";
 import { insertRun } from "../../src/db/runs.js";
 import { agentConfig, runSnapshot } from "../helpers/generation.js";
 import {
@@ -144,11 +144,11 @@ describe("artifact store", { concurrency: 1 }, () => {
     const orgTarget = { kind: "note" as const, id: orgNote.id };
     await grantAccess(store, operator, orgTarget, { type: "agent", id: "a_alpha", mode: "none" });
     await assert.rejects(() => getByDisplayPath(store, alpha, orgPath), /artifact not found/);
-    const operatorSeesDenied = await inlineTaskEmbeds(embedSource(store), operator, `Follow ![[${orgPath}]]\n`);
+    const operatorSeesDenied = await inlinePromptEmbeds(embedSource(store), operator, `Follow ![[${orgPath}]]\n`);
     assert.match(operatorSeesDenied, /org schema/);
-    const alphaSeesMarker = await inlineTaskEmbeds(embedSource(store), alpha, `Follow ![[${orgPath}]]\n`);
+    const alphaSeesMarker = await inlinePromptEmbeds(embedSource(store), alpha, `Follow ![[${orgPath}]]\n`);
     assert.equal(alphaSeesMarker, `Follow ${unreachableMarker(orgPath)}\n`);
-    assert.deepEqual(await inspectTaskEmbeds(embedSource(store), alpha, `Follow ![[${orgPath}]]\n`), [
+    assert.deepEqual(await inspectPromptEmbeds(embedSource(store), alpha, `Follow ![[${orgPath}]]\n`), [
       { href: orgPath, ok: false, reason: "not reachable" },
     ]);
     await grantAccess(store, operator, orgTarget, { type: "agent", id: "a_alpha", mode: null });
@@ -172,27 +172,27 @@ describe("artifact store", { concurrency: 1 }, () => {
       /notes have no folders/,
     );
 
-    await writeAgentTask(db,
+    await writeAgentPrompt(db,
       operator,
       "a_alpha",
       { content: `Follow ![[${orgPath}]]\n\nNested stays in the note.\n` },
     );
-    const inlined = await inlineTaskEmbeds(
+    const inlined = await inlinePromptEmbeds(
       embedSource(store),
       operator,
-      (await getAgentTask(db, operator.orgId, "a_alpha"))?.content_text ?? "",
+      (await getAgentPrompt(db, operator.orgId, "a_alpha"))?.content_text ?? "",
     );
     assert.match(inlined, /org schema/);
     assert.match(inlined, /<schema path="org\/org_home\/schema\.md">/);
 
-    const asAgent = await inlineTaskEmbeds(embedSource(store), alpha, `Follow ![[${orgPath}]]\n`);
+    const asAgent = await inlinePromptEmbeds(embedSource(store), alpha, `Follow ![[${orgPath}]]\n`);
     assert.match(asAgent, /org schema/);
 
     await writeNote(store, operator, {
       key: "nested.md",
       content: `See ![[${orgPath}]]\n`,
     });
-    const nested = await inlineTaskEmbeds(embedSource(store), operator, `Use ![[org/org_home/nested.md]]\n`);
+    const nested = await inlinePromptEmbeds(embedSource(store), operator, `Use ![[org/org_home/nested.md]]\n`);
     assert.match(nested, /<nested path="org\/org_home\/nested\.md">/);
     assert.match(nested, /<schema path="org\/org_home\/schema\.md">/);
     assert.match(nested, /org schema/);
@@ -1089,10 +1089,10 @@ describe("artifact store", { concurrency: 1 }, () => {
         kind: "direct",
         configSnapshot: runSnapshot(CONFIG),
         systemContent: "system",
-        taskContent: "task",
+        promptContent: "task",
         opening: [],
         systemPromptHash: "system-hash",
-        taskPromptHash: "task-hash",
+        agentPromptHash: "task-hash",
         memoryPromptHash: "memory-hash",
       },
       now,
@@ -1530,37 +1530,37 @@ describe("artifact store", { concurrency: 1 }, () => {
     });
     const listedStart = await listAgentNotes(store, operator, { agentId: "a_taskver", guildId: "guild_taskver" });
     assert.equal([...listedStart.own, ...listedStart.shared].find((item) => item.path === "task.md"), undefined);
-    const seeded = await getAgentTask(db, "org_home", "a_taskver");
+    const seeded = await getAgentPrompt(db, "org_home", "a_taskver");
     assert.equal(seeded?.version, 1);
 
-    const first = await writeAgentTask(db, operator, "a_taskver", { content: "first purpose\n" });
+    const first = await writeAgentPrompt(db, operator, "a_taskver", { content: "first purpose\n" });
     assert.equal(first.version, 2);
-    const second = await writeAgentTask(db, operator, "a_taskver", { content: "second purpose\n" });
+    const second = await writeAgentPrompt(db, operator, "a_taskver", { content: "second purpose\n" });
     assert.equal(second.version, 3);
-    const unchanged = await writeAgentTask(db, operator, "a_taskver", { content: "second purpose\n" });
+    const unchanged = await writeAgentPrompt(db, operator, "a_taskver", { content: "second purpose\n" });
     assert.equal(unchanged.version, 3);
 
-    const revisions = await listAgentTaskRevisions(db, "org_home", "a_taskver");
+    const revisions = await listAgentPromptRevisions(db, "org_home", "a_taskver");
     assert.equal(revisions.length, 2);
     assert.equal(revisions[0]?.version, 2);
     assert.equal(revisions[0]?.content, "first purpose\n");
     assert.equal(revisions[1]?.version, 1);
     assert.equal(revisions[1]?.content, "seeded purpose\n");
 
-    const restored = await writeAgentTask(db, operator, "a_taskver", { content: revisions[0].content });
+    const restored = await writeAgentPrompt(db, operator, "a_taskver", { content: revisions[0].content });
     assert.equal(restored.version, 4);
     assert.equal(restored.content_text, "first purpose\n");
-    const afterRestore = await listAgentTaskRevisions(db, "org_home", "a_taskver");
+    const afterRestore = await listAgentPromptRevisions(db, "org_home", "a_taskver");
     assert.equal(afterRestore.length, 3);
     assert.equal(afterRestore[0]?.version, 3);
     assert.equal(afterRestore[0]?.content, "second purpose\n");
 
     await assert.rejects(
       () =>
-        writeAgentTask(db, operator, "a_taskver", { content: "stale editor\n", expectedVersion: 3 }),
+        writeAgentPrompt(db, operator, "a_taskver", { content: "stale editor\n", expectedVersion: 3 }),
       (error: unknown) => error instanceof Error && error.message === "version conflict",
     );
-    const cas = await writeAgentTask(db, operator, "a_taskver", { content: "cas purpose\n", expectedVersion: 4 });
+    const cas = await writeAgentPrompt(db, operator, "a_taskver", { content: "cas purpose\n", expectedVersion: 4 });
     assert.equal(cas.version, 5);
   });
 });

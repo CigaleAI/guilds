@@ -8,7 +8,7 @@ import {
   OWN_TOOL_NAMES,
   PromptError,
   STATE_INTRO,
-  TASK_INTRO,
+  PROMPT_INTRO,
   composeSystemPrompt,
   nameTools,
   formatStateRoster,
@@ -18,7 +18,7 @@ import {
   standingForMemory,
   standingForRepositories,
   stateIntroForCapabilities,
-  taskIntroForCapabilities,
+  promptIntroForCapabilities,
   type StandingCaps,
 } from "../../src/prompts/index.js";
 import { repositoryPromptCaps, type RepositoryPromptCaps } from "../../src/coding/repository-prompt.js";
@@ -63,15 +63,15 @@ test("hydrate reads task.md and ignores a per-agent system.md", () => {
   const agent = path.join(root, "guilds", "research", "agents", "researcher");
   mkdirSync(agent, { recursive: true });
   const systemTemplate = path.join(templatesRoot(), "system.md");
-  const taskTemplate = path.join(templatesRoot(), "task.md");
-  writeFileSync(path.join(agent, "task.md"), readFileSync(taskTemplate, "utf8"));
+  const promptTemplate = path.join(templatesRoot(), "task.md");
+  writeFileSync(path.join(agent, "task.md"), readFileSync(promptTemplate, "utf8"));
   writeFileSync(path.join(agent, "system.md"), "per-agent override must be ignored");
   const systemPath = path.join(root, "system.md");
   writeFileSync(systemPath, readFileSync(systemTemplate, "utf8"));
-  const [system, task] = hydratePrompts(agent, { systemPath, includeTask: true });
+  const [system, task] = hydratePrompts(agent, { systemPath, includePrompt: true });
   assert.equal(system, readFileSync(systemTemplate, "utf8"));
-  assert.equal(task, readFileSync(taskTemplate, "utf8"));
-  const [systemOnly, missing] = hydratePrompts(agent, { systemPath, includeTask: false });
+  assert.equal(task, readFileSync(promptTemplate, "utf8"));
+  const [systemOnly, missing] = hydratePrompts(agent, { systemPath, includePrompt: false });
   assert.equal(systemOnly, system);
   assert.equal(missing, null);
 });
@@ -85,7 +85,7 @@ test("hydrate attaches agent name and id", () => {
   writeFileSync(systemPath, "# Guidelines\n\nBe brief.\n");
   const [system, task] = hydratePrompts(agent, {
     systemPath,
-    includeTask: true,
+    includePrompt: true,
     agentName: "researcher",
     agentId: "a_1",
   });
@@ -102,7 +102,7 @@ test("hydrate expands wikilinks", () => {
   writeFileSync(path.join(agent, "task.md"), "Write every sentence to [[hello-guild]].\n");
   const [system, task] = hydratePrompts(agent, {
     systemPath,
-    includeTask: true,
+    includePrompt: true,
     notes: new ExpandNotes(),
     orgSlug: "acme",
     guildName: "research",
@@ -118,15 +118,15 @@ test("hydrate missing files", () => {
   mkdirSync(agent);
   const systemPath = path.join(root, "system.md");
   assert.throws(
-    () => hydratePrompts(agent, { systemPath, includeTask: true }),
+    () => hydratePrompts(agent, { systemPath, includePrompt: true }),
     (error: Error) => error instanceof PromptError && error.message === hydrate.missing_system,
   );
   writeFileSync(systemPath, "# Guidelines\n\nBe brief.\n");
   assert.throws(
-    () => hydratePrompts(agent, { systemPath, includeTask: true }),
+    () => hydratePrompts(agent, { systemPath, includePrompt: true }),
     (error: Error) => error instanceof PromptError && error.message === hydrate.missing_task,
   );
-  const [systemOnly, missing] = hydratePrompts(agent, { systemPath, includeTask: false });
+  const [systemOnly, missing] = hydratePrompts(agent, { systemPath, includePrompt: false });
   assert.equal(systemOnly, "# Guidelines\n\nBe brief.\n");
   assert.equal(missing, null);
 });
@@ -140,7 +140,7 @@ test("hydrate compose is exact against the R0 fixture", () => {
   writeFileSync(systemPath, "# Guidelines\n\nBe brief.\n");
   const [standing, task] = hydratePrompts(agent, {
     systemPath,
-    includeTask: true,
+    includePrompt: true,
     agentName: "researcher",
     agentId: "a_1",
   });
@@ -148,7 +148,7 @@ test("hydrate compose is exact against the R0 fixture", () => {
   assert.equal(task, "Do the work.\n");
   assert.equal(composed, loadTextFixture("prompts/compose.txt"));
   assert.equal(promptHash(composed), hashes.composed);
-  assert.equal(hashes.task_intro_present, composed.includes(nameTools(TASK_INTRO, OWN_TOOL_NAMES)));
+  assert.equal(hashes.task_intro_present, composed.includes(nameTools(PROMPT_INTRO, OWN_TOOL_NAMES)));
   assert.equal(hashes.state_intro_present, composed.includes(STATE_INTRO));
 });
 
@@ -280,10 +280,10 @@ test("compose omits the memory section when memory is off", () => {
   assert.ok(!composed.includes("memory_write"));
   assert.ok(composed.includes("<task>"));
   assert.equal(
-    taskIntroForCapabilities(caps),
-    TASK_INTRO.replace("; it is not yours to edit with <tool>memory_write</tool>", ""),
+    promptIntroForCapabilities(caps),
+    PROMPT_INTRO.replace("; it is not yours to edit with <tool>memory_write</tool>", ""),
   );
-  assert.equal(taskIntroForCapabilities({ ...caps, memory: true }), TASK_INTRO);
+  assert.equal(promptIntroForCapabilities({ ...caps, memory: true }), PROMPT_INTRO);
 });
 
 test("compose keeps memory but omits memory_write when the write tool is off", () => {
@@ -305,8 +305,8 @@ test("compose keeps memory but omits memory_write when the write tool is off", (
   assert.ok(!composed.includes("memory_write"));
   assert.ok(composed.includes("private place for whatever"));
   assert.equal(
-    taskIntroForCapabilities(caps),
-    TASK_INTRO.replace("; it is not yours to edit with <tool>memory_write</tool>", ""),
+    promptIntroForCapabilities(caps),
+    PROMPT_INTRO.replace("; it is not yours to edit with <tool>memory_write</tool>", ""),
   );
 });
 

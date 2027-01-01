@@ -306,7 +306,7 @@ function isFilePayload(value: Record<string, unknown>): boolean {
   );
 }
 
-function taskRevision(version: number, content: string): Record<string, unknown> {
+function promptRevision(version: number, content: string): Record<string, unknown> {
   return {
     version,
     content,
@@ -331,14 +331,14 @@ function withFileFields(row: Record<string, unknown>): Record<string, unknown> {
       return {
         ...row,
         version: 3,
-        revisions: [taskRevision(2, "Do the work.\n"), taskRevision(1, "read papers\n")],
+        revisions: [promptRevision(2, "Do the work.\n"), promptRevision(1, "read papers\n")],
       };
     }
     if (content === "Do the work.\n") {
       return {
         ...row,
         version: 2,
-        revisions: [taskRevision(1, "read papers\n")],
+        revisions: [promptRevision(1, "read papers\n")],
       };
     }
     return { ...row, version: row.version ?? 1, revisions: row.revisions ?? [] };

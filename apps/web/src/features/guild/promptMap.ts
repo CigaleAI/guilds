@@ -6,7 +6,7 @@ import {
   type EmbedMode,
 } from "@guildsrun/ui";
 import type { Agent } from "../../api/types/agents";
-import type { EmbeddableNote, EmbeddableNoteList, TaskFile } from "../../api/types/notes";
+import type { EmbeddableNote, EmbeddableNoteList, PromptFile } from "../../api/types/notes";
 import type { GuildSchedule } from "../../api/types/schedules";
 import type { Collection } from "../../api/types/tables";
 import { collectionDisplayPath, embedIsBroken } from "../notes/embeds";
@@ -33,7 +33,7 @@ export type PromptMap = { nodes: MapNode[]; edges: MapEdge[]; width: number; hei
 
 type MapInput = {
   agents: readonly Agent[];
-  tasks: readonly { data: TaskFile | undefined; error: Error | null }[];
+  tasks: readonly { data: PromptFile | undefined; error: Error | null }[];
   routines: readonly GuildSchedule[];
   notes: EmbeddableNoteList | undefined;
   collections: readonly Collection[] | undefined;
@@ -96,7 +96,7 @@ function targets(text: string, known: Catalog) {
   return paths;
 }
 
-function taskNode(agent: Agent, task: MapInput["tasks"][number] | undefined, y: number): MapNode {
+function promptNode(agent: Agent, task: MapInput["tasks"][number] | undefined, y: number): MapNode {
   const detail = task?.data ? firstLine(task.data.content) || "Empty task" : "Loading…";
   return {
     id: `task:${agent.id}`,
@@ -231,7 +231,7 @@ export function promptMap(input: MapInput): PromptMap {
     const linked = links.size > 0;
     const lane = linked && routines.length % 2 ? row / 2 : 0;
     const middle = (Math.max(0, routines.length - 1) * row) / 2;
-    const node = taskNode(agent, task, top + middle + (linked && routines.length > 1 ? 21 : 0));
+    const node = promptNode(agent, task, top + middle + (linked && routines.length > 1 ? 21 : 0));
     sources.push({ node, links });
     routines.forEach((routine, i) => {
       const to = routineNode(routine, top + lane + i * row);

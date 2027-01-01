@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  collectTaskEmbeds,
+  collectPromptEmbeds,
   embedTagName,
   inspectEmbed,
-  inspectTaskEmbeds,
-  inlineTaskEmbeds,
+  inspectPromptEmbeds,
+  inlinePromptEmbeds,
   reachEmbeds,
-  snapshotTaskCollections,
-  snapshotTaskEmbeds,
+  snapshotPromptCollections,
+  snapshotPromptEmbeds,
   unreachableMarker,
-  walkTaskEmbeds,
+  walkPromptEmbeds,
   withoutEmbeds,
   type EmbedReader,
 } from "../../src/artifacts/embeds.js";
@@ -20,14 +20,14 @@ import { agentActor, operatorActor } from "../../src/artifacts/actors.js";
 import type { EmbedSource } from "../../src/artifacts/embeds.js";
 import { noteRowAt } from "../helpers/artifacts.js";
 
-test("collectTaskEmbeds keeps unique hrefs in order", () => {
+test("collectPromptEmbeds keeps unique hrefs in order", () => {
   assert.deepEqual(
-    collectTaskEmbeds("See ![[org/org_1/a.md]] and ![[org/org_1/a.md]] then ![[org/org_1/b.md]]"),
+    collectPromptEmbeds("See ![[org/org_1/a.md]] and ![[org/org_1/a.md]] then ![[org/org_1/b.md]]"),
     ["org/org_1/a.md", "org/org_1/b.md"],
   );
 });
 
-test("inlineTaskEmbeds expands one nested hop", async () => {
+test("inlinePromptEmbeds expands one nested hop", async () => {
   const store = {
     async getByDisplayPath(_actor: unknown, href: string) {
       if (href === "org/org_1/schema.md") {
@@ -54,7 +54,7 @@ test("inlineTaskEmbeds expands one nested hop", async () => {
     },
   };
   const actor = operatorActor({ orgId: "org_1", actorId: "u", actorName: "op" });
-  const inlined = await inlineTaskEmbeds(
+  const inlined = await inlinePromptEmbeds(
     store as unknown as EmbedSource,
     actor,
     "Follow ![[org/org_1/schema.md]] and again ![[org/org_1/schema.md]]\n",
@@ -69,7 +69,7 @@ test("inlineTaskEmbeds expands one nested hop", async () => {
   assert.ok(inlined.includes("![[org/org_1/third.md]]"));
 });
 
-test("inlineTaskEmbeds puts the unreachable marker in place of a nested note it cannot read", async () => {
+test("inlinePromptEmbeds puts the unreachable marker in place of a nested note it cannot read", async () => {
   const store = {
     async getByDisplayPath(_actor: unknown, href: string) {
       if (href === "org/org_1/schema.md") {
@@ -85,7 +85,7 @@ test("inlineTaskEmbeds puts the unreachable marker in place of a nested note it 
       throw new ArtifactError("artifact not found", 404);
     },
   };
-  const inlined = await inlineTaskEmbeds(
+  const inlined = await inlinePromptEmbeds(
     store as unknown as EmbedSource,
     operatorActor({ orgId: "org_1", actorId: "u", actorName: "op" }),
     "![[org/org_1/schema.md]]",
@@ -96,7 +96,7 @@ test("inlineTaskEmbeds puts the unreachable marker in place of a nested note it 
   );
 });
 
-test("inlineTaskEmbeds replaces a nested collection path with the table name", async () => {
+test("inlinePromptEmbeds replaces a nested collection path with the table name", async () => {
   const store = {
     async describeCollection() {
       return { name: "leads" };
@@ -115,7 +115,7 @@ test("inlineTaskEmbeds replaces a nested collection path with the table name", a
       throw new ArtifactError("should not load a collection as an artifact", 404);
     },
   };
-  const inlined = await inlineTaskEmbeds(
+  const inlined = await inlinePromptEmbeds(
     store as unknown as EmbedSource,
     operatorActor({ orgId: "org_1", actorId: "u", actorName: "op" }),
     "Follow ![[org/org_1/process.md]]\n",
@@ -126,7 +126,7 @@ test("inlineTaskEmbeds replaces a nested collection path with the table name", a
   );
 });
 
-test("inlineTaskEmbeds replaces each unique embed in place", async () => {
+test("inlinePromptEmbeds replaces each unique embed in place", async () => {
   const store = {
     async getByDisplayPath(_actor: unknown, href: string) {
       if (href === "org/org_1/a.md") {
@@ -138,7 +138,7 @@ test("inlineTaskEmbeds replaces each unique embed in place", async () => {
       throw new ArtifactError("artifact not found", 404);
     },
   };
-  const inlined = await inlineTaskEmbeds(
+  const inlined = await inlinePromptEmbeds(
     store as unknown as EmbedSource,
     operatorActor({ orgId: "org_1", actorId: "u", actorName: "op" }),
     "Start ![[org/org_1/a.md]] middle ![[org/org_1/b.md]] end\n",
@@ -159,7 +159,7 @@ test("embedTagName names the element after the file", () => {
   assert.equal(embedTagName("---.md"), "note");
 });
 
-test("inlineTaskEmbeds marks every embed that does not resolve to a readable note the same way", async () => {
+test("inlinePromptEmbeds marks every embed that does not resolve to a readable note the same way", async () => {
   const store = {
     async getByDisplayPath(_actor: unknown, href: string) {
       if (href === "org/org_1/record") return { row: { kind: "object", key: "x", content_json: {} } };
@@ -168,7 +168,7 @@ test("inlineTaskEmbeds marks every embed that does not resolve to a readable not
     },
   };
   const hrefs = ["org/org_1/record", "org/org_1/gone.md", "org/org_1/hidden.md", "recipe:desk", "notes/plan.md"];
-  const inlined = await inlineTaskEmbeds(
+  const inlined = await inlinePromptEmbeds(
     store as unknown as EmbedSource,
     operatorActor({ orgId: "org_1", actorId: "u", actorName: "op" }),
     hrefs.map((href) => `![[${href}]]`).join("\n"),
@@ -183,7 +183,7 @@ test("unreachableMarker names the path and says the file is not reachable", () =
   );
 });
 
-test("inlineTaskEmbeds still refuses a Task past the embed budget", async () => {
+test("inlinePromptEmbeds still refuses a Task past the embed budget", async () => {
   const store = {
     async getByDisplayPath() {
       return { row: { kind: "note", key: "big.md", content_text: "x".repeat(EMBED_BUDGET + 1) } };
@@ -191,7 +191,7 @@ test("inlineTaskEmbeds still refuses a Task past the embed budget", async () => 
   };
   await assert.rejects(
     () =>
-      inlineTaskEmbeds(
+      inlinePromptEmbeds(
         store as unknown as EmbedSource,
         operatorActor({ orgId: "org_1", actorId: "u", actorName: "op" }),
         "![[org/org_1/big.md]]",
@@ -200,13 +200,13 @@ test("inlineTaskEmbeds still refuses a Task past the embed budget", async () => 
   );
 });
 
-test("inlineTaskEmbeds marks a collection the actor cannot read and names one it can", async () => {
+test("inlinePromptEmbeds marks a collection the actor cannot read and names one it can", async () => {
   const store = {
     async describeCollection(_actor: unknown, name: string) {
       return name === "leads" ? { name: "leads" } : null;
     },
   };
-  const inlined = await inlineTaskEmbeds(
+  const inlined = await inlinePromptEmbeds(
     store as unknown as EmbedSource,
     operatorActor({ orgId: "org_1", actorId: "u", actorName: "op" }),
     "![[org/org_1/collections/leads]] ![[org/org_1/collections/shut]] ![[org/org_2/collections/leads]]",
@@ -217,7 +217,7 @@ test("inlineTaskEmbeds marks a collection the actor cannot read and names one it
   );
 });
 
-test("inlineTaskEmbeds reads each embed as the actor it is given", async () => {
+test("inlinePromptEmbeds reads each embed as the actor it is given", async () => {
   const seen: unknown[] = [];
   const store = {
     async getByDisplayPath(actor: { operator: boolean }) {
@@ -227,12 +227,12 @@ test("inlineTaskEmbeds reads each embed as the actor it is given", async () => {
     },
   };
   const agent = agentActor({ orgId: "org_1", guildId: "g_1", agentId: "a_1", agentName: "Ada" });
-  const inlined = await inlineTaskEmbeds(store as unknown as EmbedSource, agent, "Follow ![[org/org_1/rules.md]]");
+  const inlined = await inlinePromptEmbeds(store as unknown as EmbedSource, agent, "Follow ![[org/org_1/rules.md]]");
   assert.equal(inlined, `Follow ${unreachableMarker("org/org_1/rules.md")}`);
   assert.deepEqual(seen, [false]);
 });
 
-test("snapshotTaskEmbeds and snapshotTaskCollections keep only what the actor can read", async () => {
+test("snapshotPromptEmbeds and snapshotPromptCollections keep only what the actor can read", async () => {
   const store = {
     async describeCollection(_actor: unknown, name: string) {
       return name === "leads" ? { name: "leads" } : null;
@@ -244,14 +244,14 @@ test("snapshotTaskEmbeds and snapshotTaskCollections keep only what the actor ca
   };
   const actor = operatorActor({ orgId: "org_1", actorId: "u", actorName: "op" });
   const task = "![[org/org_1/a.md]] ![[org/org_1/b.md]] ![[org/org_1/collections/leads]] ![[org/org_1/collections/shut]]";
-  const notes = await snapshotTaskEmbeds(store as unknown as EmbedSource, actor, task);
+  const notes = await snapshotPromptEmbeds(store as unknown as EmbedSource, actor, task);
   assert.deepEqual(notes.map((item) => [item.display_path, item.version]), [["org/org_1/a.md", 2]]);
-  assert.deepEqual(await snapshotTaskCollections(store as unknown as EmbedSource, actor, task), [
+  assert.deepEqual(await snapshotPromptCollections(store as unknown as EmbedSource, actor, task), [
     "org/org_1/collections/leads",
   ]);
 });
 
-test("inlineTaskEmbeds replaces a collection path with the table name", async () => {
+test("inlinePromptEmbeds replaces a collection path with the table name", async () => {
   const store = {
     async describeCollection() {
       return { name: "leads" };
@@ -260,7 +260,7 @@ test("inlineTaskEmbeds replaces a collection path with the table name", async ()
       throw new ArtifactError("should not load a collection as an artifact", 404);
     },
   };
-  const inlined = await inlineTaskEmbeds(
+  const inlined = await inlinePromptEmbeds(
     store as unknown as EmbedSource,
     operatorActor({ orgId: "org_1", actorId: "u", actorName: "op" }),
     "Write to ![[org/org_1/collections/leads]] then list ![[org/org_1/collections/leads]]\n",
@@ -268,7 +268,7 @@ test("inlineTaskEmbeds replaces a collection path with the table name", async ()
   assert.equal(inlined, "Write to leads then list leads\n");
 });
 
-test("inspectTaskEmbeds accepts a readable collection and flags one that is not reachable", async () => {
+test("inspectPromptEmbeds accepts a readable collection and flags one that is not reachable", async () => {
   const store = {
     async describeCollection(_actor: unknown, name: string) {
       return name === "leads" ? { name: "leads" } : null;
@@ -278,7 +278,7 @@ test("inspectTaskEmbeds accepts a readable collection and flags one that is not 
     },
   };
   const actor = operatorActor({ orgId: "org_1", actorId: "u", actorName: "op" });
-  const inspected = await inspectTaskEmbeds(
+  const inspected = await inspectPromptEmbeds(
     store as unknown as EmbedSource,
     actor,
     "See ![[org/org_1/collections/leads]] and ![[org/org_1/collections/missing]]",
@@ -292,7 +292,7 @@ test("inspectTaskEmbeds accepts a readable collection and flags one that is not 
   );
 });
 
-test("inspectTaskEmbeds flags leftover recipe links and files that are not reachable", async () => {
+test("inspectPromptEmbeds flags leftover recipe links and files that are not reachable", async () => {
   const store = {
     async getByDisplayPath(_actor: unknown, href: string) {
       if (href === "org/org_1/schema.md") {
@@ -302,7 +302,7 @@ test("inspectTaskEmbeds flags leftover recipe links and files that are not reach
     },
   };
   const actor = operatorActor({ orgId: "org_1", actorId: "u", actorName: "op" });
-  const inspected = await inspectTaskEmbeds(
+  const inspected = await inspectPromptEmbeds(
     store as unknown as EmbedSource,
     actor,
     "See ![[recipe:desk-protocol]] and ![[org/org_1/schema.md]] and ![[org/org_1/missing.md]]",
@@ -317,7 +317,7 @@ test("inspectTaskEmbeds flags leftover recipe links and files that are not reach
   );
 });
 
-test("inspectTaskEmbeds walks one nested hop", async () => {
+test("inspectPromptEmbeds walks one nested hop", async () => {
   const store = {
     async describeCollection(_actor: unknown, name: string) {
       return name === "leads" ? { name: "leads" } : null;
@@ -339,7 +339,7 @@ test("inspectTaskEmbeds walks one nested hop", async () => {
       return { row: null };
     },
   };
-  const inspected = await inspectTaskEmbeds(
+  const inspected = await inspectPromptEmbeds(
     store as unknown as EmbedSource,
     operatorActor({ orgId: "org_1", actorId: "u", actorName: "op" }),
     "Follow ![[org/org_1/process.md]]",
@@ -356,8 +356,8 @@ test("inspectTaskEmbeds walks one nested hop", async () => {
 
 const notesReader = (notes: Record<string, string>): EmbedReader => async (href) => notes[href] ?? null;
 
-test("walkTaskEmbeds inlines two levels and marks the third as staying text", async () => {
-  const steps = await walkTaskEmbeds(
+test("walkPromptEmbeds inlines two levels and marks the third as staying text", async () => {
+  const steps = await walkPromptEmbeds(
     "![[org/o/a.md]]",
     notesReader({ "org/o/a.md": "![[org/o/b.md]]", "org/o/b.md": "![[org/o/c.md]]", "org/o/c.md": "![[org/o/d.md]]" }),
     3,
@@ -369,16 +369,16 @@ test("walkTaskEmbeds inlines two levels and marks the third as staying text", as
   ]);
 });
 
-test("walkTaskEmbeds stops at the inlined levels by default", async () => {
-  const steps = await walkTaskEmbeds(
+test("walkPromptEmbeds stops at the inlined levels by default", async () => {
+  const steps = await walkPromptEmbeds(
     "![[org/o/a.md]]",
     notesReader({ "org/o/a.md": "![[org/o/b.md]]", "org/o/b.md": "![[org/o/c.md]]" }),
   );
   assert.deepEqual(steps.map((step) => step.href), ["org/o/a.md", "org/o/b.md"]);
 });
 
-test("walkTaskEmbeds meets a note once, at the depth the run first inlines it", async () => {
-  const steps = await walkTaskEmbeds(
+test("walkPromptEmbeds meets a note once, at the depth the run first inlines it", async () => {
+  const steps = await walkPromptEmbeds(
     "![[org/o/a.md]] then ![[org/o/b.md]]",
     notesReader({ "org/o/a.md": "![[org/o/b.md]]", "org/o/b.md": "![[org/o/c.md]]" }),
     3,
@@ -393,8 +393,8 @@ test("walkTaskEmbeds meets a note once, at the depth the run first inlines it", 
   );
 });
 
-test("walkTaskEmbeds still inlines a note it first met too deep", async () => {
-  const steps = await walkTaskEmbeds(
+test("walkPromptEmbeds still inlines a note it first met too deep", async () => {
+  const steps = await walkPromptEmbeds(
     "![[org/o/a.md]] then ![[org/o/c.md]]",
     notesReader({ "org/o/a.md": "![[org/o/b.md]]", "org/o/b.md": "![[org/o/c.md]]", "org/o/c.md": "end" }),
     3,

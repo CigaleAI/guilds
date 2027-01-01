@@ -91,10 +91,10 @@ function newRun(runId: string, instanceId: InstanceId) {
     instanceId,
     configSnapshot: runSnapshot(agentConfig()),
     systemContent: "system",
-    taskContent: "task",
+    promptContent: "task",
     userContent: null,
     systemPromptHash: "system",
-    taskPromptHash: "task",
+    agentPromptHash: "task",
     memoryPromptHash: "memory",
   };
 }

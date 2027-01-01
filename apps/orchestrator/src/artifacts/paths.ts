@@ -4,7 +4,7 @@ import { isId } from "../lib/ids.js";
 import { ArtifactError } from "./errors.js";
 import type { ArtifactKind } from "./types.js";
 
-export const TASK_KEY = "task.md";
+export const PROMPT_KEY = "task.md";
 export const MEMORY_KEY = "memory.md";
 export const COLLECTIONS_SEGMENT = "collections";
 export const SCRIPTS_SEGMENT = "scripts";

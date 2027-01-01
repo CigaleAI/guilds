@@ -182,7 +182,7 @@ test("write existing markdown files", async () => {
   const shared = path.join(notes.root, "orgs", "acme", "guilds", "research", "shared", "note.md");
   writeFileSync(privateFile, "old private");
   writeFileSync(shared, "old shared");
-  const taskRepo = await notes.writeAgentNotesFile("acme", "research", "researcher", "task.md", "updated task", null);
+  const promptRepo = await notes.writeAgentNotesFile("acme", "research", "researcher", "task.md", "updated task", null);
   const privateRepo = await notes.writeAgentNotesFile(
     "acme",
     "research",
@@ -192,7 +192,7 @@ test("write existing markdown files", async () => {
     null,
   );
   const sharedRepo = await notes.writeSharedNotesFile("acme", "research", "note.md", "updated shared");
-  assert.equal(taskRepo, "orgs/acme/guilds/research/agents/researcher/task.md");
+  assert.equal(promptRepo, "orgs/acme/guilds/research/agents/researcher/task.md");
   assert.equal(privateRepo, "orgs/acme/guilds/research/agents/researcher/notes/scratch.md");
   assert.equal(sharedRepo, "orgs/acme/guilds/research/shared/note.md");
   assert.equal(notes.readAgentNotesFile("acme", "research", "researcher", "task.md"), "updated task");

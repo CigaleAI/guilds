@@ -23,18 +23,18 @@ import {
 } from "../../src/artifacts/guild-tables.js";
 import { artifactStore, hashArtifactContent, rowDisplayPath, type ArtifactStore } from "../../src/artifacts/store.js";
 import {
-  agentTask,
-  brokenTaskEmbeds,
-  expandTaskText,
-  publishAgentTask,
-  taskEmbedRun,
-  taskSnapshot,
-  writeAgentTask,
+  agentPrompt,
+  brokenPromptEmbeds,
+  expandPromptText,
+  publishAgentPrompt,
+  promptEmbedRun,
+  promptSnapshot,
+  writeAgentPrompt,
 } from "../../src/artifacts/prompt.js";
 import { EMBED_BUDGET } from "../../src/artifacts/types.js";
 import { addAgent } from "../../src/agents/service.js";
 import { systemActor } from "../helpers/agents.js";
-import { getAgent, listAgentTaskRevisions, type AgentRow } from "../../src/db/agents.js";
+import { getAgent, listAgentPromptRevisions, type AgentRow } from "../../src/db/agents.js";
 import type { Database } from "../../src/db/client.js";
 import { insertGuild } from "../../src/db/guilds.js";
 import { withTransaction } from "../../src/db/pg.js";
@@ -86,18 +86,18 @@ after(async () => {
   await dropIsolatedDatabase(dbName);
 });
 
-async function agentWithTask(task: string): Promise<AgentRow> {
-  await writeAgentTask(db, operator, AGENT, { content: task });
+async function agentWithPrompt(task: string): Promise<AgentRow> {
+  await writeAgentPrompt(db, operator, AGENT, { content: task });
   const row = await getAgent(db, AGENT);
   assert.ok(row);
   return row;
 }
 
 describe("artifact service", { concurrency: 1 }, () => {
-  test("agentTask inlines the Task as the agent reads it and carries its stored Memory", async () => {
+  test("agentPrompt inlines the Task as the agent reads it and carries its stored Memory", async () => {
     await writeMemory(store, operator, AGENT, { content: "- keep it short\n", detail: "test" });
-    const row = await agentWithTask(`Follow ![[${rulesPath}]] and ![[${shutPath}]]\n`);
-    const task = await agentTask(store, row);
+    const row = await agentWithPrompt(`Follow ![[${rulesPath}]] and ![[${shutPath}]]\n`);
+    const task = await agentPrompt(store, row);
     assert.equal(task.text, row.task);
     assert.equal(task.version, row.task_version);
     assert.equal(task.hash, row.task_hash);
@@ -111,75 +111,75 @@ describe("artifact service", { concurrency: 1 }, () => {
     assert.equal(task.memoryText, "- keep it short\n");
   });
 
-  test("agentTask reports a Task whose embeds pass the embed budget as not inlined", async () => {
+  test("agentPrompt reports a Task whose embeds pass the embed budget as not inlined", async () => {
     await writeNote(store, operator, { key: "large.md", content: "x".repeat(EMBED_BUDGET + 1), startingAccess: guildWrite });
-    const row = await agentWithTask(`Read ![[org/${ORG}/large.md]]\n`);
-    const task = await agentTask(store, row);
+    const row = await agentWithPrompt(`Read ![[org/${ORG}/large.md]]\n`);
+    const task = await agentPrompt(store, row);
     assert.deepEqual(task.expanded, { ok: false, error: "embed budget exceeded" });
     assert.equal(task.text, row.task);
   });
 
-  test("agentTask reads a Task without embeds as it is written", async () => {
-    const row = await agentWithTask("Summarise the inbox.\n");
-    const task = await agentTask(store, row);
+  test("agentPrompt reads a Task without embeds as it is written", async () => {
+    const row = await agentWithPrompt("Summarise the inbox.\n");
+    const task = await agentPrompt(store, row);
     assert.equal(task.hasEmbeds, false);
     assert.deepEqual(task.expanded, { ok: true, text: "Summarise the inbox.\n" });
   });
 
-  test("expandTaskText inlines a proposed text as the agent reads it and refuses one past the embed budget", async () => {
-    const row = await agentWithTask("Summarise the inbox.\n");
+  test("expandPromptText inlines a proposed text as the agent reads it and refuses one past the embed budget", async () => {
+    const row = await agentWithPrompt("Summarise the inbox.\n");
     assert.equal(
-      await expandTaskText(store, row, `Use ![[${shutPath}]]\n`),
+      await expandPromptText(store, row, `Use ![[${shutPath}]]\n`),
       `Use ${unreachableMarker(shutPath)}\n`,
     );
-    await assert.rejects(expandTaskText(store, row, `Read ![[org/${ORG}/large.md]]\n`), {
+    await assert.rejects(expandPromptText(store, row, `Read ![[org/${ORG}/large.md]]\n`), {
       name: "ArtifactError",
       message: "embed budget exceeded",
     });
   });
 
-  test("publishAgentTask writes a draft built on the live version and keeps the text it replaces", async () => {
-    const row = await agentWithTask("Summarise the inbox.\n");
+  test("publishAgentPrompt writes a draft built on the live version and keeps the text it replaces", async () => {
+    const row = await agentWithPrompt("Summarise the inbox.\n");
     const result = await withTransaction(db, (tx) =>
-      publishAgentTask(tx, operator, AGENT, { content: "Summarise the inbox daily.\n", baseVersion: row.task_version }),
+      publishAgentPrompt(tx, operator, AGENT, { content: "Summarise the inbox daily.\n", baseVersion: row.task_version }),
     );
     assert.ok(result.outcome === "published");
     assert.equal(result.task.version, row.task_version + 1);
     assert.equal(result.task.content_text, "Summarise the inbox daily.\n");
-    const revisions = await listAgentTaskRevisions(db, ORG, AGENT);
+    const revisions = await listAgentPromptRevisions(db, ORG, AGENT);
     assert.equal(revisions[0]?.content, "Summarise the inbox.\n");
   });
 
-  test("publishAgentTask writes nothing when the Task moved on from the draft's version", async () => {
-    const row = await agentWithTask("Summarise the inbox.\n");
+  test("publishAgentPrompt writes nothing when the Task moved on from the draft's version", async () => {
+    const row = await agentWithPrompt("Summarise the inbox.\n");
     const result = await withTransaction(db, (tx) =>
-      publishAgentTask(tx, operator, AGENT, { content: "Something else.\n", baseVersion: row.task_version - 1 }),
+      publishAgentPrompt(tx, operator, AGENT, { content: "Something else.\n", baseVersion: row.task_version - 1 }),
     );
     assert.deepEqual(result, { outcome: "conflict" });
     assert.equal((await getAgent(db, AGENT))?.task, "Summarise the inbox.\n");
   });
 
-  test("publishAgentTask writes nothing when the draft's text is the Task's", async () => {
-    const row = await agentWithTask("Summarise the inbox.\n");
+  test("publishAgentPrompt writes nothing when the draft's text is the Task's", async () => {
+    const row = await agentWithPrompt("Summarise the inbox.\n");
     const result = await withTransaction(db, (tx) =>
-      publishAgentTask(tx, operator, AGENT, { content: "Summarise the inbox.\n", baseVersion: row.task_version }),
+      publishAgentPrompt(tx, operator, AGENT, { content: "Summarise the inbox.\n", baseVersion: row.task_version }),
     );
     assert.deepEqual(result, { outcome: "unchanged" });
     assert.equal((await getAgent(db, AGENT))?.task_version, row.task_version);
   });
 
-  test("publishAgentTask answers missing for an agent without a Task", async () => {
+  test("publishAgentPrompt answers missing for an agent without a Task", async () => {
     const result = await withTransaction(db, (tx) =>
-      publishAgentTask(tx, operator, "a_absent", { content: "Hello.\n", baseVersion: 1 }),
+      publishAgentPrompt(tx, operator, "a_absent", { content: "Hello.\n", baseVersion: 1 }),
     );
     assert.deepEqual(result, { outcome: "missing" });
   });
 
-  test("taskSnapshot keeps the notes and collections the agent reads, with the Task's version, hash and path", async () => {
+  test("promptSnapshot keeps the notes and collections the agent reads, with the Task's version, hash and path", async () => {
     const papers = await createCollection(store, operator, { name: "papers", purpose: "reading list" });
     await grantAccess(store, operator, { kind: "collection", id: papers.id }, { type: "agent", id: AGENT, mode: "read" });
-    const row = await agentWithTask(`Follow ![[${rulesPath}]], ![[${shutPath}]] and ![[${papers.display_path}]]\n`);
-    const snapshot = await taskSnapshot(store, row);
+    const row = await agentWithPrompt(`Follow ![[${rulesPath}]], ![[${shutPath}]] and ![[${papers.display_path}]]\n`);
+    const snapshot = await promptSnapshot(store, row);
     assert.equal(snapshot.version, row.task_version);
     assert.equal(snapshot.hash, row.task_hash);
     assert.equal(snapshot.display_path, `org/${ORG}/agents/${AGENT}/task.md`);
@@ -414,9 +414,9 @@ describe("artifact service", { concurrency: 1 }, () => {
     assert.equal(written.row.agent_id, null);
   });
 
-  test("taskEmbedRun walks the Task as the agent reads it and names the inlined embeds the agent cannot read", async () => {
-    const row = await agentWithTask(`Follow ![[${rulesPath}]] and ![[${shutPath}]]\n`);
-    const run = await taskEmbedRun(store, row);
+  test("promptEmbedRun walks the Task as the agent reads it and names the inlined embeds the agent cannot read", async () => {
+    const row = await agentWithPrompt(`Follow ![[${rulesPath}]] and ![[${shutPath}]]\n`);
+    const run = await promptEmbedRun(store, row);
     assert.deepEqual(run.steps, [
       { from: null, href: rulesPath, depth: 1, inlined: true },
       { from: null, href: shutPath, depth: 1, inlined: true },
@@ -424,9 +424,9 @@ describe("artifact service", { concurrency: 1 }, () => {
     assert.deepEqual([...run.unreachable], [shutPath]);
   });
 
-  test("brokenTaskEmbeds lists the embeds of the Task the agent cannot read", async () => {
-    const row = await agentWithTask(`Follow ![[${rulesPath}]], ![[${shutPath}]] and ![[org/${ORG}/missing.md]]\n`);
-    assert.deepEqual(await brokenTaskEmbeds(store, row), [shutPath, `org/${ORG}/missing.md`]);
+  test("brokenPromptEmbeds lists the embeds of the Task the agent cannot read", async () => {
+    const row = await agentWithPrompt(`Follow ![[${rulesPath}]], ![[${shutPath}]] and ![[org/${ORG}/missing.md]]\n`);
+    assert.deepEqual(await brokenPromptEmbeds(store, row), [shutPath, `org/${ORG}/missing.md`]);
   });
 
   test("embedGraph reaches what the texts embed as the reader reads them, past what it holds, with the depth and budget a run inlines", async () => {

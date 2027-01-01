@@ -1686,7 +1686,7 @@ tables of guilds hidden from that operator
 (`previewStateShownTo` in `apps/orchestrator/src/studio/preview.ts`).
 The Task hashes those views compare with a run's `task_prompt_hash`
 are computed from the Task as the agent reads it
-(`nextRunTaskHash`); a hash shows no content.
+(`nextRunPromptHash`); a hash shows no content.
 `test/integration/studio-home-guild.test.ts` pins it. Migration
 `0021_home_guild.sql` nulls every `origin_guild_id` that names no
 guild of the item's organisation; gives a live or deleted note or
@@ -2239,7 +2239,7 @@ operate are left out of what an organisation collection shows.
 
 **Found:** 2026-10-19, building the Studio's References view.
 
-**Where:** `inlineTaskEmbeds` and `snapshotTaskEmbeds` in
+**Where:** `inlinePromptEmbeds` and `snapshotPromptEmbeds` in
 `apps/orchestrator/src/artifacts/embeds.ts`, which were called with an
 operator actor that carried no hidden guilds: run creation in
 `apps/orchestrator/src/generation/index.ts`, the Studio agent inspector
@@ -2258,7 +2258,7 @@ the private guild's id.
 
 **Fix:** every place that inlines a Task's embeds, run creation and the
 three Studio previews, resolves them as the Task's own agent
-(`taskEmbedActor` in `apps/orchestrator/src/artifacts/embeds.ts`), so a
+(`promptEmbedActor` in `apps/orchestrator/src/artifacts/embeds.ts`), so a
 note is inlined only when its access list gives that agent, its guild,
 or the organisation `read` or `write`. Any other embed becomes a marker
 that names the path and says the file is not reachable; the note's text

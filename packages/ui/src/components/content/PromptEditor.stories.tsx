@@ -1,17 +1,17 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { TaskEditor, type InsertKind, type TaskEditorProps } from "./PromptEditor";
+import { PromptEditor, type InsertKind, type PromptEditorProps } from "./PromptEditor";
 
-const meta: Meta<typeof TaskEditor> = {
-  title: "Components/Content/TaskEditor",
-  component: TaskEditor,
+const meta: Meta<typeof PromptEditor> = {
+  title: "Components/Content/PromptEditor",
+  component: PromptEditor,
   parameters: { layout: "padded" },
 };
 export default meta;
 
-type Story = StoryObj<typeof TaskEditor>;
+type Story = StoryObj<typeof PromptEditor>;
 
-const liveTask = `You run the degen fund. Moon or rekt, it's on you.
+const livePrompt = `You run the degen fund. Moon or rekt, it's on you.
 
 ## Every hour
 - Read the latest treasury report from wallet before sizing anything.
@@ -46,13 +46,13 @@ function Editor({
   saved,
   revision,
   ...props
-}: Partial<TaskEditorProps> & { initial: string; saved: string; revision: number }) {
+}: Partial<PromptEditorProps> & { initial: string; saved: string; revision: number }) {
   const [value, setValue] = useState(initial);
   const [live, setLive] = useState(saved);
   const [version, setVersion] = useState(revision);
   return (
     <div className="rounded-xl bg-surface p-5">
-      <TaskEditor
+      <PromptEditor
         value={value}
         onChange={setValue}
         savedValue={live}
@@ -73,11 +73,11 @@ function Editor({
 export const Editing: Story = {
   render: () => (
     <Editor
-      initial={liveTask.replace(
+      initial={livePrompt.replace(
         "Report hourly; stay silent when nothing changed.",
         "Report every hour, even when flat.",
       )}
-      saved={liveTask}
+      saved={livePrompt}
       revision={8}
       tokenCount={412}
     />
@@ -85,14 +85,14 @@ export const Editing: Story = {
 };
 
 export const Saved: Story = {
-  render: () => <Editor initial={liveTask} saved={liveTask} revision={8} />,
+  render: () => <Editor initial={livePrompt} saved={livePrompt} revision={8} />,
 };
 
 export const Preview: Story = {
   render: () => (
     <Editor
-      initial={liveTask}
-      saved={liveTask}
+      initial={livePrompt}
+      saved={livePrompt}
       revision={8}
       tokenCount={412}
       defaultMode="preview"
@@ -100,11 +100,11 @@ export const Preview: Story = {
   ),
 };
 
-export const LongTask: Story = {
+export const LongPrompt: Story = {
   render: () => (
     <Editor
-      initial={liveTask + sizingRules}
-      saved={liveTask}
+      initial={livePrompt + sizingRules}
+      saved={livePrompt}
       revision={12}
       tokenCount={596}
       className="h-96"

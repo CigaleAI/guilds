@@ -6,7 +6,7 @@ import { after, before, test } from "node:test";
 import { addAgent } from "../../src/agents/service.js";
 import { getMemoryRow } from "../../src/artifacts/memory.js";
 import { artifactStore } from "../../src/artifacts/store.js";
-import { taskDisplayPath } from "../../src/artifacts/prompt.js";
+import { promptDisplayPath } from "../../src/artifacts/prompt.js";
 import type { Database } from "../../src/db/client.js";
 import { getAgent, markHarnessLogin } from "../../src/db/agents.js";
 import { GuildNameTaken } from "../../src/db/errors.js";
@@ -55,7 +55,7 @@ test("an agent with an artifact store gets its Memory, its task, and no notes fo
   assert.equal(created.name, "keeper");
   assert.equal(created.task, "Assist the user and collaborate with the guild members.\n");
   assert.ok(await getMemoryRow(store, actor, "a_memory"));
-  const logged = await changesAt(db, "org_home", taskDisplayPath("org_home", "a_memory"));
+  const logged = await changesAt(db, "org_home", promptDisplayPath("org_home", "a_memory"));
   assert.deepEqual(logged.map((change) => change.operation), ["create"]);
   assert.equal(existsSync(path.join(notes.root, "orgs", "home", "guilds", "desk", "agents", "keeper")), false);
 });
@@ -65,8 +65,8 @@ test("an agent without an artifact store gets its notes folder seeded from the d
   const actor = systemActor("org_home", { guildId: GUILD, agentId: "a_folder" });
   const created = await addAgent({ db, notes, artifacts: null }, draftFor("a_folder", "researcher", "read papers"), actor, new Date());
   assert.equal(created.task, "read papers\n");
-  const taskFile = path.join(notes.root, "orgs", "home", "guilds", "desk", "agents", "researcher", "task.md");
-  assert.equal(readFileSync(taskFile, "utf8"), "read papers\n");
+  const promptFile = path.join(notes.root, "orgs", "home", "guilds", "desk", "agents", "researcher", "task.md");
+  assert.equal(readFileSync(promptFile, "utf8"), "read papers\n");
 });
 
 test("an agent whose notes folder cannot be made is taken back out", async () => {

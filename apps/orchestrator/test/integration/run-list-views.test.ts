@@ -33,7 +33,7 @@ import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../h
 
 const OWNER = { "X-Guilds-User": "user_operator", "X-Guilds-Org": "org_home" };
 const SCRIPT_SOURCE = "print('pinned script source')";
-const HASHES = { systemPromptHash: "s", taskPromptHash: "t", memoryPromptHash: "m" };
+const HASHES = { systemPromptHash: "s", agentPromptHash: "t", memoryPromptHash: "m" };
 
 const SNAPSHOT: RunConfigSnapshot = {
   ...runSnapshot(),
@@ -198,7 +198,7 @@ before(async () => {
   secondInstanceId = await addSecondInstance(agentId);
 
   const instanceId = primaryInstanceId(agentId);
-  const prompts = { agentId, instanceId, configSnapshot: SNAPSHOT, systemContent: "sys", taskContent: "task" };
+  const prompts = { agentId, instanceId, configSnapshot: SNAPSHOT, systemContent: "sys", promptContent: "task" };
   await createRun(
     db,
     { ...prompts, ...HASHES, runId: "r_failed", userContent: "hello" },

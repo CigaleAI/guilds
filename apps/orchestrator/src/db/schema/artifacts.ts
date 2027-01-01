@@ -206,7 +206,7 @@ export const memoryRevisions = pgTable(
   ],
 );
 
-export const taskRevisions = pgTable(
+export const promptRevisions = pgTable(
   "task_revisions",
   {
     id: text("id").primaryKey(),

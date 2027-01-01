@@ -9,7 +9,7 @@ import {
   type RunConfigSnapshot,
   type RunMetadata,
   type RunScriptSnapshot,
-  type RunTaskSource,
+  type RunPromptSource,
   type RunTypesafe,
 } from "../db/schema/index.js";
 import { promptHash, standingForHash } from "../prompts/index.js";
@@ -97,17 +97,17 @@ export type PreparedRun = {
   /** The version of the Memory the prompt shows; null when the notes folder holds it. */
   memoryVersion?: number | null;
   scripts: RunScriptSnapshot[];
-  taskSource: RunTaskSource | null;
+  promptSource: RunPromptSource | null;
   typesafe: RunTypesafe | null;
 };
 
 /** The hashes of the prompts a prepared run starts from, as the run row keeps them. */
 export function preparedPromptHashes(
   prepared: PreparedRun,
-): Pick<NewRun, "systemPromptHash" | "taskPromptHash" | "memoryPromptHash"> {
+): Pick<NewRun, "systemPromptHash" | "agentPromptHash" | "memoryPromptHash"> {
   return {
     systemPromptHash: promptHash(standingForHash(prepared.standing, prepared.agent.id, prepared.agent.instance_id)),
-    taskPromptHash: promptHash(prepared.task),
+    agentPromptHash: promptHash(prepared.task),
     memoryPromptHash: promptHash(prepared.memory),
   };
 }
@@ -120,8 +120,8 @@ export function preparedSnapshot(prepared: PreparedRun, kind: RunKind): RunConfi
 /** The metadata a prepared run is created with: its task source and the typesafe decisions, when any. */
 export function preparedRunMetadata(prepared: PreparedRun, extra?: RunTypesafe | null): RunMetadata | undefined {
   const metadata: RunMetadata = {};
-  if (prepared.taskSource) {
-    metadata.task_source = prepared.taskSource;
+  if (prepared.promptSource) {
+    metadata.task_source = prepared.promptSource;
   }
   if (prepared.typesafe || extra) {
     metadata.typesafe = { ...prepared.typesafe, ...extra };

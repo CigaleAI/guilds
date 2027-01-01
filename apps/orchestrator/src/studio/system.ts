@@ -8,7 +8,7 @@ import {
   readSharedAgentPrompt,
   readSharedContentTrust,
   readSharedPromptPlacement,
-  readSharedTaskShape,
+  readSharedPromptShape,
   readSharedWriting,
   type CoachTemplateOptions,
 } from "../conversation/templates.js";
@@ -22,7 +22,7 @@ import {
 import type { CoachSettings } from "../builder/system.js";
 import type { StudioSourceGuild } from "../db/schema/index.js";
 import type { StudioDraftRow, StudioInventoryRow } from "../db/studio.js";
-import { STUDIO_OBJECTIVE_EXCERPT_BYTES, STUDIO_TASK_EXCERPT_WORDS } from "./constants.js";
+import { STUDIO_OBJECTIVE_EXCERPT_BYTES, STUDIO_PROMPT_EXCERPT_WORDS } from "./constants.js";
 import { StudioUnprocessableError } from "./errors.js";
 
 export { escapeXml, excerptBytes, excerptWords, wrapEvidence, wrapUntrustedText };
@@ -43,7 +43,7 @@ export function readStudioSystemTemplate(options: CoachTemplateOptions = {}, met
     .replace("{{CONTENT_TRUST}}", () => readSharedContentTrust().replace(/\s+$/, ""))
     .replace("{{PROMPT_PLACEMENT}}", () => readSharedPromptPlacement().replace(/\s+$/, ""))
     .replace("{{WRITING}}", () => readSharedWriting().replace(/\s+$/, ""))
-    .replace("{{TASK_SHAPE}}", () => readSharedTaskShape().replace(/\s+$/, ""))
+    .replace("{{PROMPT_SHAPE}}", () => readSharedPromptShape().replace(/\s+$/, ""))
     .replace("{{AGENT_PROMPT}}", () => readSharedAgentPrompt(options).replace(/\s+$/, ""));
 }
 
@@ -62,7 +62,7 @@ export type StudioMemberHydration = {
 };
 
 export function hydrateStudioMember(row: StudioInventoryRow): StudioMemberHydration {
-  const excerpt = excerptWords(row.task_content, STUDIO_TASK_EXCERPT_WORDS);
+  const excerpt = excerptWords(row.task_content, STUDIO_PROMPT_EXCERPT_WORDS);
   return {
     id: row.id,
     name: row.name,
@@ -98,7 +98,7 @@ export function renderStudioBaseHydration(base: StudioBaseHydration): string {
   lines.push("");
   lines.push(`members: ${base.members.length}`);
   for (const member of base.members) {
-    const excerpt = excerptWords(member.task_excerpt ?? "", STUDIO_TASK_EXCERPT_WORDS);
+    const excerpt = excerptWords(member.task_excerpt ?? "", STUDIO_PROMPT_EXCERPT_WORDS);
     const truncated = Boolean(member.task_excerpt_truncated) || excerpt.truncated;
     lines.push("");
     lines.push(`### ${member.id}`);
@@ -109,7 +109,7 @@ export function renderStudioBaseHydration(base: StudioBaseHydration): string {
     }
     lines.push(`- task_version: ${member.task_version ?? "null"}`);
     lines.push(`- task_hash: ${member.task_hash ?? "null"}`);
-    lines.push(`- task_excerpt_words: ${STUDIO_TASK_EXCERPT_WORDS}`);
+    lines.push(`- task_excerpt_words: ${STUDIO_PROMPT_EXCERPT_WORDS}`);
     lines.push(`- task_excerpt_truncated: ${truncated}`);
     lines.push(
       wrapEvidence({

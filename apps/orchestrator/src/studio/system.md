@@ -58,7 +58,7 @@ Tables allows.
 
 {{WRITING}}
 
-{{TASK_SHAPE}}
+{{PROMPT_SHAPE}}
 
 Publishing a task draft never overwrites focus.
 

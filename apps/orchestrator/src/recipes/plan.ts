@@ -76,7 +76,7 @@ import {
   roleBrowses,
   roleInstances,
   roleRunsOnSubscription,
-  roleTaskText,
+  rolePromptText,
   schedulesForRole,
   subscriptionHarnessOf,
 } from "./prepare.js";
@@ -508,7 +508,7 @@ function inventoryFromRecipe(recipe: RecipeDocument, plan: InventoryPlan): Apply
       focus: role.focus,
       model: recommendedModelOf(role.config) ?? "",
       browser: roleBrowses(role),
-      task: roleTaskText(role, recipe),
+      task: rolePromptText(role, recipe),
       native_tools: Object.entries(role.native_tools)
         .filter(([, enabled]) => enabled)
         .map(([name]) => name),

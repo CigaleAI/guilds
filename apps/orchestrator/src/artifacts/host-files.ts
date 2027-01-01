@@ -1,11 +1,11 @@
 // The notes an operator's pages read and write by key, an agent's Task and Memory, and their provenance.
 import { ArtifactError } from "./errors.js";
-import { MEMORY_KEY, memoryDisplayPath, normalizeNoteKey, noteDisplayPath, parseDisplayPath, TASK_KEY } from "./paths.js";
+import { MEMORY_KEY, memoryDisplayPath, normalizeNoteKey, noteDisplayPath, parseDisplayPath, PROMPT_KEY } from "./paths.js";
 import { listFileChanges, listLatestFileChanges, type ChangeTarget, type FileChangeView } from "../db/file-changes.js";
 import type { AccessGrant, ArtifactActor } from "./types.js";
-import { taskDisplayPath, writeAgentTask } from "./prompt.js";
+import { promptDisplayPath, writeAgentPrompt } from "./prompt.js";
 import { formatColumnTimestamp } from "../db/codecs.js";
-import { getAgentTask, listAgentTaskRevisions, type AgentRow } from "../db/agents.js";
+import { getAgentPrompt, listAgentPromptRevisions, type AgentRow } from "../db/agents.js";
 import type { Queryable } from "../db/pg.js";
 import {
   canReadDisplayPath,
@@ -125,9 +125,9 @@ function fallbackChange(
 }
 
 /** The agent whose Task a display path names, or null for any other path. */
-function taskOwnerOf(parsed: ReturnType<typeof parseDisplayPath>): string | null {
-  const isTask = parsed.kind === "artifact" && parsed.path === "" && parsed.key === TASK_KEY;
-  return isTask ? parsed.agentId : null;
+function promptOwnerOf(parsed: ReturnType<typeof parseDisplayPath>): string | null {
+  const isPrompt = parsed.kind === "artifact" && parsed.path === "" && parsed.key === PROMPT_KEY;
+  return isPrompt ? parsed.agentId : null;
 }
 
 /** A live row's saver, version and time at a display path, or null for a path it cannot read or that holds none. */
@@ -163,11 +163,11 @@ async function unrecordedChange(
   if (parsed.orgId !== actor.orgId || parsed.kind === "revision" || parsed.kind === "collection") {
     return null;
   }
-  const taskOwner = taskOwnerOf(parsed);
-  if (taskOwner === null) {
+  const promptOwner = promptOwnerOf(parsed);
+  if (promptOwner === null) {
     return lastSavedRow(services.store, actor, path);
   }
-  const task = await getAgentTask(services.db, actor.orgId, taskOwner);
+  const task = await getAgentPrompt(services.db, actor.orgId, promptOwner);
   return task ? fallbackChange(path, task.version, null, task.updated_at) : null;
 }
 
@@ -206,7 +206,7 @@ async function withFileMeta(
 ): Promise<HostFilePayload> {
   const next = { ...file.payload, version: file.version };
   if (file.kind === "task" && agentId !== null) {
-    next.revisions = (await listAgentTaskRevisions(services.db, actor.orgId, agentId)).map((row) => ({
+    next.revisions = (await listAgentPromptRevisions(services.db, actor.orgId, agentId)).map((row) => ({
       ...row,
       replaced_at: formatColumnTimestamp(row.replaced_at),
     }));
@@ -262,12 +262,12 @@ export async function readAgentHostFile(
   relative: string,
 ): Promise<HostFilePayload> {
   const name = hostFileName(relative);
-  if (name === TASK_KEY) {
-    const row = await getAgentTask(services.db, actor.orgId, agentId);
+  if (name === PROMPT_KEY) {
+    const row = await getAgentPrompt(services.db, actor.orgId, agentId);
     if (!row) {
       throw new ArtifactError("task.md not found", 404);
     }
-    const payload = { path: name, display_path: taskDisplayPath(actor.orgId, agentId), content: row.content_text };
+    const payload = { path: name, display_path: promptDisplayPath(actor.orgId, agentId), content: row.content_text };
     return withFileMeta(services, actor, agentId, { payload, kind: "task", version: row.version });
   }
   if (name !== MEMORY_KEY) {
@@ -292,9 +292,9 @@ export async function writeAgentHostFile(
   const { store, db } = services;
   const name = hostFileName(write.path);
   const { content } = write;
-  if (name === TASK_KEY) {
-    const row = await writeAgentTask(db, actor, agentId, { content, expectedVersion: write.expectedVersion });
-    const payload = { path: name, content, display_path: taskDisplayPath(actor.orgId, agentId) };
+  if (name === PROMPT_KEY) {
+    const row = await writeAgentPrompt(db, actor, agentId, { content, expectedVersion: write.expectedVersion });
+    const payload = { path: name, content, display_path: promptDisplayPath(actor.orgId, agentId) };
     return withFileMeta(services, actor, agentId, { payload, kind: "task", version: row.version });
   }
   if (name !== MEMORY_KEY) {

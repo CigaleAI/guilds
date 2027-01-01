@@ -209,9 +209,9 @@ test("recipe schema rejects unknown keys and duplicate routine keys", () => {
   const base = emptyRecipe({ source: { kind: "file" } });
   assert.throws(() => parseRecipe({ ...base, extra: true }), /unknown key/);
   const alias = linkedInNotionRecipe();
-  const aliasTask = alias.roles[0]?.task;
-  assert.ok(aliasTask);
-  (aliasTask as Record<string, unknown>).authored_by = "operator";
+  const aliasPrompt = alias.roles[0]?.task;
+  assert.ok(aliasPrompt);
+  (aliasPrompt as Record<string, unknown>).authored_by = "operator";
   assert.throws(() => parseRecipe(alias), /unknown key/);
   const linkedin = linkedInNotionRecipe();
   linkedin.roles[1]?.schedules.push({

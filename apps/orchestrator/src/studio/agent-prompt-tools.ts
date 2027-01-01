@@ -2,7 +2,7 @@
 
 import { Type, type Static } from "typebox";
 import { hashArtifactContent } from "../artifacts/store.js";
-import { listAgentTaskRevisions } from "../db/agents.js";
+import { listAgentPromptRevisions } from "../db/agents.js";
 import { capBytes } from "../lib/bytes.js";
 import { jsonArgument } from "../toolbox/schema.js";
 import { studioTool } from "./arguments.js";
@@ -12,7 +12,7 @@ import { resolveHandle } from "./source-guild.js";
 import { wrapEvidence } from "./system.js";
 import type { StudioTool } from "./tools.js";
 
-export const studioListTaskRevisions: StudioTool = studioTool({
+export const studioListPromptRevisions: StudioTool = studioTool({
   name: "studio_list_task_revisions",
   description: "Inspect prior operator task versions.",
   parameters: AgentHistoryArguments,
@@ -20,7 +20,7 @@ export const studioListTaskRevisions: StudioTool = studioTool({
     const agent = await resolveHandle(deps, call, input.agent_id);
     const limit = clampLimit(input.limit, STUDIO_DEFAULT_LIMIT, STUDIO_REVISION_LIST_MAX);
     const offset = cursorOffset(input.cursor);
-    const rows = await listAgentTaskRevisions(deps.db, call.orgId, agent.id);
+    const rows = await listAgentPromptRevisions(deps.db, call.orgId, agent.id);
     const slice = rows.slice(offset, offset + limit);
     return {
       revisions: slice.map((row) => ({
@@ -39,7 +39,7 @@ export const studioListTaskRevisions: StudioTool = studioTool({
   },
 });
 
-const CreateTaskDraftArguments = Type.Object({
+const CreatePromptDraftArguments = Type.Object({
   agent_id: Type.String({ description: "Source-guild agent id or name from the roster. Required." }),
   proposed_content: Type.String({
     description:
@@ -56,14 +56,14 @@ const CreateTaskDraftArguments = Type.Object({
   ),
   risks: Type.Optional(Type.Array(Type.String())),
 });
-export type CreateTaskDraftArguments = Static<typeof CreateTaskDraftArguments>;
+export type CreatePromptDraftArguments = Static<typeof CreatePromptDraftArguments>;
 
-export const studioCreateTaskDraft: StudioTool = studioTool({
+export const studioCreatePromptDraft: StudioTool = studioTool({
   name: "studio_create_task_draft",
   description:
     "Create or replace a standing task draft for a source-guild agent, named by agent_id; the operator's inspector selection plays no part. Drafts for several agents may be created in one turn. Supply complete proposed content.",
-  parameters: CreateTaskDraftArguments,
-  async run(deps, call, input: CreateTaskDraftArguments) {
+  parameters: CreatePromptDraftArguments,
+  async run(deps, call, input: CreatePromptDraftArguments) {
     return deps.drafts.createFromTool(deps.db, call, input);
   },
 });

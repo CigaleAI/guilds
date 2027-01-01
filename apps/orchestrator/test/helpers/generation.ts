@@ -888,17 +888,17 @@ export class RecordingDB extends FakeRuntimeRows {
       agentId,
       configSnapshot,
       systemContent,
-      taskContent,
+      promptContent,
       userContent,
       systemPromptHash,
-      taskPromptHash,
+      agentPromptHash,
       memoryPromptHash,
       userMetadata,
     } = input;
     this.create_args = {
       run_id: runId,
       system_content: systemContent,
-      task_content: taskContent,
+      task_content: promptContent,
       user_content: userContent,
       user_metadata: userMetadata,
     };
@@ -929,7 +929,7 @@ export class RecordingDB extends FakeRuntimeRows {
       created_at: now,
       updated_at: now,
       system_prompt_hash: systemPromptHash,
-      task_prompt_hash: taskPromptHash,
+      task_prompt_hash: agentPromptHash,
       memory_prompt_hash: memoryPromptHash,
       metadata: {},
     };
@@ -986,16 +986,16 @@ export class RecordingDB extends FakeRuntimeRows {
       agentId,
       configSnapshot,
       systemContent,
-      taskContent,
+      promptContent,
       projected,
       systemPromptHash,
-      taskPromptHash,
+      agentPromptHash,
       memoryPromptHash,
     } = input;
     this.create_args = {
       run_id: runId,
       system_content: systemContent,
-      task_content: taskContent,
+      task_content: promptContent,
       projected,
     };
     this.messages = [
@@ -1021,7 +1021,7 @@ export class RecordingDB extends FakeRuntimeRows {
       created_at: now,
       updated_at: now,
       system_prompt_hash: systemPromptHash,
-      task_prompt_hash: taskPromptHash,
+      task_prompt_hash: agentPromptHash,
       memory_prompt_hash: memoryPromptHash,
       metadata: {},
     };
@@ -1037,17 +1037,17 @@ export class RecordingDB extends FakeRuntimeRows {
       agentId,
       configSnapshot,
       systemContent,
-      taskContent,
+      promptContent,
       projected,
       throughSeq,
       systemPromptHash,
-      taskPromptHash,
+      agentPromptHash,
       memoryPromptHash,
     } = input;
     this.create_args = {
       run_id: runId,
       system_content: systemContent,
-      task_content: taskContent,
+      task_content: promptContent,
       projected,
     };
     this.messages = [
@@ -1074,7 +1074,7 @@ export class RecordingDB extends FakeRuntimeRows {
       created_at: now,
       updated_at: now,
       system_prompt_hash: systemPromptHash,
-      task_prompt_hash: taskPromptHash,
+      task_prompt_hash: agentPromptHash,
       memory_prompt_hash: memoryPromptHash,
       metadata: {},
     };

@@ -124,7 +124,7 @@ type PromptsTab = {
 
 /** Mounts the prompt map of guild g1 over `roster`, with every Task read held until answered. */
 async function withPromptsTab(
-  cache: { staleTime: number; cachedTasks: boolean },
+  cache: { staleTime: number; cachedPrompts: boolean },
   check: (tab: PromptsTab) => Promise<void>,
 ) {
   const window = new Window({ url: "http://localhost/guilds/g1/prompts" });
@@ -133,7 +133,7 @@ async function withPromptsTab(
   let answered = 0;
   const pending: (() => void)[] = [];
   const triggers: string[] = [];
-  const fetchTask = async (input: string | URL | Request, options?: RequestInit) => {
+  const fetchPrompt = async (input: string | URL | Request, options?: RequestInit) => {
     if (String(input).endsWith("/trigger")) {
       triggers.push(`${options?.method} ${input}`);
       return Response.json({ run_id: "run1" }, { status: 201 });
@@ -194,7 +194,7 @@ async function withPromptsTab(
     FocusEvent: window.FocusEvent,
     KeyboardEvent: window.KeyboardEvent,
     PointerEvent: window.PointerEvent,
-    fetch: fetchTask,
+    fetch: fetchPrompt,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
   const nodeGlobals = Object.keys(globals).map(
@@ -231,9 +231,9 @@ async function withPromptsTab(
     });
     queries = client;
     client.setQueryData(agentKeys.agents("g1"), roster);
-    if (cache.cachedTasks) {
+    if (cache.cachedPrompts) {
       for (const member of roster) {
-        client.setQueryData(noteKeys.agentTask(member.id), {
+        client.setQueryData(noteKeys.agentPrompt(member.id), {
           path: "task.md",
           content: `cached ${member.name}`,
         });
@@ -312,20 +312,20 @@ async function withPromptsTab(
   }
 }
 
-function taskLabels(container: Element) {
+function promptLabels(container: Element) {
   return [...container.querySelectorAll('button[aria-label$=" Task"]')].map(
     (node) => node.lastElementChild?.textContent,
   );
 }
 
 test("the map shows Tasks in roster order, isolates failed reads and shares link targets across prompts", async () => {
-  await withPromptsTab({ staleTime: Infinity, cachedTasks: false }, async (tab) => {
+  await withPromptsTab({ staleTime: Infinity, cachedPrompts: false }, async (tab) => {
     const { container, readsInFlight, mostReadsInFlight, readsAnswered, answerReads } = tab;
     assert.equal(readsInFlight(), 4, "the first four Tasks are read together");
     while (readsAnswered() < roster.length) await answerReads();
     assert.equal(mostReadsInFlight(), 4, "never more than four reads at once");
 
-    assert.deepEqual(taskLabels(container), [
+    assert.deepEqual(promptLabels(container), [
       "Find leads.",
       "Write the digest",
       "Empty task",
@@ -350,7 +350,7 @@ test("the map shows Tasks in roster order, isolates failed reads and shares link
 
 test("manual triggers work from the map during a guild hold, with individually paused routines disabled", async () => {
   await withPromptsTab(
-    { staleTime: Infinity, cachedTasks: true },
+    { staleTime: Infinity, cachedPrompts: true },
     async ({ container, triggers, settle }) => {
       const { act } = await import("react");
       const start = container.querySelector<HTMLButtonElement>(
@@ -374,7 +374,7 @@ test("manual triggers work from the map during a guild hold, with individually p
 
 test("Tasks and shared notes reopen in Preview after switching to Edit", async () => {
   await withPromptsTab(
-    { staleTime: Infinity, cachedTasks: true },
+    { staleTime: Infinity, cachedPrompts: true },
     async ({ container, settle }) => {
       const { act } = await import("react");
       for (const selector of [
@@ -403,7 +403,7 @@ test("Tasks and shared notes reopen in Preview after switching to Edit", async (
 });
 
 test("a routine opens in Preview, can run its saved instruction and offers the agent's notes and tables", async () => {
-  await withPromptsTab({ staleTime: Infinity, cachedTasks: true }, async (tab) => {
+  await withPromptsTab({ staleTime: Infinity, cachedPrompts: true }, async (tab) => {
     const { container, settle } = tab;
     const { act } = await import("react");
     const file = container.querySelector<HTMLButtonElement>(
@@ -461,18 +461,18 @@ test("a routine opens in Preview, can run its saved instruction and offers the a
 });
 
 test("the prompt map refreshes stale cached Tasks, on return and on focus, at most four at once", async () => {
-  await withPromptsTab({ staleTime: 0, cachedTasks: true }, async (tab) => {
+  await withPromptsTab({ staleTime: 0, cachedPrompts: true }, async (tab) => {
     const { container, readsInFlight, mostReadsInFlight, readsAnswered, answerReads, settle } = tab;
-    const shownTasks = () => taskLabels(container);
+    const shownPrompts = () => promptLabels(container);
     assert.equal(readsInFlight(), 4, "four of the six stale Tasks refresh first");
     assert.deepEqual(
-      shownTasks(),
+      shownPrompts(),
       roster.map((member) => `cached ${member.name}`),
       "cached Tasks stay shown while they refresh",
     );
     while (readsAnswered() < roster.length) await answerReads();
     assert.equal(mostReadsInFlight(), 4, "never more than four refreshes at once");
-    assert.equal(shownTasks()[0], "Find leads.");
+    assert.equal(shownPrompts()[0], "Find leads.");
 
     const { act } = await import("react");
     const { focusManager } = await import("@tanstack/react-query");

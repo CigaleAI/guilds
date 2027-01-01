@@ -50,9 +50,9 @@ function runSummary(run: StudioRun, routines: StudioRoutine[] | undefined): stri
 }
 
 /** What the run's list row notes after its time: an older Task. */
-function runNotes(run: StudioRun, currentTask: string | undefined): string {
+function runNotes(run: StudioRun, currentPrompt: string | undefined): string {
   const notes = [
-    ...(currentTask && run.task_prompt_hash && run.task_prompt_hash !== currentTask
+    ...(currentPrompt && run.task_prompt_hash && run.task_prompt_hash !== currentPrompt
       ? ["older Task"]
       : []),
   ];
@@ -84,7 +84,7 @@ function RunState({ run, selected }: RunStateProps) {
 type RunRowProps = {
   run: StudioRun;
   routines: StudioRoutine[] | undefined;
-  currentTask: string | undefined;
+  currentPrompt: string | undefined;
   selected: boolean;
   title?: string;
   /** Appended to the row's notes, such as "older instruction". */
@@ -96,7 +96,7 @@ type RunRowProps = {
 export function RunRow({
   run,
   routines,
-  currentTask,
+  currentPrompt,
   selected,
   title,
   note,
@@ -114,7 +114,7 @@ export function RunRow({
         </Tile>
       }
       title={title ?? runSummary(run, routines)}
-      meta={`${dayLabel(run.created_at)} · ${clockTime(run.created_at)}${runNotes(run, currentTask)}${note ? ` · ${note}` : ""}`}
+      meta={`${dayLabel(run.created_at)} · ${clockTime(run.created_at)}${runNotes(run, currentPrompt)}${note ? ` · ${note}` : ""}`}
       trail={<RunState run={run} selected={selected} />}
     >
       <button type="button" onClick={onSelect} aria-current={selected ? "true" : undefined} />
@@ -136,7 +136,7 @@ export function HistoryTab({ agent }: HistoryTabProps) {
   const [kind, setKind] = useState<RunKindFilter>(any);
   const [errorsOnly, setErrorsOnly] = useState(false);
   const [currentOnly, setCurrentOnly] = useState(false);
-  const currentTask = inspector.data?.task.effective_hash;
+  const currentPrompt = inspector.data?.task.effective_hash;
 
   if (runs.isPending) return <SkeletonRows rows={6} label="Loading runs" className="p-5" />;
   if (runs.isError) {
@@ -151,7 +151,7 @@ export function HistoryTab({ agent }: HistoryTabProps) {
     (run) =>
       (kind === any || run.kind === kind) &&
       (!errorsOnly || run.error_count > 0) &&
-      (!currentOnly || !currentTask || run.task_prompt_hash === currentTask),
+      (!currentOnly || !currentPrompt || run.task_prompt_hash === currentPrompt),
   );
   const selectedId = search.item ?? runs.data[0]?.id;
 
@@ -198,7 +198,7 @@ export function HistoryTab({ agent }: HistoryTabProps) {
               key={run.id}
               run={run}
               routines={routines.data}
-              currentTask={currentTask}
+              currentPrompt={currentPrompt}
               selected={run.id === selectedId}
               onSelect={() =>
                 goInPlace({ section: "agents", agent: agent.id, tab: "history", item: run.id })

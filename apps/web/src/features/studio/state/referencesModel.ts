@@ -208,10 +208,10 @@ export function referenceLinks(data: StudioReferences, id: string): ReferenceLin
 }
 
 /** A file a Task's runs meet: inlined, left as text past the inlined levels, or not reachable for its agent. */
-export type TaskPull = { node: ReferenceNode; hop: number; inlined: boolean; reachable: boolean };
+export type PromptPull = { node: ReferenceNode; hop: number; inlined: boolean; reachable: boolean };
 
 /** Everything a Task's runs meet through its embeds, nearest first: inlined, then left as text. */
-export function taskPulls(data: StudioReferences, task: ReferenceNode): TaskPull[] {
+export function promptPulls(data: StudioReferences, task: ReferenceNode): PromptPull[] {
   const agentId = task.agent_id ?? "";
   return data.nodes
     .flatMap((node) => {

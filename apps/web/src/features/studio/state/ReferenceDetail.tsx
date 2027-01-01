@@ -12,10 +12,10 @@ import {
   referenceColumnLabels,
   referenceLinks,
   stateListLocation,
-  taskPulls,
+  promptPulls,
   unreachableNames,
   type ReferenceLink,
-  type TaskPull,
+  type PromptPull,
 } from "./referencesModel";
 
 type ReferenceDetailProps = {
@@ -34,7 +34,7 @@ export function ReferenceDetail({ data, node, onSelect }: ReferenceDetailProps) 
         actions={<DetailActions node={node} />}
       />
       {node.kind === "task" ? (
-        <TaskDetail data={data} node={node} onSelect={onSelect} />
+        <PromptDetail data={data} node={node} onSelect={onSelect} />
       ) : (
         <FileDetail data={data} node={node} onSelect={onSelect} />
       )}
@@ -92,18 +92,18 @@ function OpenPrompt({ agentId, label = "Open Prompt" }: OpenPromptProps) {
   );
 }
 
-type TaskDetailProps = {
+type PromptDetailProps = {
   data: StudioReferences;
   node: ReferenceNode;
   onSelect: (id: string) => void;
 };
 
 /** A Task's embed budget, and everything it pulls into every run. */
-function TaskDetail({ data, node, onSelect }: TaskDetailProps) {
+function PromptDetail({ data, node, onSelect }: PromptDetailProps) {
   const used = node.inlined_bytes ?? 0;
   const over = isOverBudget(node, data.budget);
   const labels = referenceColumnLabels(data.depth);
-  const pulls = taskPulls(data, node);
+  const pulls = promptPulls(data, node);
   const named = referenceLinks(data, node.id).out.filter((link) => link.edge.kind === "name");
   return (
     <>
@@ -145,7 +145,7 @@ function TaskDetail({ data, node, onSelect }: TaskDetailProps) {
 }
 
 /** How a Task's run meets a file: inlined at a level, not reachable, or left as text. */
-function pullMeta(pull: TaskPull, labels: string[]): string {
+function pullMeta(pull: PromptPull, labels: string[]): string {
   if (!pull.inlined) return "Too deep · stays text";
   if (!pull.reachable) return `${labels[pull.hop]} · not reachable`;
   return `${labels[pull.hop]} · ${formatSize(pull.node.bytes)}`;

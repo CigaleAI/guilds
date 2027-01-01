@@ -1,6 +1,6 @@
 import { Type, type Static } from "typebox";
 import type { ArtifactStore } from "../artifacts/store.js";
-import { agentTaskShownTo } from "../artifacts/prompt.js";
+import { agentPromptShownTo } from "../artifacts/prompt.js";
 import type { ArtifactActor } from "../artifacts/types.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import type { Queryable } from "../db/pg.js";
@@ -21,7 +21,7 @@ import { studioActor } from "./actor.js";
 import { StudioNotFoundError } from "./errors.js";
 import { assertLive } from "./session.js";
 import { requireGuildAgent } from "./source-guild.js";
-import { nextRunTaskHash, previewStateShownTo, previewRepositoryCaps, projectOfferedToolSchemas, type PreviewDeps, type StatePreview } from "./preview.js";
+import { nextRunPromptHash, previewStateShownTo, previewRepositoryCaps, projectOfferedToolSchemas, type PreviewDeps, type StatePreview } from "./preview.js";
 
 /** What the Studio inspector reads a guild's runs and routines through, built once from the app's services. */
 export type InspectorServices = {
@@ -99,7 +99,7 @@ export async function listAgentRunHeaders(
 ): Promise<StudioRun[]> {
   const limit = Math.min(Math.max(Number(query.limit) || 100, 1), 500);
   const filter = {
-    taskPromptHash: query.task_prompt_hash ?? "",
+    agentPromptHash: query.task_prompt_hash ?? "",
     scheduleId: query.schedule_id ?? "",
     kind: query.kind ?? "",
     limit,
@@ -206,26 +206,26 @@ export type StudioInspector = {
 
 /**
  * One agent as the inspector shows it to the operator `viewer`: its Guidelines, task, state, Memory,
- * and effective prompt beside its latest run, the Task's embeds inlined as `agentTaskShownTo` does
+ * and effective prompt beside its latest run, the Task's embeds inlined as `agentPromptShownTo` does
  * and its State's tables as `previewStateShownTo` lists them. The Task's effective hash is the one
- * its next run records (`nextRunTaskHash`), so it compares with the latest run's whatever is hidden
+ * its next run records (`nextRunPromptHash`), so it compares with the latest run's whatever is hidden
  * from the viewer.
  */
 export async function inspectAgent(deps: AgentInspectorDeps, viewer: ArtifactActor, agent: AgentRow): Promise<StudioInspector> {
-  const task = await agentTaskShownTo(deps.artifacts, viewer, agent);
+  const task = await agentPromptShownTo(deps.artifacts, viewer, agent);
   const standing = hydrateStanding({
     systemPath: deps.notesSystemPath,
     agentName: agent.name,
     agentId: agent.id,
   });
   const preview = await previewStateShownTo(deps.preview, viewer, agent);
-  const effectiveTask = task.expanded.ok ? task.expanded.text : task.text;
-  const effectiveHash = await nextRunTaskHash(deps.artifacts, agent);
+  const effectivePrompt = task.expanded.ok ? task.expanded.text : task.text;
+  const effectiveHash = await nextRunPromptHash(deps.artifacts, agent);
   const tools = await projectOfferedToolSchemas(deps.preview, agent);
   const memoryEnabled = agent.config.memory;
   const composed = composeAgentSystemPrompt(
     standing,
-    effectiveTask,
+    effectivePrompt,
     preview.state,
     task.memoryText,
     {
@@ -278,7 +278,7 @@ export async function inspectAgent(deps: AgentInspectorDeps, viewer: ArtifactAct
     effective_prompt: {
       content: composed,
       hash: promptHash(composed),
-      task_content: effectiveTask,
+      task_content: effectivePrompt,
       sections: {
         guidelines_hash: guidelinesHash,
         task_hash: effectiveHash,

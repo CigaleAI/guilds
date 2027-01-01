@@ -19,7 +19,7 @@ trusted.
 
 {{WRITING}}
 
-{{TASK_SHAPE}}
+{{PROMPT_SHAPE}}
 
 ## Recipe fields
 

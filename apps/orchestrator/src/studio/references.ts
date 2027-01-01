@@ -1,13 +1,13 @@
 import type { ArtifactActor } from "../artifacts/types.js";
 import type { ArtifactRow } from "../db/artifacts.js";
 import type { ArtifactStore, CollectionView } from "../artifacts/store.js";
-import { taskDisplayPath, taskEmbedRun, type TaskEmbedRun } from "../artifacts/prompt.js";
+import { promptDisplayPath, promptEmbedRun, type PromptEmbedRun } from "../artifacts/prompt.js";
 import { listAgents, type AgentRow } from "../db/agents.js";
 import type { Queryable } from "../db/pg.js";
 import { listGuildCollections } from "../artifacts/guild-tables.js";
 import { readStateNotes } from "../artifacts/notes.js";
 import {
-  collectTaskEmbeds,
+  collectPromptEmbeds,
   embedGraph,
   type EmbedGraph,
   withoutEmbeds,
@@ -62,7 +62,7 @@ export type GuildReferences = {
   edges: ReferenceEdge[];
 };
 
-export type ReferenceTask = { agent_id: string; label: string; display_path: string; text: string };
+export type ReferencePrompt = { agent_id: string; label: string; display_path: string; text: string };
 
 /** A note or table; `text` is null for a table, and for a note too far from any Task to be read. */
 export type ReferenceFile = {
@@ -78,11 +78,11 @@ export type UnresolvedLink = { href: string; reason: string };
 
 export type ReferenceInput = {
   guild_id: string;
-  tasks: ReferenceTask[];
+  tasks: ReferencePrompt[];
   files: ReferenceFile[];
   unresolved: UnresolvedLink[];
   /** Each agent's run of its Task as that agent reads, by agent id. */
-  runs: Map<string, TaskEmbedRun>;
+  runs: Map<string, PromptEmbedRun>;
   /** How many embed levels a run inlines. */
   depth: number;
   /** The bytes of note text a run inlines at most. */
@@ -112,7 +112,7 @@ export function buildReferences(input: ReferenceInput): GuildReferences {
   const nodes = new Map<string, ReferenceNode>();
   for (const item of input.unresolved) nodes.set(item.href, unresolvedNode(item, hops));
   for (const file of input.files) nodes.set(file.display_path, fileNode(file, hops));
-  for (const task of input.tasks) nodes.set(task.display_path, taskNode(task, input.runs.get(task.agent_id), texts));
+  for (const task of input.tasks) nodes.set(task.display_path, promptNode(task, input.runs.get(task.agent_id), texts));
   for (const node of nodes.values()) node.unreachable_for = blocked.get(node.id) ?? [];
   const edges = referenceEdges(input, [...nodes.values()], {
     hops,
@@ -153,7 +153,7 @@ function hopsByTarget(input: ReferenceInput): Map<string, Record<string, number>
 }
 
 /** The agents that cannot read each embed target their runs inline, by target. */
-function blockedAgents(runs: Map<string, TaskEmbedRun>): Map<string, string[]> {
+function blockedAgents(runs: Map<string, PromptEmbedRun>): Map<string, string[]> {
   const blocked = new Map<string, string[]>();
   for (const [agentId, run] of runs) {
     for (const href of run.unreachable) blocked.set(href, [...(blocked.get(href) ?? []), agentId]);
@@ -161,7 +161,7 @@ function blockedAgents(runs: Map<string, TaskEmbedRun>): Map<string, string[]> {
   return blocked;
 }
 
-function taskNode(task: ReferenceTask, run: TaskEmbedRun | undefined, texts: Map<string, string>): ReferenceNode {
+function promptNode(task: ReferencePrompt, run: PromptEmbedRun | undefined, texts: Map<string, string>): ReferenceNode {
   const unreachable = run?.unreachable ?? new Set<string>();
   const inlined = (run?.steps ?? []).filter((step) => step.inlined && !unreachable.has(step.href));
   return {
@@ -230,7 +230,7 @@ function referenceEdges(
   ];
   const named = new Set(nodes.filter((node) => node.kind !== "unresolved").map((node) => node.id));
   return sources.flatMap((source) => {
-    const embeds = collectTaskEmbeds(source.text);
+    const embeds = collectPromptEmbeds(source.text);
     const names = namedPaths(source.text, named).filter(
       (path) => path !== source.id && !embeds.includes(path),
     );
@@ -313,7 +313,7 @@ export async function loadGuildReferences(
   guildId: string,
 ): Promise<GuildReferences> {
   const agents = await listAgents(deps.db, guildId);
-  const tasks = agents.map((agent) => referenceTask(actor.orgId, agent));
+  const tasks = agents.map((agent) => referencePrompt(actor.orgId, agent));
   const state = await loadStateFiles(deps.artifacts, actor, guildId);
   const graph = await embedGraph(
     deps.artifacts,
@@ -321,9 +321,9 @@ export async function loadGuildReferences(
     [...tasks.map((task) => task.text), ...state.flatMap((file) => (file.text === null ? [] : [file.text]))],
     new Set(state.map((file) => file.display_path)),
   );
-  const runs = new Map<string, TaskEmbedRun>();
+  const runs = new Map<string, PromptEmbedRun>();
   for (const agent of agents) {
-    runs.set(agent.id, await taskEmbedRun(deps.artifacts, agent));
+    runs.set(agent.id, await promptEmbedRun(deps.artifacts, agent));
   }
   return buildReferences({
     guild_id: guildId,
@@ -345,12 +345,12 @@ function reachedFile(target: EmbedGraph["targets"][number]): ReferenceFile {
   return tableFile({ id: target.collection.id, name: target.collection.name, display_path: target.href, scope }, false);
 }
 
-function referenceTask(orgId: string, agent: Pick<AgentRow, "id" | "name" | "task">): ReferenceTask {
+function referencePrompt(orgId: string, agent: Pick<AgentRow, "id" | "name" | "task">): ReferencePrompt {
   const agentId = agent.id;
   return {
     agent_id: agentId,
     label: agent.name,
-    display_path: taskDisplayPath(orgId, agentId),
+    display_path: promptDisplayPath(orgId, agentId),
     text: agent.task,
   };
 }

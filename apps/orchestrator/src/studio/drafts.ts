@@ -1,8 +1,8 @@
-import { collectTaskEmbeds } from "../artifacts/embeds.js";
+import { collectPromptEmbeds } from "../artifacts/embeds.js";
 import { ArtifactError } from "../artifacts/errors.js";
 import type { ArtifactStore } from "../artifacts/store.js";
 import { operatorActor } from "../artifacts/actors.js";
-import { agentTask, expandTaskText, publishAgentTask, taskDisplayPath } from "../artifacts/prompt.js";
+import { agentPrompt, expandPromptText, publishAgentPrompt, promptDisplayPath } from "../artifacts/prompt.js";
 import { WRITE_MAX_BYTES } from "../artifacts/types.js";
 import { newId } from "../lib/ids.js";
 import { composeAgentSystemPrompt, hydrateStanding, promptHash, schemasOffer } from "../prompts/index.js";
@@ -19,9 +19,9 @@ import { previewCurrentState, previewRepositoryCaps, projectOfferedToolSchemas, 
 import { withLockedSession } from "./session-lock.js";
 import type { StudioToolCall } from "./tools.js";
 import { resolveSourceGuildAgent, sourceGuildAgents } from "./source-guild.js";
-import type { CreateTaskDraftArguments } from "./agent-prompt-tools.js";
+import type { CreatePromptDraftArguments } from "./agent-prompt-tools.js";
 import { excerptBytes } from "./system.js";
-import { getAgent, getAgentTask, listAgents, type AgentRow } from "../db/agents.js";
+import { getAgent, getAgentPrompt, listAgents, type AgentRow } from "../db/agents.js";
 import { nextConversationSeq } from "../db/conversations.js";
 import type { Queryable } from "../db/pg.js";
 import {
@@ -52,7 +52,7 @@ import { keepMatching } from "../lib/decode.js";
 import { isObjectNode, type JsonObject, type JsonValue } from "../lib/json.js";
 
 export type StudioDraftService = {
-  createFromTool(db: Queryable, call: StudioToolCall, args: CreateTaskDraftArguments): Promise<StudioDraftWidget>;
+  createFromTool(db: Queryable, call: StudioToolCall, args: CreatePromptDraftArguments): Promise<StudioDraftWidget>;
 };
 
 /** What a draft's preflight and publish read through: its agent in `db`, the agent's offer from `preview`, the standing notes at `notesSystemPath`. */
@@ -64,7 +64,7 @@ export type DraftPublishDeps = {
 
 // A draft is decided like an edit: the tool returns this widget and the turn
 // pauses until the operator publishes or discards it.
-export const STUDIO_TASK_DRAFT_WIDGET = "studio_task_draft";
+export const STUDIO_PROMPT_DRAFT_WIDGET = "studio_task_draft";
 
 /** A draft as the operator app reads it: the row, with whether its evidence checked out and how much it changes. */
 export type StudioDraft = Pick<
@@ -94,7 +94,7 @@ export type StudioDraft = Pick<
 
 /** The Task draft the coach wrote, which the turn pauses on until the operator publishes or discards it. */
 export type StudioDraftWidget = {
-  widget: typeof STUDIO_TASK_DRAFT_WIDGET;
+  widget: typeof STUDIO_PROMPT_DRAFT_WIDGET;
   await_operator: true;
   agent: { id: string; name: string };
   draft_id: string;
@@ -137,7 +137,7 @@ export class StudioDrafts implements StudioDraftService {
   async createFromTool(
     db: Queryable,
     call: StudioToolCall,
-    args: CreateTaskDraftArguments,
+    args: CreatePromptDraftArguments,
   ): Promise<StudioDraftWidget> {
     const handle = args.agent_id;
     const agent = await resolveSourceGuildAgent(sourceGuildAgents(db), call, handle);
@@ -152,7 +152,7 @@ export class StudioDrafts implements StudioDraftService {
     if (Buffer.byteLength(proposed, "utf8") > WRITE_MAX_BYTES) {
       throw new StudioUnprocessableError("proposed_content exceeds the 256 KiB artifact write limit");
     }
-    const task = await getAgentTask(db, call.orgId, targetId);
+    const task = await getAgentPrompt(db, call.orgId, targetId);
     if (!task) {
       throw new StudioUnprocessableError("task.md not found");
     }
@@ -185,7 +185,7 @@ export class StudioDrafts implements StudioDraftService {
             focus: agent.focus,
           },
           source_artifact_id: null,
-          source_display_path: taskDisplayPath(call.orgId, targetId),
+          source_display_path: promptDisplayPath(call.orgId, targetId),
           base_version: task.version,
           base_hash: task.content_hash,
           base_content: task.content_text ?? "",
@@ -203,7 +203,7 @@ export class StudioDrafts implements StudioDraftService {
         now,
       );
       return {
-        widget: STUDIO_TASK_DRAFT_WIDGET,
+        widget: STUDIO_PROMPT_DRAFT_WIDGET,
         await_operator: true,
         agent: { id: targetId, name: agent.name },
         draft_id: draft.id,
@@ -317,7 +317,7 @@ export class StudioDrafts implements StudioDraftService {
         guildId: draft.source_guild_id,
         agentId: draft.target_agent_id,
       });
-      const result = await publishAgentTask(client, actor, draft.target_agent_id, {
+      const result = await publishAgentPrompt(client, actor, draft.target_agent_id, {
         content: draft.proposed_content,
         baseVersion: draft.base_version,
       });
@@ -378,14 +378,14 @@ export class StudioDrafts implements StudioDraftService {
   ): Promise<DraftPreflight> {
     let expanded: string;
     try {
-      expanded = await expandTaskText(this.artifacts, agent, proposed);
+      expanded = await expandPromptText(this.artifacts, agent, proposed);
     } catch (error) {
       if (error instanceof ArtifactError) {
         throw new StudioUnprocessableError(error.message);
       }
       throw error;
     }
-    const live = await agentTask(this.artifacts, agent);
+    const live = await agentPrompt(this.artifacts, agent);
     const standing = hydrateStanding({
       systemPath: deps.notesSystemPath,
       agentName: agent.name,
@@ -421,7 +421,7 @@ export class StudioDrafts implements StudioDraftService {
       token_estimate_kind: "stored_catalog_projection",
       effective_hash: promptHash(expanded),
       prior_effective_hash: priorEffective,
-      has_embeds: collectTaskEmbeds(proposed).length > 0,
+      has_embeds: collectPromptEmbeds(proposed).length > 0,
     };
   }
 }

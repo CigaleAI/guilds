@@ -17,13 +17,13 @@ import { TEST_MODEL, connectModelProvider } from "../helpers/models.js";
 import { createIsolatedDatabase, dropIsolatedDatabase, uniqueDbName } from "../helpers/postgres.js";
 import { insertGuild } from "../../src/db/guilds.js";
 import { createScheduleRun, type RunMessage } from "../../src/db/runs.js";
-import type { RunTaskSource } from "../../src/db/schema/index.js";
+import type { RunPromptSource } from "../../src/db/schema/index.js";
 import { agentConfig, runSnapshot } from "../helpers/generation.js";
 import { writeNote } from "../../src/artifacts/notes.js";
 import { addRecord, removeRecord } from "../../src/artifacts/records.js";
 import { createCollection } from "../../src/artifacts/collections.js";
 import { artifactStore } from "../../src/artifacts/store.js";
-import { embedSource, snapshotTaskCollections } from "../../src/artifacts/embeds.js";
+import { embedSource, snapshotPromptCollections } from "../../src/artifacts/embeds.js";
 
 const AUTH = { "X-Guilds-User": "user_operator", "X-Guilds-Org": "org_home" };
 
@@ -115,7 +115,7 @@ test("studio's State lists the guild's items with who changed and read each one"
       id: string,
       agentId: string,
       calls: Call[],
-      embedded: Pick<RunTaskSource, "embeds" | "collections"> = { embeds: [], collections: [] },
+      embedded: Pick<RunPromptSource, "embeds" | "collections"> = { embeds: [], collections: [] },
     ) =>
       createScheduleRun(db,
         {
@@ -124,10 +124,10 @@ test("studio's State lists the guild's items with who changed and read each one"
           instanceId: primaryInstanceId(agentId),
           configSnapshot: runSnapshot(CONFIG),
           systemContent: "system",
-          taskContent: "task",
+          promptContent: "task",
           projected: steps(calls),
           systemPromptHash: "s",
-          taskPromptHash: "t",
+          agentPromptHash: "t",
           memoryPromptHash: "m",
           scheduleId: null,
           runMetadata: {
@@ -165,7 +165,7 @@ test("studio's State lists the guild's items with who changed and read each one"
       startingAccess: stWrite,
     });
     assert.deepEqual(
-      await snapshotTaskCollections(embedSource(artifacts), operator, `![[${noteDisplayPath("org_home", viaNote.key)}]]\n`),
+      await snapshotPromptCollections(embedSource(artifacts), operator, `![[${noteDisplayPath("org_home", viaNote.key)}]]\n`),
       [leads.display_path],
     );
 

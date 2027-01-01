@@ -142,7 +142,7 @@ function studioTarget(args: StudioToolArguments): string | undefined {
   return args.agent_id || args.target_agent_id || args.agent_name;
 }
 
-function friendlyTaskDraft(args: StudioToolArguments): string {
+function friendlyPromptDraft(args: StudioToolArguments): string {
   const handle = studioTarget(args);
   return handle ? `Draft task for ${handle}` : "Propose task draft";
 }
@@ -157,8 +157,8 @@ const CALL_SUMMARIES: Readonly<Record<string, CallSummary>> = Object.freeze({
     const handle = studioTarget(args);
     return handle ? `Inspect ${handle}` : "Inspect agent context";
   }),
-  studio_create_task_draft: summaryOf(isStudioToolArguments, friendlyTaskDraft),
-  studio_propose_draft: summaryOf(isStudioToolArguments, friendlyTaskDraft),
+  studio_create_task_draft: summaryOf(isStudioToolArguments, friendlyPromptDraft),
+  studio_propose_draft: summaryOf(isStudioToolArguments, friendlyPromptDraft),
   studio_publish_draft: () => "Publish task draft",
   studio_get_guild: () => "Read guild description",
   studio_list_guilds: () => "Read other guilds",

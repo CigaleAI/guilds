@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { hashTaskContent, writeAgentTask } from "../../src/artifacts/prompt.js";
+import { hashPromptContent, writeAgentPrompt } from "../../src/artifacts/prompt.js";
 import { operatorActor } from "../../src/artifacts/actors.js";
 import type { Database } from "../../src/db/client.js";
 import { insertGuild } from "../../src/db/guilds.js";
@@ -39,8 +39,8 @@ async function changes(): Promise<Array<{ display_path: string; operation: strin
 }
 
 test("an agent's task and scripts log each create, update, and delete", async () => {
-  const task = await writeAgentTask(database.pool, ACTOR, AGENT, { content: "Keep the notes tidy.\n" });
-  assert.equal(task.content_hash, hashTaskContent("Keep the notes tidy.\n"));
+  const task = await writeAgentPrompt(database.pool, ACTOR, AGENT, { content: "Keep the notes tidy.\n" });
+  assert.equal(task.content_hash, hashPromptContent("Keep the notes tidy.\n"));
   const script = {
     scriptId: "scr_tidy",
     agentId: AGENT,

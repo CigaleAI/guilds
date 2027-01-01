@@ -12,7 +12,7 @@ test("planFromRecipe shapes agents with defaults, enabled tools, and routines", 
   assert.equal(watcher.model, "fast-model");
   assert.equal(watcher.browser, true);
   assert.deepEqual(watcher.nativeTools, ["note_find"]);
-  assert.deepEqual(watcher.taskAuthor, builder);
+  assert.deepEqual(watcher.promptAuthor, builder);
   assert.equal(watcher.routines[0]?.source, "schedule");
   assert.equal(watcher.routines[0]?.window, null);
   assert.equal(writer.name, "writer");

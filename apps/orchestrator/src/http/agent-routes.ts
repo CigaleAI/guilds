@@ -7,7 +7,7 @@ import {
   deleteAgent,
   removeAgentInstance,
   stopAgentInstance,
-  listBrokenTaskEmbeds,
+  listBrokenPromptEmbeds,
   listGuildAgents,
   type AgentRequest,
   type AgentSettingsPatch,
@@ -101,7 +101,7 @@ export async function registerAgentRoutes(app: RouteApp, deps: RouteDeps): Promi
     async (request) => {
       const user = await currentUser(db, request, deps);
       const guild = await requireVisibleGuild(db, request.params.guild_id, user.id);
-      return { agents: await listBrokenTaskEmbeds(services, guild) };
+      return { agents: await listBrokenPromptEmbeds(services, guild) };
     },
   );
 

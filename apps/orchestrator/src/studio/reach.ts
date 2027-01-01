@@ -1,4 +1,4 @@
-import { parseDisplayPath, TASK_KEY, type ParsedDisplayPath } from "../artifacts/paths.js";
+import { parseDisplayPath, PROMPT_KEY, type ParsedDisplayPath } from "../artifacts/paths.js";
 import { loadParsed, type RecordPath } from "../artifacts/notes.js";
 import { parseRecordId } from "../artifacts/search.js";
 import { listAgents } from "../db/agents.js";
@@ -68,7 +68,7 @@ async function studioRecordTarget(
   const table = await describeCollection(deps.artifacts, studioActor(scope), parsed.collectionName);
   const reached = table !== null && studioReachesTable(scope.sourceGuildId, table.guild_id);
   const record = reached ? await getRecordOrTombstone(deps.db, table.id, parseRecordId(parsed.recordId)) : null;
-  return { artifactIds: record ? [record.id] : [], taskAgentId: null };
+  return { artifactIds: record ? [record.id] : [], promptAgentId: null };
 }
 
 /**
@@ -82,7 +82,7 @@ export async function studioChangeTarget(
   scope: StudioReachScope,
   parsed: ParsedDisplayPath,
 ): Promise<ChangeTarget> {
-  const none: ChangeTarget = { artifactIds: [], taskAgentId: null };
+  const none: ChangeTarget = { artifactIds: [], promptAgentId: null };
   if (parsed.orgId !== scope.orgId || parsed.kind === "revision" || parsed.kind === "collection") {
     return none;
   }
@@ -94,10 +94,10 @@ export async function studioChangeTarget(
     if (!(await sourceAgentIds(deps, scope)).has(parsed.agentId)) {
       return none;
     }
-    if (parsed.path === "" && parsed.key === TASK_KEY) {
-      return { artifactIds: [], taskAgentId: parsed.agentId };
+    if (parsed.path === "" && parsed.key === PROMPT_KEY) {
+      return { artifactIds: [], promptAgentId: parsed.agentId };
     }
-    return { artifactIds: (await listArtifactsEverAt(deps.db, address)).map((row) => row.id), taskAgentId: null };
+    return { artifactIds: (await listArtifactsEverAt(deps.db, address)).map((row) => row.id), promptAgentId: null };
   }
   const rows = await listArtifactsEverAt(deps.db, address);
   const actor = studioActor(scope);
@@ -110,7 +110,7 @@ export async function studioChangeTarget(
         : [],
     ),
   );
-  return { artifactIds: reached.flat(), taskAgentId: null };
+  return { artifactIds: reached.flat(), promptAgentId: null };
 }
 
 /** Whether a display path lies inside what the session reaches; a malformed path does not. */

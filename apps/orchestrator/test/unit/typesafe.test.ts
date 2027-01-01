@@ -14,7 +14,7 @@ import {
   type TypeSafeQuestion,
 } from "../../src/typesafe/client.js";
 import {
-  AGENT_TASK_PREVIEW_CHARS,
+  AGENT_PROMPT_PREVIEW_CHARS,
   HISTORY_CONTENT_MAX_CHARS,
   LATEST_CONTENT_MAX_CHARS,
   RECIPIENT_WINDOW,
@@ -358,13 +358,13 @@ test("a client follows the System One key the admin stores, without a restart", 
 });
 
 test("classifyGroupRecipients offers only pending agents, with focus and task preview", async () => {
-  const longTask = "Draft short public updates. ".repeat(100);
+  const longPrompt = "Draft short public updates. ".repeat(100);
   const classified = await classifyGroupRecipients(
     {
       rows: [chatRow(1, "Write the note.")],
       members: [
         { name: "researcher", focus: "papers", task: "" },
-        { name: "writer", focus: "notes", task: longTask },
+        { name: "writer", focus: "notes", task: longPrompt },
         { name: "poster", focus: "posts", task: "" },
       ],
       pendingNames: ["researcher", "writer"],
@@ -383,7 +383,7 @@ test("classifyGroupRecipients offers only pending agents, with focus and task pr
         const writer = question.criteria.writer as { focus: string; task: string };
         assert.equal(writer.focus, "notes");
         assert.ok(writer.task.startsWith("Draft short public updates."));
-        assert.equal(writer.task.length, AGENT_TASK_PREVIEW_CHARS + 1);
+        assert.equal(writer.task.length, AGENT_PROMPT_PREVIEW_CHARS + 1);
         assert.ok(writer.task.endsWith("…"));
         return choiceResult("writer", 0.84, { usage: { input_tokens: 40 } });
       },

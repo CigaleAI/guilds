@@ -13,7 +13,7 @@ import {
   parseBoolMap,
   textList,
 } from "./parse-fields.js";
-import { builderAuthor, RECIPE_SETUP_MAX, RECIPE_TASK_MAX_BYTES, ROLE_RE, ROUTINE_KEY_RE } from "./schema.js";
+import { builderAuthor, RECIPE_SETUP_MAX, RECIPE_PROMPT_MAX_BYTES, ROLE_RE, ROUTINE_KEY_RE } from "./schema.js";
 
 // A recipe's roles: each with its config, task, scripts, routines, native tools and browser login.
 
@@ -76,7 +76,7 @@ function parseScript(value: unknown, path: string): RecipeScript {
     name: asString(record.name, `${path}.name`),
     description: asString(record.description, `${path}.description`),
     parameters: parseParameters(record.parameters, `${path}.parameters`),
-    source: boundedText(record.source, `${path}.source`, RECIPE_TASK_MAX_BYTES),
+    source: boundedText(record.source, `${path}.source`, RECIPE_PROMPT_MAX_BYTES),
     secrets: textList(record.secrets, `${path}.secrets`),
     author: parseAuthor(record.author, builderAuthor()),
   };
@@ -115,11 +115,11 @@ function parseSchedule(value: unknown, path: string): RecipeSchedule {
   };
 }
 
-function parseTask(value: unknown, path: string): RecipeRole["task"] {
+function parsePrompt(value: unknown, path: string): RecipeRole["task"] {
   const record = value === undefined ? {} : assertObject(value, path);
   assertKeys(record, ["body", "embeds", "author"], path);
   return {
-    body: boundedText(record.body, `${path}.body`, RECIPE_TASK_MAX_BYTES),
+    body: boundedText(record.body, `${path}.body`, RECIPE_PROMPT_MAX_BYTES),
     embeds: textList(record.embeds, `${path}.embeds`),
     author: parseAuthor(record.author, builderAuthor()),
   };
@@ -162,7 +162,7 @@ export function parseRole(value: unknown, index: number): RecipeRole {
   const role = parseHandle(record.role, `${path}.role`);
   const wakeTriggers = parseWakeTriggers(record.wake_triggers, `${path}.wake_triggers`);
   const config = record.config === undefined ? {} : assertObject(record.config, `${path}.config`);
-  const task = parseTask(record.task, `${path}.task`);
+  const task = parsePrompt(record.task, `${path}.task`);
   const browser = parseBrowser(record.browser, config, `${path}.browser`);
   return {
     role,

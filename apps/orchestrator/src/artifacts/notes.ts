@@ -41,7 +41,7 @@ import {
   noteDisplayPath,
   parseDisplayPath,
   revisionDisplayPath,
-  TASK_KEY,
+  PROMPT_KEY,
   type ParsedDisplayPath,
 } from "./paths.js";
 import { removeRecord } from "./records.js";
@@ -234,7 +234,7 @@ export async function deleteNoteById(store: ArtifactStore, actor: ArtifactActor,
 
 /** Deletes the note or script a display path names, refusing a task, Memory, a file, or an embedded note. */
 async function deleteNoteAt(store: ArtifactStore, actor: ArtifactActor, parsed: ArtifactPath): Promise<void> {
-  if (parsed.agentId !== null && parsed.path === "" && parsed.key === TASK_KEY) {
+  if (parsed.agentId !== null && parsed.path === "" && parsed.key === PROMPT_KEY) {
     throw new ArtifactError("cannot delete this file", 422);
   }
   const row = await loadParsed(store, parsed);
@@ -355,7 +355,7 @@ export async function canReadDisplayPath(store: ArtifactStore, actor: ArtifactAc
  * path the actor reads nothing at.
  */
 export async function readableChangeTarget(store: ArtifactStore, actor: ArtifactActor, displayPath: string): Promise<ChangeTarget> {
-  const none: ChangeTarget = { artifactIds: [], taskAgentId: null };
+  const none: ChangeTarget = { artifactIds: [], promptAgentId: null };
   const parsed = isDisplayPath(displayPath) ? parseDisplayPath(displayPath) : null;
   if (parsed?.orgId !== actor.orgId || parsed.kind === "revision" || parsed.kind === "collection") {
     return none;
@@ -363,12 +363,12 @@ export async function readableChangeTarget(store: ArtifactStore, actor: Artifact
   if (parsed.kind === "record") {
     return readableRecordTarget(store, actor, parsed);
   }
-  if (parsed.agentId !== null && parsed.path === "" && parsed.key === TASK_KEY) {
-    return reachesAgent(actor, parsed.agentId) ? { artifactIds: [], taskAgentId: parsed.agentId } : none;
+  if (parsed.agentId !== null && parsed.path === "" && parsed.key === PROMPT_KEY) {
+    return reachesAgent(actor, parsed.agentId) ? { artifactIds: [], promptAgentId: parsed.agentId } : none;
   }
   const rows = await listArtifactsEverAt(store.db, addressOf(parsed));
   const readable = await Promise.all(rows.map(async (row) => ((await artifactMode(store, actor, row)) === null ? [] : [row.id])));
-  return { artifactIds: readable.flat(), taskAgentId: null };
+  return { artifactIds: readable.flat(), promptAgentId: null };
 }
 
 /** The record a record path names, live or deleted, when the actor reads its collection; nothing otherwise. */
@@ -379,7 +379,7 @@ async function readableRecordTarget(
 ): Promise<ChangeTarget> {
   const collection = await describeCollection(store, actor, parsed.collectionName);
   const record = collection ? await getRecordOrTombstone(store.db, collection.id, parseRecordId(parsed.recordId)) : null;
-  return { artifactIds: record ? [record.id] : [], taskAgentId: null };
+  return { artifactIds: record ? [record.id] : [], promptAgentId: null };
 }
 
 /** A search of the notes an actor reads: the words to match, and how many to return. */

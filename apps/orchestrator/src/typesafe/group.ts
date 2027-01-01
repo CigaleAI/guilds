@@ -36,7 +36,7 @@ export const NONE_RECIPIENT = "none";
 // (the docs' starting point for "route elsewhere").
 export const RECIPIENT_CONFIDENCE_MIN = 0.5;
 // Each option carries the agent's focus plus the head of its Task prompt.
-export const AGENT_TASK_PREVIEW_CHARS = 1_200;
+export const AGENT_PROMPT_PREVIEW_CHARS = 1_200;
 // State budget is 32k tokens; clip message bodies so a pasted document cannot
 // push the request over it (the model only needs the gist to route or rank).
 export const LATEST_CONTENT_MAX_CHARS = 6_000;
@@ -114,7 +114,7 @@ function memberNames(members: RoutedMember[]): string[] {
 // options that are easy to confuse.
 function agentOption(member: RoutedMember): TypeSafeCriteriaValue {
   const focus = member.focus.trim();
-  const task = clip(member.task, AGENT_TASK_PREVIEW_CHARS);
+  const task = clip(member.task, AGENT_PROMPT_PREVIEW_CHARS);
   if (!focus && !task) {
     return null;
   }

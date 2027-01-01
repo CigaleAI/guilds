@@ -1,7 +1,7 @@
 import { primaryInstanceId } from "../../src/lib/instance-ids.js";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { writeAgentTask } from "../../src/artifacts/prompt.js";
+import { writeAgentPrompt } from "../../src/artifacts/prompt.js";
 import type { Database } from "../../src/db/client.js";
 import { connect } from "../../src/seed/connect.js";
 import { agentScripts } from "../../src/scripts/catalog.js";
@@ -108,14 +108,14 @@ describe("repositories", { concurrency: 1 }, () => {
       name: "operator",
     });
 
-    await writeAgentTask(db, actor, "a_scripts", { content: "Updated task" });
-    const taskChanges = await changesAt(
+    await writeAgentPrompt(db, actor, "a_scripts", { content: "Updated task" });
+    const promptChanges = await changesAt(
       database.pool,
       "org_home",
       "org/org_home/agents/a_scripts/task.md",
     );
-    assert.equal(taskChanges[0]?.operation, "update");
-    assert.equal((taskChanges[0]?.actor as Record<string, unknown>).id, "user_operator");
+    assert.equal(promptChanges[0]?.operation, "update");
+    assert.equal((promptChanges[0]?.actor as Record<string, unknown>).id, "user_operator");
   });
 
   test("insertMessage with assistant usage increments counters", async () => {
@@ -149,10 +149,10 @@ describe("repositories", { concurrency: 1 }, () => {
         instanceId: primaryInstanceId("a_usage"),
         configSnapshot: runSnapshot(),
         systemContent: "sys",
-        taskContent: "task",
+        promptContent: "task",
         userContent: null,
         systemPromptHash: "s",
-        taskPromptHash: "t",
+        agentPromptHash: "t",
         memoryPromptHash: "m",
       },
       now,
@@ -247,10 +247,10 @@ describe("repositories", { concurrency: 1 }, () => {
         instanceId: primaryInstanceId("a_browse"),
         configSnapshot: runSnapshot(),
         systemContent: "sys",
-        taskContent: "task",
+        promptContent: "task",
         userContent: null,
         systemPromptHash: "s",
-        taskPromptHash: "t",
+        agentPromptHash: "t",
         memoryPromptHash: "m",
       },
       now,
@@ -330,10 +330,10 @@ describe("repositories", { concurrency: 1 }, () => {
           instanceId: primaryInstanceId("a_browse_tool"),
           configSnapshot: runSnapshot(),
           systemContent: "sys",
-          taskContent: "task",
+          promptContent: "task",
           userContent: null,
           systemPromptHash: "s",
-          taskPromptHash: "t",
+          agentPromptHash: "t",
           memoryPromptHash: "m",
         },
         now,

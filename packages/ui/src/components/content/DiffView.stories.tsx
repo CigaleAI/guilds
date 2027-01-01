@@ -30,7 +30,7 @@ const revision: DiffLine[] = [
   },
 ];
 
-const liveTask = `You run the degen fund. Moon or rekt, it's on you.
+const livePrompt = `You run the degen fund. Moon or rekt, it's on you.
 
 ## Every hour
 - Read the latest treasury report from wallet before sizing anything.
@@ -50,7 +50,7 @@ const liveTask = `You run the degen fund. Moon or rekt, it's on you.
 ## Every 24h
 Write the daily summary to the fund thesis.`;
 
-const draftTask = `You run the degen fund. Moon or rekt, it's on you.
+const draftPrompt = `You run the degen fund. Moon or rekt, it's on you.
 
 ## Every hour
 - Read the latest treasury report from wallet before sizing anything.
@@ -79,17 +79,17 @@ export const Split: Story = {
 };
 
 export const StudioDraft: Story = {
-  args: { title: "managooor · live → draft", lines: diffLines(liveTask, draftTask) },
+  args: { title: "managooor · live → draft", lines: diffLines(livePrompt, draftPrompt) },
 };
 
 export const StudioDraftSplit: Story = {
   args: {
     title: "managooor · live → draft",
-    lines: diffLines(liveTask, draftTask),
+    lines: diffLines(livePrompt, draftPrompt),
     defaultLayout: "split",
   },
 };
 
 export const NoChanges: Story = {
-  args: { title: "task · v8 → v9", lines: diffLines(liveTask, liveTask) },
+  args: { title: "task · v8 → v9", lines: diffLines(livePrompt, livePrompt) },
 };

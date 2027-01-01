@@ -1,13 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
-import { useAgentTask } from "../../../api/queries/notes";
+import { useAgentPrompt } from "../../../api/queries/notes";
 import type { StudioAgent } from "../../../api/types/studio";
 import { relativeTime } from "../../../app/format";
 import { Button, DiffView, diffLines, Banner, SkeletonRows, Icon, Row } from "@guildsrun/ui";
 import { DetailHeader, Empty, MasterDetail } from "../../../app/MasterDetail";
 import { useStudio } from "../StudioContext";
 
-type TaskVersion = {
+type PromptVersion = {
   version: number;
   content: string;
   /** When and by whom a later save replaced it; the live version has neither. */
@@ -19,7 +19,7 @@ type VersionsTabProps = { agent: StudioAgent };
 /** The agent's Task versions, live first, each compared with the one it replaced. */
 export function VersionsTab({ agent }: VersionsTabProps) {
   const { search, goInPlace } = useStudio();
-  const task = useAgentTask(agent.id);
+  const task = useAgentPrompt(agent.id);
 
   if (task.isPending)
     return <SkeletonRows rows={4} label="Loading Task versions" className="p-5" />;
@@ -31,7 +31,7 @@ export function VersionsTab({ agent }: VersionsTabProps) {
     );
   }
 
-  const versions: TaskVersion[] = [
+  const versions: PromptVersion[] = [
     { version: task.data.version ?? 0, content: task.data.content },
     ...(task.data.revisions ?? []).map((revision) => ({
       version: revision.version,
@@ -96,9 +96,9 @@ export function VersionsTab({ agent }: VersionsTabProps) {
 
 type VersionDetailProps = {
   agentId: string;
-  version: TaskVersion;
+  version: PromptVersion;
   /** The version it replaced; none for the first. */
-  previous: TaskVersion | undefined;
+  previous: PromptVersion | undefined;
 };
 
 /** One Task version: when a later save replaced it, and its text against the one it replaced. */

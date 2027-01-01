@@ -72,7 +72,7 @@ export const EMBED_BUDGET = 64 * 1024;
 export const SEARCH_TEXT_MAX = 400;
 export const PURPOSE_MAX = 400;
 export const MEMORY_REVISIONS_MAX = 50;
-export const TASK_REVISIONS_MAX = 50;
+export const PROMPT_REVISIONS_MAX = 50;
 
 export const COLLECTION_NAME_RE = /^[a-z][a-z0-9_-]{0,62}$/;
 

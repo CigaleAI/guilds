@@ -1,5 +1,5 @@
 import { agentActor } from "../artifacts/actors.js";
-import { agentTask } from "../artifacts/prompt.js";
+import { agentPrompt } from "../artifacts/prompt.js";
 import { ArtifactError } from "../artifacts/errors.js";
 import type { ArtifactActor } from "../artifacts/types.js";
 import type { ArtifactStore } from "../artifacts/store.js";
@@ -110,8 +110,8 @@ export async function previewStateShownTo(deps: PreviewDeps, viewer: ArtifactAct
  * The hash a run of the agent records as its `task_prompt_hash`: of its Task with the embeds inlined
  * as the agent reads them, or of the Task as written when the store refuses inlining them.
  */
-export async function nextRunTaskHash(store: ArtifactStore, agent: AgentRow): Promise<string> {
-  const task = await agentTask(store, agent);
+export async function nextRunPromptHash(store: ArtifactStore, agent: AgentRow): Promise<string> {
+  const task = await agentPrompt(store, agent);
   return promptHash(task.expanded.ok ? task.expanded.text : task.text);
 }
 

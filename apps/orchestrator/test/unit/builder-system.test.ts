@@ -122,7 +122,7 @@ test("builder system prompt carries the Task shape and what every agent already 
   assert.match(text, /every role that\n  changes, runs, and ships code in git repositories/);
   assert.match(text, /stays on its key and lists the repositories it reads/);
   assert.doesNotMatch(text, /<capability name=/);
-  assert.doesNotMatch(text, /\{\{(AGENT_PROMPT|WRITING|TASK_SHAPE|AGENT_GUIDELINES|TASK_INTRO|STATE_INTRO|MEMORY_RULES)\}\}/);
+  assert.doesNotMatch(text, /\{\{(AGENT_PROMPT|WRITING|PROMPT_SHAPE|AGENT_GUIDELINES|PROMPT_INTRO|STATE_INTRO|MEMORY_RULES)\}\}/);
   assert.doesNotMatch(text, /Start of work/);
   assert.doesNotMatch(text, /End of work/);
   assert.match(text, /says when or whether to write Memory/);

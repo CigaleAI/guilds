@@ -259,7 +259,7 @@ function BlueprintPane({ session, pending, onPendingChange, width }: BlueprintPa
             plan={plan}
             findings={findings}
             catalog={capabilities.data?.catalog}
-            onEditTask={(role, text) =>
+            onEditPrompt={(role, text) =>
               review
                 .mutateAsync({ path: `roles.${role}.task`, action: "edit", value: text })
                 .catch((error: Error) => {

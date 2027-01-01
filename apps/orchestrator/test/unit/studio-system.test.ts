@@ -12,7 +12,7 @@ import {
 import { sliceStudioBytes } from "../../src/studio/paging.js";
 import { resolveSourceGuildAgent } from "../../src/studio/source-guild.js";
 import { STUDIO_TOOLS, studioToolMap } from "../../src/studio/tools.js";
-import { STUDIO_DEFAULT_TEMPERATURE, STUDIO_MAX_STEPS, STUDIO_TASK_EXCERPT_WORDS } from "../../src/studio/constants.js";
+import { STUDIO_DEFAULT_TEMPERATURE, STUDIO_MAX_STEPS, STUDIO_PROMPT_EXCERPT_WORDS } from "../../src/studio/constants.js";
 import { STUDIO_EDIT_TOOLS } from "../../src/studio/edits.js";
 import { TEST_MODEL } from "../helpers/models.js";
 import { COACH_RUN_LIMITS } from "../../src/policy/index.js";
@@ -50,7 +50,7 @@ test("studio system template carries the Task shape and what every agent already
   assert.match(text, /<agent_memory_rules>\n### Your Memory/);
   assert.match(text, /<agent_guidelines>\nYou are an agent in a work guild/);
   assert.doesNotMatch(text, /<capability name=/);
-  assert.doesNotMatch(text, /\{\{(AGENT_PROMPT|WRITING|TASK_SHAPE|AGENT_GUIDELINES|TASK_INTRO|STATE_INTRO|MEMORY_RULES)\}\}/);
+  assert.doesNotMatch(text, /\{\{(AGENT_PROMPT|WRITING|PROMPT_SHAPE|AGENT_GUIDELINES|PROMPT_INTRO|STATE_INTRO|MEMORY_RULES)\}\}/);
 });
 
 test("studio system prompt marks evidence untrusted and withholds publish", () => {
@@ -164,13 +164,13 @@ test("generation map carries roster headers without the task excerpts the system
 });
 
 test("task excerpts stop at 500 words and keep the original prefix", () => {
-  const words = Array.from({ length: STUDIO_TASK_EXCERPT_WORDS + 25 }, (_, index) => `w${index + 1}`);
-  const excerpt = excerptWords(words.join(" "), STUDIO_TASK_EXCERPT_WORDS);
+  const words = Array.from({ length: STUDIO_PROMPT_EXCERPT_WORDS + 25 }, (_, index) => `w${index + 1}`);
+  const excerpt = excerptWords(words.join(" "), STUDIO_PROMPT_EXCERPT_WORDS);
   assert.equal(excerpt.truncated, true);
-  assert.equal(excerpt.words, STUDIO_TASK_EXCERPT_WORDS);
+  assert.equal(excerpt.words, STUDIO_PROMPT_EXCERPT_WORDS);
   assert.equal(excerpt.text.startsWith("w1 "), true);
-  assert.match(excerpt.text, new RegExp(`w${STUDIO_TASK_EXCERPT_WORDS}$`));
-  assert.doesNotMatch(excerpt.text, new RegExp(`w${STUDIO_TASK_EXCERPT_WORDS + 1}`));
+  assert.match(excerpt.text, new RegExp(`w${STUDIO_PROMPT_EXCERPT_WORDS}$`));
+  assert.doesNotMatch(excerpt.text, new RegExp(`w${STUDIO_PROMPT_EXCERPT_WORDS + 1}`));
 });
 
 test("wrapEvidence never interpolates raw tags from the source label", () => {

@@ -183,7 +183,7 @@ function RoutineDetail({ agent, routine }: RoutineDetailProps) {
               key={run.id}
               run={run}
               routines={undefined}
-              currentTask={inspector.data?.task.effective_hash}
+              currentPrompt={inspector.data?.task.effective_hash}
               selected={false}
               title={relativeTime(run.created_at)}
               {...(run.instruction_hash && run.instruction_hash !== routine.instruction_hash

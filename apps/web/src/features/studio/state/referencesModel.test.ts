@@ -18,7 +18,7 @@ import {
   shownIds,
   standoutGroups,
   stateListLocation,
-  taskPulls,
+  promptPulls,
 } from "./referencesModel";
 
 function node(id: string, fields: Partial<ReferenceNode> = {}): ReferenceNode {
@@ -185,8 +185,8 @@ test("referenceLinks lists what a node embeds or names and what points at it", (
   assert.equal(links.in[0]?.node?.label, "Alpha");
 });
 
-test("taskPulls lists everything a Task's runs meet, nearest first, marking what stays text", () => {
-  const pulls = taskPulls(data, data.nodes[1] as ReferenceNode);
+test("promptPulls lists everything a Task's runs meet, nearest first, marking what stays text", () => {
+  const pulls = promptPulls(data, data.nodes[1] as ReferenceNode);
   assert.deepEqual(
     pulls.map((pull) => [pull.node.id, pull.hop, pull.inlined]),
     [
@@ -320,9 +320,9 @@ test("what stands out names the agents that cannot reach a file", () => {
   ]);
 });
 
-test("taskPulls marks a file the Task's agent cannot reach", () => {
+test("promptPulls marks a file the Task's agent cannot reach", () => {
   const reach = (task: string) =>
-    taskPulls(shut, shut.nodes.find((item) => item.id === task) as ReferenceNode).map((pull) => [
+    promptPulls(shut, shut.nodes.find((item) => item.id === task) as ReferenceNode).map((pull) => [
       pull.node.id,
       pull.reachable,
     ]);

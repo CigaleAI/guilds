@@ -217,7 +217,7 @@ export type RunHarnessTurn = {
 };
 
 /** A note a run's task inlines, as the run's agent read it when the run started. */
-export type TaskEmbedSnapshot = {
+export type PromptEmbedSnapshot = {
   display_path: string;
   version: number;
   content_hash: string;
@@ -225,11 +225,11 @@ export type TaskEmbedSnapshot = {
 };
 
 /** Where a run's task came from: its version, hash and path, and what it embeds as the agent may read it. */
-export type RunTaskSource = {
+export type RunPromptSource = {
   version: number;
   hash: string;
   display_path: string;
-  embeds: TaskEmbedSnapshot[];
+  embeds: PromptEmbedSnapshot[];
   collections: string[];
   has_embeds: boolean;
 };
@@ -276,7 +276,7 @@ export type RunTypesafe = { history?: HistoryRouting; recipients?: RunRecipientR
  * run that knows it, so every key is optional.
  */
 export type RunMetadata = {
-  task_source?: RunTaskSource;
+  task_source?: RunPromptSource;
   typesafe?: RunTypesafe;
   instruction_hash?: string;
   /** What each turn of a subscription agent's run changed, in order; a turn that changed nothing has no entry. */

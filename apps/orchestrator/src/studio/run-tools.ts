@@ -60,7 +60,7 @@ export const studioListRuns: StudioTool = studioTool({
     const rows = await listRunHeaders(deps.db, agent.id, {
       kind: input.kind,
       status: input.status,
-      taskPromptHash: input.task_prompt_hash,
+      agentPromptHash: input.task_prompt_hash,
       scheduleId: input.schedule_id,
       errorOnly: input.error_only === true,
       limit: limit + 1,

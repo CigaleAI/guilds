@@ -24,12 +24,12 @@ import {
 import { fixtureDeskRecipe, fixtureHuskDeskRecipe, inboxQueueColumns } from "../helpers/recipe-docs.js";
 import { insertConnector } from "../../src/db/connectors.js";
 import { loadConnector } from "../../src/connectors/servers.js";
-import { getAgentTask, listAgentTaskRevisions, listAgents } from "../../src/db/agents.js";
+import { getAgentPrompt, listAgentPromptRevisions, listAgents } from "../../src/db/agents.js";
 import { connectMcp } from "../../src/db/mcp.js";
 import { listSchedules } from "../../src/db/schedules.js";
 import { listBindingsCovering } from "../../src/db/bindings.js";
 import { getByDisplayPath } from "../../src/artifacts/notes.js";
-import { writeAgentTask } from "../../src/artifacts/prompt.js";
+import { writeAgentPrompt } from "../../src/artifacts/prompt.js";
 import { artifactStore } from "../../src/artifacts/store.js";
 import { operatorActor } from "../../src/artifacts/actors.js";
 
@@ -219,12 +219,12 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
     };
   }
 
-  async function assertLiveTask(guildId: string, agentId: string, pattern: RegExp) {
-    const row = await getAgentTask(db, "org_home", agentId);
+  async function assertLivePrompt(guildId: string, agentId: string, pattern: RegExp) {
+    const row = await getAgentPrompt(db, "org_home", agentId);
     assert.ok(row?.content_text);
     assert.match(row.content_text, pattern);
     assert.equal(row.version, 1);
-    const revisions = await listAgentTaskRevisions(db, "org_home", agentId);
+    const revisions = await listAgentPromptRevisions(db, "org_home", agentId);
     assert.equal(revisions.length, 0);
   }
 
@@ -378,8 +378,8 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
     assert.equal(clashApply.statusCode, 422, clashApply.body);
     assert.match(String(clashApply.json().detail), /collection inbox-queue already exists/);
     assert.equal((await listCollections()).length, tablesAfterFirst.length);
-    await assertLiveTask(completeApply.guild_id, String(deskReader.id), /Call mail_ping/);
-    await assertLiveTask(completeApply.guild_id, String(deskWriter.id), /Call crm_ping/);
+    await assertLivePrompt(completeApply.guild_id, String(deskReader.id), /Call mail_ping/);
+    await assertLivePrompt(completeApply.guild_id, String(deskWriter.id), /Call crm_ping/);
     const readerSchedules = await listSchedules(db, String(deskReader.id));
     const writerSchedules = await listSchedules(db, String(deskWriter.id));
     assert.equal(readerSchedules.length, 1);
@@ -503,11 +503,11 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
     // Recipe notes land flat at the organisation, and task embeds point at the written files.
     const rulesPath = "org/org_home/desk-rules.md";
     const mapPath = "org/org_home/crm-map.md";
-    const mixedReaderTask = await getAgentTask(db, "org_home", String(mixedReader.id));
-    const mixedWriterTask = await getAgentTask(db, "org_home", String(mixedWriter.id));
-    assert.ok(mixedReaderTask?.content_text.includes(`![[${rulesPath}]]`));
-    assert.ok(mixedWriterTask?.content_text.includes(`![[${mapPath}]]`));
-    assert.ok(mixedWriterTask?.content_text.includes(`Then note_get ${rulesPath}.`));
+    const mixedReaderPrompt = await getAgentPrompt(db, "org_home", String(mixedReader.id));
+    const mixedWriterPrompt = await getAgentPrompt(db, "org_home", String(mixedWriter.id));
+    assert.ok(mixedReaderPrompt?.content_text.includes(`![[${rulesPath}]]`));
+    assert.ok(mixedWriterPrompt?.content_text.includes(`![[${mapPath}]]`));
+    assert.ok(mixedWriterPrompt?.content_text.includes(`Then note_get ${rulesPath}.`));
     const mixedWriterSchedules = await listSchedules(db, String(mixedWriter.id));
     assert.ok(mixedWriterSchedules.some((row) => String(row.instruction).includes(`Read ${mapPath} first.`)));
     const noteReader = operatorActor({
@@ -558,7 +558,7 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
     const againReader = (await listAgents(db, againApply.guild_id)).find((row) => row.name === "again-reader");
     assert.ok(againReader);
     const againPath = "org/org_home/fixture-desk-again-desk-rules.md";
-    assert.ok((await getAgentTask(db, "org_home", String(againReader.id)))?.content_text.includes(`![[${againPath}]]`));
+    assert.ok((await getAgentPrompt(db, "org_home", String(againReader.id)))?.content_text.includes(`![[${againPath}]]`));
     assert.equal((await getByDisplayPath(artifacts, noteReader, againPath)).row?.content_text, "Again.\n");
     assert.equal(
       (await getByDisplayPath(artifacts, noteReader, rulesPath)).row?.content_text,
@@ -663,13 +663,13 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
     const embedding = solo("fixture-desk-embed", "embed", "embed-rules.md");
     embedding.notes[0]!.org = "read";
     const embedApplied = await applyRecipe(await importReady(embedding), "fixture-desk-embed");
-    await writeAgentTask(db, noteReader, String(mixedReader.id), { content: "Follow ![[org/org_home/embed-rules.md]]\n" });
+    await writeAgentPrompt(db, noteReader, String(mixedReader.id), { content: "Follow ![[org/org_home/embed-rules.md]]\n" });
     const refusedAbort = await abort(embedApplied.id);
     assert.equal(refusedAbort.statusCode, 409, refusedAbort.body);
     assert.match(refusedAbort.body, /undoing the apply left part of it in place: note [^:]+: note is embedded in task/);
     assert.notEqual(await applyStatus(embedApplied.id), "aborted");
     assert.equal((await getByDisplayPath(artifacts, noteReader, "org/org_home/embed-rules.md")).tombstone, undefined);
-    await writeAgentTask(db, noteReader, String(mixedReader.id), { content: "Read the inbox.\n" });
+    await writeAgentPrompt(db, noteReader, String(mixedReader.id), { content: "Read the inbox.\n" });
 
     // An abort of an apply into an existing guild leaves the guild and what it held before alone.
     const json = { ...AUTH, "content-type": "application/json" };
@@ -788,8 +788,8 @@ test("apply complete and husk two-agent recipes against stub mail and crm", { ti
     const huskReader = huskAgents.find((row) => row.name === "husk-reader");
     const huskWriter = huskAgents.find((row) => row.name === "husk-writer");
     assert.ok(huskReader && huskWriter);
-    await assertLiveTask(huskApply.guild_id, String(huskReader.id), /Read mail threads/);
-    await assertLiveTask(huskApply.guild_id, String(huskWriter.id), /Write CRM rows/);
+    await assertLivePrompt(huskApply.guild_id, String(huskReader.id), /Read mail threads/);
+    await assertLivePrompt(huskApply.guild_id, String(huskWriter.id), /Write CRM rows/);
     for (const member of [huskReader, huskWriter]) {
       const rows = await listSchedules(db, String(member.id));
       assert.equal(rows.length, 0);

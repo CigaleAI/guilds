@@ -43,7 +43,7 @@ const memory = `Require a verified contract plus current market/onchain traction
 Await next selected queue. Watch pass at 12:35Z had zero watch projects: 0 assessments, 0 snapshots, 0 transitions, 0 manager alerts.
 `;
 
-const taskWithEmbeds = `Every 24h, run a retrospective with researchoor. Check closed and exited calls against ![[org/org_01j9x2k7/fund-thesis.md]] and log each decision in ![[org/org_01j9x2k7/collections/degen-orders]].
+const promptWithEmbeds = `Every 24h, run a retrospective with researchoor. Check closed and exited calls against ![[org/org_01j9x2k7/fund-thesis.md]] and log each decision in ![[org/org_01j9x2k7/collections/degen-orders]].
 
 Keep your scoring rules in ![[org/org_01j9x2k7/scoring.md]].
 
@@ -94,7 +94,7 @@ export const Embeds: Story = {
           isBrokenEmbed={(path) => path.endsWith("scoring.md")}
           onOpenEmbed={() => undefined}
         >
-          {taskWithEmbeds}
+          {promptWithEmbeds}
         </Markdown>
       </div>
     </div>

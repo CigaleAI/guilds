@@ -6,7 +6,7 @@ import { NO_HIDDEN_GUILDS } from "../../src/artifacts/types.js";
 import { writeBinding } from "../../src/access/bindings.js";
 import { addAgent } from "../../src/agents/service.js";
 import { systemActor } from "../helpers/agents.js";
-import { writeAgentTask } from "../../src/artifacts/prompt.js";
+import { writeAgentPrompt } from "../../src/artifacts/prompt.js";
 import { agentActor, operatorActor } from "../../src/artifacts/actors.js";
 import { displayPathFor, noteDisplayPath, recordDisplayPath } from "../../src/artifacts/paths.js";
 import { getMcpServerBySlug } from "../../src/connectors/servers.js";
@@ -47,7 +47,7 @@ import {
 import { studioGetAgentContext, studioGetGuidelines } from "../../src/studio/prompt-tools.js";
 import { studioEditRoutine, studioListRoutines } from "../../src/studio/routine-tools.js";
 import { studioGetRun, studioListRuns } from "../../src/studio/run-tools.js";
-import { studioCreateTaskDraft, studioListTaskRevisions } from "../../src/studio/agent-prompt-tools.js";
+import { studioCreatePromptDraft, studioListPromptRevisions } from "../../src/studio/agent-prompt-tools.js";
 import type { StudioToolCall, StudioToolDeps } from "../../src/studio/tools.js";
 import { encryptPayload } from "../../src/credentials/crypto.js";
 import { newId } from "../../src/lib/ids.js";
@@ -68,7 +68,7 @@ import { scheduleCreateCron, schedulePause } from "../../src/toolbox/schedule.js
 import { getGuild, hiddenGuildsFor, insertGuild, updateGuild } from "../../src/db/guilds.js";
 import { insertUser } from "../../src/db/users.js";
 import { insertMember } from "../../src/db/orgs.js";
-import { getAgentTask } from "../../src/db/agents.js";
+import { getAgentPrompt } from "../../src/db/agents.js";
 import { postUserGroupMessage } from "../../src/db/group-chat.js";
 import { connectMcp, storeMcpToolListing } from "../../src/db/mcp.js";
 import { createRun, createScheduleRun, getRun } from "../../src/db/runs.js";
@@ -350,8 +350,8 @@ test("studio sessions, inventory, drafts, and authorization", { timeout: 60_000 
     assert.ok(rows.some((row) => row.payload.role === "user"));
     assert.ok(rows.some((row) => row.payload.role === "assistant"));
 
-    const liveTask = await getAgentTask(db, "org_home", "a_studio");
-    const createdDraft = await studioCreateTaskDraft.handler(
+    const livePrompt = await getAgentPrompt(db, "org_home", "a_studio");
+    const createdDraft = await studioCreatePromptDraft.handler(
       {
         artifacts,
         db,
@@ -381,7 +381,7 @@ test("studio sessions, inventory, drafts, and authorization", { timeout: 60_000 
     assert.equal(createdDraft.await_operator, true);
     assert.equal(createdDraft.draft_id, draft.id);
     assert.deepEqual(createdDraft.agent, { id: "a_studio", name: "writer" });
-    assert.equal(draft.base_version, liveTask?.version);
+    assert.equal(draft.base_version, livePrompt?.version);
 
     const numberedRevision = await app.inject({
       method: "POST",
@@ -401,7 +401,7 @@ test("studio sessions, inventory, drafts, and authorization", { timeout: 60_000 
     const result = published.json() as { outcome: string };
     assert.equal(result.outcome, "published");
 
-    const after = await getAgentTask(db, "org_home", "a_studio");
+    const after = await getAgentPrompt(db, "org_home", "a_studio");
     assert.equal(after?.content_text, "Write concise notes and stop when the artifact exists.\n");
 
     const second = await studio.deps.drafts.createFromTool(
@@ -466,7 +466,7 @@ test("studio sessions, inventory, drafts, and authorization", { timeout: 60_000 
     assert.equal(recovered.statusCode, 200, recovered.body);
     assert.equal((recovered.json() as { outcome: string }).outcome, "published");
     assert.equal(
-      (await getAgentTask(db, "org_home", "a_studio"))?.content_text,
+      (await getAgentPrompt(db, "org_home", "a_studio"))?.content_text,
       "Write notes and name the artifact.\n",
       "an organisation manager publishes a draft whose session's operator is gone",
     );
@@ -495,7 +495,7 @@ test("studio sessions, inventory, drafts, and authorization", { timeout: 60_000 
     const subscribed = await publishDraft((await draftOf("Write notes on a subscription.\n")).draft_id);
     assert.equal(subscribed.statusCode, 200, subscribed.body);
     assert.equal((subscribed.json() as { outcome: string }).outcome, "published");
-    assert.equal((await getAgentTask(db, "org_home", "a_studio"))?.content_text, "Write notes on a subscription.\n");
+    assert.equal((await getAgentPrompt(db, "org_home", "a_studio"))?.content_text, "Write notes on a subscription.\n");
 
     // An active session whose source guild is gone is recorded blocked when it is opened.
     const orphanable = await app.inject({
@@ -903,7 +903,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
     },
   );
   const sharedPath = noteDisplayPath("org_home", shared.key);
-  await writeAgentTask(db, operator, "a_ev", { content: `Curate the digest.\n\n![[${sharedPath}]]\n` });
+  await writeAgentPrompt(db, operator, "a_ev", { content: `Curate the digest.\n\n![[${sharedPath}]]\n` });
 
   // A routine and one run it woke, then a memory written by that run.
   const routine = await schedules.create(TEST_ACTOR, "a_ev", { when: { cron: "0 9 * * 1" }, description: "Weekly digest", instruction: "Compile the weekly digest." });
@@ -915,7 +915,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
       instanceId: primaryInstanceId("a_ev"),
       configSnapshot: runSnapshot(CONFIG),
       systemContent: "system prompt",
-      taskContent: "task prompt",
+      promptContent: "task prompt",
       projected: [
         [
           { role: "user", content: "Schedule wake-up: {}" },
@@ -941,7 +941,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
         ],
       ],
       systemPromptHash: "s",
-      taskPromptHash: "t",
+      agentPromptHash: "t",
       memoryPromptHash: "m",
       scheduleId,
       runMetadata: { instruction_hash: "h1" },
@@ -955,10 +955,10 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
       instanceId: primaryInstanceId("a_ev"),
       configSnapshot: runSnapshot(CONFIG),
       systemContent: "system prompt",
-      taskContent: "task prompt",
+      promptContent: "task prompt",
       userContent: "hello",
       systemPromptHash: "s",
-      taskPromptHash: "t",
+      agentPromptHash: "t",
       memoryPromptHash: "m",
     },
     now,
@@ -1138,10 +1138,10 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
         instanceId: primaryInstanceId("a_far"),
         configSnapshot: runSnapshot(CONFIG),
         systemContent: "system",
-        taskContent: "task",
+        promptContent: "task",
         userContent: "hi",
         systemPromptHash: "s",
-        taskPromptHash: "t",
+        agentPromptHash: "t",
         memoryPromptHash: "m",
       },
       now,
@@ -1254,8 +1254,8 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
     assert.match(String((fromOperator.messages as Array<{ content: string }>)[0]?.content), /Ship the digest on Monday/);
     const fromAgents = await studioListGroupMessages.handler(toolDeps, toolCtx(), { author_type: "agent" });
     assert.deepEqual(fromAgents.messages, []);
-    const taskRevisions = await studioListTaskRevisions.handler(toolDeps, toolCtx(), { agent: "curator", limit: 1 });
-    assert.match(String((taskRevisions.revisions as Array<{ content: string }>)[0]?.content), /Keep the digest/);
+    const promptRevisions = await studioListPromptRevisions.handler(toolDeps, toolCtx(), { agent: "curator", limit: 1 });
+    assert.match(String((promptRevisions.revisions as Array<{ content: string }>)[0]?.content), /Keep the digest/);
     const oldest = await studioGetMemoryVersion.handler(toolDeps, toolCtx(), { agent_id: "curator", version_index: versions[2]?.version_index });
     assert.equal(oldest.version_index, versions[2]?.version_index);
     const firstPage = await studioListMemoryRevisions.handler(toolDeps, toolCtx(), { agent_id: "curator", limit: 1 });
@@ -1288,7 +1288,7 @@ test("studio inspects the effective prompt, memory timeline, routine runs, file 
     assert.equal(guidelines.editable, false);
     assert.match(String(guidelines.content), /source="guidelines"/);
     await assert.rejects(
-      studioCreateTaskDraft.handler(toolDeps, toolCtx(), { agent_id: "curator", proposed_content: "Curate.\n", rationale: "r", risks: "none" }),
+      studioCreatePromptDraft.handler(toolDeps, toolCtx(), { agent_id: "curator", proposed_content: "Curate.\n", rationale: "r", risks: "none" }),
       /\/risks: must be array/,
     );
     await assert.rejects(studioListGuilds.handler(toolDeps, toolCtx(), { cursor: 0 }), /\/cursor: must be string/);
@@ -2104,7 +2104,7 @@ test("studio proposes notes to create and delete and narrows an agent's access",
     assert.ok(deleteWidget.edit.effects.some((effect) => /scout embed it/.test(effect)), deleteWidget.edit.effects.join(" | "));
     const deleteSeq = await commit("studio_edit_note", deleteArgs, deleteWidget);
     assert.equal((await resolve(deleteSeq, "apply")).statusCode, 409);
-    await writeAgentTask(db, operator, "a_sc", { content: `Find candidates.\n\nnote_get ${playbookPath}\n` });
+    await writeAgentPrompt(db, operator, "a_sc", { content: `Find candidates.\n\nnote_get ${playbookPath}\n` });
     const deleted = await resolve(deleteSeq, "apply");
     assert.equal(deleted.statusCode, 200, deleted.body);
     assert.equal((deleted.json() as { status: string }).status, "applied");
@@ -2462,10 +2462,10 @@ test("studio proposes routines to create, change, and delete that the operator a
         instanceId: primaryInstanceId("a_wt"),
         configSnapshot: runSnapshot(),
         systemContent: "system prompt",
-        taskContent: "task prompt",
+        promptContent: "task prompt",
         userContent: null,
         systemPromptHash: "s",
-        taskPromptHash: "t",
+        agentPromptHash: "t",
         memoryPromptHash: "m",
       },
       now,

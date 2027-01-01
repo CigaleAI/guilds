@@ -9,10 +9,10 @@ import type { ArtifactActor } from "../artifacts/types.js";
 import type { ArtifactStore } from "../artifacts/store.js";
 import { ensureAgentRows } from "../artifacts/memory.js";
 import {
-  brokenTaskEmbeds,
-  hashTaskContent,
-  resolveTaskContent,
-  taskDisplayPath,
+  brokenPromptEmbeds,
+  hashPromptContent,
+  resolvePromptContent,
+  promptDisplayPath,
 } from "../artifacts/prompt.js";
 import {
   deleteAgent as deleteAgentRow,
@@ -236,7 +236,7 @@ export async function listGuildAgents(
 }
 
 /** The embeds of each agent's task that no longer resolve, by agent. */
-export async function listBrokenTaskEmbeds(
+export async function listBrokenPromptEmbeds(
   services: AgentServices,
   guild: GuildRow,
 ): Promise<Array<{ id: string; broken_embeds: string[] }>> {
@@ -244,7 +244,7 @@ export async function listBrokenTaskEmbeds(
   const store = services.artifacts;
   const items = [];
   for (const row of agents) {
-    items.push({ id: row.id, broken_embeds: store ? await brokenTaskEmbeds(store, row) : [] });
+    items.push({ id: row.id, broken_embeds: store ? await brokenPromptEmbeds(store, row) : [] });
   }
   return items;
 }
@@ -263,7 +263,7 @@ export async function addAgent(
 ): Promise<AgentRow> {
   const { db, notes, artifacts } = services;
   const { agent, placement } = draft;
-  const task = resolveTaskContent(draft.task, artifacts?.templatesRoot ?? "");
+  const task = resolvePromptContent(draft.task, artifacts?.templatesRoot ?? "");
   const guild = await withTransaction(db, async (client) => {
     if (await guildHasOperatorNamed(client, agent.guildId, agent.name)) {
       throw new GuildNameTaken(agent.name, "operator");
@@ -282,13 +282,13 @@ export async function addAgent(
     await assertMachineHasRoom(client, machine, 1, placement.maxAgentsPerMachine ?? null);
     const inserted = await insertAgent(
       client,
-      { ...agent, task, taskHash: hashTaskContent(task), machineId: machine.id },
+      { ...agent, task, promptHash: hashPromptContent(task), machineId: machine.id },
       now,
     );
     await recordFileChange(client, actor, {
       orgId: inserted.org_id,
-      taskAgentId: agent.agentId,
-      displayPath: taskDisplayPath(inserted.org_id, agent.agentId),
+      promptAgentId: agent.agentId,
+      displayPath: promptDisplayPath(inserted.org_id, agent.agentId),
       operation: "create",
       version: inserted.task_version,
       createdAt: now,

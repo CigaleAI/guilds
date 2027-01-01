@@ -9,12 +9,12 @@ test("planFromRecipe reads a task's body and author", () => {
   const role: RoleDraft = { role: "solo", task: { body: "Do the thing." } };
   const [agent] = planFromRecipe({ roles: [role] }).agents;
   assert.equal(agent?.task, "Do the thing.");
-  assert.equal(agent?.taskAuthor, null);
+  assert.equal(agent?.promptAuthor, null);
   const [authored] = planFromRecipe({
     roles: [{ role: "solo", task: { body: "", author: { by: "operator", reviewed: true } } }],
   }).agents;
   assert.equal(authored?.task, "");
-  assert.deepEqual(authored?.taskAuthor, { by: "operator", reviewed: true });
+  assert.deepEqual(authored?.promptAuthor, { by: "operator", reviewed: true });
 });
 
 test("apply agents stand in when the recipe has no roles", () => {

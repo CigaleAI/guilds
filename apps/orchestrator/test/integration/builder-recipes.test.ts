@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { addAgent } from "../../src/agents/service.js";
 import { systemActor, OPERATOR_ACTOR } from "../helpers/agents.js";
-import { writeAgentTask } from "../../src/artifacts/prompt.js";
+import { writeAgentPrompt } from "../../src/artifacts/prompt.js";
 import { buildApp } from "../../src/app.js";
 import { AdmissionCoordinator } from "../../src/admission/coordinator.js";
 import { BuilderService } from "../../src/builder/index.js";
@@ -31,7 +31,7 @@ import type { Queryable } from "../../src/db/pg.js";
 import { getGuild, listGuilds } from "../../src/db/guilds.js";
 import { insertUser } from "../../src/db/users.js";
 import { insertMember } from "../../src/db/orgs.js";
-import { getAgentTask, listAgents } from "../../src/db/agents.js";
+import { getAgentPrompt, listAgents } from "../../src/db/agents.js";
 import { listSchedules } from "../../src/db/schedules.js";
 import { listBindingsCovering } from "../../src/db/bindings.js";
 import { agentConfig } from "../helpers/generation.js";
@@ -309,7 +309,7 @@ test("builder, apply, and LinkedIn to Notion", { timeout: 90_000 }, async () => 
       const rows = await listSchedules(db, String(member.id));
       assert.ok(rows.length);
       assert.ok(rows.every((row) => row.paused === true));
-      const task = (await getAgentTask(db, "org_home", String(member.id)))?.content_text ?? "";
+      const task = (await getAgentPrompt(db, "org_home", String(member.id)))?.content_text ?? "";
       assert.ok(task.trim().length > 20, `${member.name} task`);
     }
     const orgBindings = await listBindingsCovering(db, { orgId: "org_home" });
@@ -406,8 +406,8 @@ test("builder, apply, and LinkedIn to Notion", { timeout: 90_000 }, async () => 
     assert.equal(huskMembers.length, 1);
     const huskSchedules = await listSchedules(db, String(huskMembers[0]?.id));
     assert.equal(huskSchedules.length, 0);
-    const huskTask = (await getAgentTask(db, "org_home", String(huskMembers[0]?.id)))?.content_text ?? "";
-    assert.match(huskTask, /Match Cigale stories/);
+    const huskPrompt = (await getAgentPrompt(db, "org_home", String(huskMembers[0]?.id)))?.content_text ?? "";
+    assert.match(huskPrompt, /Match Cigale stories/);
     const huskAbort = await app.inject({
       method: "POST",
       url: `/api/applies/${huskApply.json().id}/abort`,
@@ -430,7 +430,7 @@ test("builder, apply, and LinkedIn to Notion", { timeout: 90_000 }, async () => 
       systemActor("org_home", { guildId: "guild_capture", agentId: "a_capture" }),
       now,
     );
-    await writeAgentTask(db, operatorActor({
+    await writeAgentPrompt(db, operatorActor({
       orgId: "org_home",
       actorId: "user_operator",
       actorName: "operator",

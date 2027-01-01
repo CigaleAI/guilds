@@ -127,7 +127,7 @@ function captureDeps(options: {
       loadAccessView: (view: Parameters<typeof loadAccessViewThrough>[1]) =>
         loadAccessViewThrough(accessReads as never, view),
       listAgents: async () => agents.map((agent) => ({ ...agent, config: storedConfig(agent.config) })),
-      getAgentTask: async (_orgId: string, agentId: string) =>
+      getAgentPrompt: async (_orgId: string, agentId: string) =>
         agentId === "a_scout"
           ? { content_text: options.task ?? "Ping @scout and keep @user. See ![[org/org_1/playbook.md]]" }
           : { content_text: "Draft the reply." },

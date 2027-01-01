@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EMBED_BUDGET } from "../../src/artifacts/types.js";
-import { EMBED_DEPTH, walkTaskEmbeds } from "../../src/artifacts/embeds.js";
-import type { TaskEmbedRun } from "../../src/artifacts/prompt.js";
+import { EMBED_DEPTH, walkPromptEmbeds } from "../../src/artifacts/embeds.js";
+import type { PromptEmbedRun } from "../../src/artifacts/prompt.js";
 import {
   buildReferences,
   namedPaths,
   noteTexts,
   type ReferenceFile,
   type ReferenceInput,
-  type ReferenceTask,
+  type ReferencePrompt,
 } from "../../src/studio/references.js";
 
 const path = (name: string) => `org/o/${name}.md`;
@@ -27,7 +27,7 @@ function note(name: string, text: string | null, inState = true): ReferenceFile 
   };
 }
 
-function task(agentId: string, text: string): ReferenceTask {
+function task(agentId: string, text: string): ReferencePrompt {
   return {
     agent_id: agentId,
     label: agentId,
@@ -38,17 +38,17 @@ function task(agentId: string, text: string): ReferenceTask {
 
 /** The input as loading builds it: each agent walks its Task reading only what it can reach. */
 async function input(
-  tasks: ReferenceTask[],
+  tasks: ReferencePrompt[],
   files: ReferenceFile[],
   unresolved: ReferenceInput["unresolved"] = [],
   blocked: Record<string, string[]> = {},
 ): Promise<ReferenceInput> {
   const texts = noteTexts(files);
-  const runs = new Map<string, TaskEmbedRun>();
+  const runs = new Map<string, PromptEmbedRun>();
   for (const item of tasks) {
     const cannotRead = new Set(blocked[item.agent_id] ?? []);
     const read = async (href: string) => (cannotRead.has(href) ? null : (texts.get(href) ?? null));
-    runs.set(item.agent_id, { steps: await walkTaskEmbeds(item.text, read, EMBED_DEPTH + 1), unreachable: cannotRead });
+    runs.set(item.agent_id, { steps: await walkPromptEmbeds(item.text, read, EMBED_DEPTH + 1), unreachable: cannotRead });
   }
   return { guild_id: "g", tasks, files, unresolved, runs, depth: EMBED_DEPTH, budget: EMBED_BUDGET };
 }
@@ -110,11 +110,11 @@ test("buildReferences marks each embed inlined, too deep, unreached, or broken, 
   const references = await sample();
   const status = (from: string, to: string) =>
     references.edges.find((edge) => edge.from === from && edge.to === to)?.status;
-  const taskA = "org/o/agents/a/task.md";
-  assert.equal(status(taskA, path("one")), "inlined");
-  assert.equal(status(taskA, LEADS), "inlined");
-  assert.equal(status(taskA, "org/o/gone.md"), "broken");
-  assert.equal(status(taskA, path("named")), "named");
+  const promptA = "org/o/agents/a/task.md";
+  assert.equal(status(promptA, path("one")), "inlined");
+  assert.equal(status(promptA, LEADS), "inlined");
+  assert.equal(status(promptA, "org/o/gone.md"), "broken");
+  assert.equal(status(promptA, path("named")), "named");
   assert.equal(status(path("one"), path("two")), "inlined");
   assert.equal(status(path("two"), path("three")), "too_deep");
   assert.equal(status(path("lonely"), path("stray")), "unreached");

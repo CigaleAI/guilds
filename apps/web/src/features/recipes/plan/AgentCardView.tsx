@@ -93,12 +93,12 @@ export function AgentCardView({ agent, plan, findings, hooks }: AgentCardViewPro
         />
       ))}
 
-      <TaskBlock
+      <RolePromptBlock
         role={agent.role}
         text={card.prompt.text}
         badge={card.prompt.badge}
         reviewer={card.prompt.reviewer}
-        onSave={hooks.onEditTask}
+        onSave={hooks.onEditPrompt}
       />
       {hooks.agentExtras?.(agent)}
 
@@ -274,7 +274,7 @@ function CapabilityList({ capabilities }: CapabilityListProps) {
   );
 }
 
-type TaskBlockProps = {
+type RolePromptBlockProps = {
   role: string;
   text: string;
   badge: string;
@@ -283,7 +283,7 @@ type TaskBlockProps = {
 };
 
 /** An agent's Task, folded; the operator can rewrite it when the page allows. */
-function TaskBlock({ role, text, badge, reviewer, onSave }: TaskBlockProps) {
+function RolePromptBlock({ role, text, badge, reviewer, onSave }: RolePromptBlockProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   return (

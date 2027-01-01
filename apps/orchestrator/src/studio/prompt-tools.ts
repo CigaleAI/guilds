@@ -4,12 +4,12 @@
 import { Type, type Static } from "typebox";
 import type { AgentConfig } from "../db/schema/index.js";
 import type { JsonObject } from "../lib/json.js";
-import { agentTaskShownTo } from "../artifacts/prompt.js";
+import { agentPromptShownTo } from "../artifacts/prompt.js";
 import { composeAgentSystemPrompt, hydrateStanding, promptHash, schemasOffer } from "../prompts/index.js";
 import { studioChoice, studioTool } from "./arguments.js";
 import { STUDIO_DEFAULT_CONTEXT_SECTIONS, STUDIO_TOTAL_RETURNED_BYTES } from "./constants.js";
 import { sliceStudioBytes, truncatePayload } from "./paging.js";
-import { nextRunTaskHash, previewStateShownTo, previewRepositoryCaps, projectOfferedToolSchemas } from "./preview.js";
+import { nextRunPromptHash, previewStateShownTo, previewRepositoryCaps, projectOfferedToolSchemas } from "./preview.js";
 import { studioActor } from "./actor.js";
 import { resolveHandle } from "./source-guild.js";
 import { wrapEvidence } from "./system.js";
@@ -106,7 +106,7 @@ export const studioGetAgentContext: StudioTool = studioTool({
     const agent = await resolveHandle(deps, call, input.agent_id);
     const want = new Set<ContextSection>(input.sections ?? STUDIO_DEFAULT_CONTEXT_SECTIONS);
     const cursor = input.cursor;
-    const task = await agentTaskShownTo(deps.artifacts, studioActor(call), agent);
+    const task = await agentPromptShownTo(deps.artifacts, studioActor(call), agent);
     const memory = task.memory;
     // state and effective_prompt read the same projection; take it once.
     let statePreview: ReturnType<typeof previewStateShownTo> | null = null;
@@ -163,13 +163,13 @@ export const studioGetAgentContext: StudioTool = studioTool({
         agentName: agent.name,
         agentId: agent.id,
       });
-      const effectiveTask = task.expanded.ok ? task.expanded.text : task.text;
+      const effectivePrompt = task.expanded.ok ? task.expanded.text : task.text;
       const preview = await currentState();
       const tools = await projectOfferedToolSchemas(deps.preview, agent);
       const memoryEnabled = agent.config.memory;
       const composed = composeAgentSystemPrompt(
         standing,
-        effectiveTask,
+        effectivePrompt,
         preview.state,
         task.memoryText,
         {
@@ -183,7 +183,7 @@ export const studioGetAgentContext: StudioTool = studioTool({
         ownership: "derived",
         editable: false,
         hash: promptHash(composed),
-        task_hash: await nextRunTaskHash(deps.artifacts, agent),
+        task_hash: await nextRunPromptHash(deps.artifacts, agent),
         memory_hash: promptHash(task.memoryText),
         projected_at: preview.projected_at,
         ...(task.expanded.ok ? {} : { embed_warning: task.expanded.error }),

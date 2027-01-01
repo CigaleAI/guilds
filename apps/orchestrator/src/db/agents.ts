@@ -16,7 +16,7 @@ import {
   machines,
   mcpConnections,
   orgs,
-  taskRevisions,
+  promptRevisions,
   type AgentConfig,
   type Harness,
   type HarnessLogin,
@@ -111,7 +111,7 @@ export type AgentConfigUpdate = Pick<Agent, "config"> & AgentConfigPatch;
 export type FoundHarnessLogin = Pick<HarnessLogin, "account"> & { harness: Harness };
 
 /** An agent's standing task as its file reads: `task.md`'s text, version, and hash. */
-export type AgentTaskRow = {
+export type AgentPromptRow = {
   org_id: Agent["org_id"];
   agent_id: Agent["id"];
   content_text: Agent["task"];
@@ -121,7 +121,7 @@ export type AgentTaskRow = {
 };
 
 /** A task's new text and its hash. */
-export type TaskContent = { text: string; hash: string };
+export type PromptContent = { text: string; hash: string };
 
 /** A script as written: the row, its organisation, its version, and whether the write created it. */
 export type WrittenAgentScript = {
@@ -131,8 +131,8 @@ export type WrittenAgentScript = {
   created: boolean;
 };
 
-export type AgentTaskRevisionRow = Pick<
-  InferSelectModel<typeof taskRevisions>,
+export type AgentPromptRevisionRow = Pick<
+  InferSelectModel<typeof promptRevisions>,
   "version" | "replaced_at" | "replaced_by_name"
 > & {
   content: string;
@@ -239,7 +239,7 @@ export async function guildHasOperatorNamed(db: Queryable, guildId: string, name
 /** A new agent as written: its task and the machine it sits on decided. */
 export type AgentInsert = NewAgent & {
   task: string;
-  taskHash: string;
+  promptHash: string;
   machineId: string;
 };
 
@@ -278,7 +278,7 @@ export async function insertAgent(
       agent.avatarShape ?? "teardrop",
       agent.avatarColor ?? "#7c5cff",
       agent.task,
-      agent.taskHash,
+      agent.promptHash,
       agent.wakeTriggers ?? "",
       agent.machineId,
     ],
@@ -437,12 +437,12 @@ export async function setAgentRepositories(
 }
 
 
-export async function getAgentTask(
+export async function getAgentPrompt(
   db: Queryable,
   orgId: string,
   agentId: string,
-): Promise<AgentTaskRow | null> {
-  const result = await db.query<AgentTaskRow>(
+): Promise<AgentPromptRow | null> {
+  const result = await db.query<AgentPromptRow>(
     `SELECT org_id, id AS agent_id, task AS content_text, task_version AS version,
             task_hash AS content_hash, task_updated_at AS updated_at
        FROM agents
@@ -452,26 +452,26 @@ export async function getAgentTask(
   return result.rows[0] ?? null;
 }
 
-const TASK_COLUMNS = `org_id, id AS agent_id, task AS content_text, task_version AS version,
+const PROMPT_COLUMNS = `org_id, id AS agent_id, task AS content_text, task_version AS version,
   task_hash AS content_hash, task_updated_at AS updated_at`;
 
 /** An agent's task, locked for the rest of the transaction `db` runs; null when there is no such agent. */
-export async function lockAgentTask(
+export async function lockAgentPrompt(
   db: Queryable,
   orgId: string,
   agentId: string,
-): Promise<AgentTaskRow | null> {
-  const result = await db.query<AgentTaskRow>(
-    `SELECT ${TASK_COLUMNS} FROM agents WHERE org_id = $1 AND id = $2 FOR UPDATE`,
+): Promise<AgentPromptRow | null> {
+  const result = await db.query<AgentPromptRow>(
+    `SELECT ${PROMPT_COLUMNS} FROM agents WHERE org_id = $1 AND id = $2 FOR UPDATE`,
     [orgId, agentId],
   );
   return result.rows[0] ?? null;
 }
 
 /** Keeps the text of a task being replaced as a revision, stamped with who replaced it. */
-export async function insertTaskRevision(
+export async function insertPromptRevision(
   db: Queryable,
-  replaced: AgentTaskRow,
+  replaced: AgentPromptRow,
   actor: ChangeActor,
   now: Date,
 ): Promise<void> {
@@ -495,7 +495,7 @@ export async function insertTaskRevision(
 }
 
 /** Drops an agent's task revisions past the newest `keep`. */
-export async function pruneTaskRevisions(
+export async function prunePromptRevisions(
   db: Queryable,
   orgId: string,
   agentId: string,
@@ -514,28 +514,28 @@ export async function pruneTaskRevisions(
 }
 
 /** Replaces the task `replaced` holds with `content`, one version up; null when its version moved on. */
-export async function updateAgentTask(
+export async function updateAgentPrompt(
   db: Queryable,
-  replaced: AgentTaskRow,
-  content: TaskContent,
+  replaced: AgentPromptRow,
+  content: PromptContent,
   now: Date,
-): Promise<AgentTaskRow | null> {
-  const result = await db.query<AgentTaskRow>(
+): Promise<AgentPromptRow | null> {
+  const result = await db.query<AgentPromptRow>(
     `UPDATE agents
         SET task = $2, task_hash = $3, task_version = task_version + 1, task_updated_at = $4
       WHERE id = $1 AND org_id = $5 AND task_version = $6
-      RETURNING ${TASK_COLUMNS}`,
+      RETURNING ${PROMPT_COLUMNS}`,
     [replaced.agent_id, content.text, content.hash, stamp(now), replaced.org_id, replaced.version],
   );
   return result.rows[0] ?? null;
 }
 
-export async function listAgentTaskRevisions(
+export async function listAgentPromptRevisions(
   pool: Queryable,
   orgId: string,
   agentId: string,
-): Promise<AgentTaskRevisionRow[]> {
-  const result = await pool.query<AgentTaskRevisionRow>(
+): Promise<AgentPromptRevisionRow[]> {
+  const result = await pool.query<AgentPromptRevisionRow>(
     `SELECT version, content_text AS content, replaced_at, replaced_by_name
        FROM task_revisions
       WHERE org_id = $1 AND agent_id = $2

@@ -8,7 +8,7 @@ import type { FieldAuthor, RecipeDocument } from "../db/schema/index.js";
 export const RECIPE_VERSION = 2;
 export const RECIPE_BODY_MAX_BYTES = 4 * 1024 * 1024;
 export const RECIPE_ROLES_MAX = 20;
-export const RECIPE_TASK_MAX_BYTES = 256 * 1024;
+export const RECIPE_PROMPT_MAX_BYTES = 256 * 1024;
 export const RECIPE_NOTE_MAX_BYTES = 256 * 1024;
 export const RECIPE_NOTES_MAX = 64;
 export const RECIPE_HINT_MAX = 400;

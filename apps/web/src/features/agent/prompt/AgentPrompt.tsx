@@ -4,11 +4,11 @@ import { History, RotateCcw } from "lucide-react";
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { ApiError } from "../../../api/client";
 import {
-  useAgentTask,
+  useAgentPrompt,
   useEmbedStatus,
-  useSaveTask,
+  useSavePrompt,
 } from "../../../api/queries/notes";
-import type { TaskFile, TaskInput, TaskRevision } from "../../../api/types/notes";
+import type { PromptFile, PromptInput, PromptRevision } from "../../../api/types/notes";
 import { messageTime } from "../../../app/format";
 import {
   Button,
@@ -16,7 +16,7 @@ import {
   diffLines,
   embedLabel,
   Markdown,
-  TaskEditor,
+  PromptEditor,
   Segmented,
   Select,
   Banner,
@@ -25,8 +25,8 @@ import {
   toast,
   Icon,
 } from "@guildsrun/ui";
-import type { TaskEditorMode } from "@guildsrun/ui";
-import { taskDraftAfterSave, taskEdit, type TaskDraft } from "./promptContext";
+import type { PromptEditorMode } from "@guildsrun/ui";
+import { promptDraftAfterSave, promptEdit, type PromptDraft } from "./promptContext";
 import { LatestChange } from "../../notes/LatestChange";
 
 const currentVersion = "current";
@@ -35,22 +35,22 @@ const currentVersion = "current";
 type PastView = "text" | "changes";
 
 /** A save of the Task that failed and was reported; it rejects a dialog's confirm so it stays open. */
-class TaskNotSaved extends Error {
+class PromptNotSaved extends Error {
   constructor() {
     super("The Task was not saved");
-    this.name = "TaskNotSaved";
+    this.name = "PromptNotSaved";
   }
 }
 
 /** A save of the Task's text, over the version it started from when it knows one. */
-function taskInput(content: string, expected: number | undefined): TaskInput {
+function promptInput(content: string, expected: number | undefined): PromptInput {
   return { content, ...(expected !== undefined ? { expected_version: expected } : {}) };
 }
 
-type TaskIntroProps = { versioned: boolean };
+type PromptIntroProps = { versioned: boolean };
 
 /** What the Task is, how its embeds and links reach a run, and that saving keeps the version it replaces. */
-function TaskIntro({ versioned }: TaskIntroProps) {
+function PromptIntro({ versioned }: PromptIntroProps) {
   return (
     <p className="text-sm text-fg-2">
       The agent's standing purpose, sent in its system prompt on every run. Notes and tables
@@ -76,7 +76,7 @@ function BrokenEmbeds({ paths }: BrokenEmbedsProps) {
   );
 }
 
-type TaskConflictProps = {
+type PromptConflictProps = {
   /** The version saved while the operator was editing. */
   version: number | undefined;
   saved: string;
@@ -86,7 +86,7 @@ type TaskConflictProps = {
 };
 
 /** A version saved during the edit: keep the operator's text over it or take it, after comparing the two. */
-function TaskConflict({ version, saved, value, onKeepMine, onUseTheirs }: TaskConflictProps) {
+function PromptConflict({ version, saved, value, onKeepMine, onUseTheirs }: PromptConflictProps) {
   const [compared, setCompared] = useState(false);
   return (
     <>
@@ -118,20 +118,20 @@ function TaskConflict({ version, saved, value, onKeepMine, onUseTheirs }: TaskCo
   );
 }
 
-type TaskVersionsProps = {
-  task: TaskFile;
+type PromptVersionsProps = {
+  task: PromptFile;
   guildId: string;
   /** The past version open; null for the live one. */
   viewing: number | null;
-  past: TaskRevision | undefined;
+  past: PromptRevision | undefined;
   pastView: PastView;
   onView: (version: number | null) => void;
   onPastView: (view: PastView) => void;
-  onRestore: (revision: TaskRevision) => void;
+  onRestore: (revision: PromptRevision) => void;
 };
 
 /** The version picker; beside it, how a past version reads and restoring it, or the live Task's latest change. */
-function TaskVersions({
+function PromptVersions({
   task,
   guildId,
   viewing,
@@ -140,7 +140,7 @@ function TaskVersions({
   onView,
   onPastView,
   onRestore,
-}: TaskVersionsProps) {
+}: PromptVersionsProps) {
   return (
     <div className="flex flex-wrap items-end gap-2.5">
       <Select
@@ -189,7 +189,7 @@ function TaskVersions({
 }
 
 type PastVersionProps = {
-  past: TaskRevision;
+  past: PromptRevision;
   view: PastView;
   saved: string;
   liveVersion: number | undefined;
@@ -229,7 +229,7 @@ function PastVersion({
   );
 }
 
-type NoEarlierVersionsProps = { task: TaskFile };
+type NoEarlierVersionsProps = { task: PromptFile };
 
 /** That earlier versions come with the next save, for a versioned Task that has none yet. */
 function NoEarlierVersions({ task }: NoEarlierVersionsProps) {
@@ -243,10 +243,10 @@ function NoEarlierVersions({ task }: NoEarlierVersionsProps) {
 }
 
 type RestoreVersionDialogProps = {
-  revision: TaskRevision | null;
+  revision: PromptRevision | null;
   liveVersion: number | undefined;
   onClose: () => void;
-  onRestore: (revision: TaskRevision) => Promise<void>;
+  onRestore: (revision: PromptRevision) => Promise<void>;
 };
 
 /** Restoring a past version as the live Task's next version; a failed save keeps it open. */
@@ -271,24 +271,24 @@ function RestoreVersionDialog({
 /** The agent's Prompt tab: its Task, filling the inspector. */
 export function AgentPrompt() {
   const { guildId, agentId } = useParams({ from: "/guilds/$guildId/agents/$agentId" });
-  const [draft, setDraft] = useState<TaskDraft | null>(null);
+  const [draft, setDraft] = useState<PromptDraft | null>(null);
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-7 py-6">
       <div className="mx-auto flex min-h-0 w-full max-w-240 flex-1 flex-col gap-4">
-        <AgentTask guildId={guildId} agentId={agentId} draft={draft} onDraftChange={setDraft} />
+        <AgentPromptEditor guildId={guildId} agentId={agentId} draft={draft} onDraftChange={setDraft} />
       </div>
     </div>
   );
 }
 
-type AgentTaskProps = {
+type AgentPromptEditorProps = {
   guildId: string;
   agentId: string;
   /** What the operator is writing; null while the editor shows the saved Task. */
-  draft: TaskDraft | null;
-  onDraftChange: Dispatch<SetStateAction<TaskDraft | null>>;
+  draft: PromptDraft | null;
+  onDraftChange: Dispatch<SetStateAction<PromptDraft | null>>;
   /** The view the editor opens in; Preview unless given. */
-  defaultMode?: TaskEditorMode;
+  defaultMode?: PromptEditorMode;
 };
 
 /**
@@ -296,22 +296,22 @@ type AgentTaskProps = {
  * version; any earlier version can be read, compared with the live one, and restored. Its blocks
  * stack in the flex column that holds it, and the editor takes the height left.
  */
-export function AgentTask({
+export function AgentPromptEditor({
   guildId,
   agentId,
   draft,
   onDraftChange: setDraft,
   defaultMode = "preview",
-}: AgentTaskProps) {
-  const task = useAgentTask(agentId);
-  const save = useSaveTask(agentId, guildId);
+}: AgentPromptEditorProps) {
+  const task = useAgentPrompt(agentId);
+  const save = useSavePrompt(agentId, guildId);
   const embedStatus = useEmbedStatus(guildId);
 
   const [viewing, setViewing] = useState<number | null>(null);
   const [pastView, setPastView] = useState<PastView>("text");
-  const [restoring, setRestoring] = useState<TaskRevision | null>(null);
+  const [restoring, setRestoring] = useState<PromptRevision | null>(null);
 
-  const { saved, value, dirty, conflict } = taskEdit(draft, task.data);
+  const { saved, value, dirty, conflict } = promptEdit(draft, task.data);
 
   const blocker = useBlocker({
     shouldBlockFn: () => dirty,
@@ -347,12 +347,12 @@ export function AgentTask({
    * Saves the Task's text over the version it started from: the saved file, or `null` when the
    * save failed and the operator was told why.
    */
-  const saveTask = async (
+  const savePrompt = async (
     content: string,
     expected: number | undefined,
-  ): Promise<TaskFile | null> => {
+  ): Promise<PromptFile | null> => {
     try {
-      return await save.mutateAsync(taskInput(content, expected));
+      return await save.mutateAsync(promptInput(content, expected));
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       reportSaveFailure(error);
@@ -362,9 +362,9 @@ export function AgentTask({
 
   const onSave = () => {
     if (!task.data) return;
-    void saveTask(value, draft?.base ?? task.data.version).then((next) => {
+    void savePrompt(value, draft?.base ?? task.data.version).then((next) => {
       if (!next) return;
-      setDraft((current) => taskDraftAfterSave(current, value, next));
+      setDraft((current) => promptDraftAfterSave(current, value, next));
       toast({
         kind: "success",
         title: next.version ? `Task saved as v${next.version}` : "Task saved",
@@ -373,9 +373,9 @@ export function AgentTask({
   };
 
   /** Restores a past version as the live Task; a failed save rejects, so the dialog stays open. */
-  const restore = async (revision: TaskRevision, expected: number | undefined) => {
-    const next = await saveTask(revision.content, expected);
-    if (!next) throw new TaskNotSaved();
+  const restore = async (revision: PromptRevision, expected: number | undefined) => {
+    const next = await savePrompt(revision.content, expected);
+    if (!next) throw new PromptNotSaved();
     setViewing(null);
     setRestoring(null);
     toast({ kind: "success", title: `Restored as v${next.version ?? ""}` });
@@ -406,11 +406,11 @@ export function AgentTask({
 
   return (
     <>
-      <TaskIntro versioned={versioned} />
+      <PromptIntro versioned={versioned} />
       <BrokenEmbeds paths={serverBroken} />
 
       {conflict ? (
-        <TaskConflict
+        <PromptConflict
           version={current.version}
           saved={saved}
           value={value}
@@ -420,7 +420,7 @@ export function AgentTask({
       ) : null}
 
       {versioned ? (
-        <TaskVersions
+        <PromptVersions
           task={current}
           guildId={guildId}
           viewing={viewing}
@@ -444,7 +444,7 @@ export function AgentTask({
           {...links.preview}
         />
       ) : (
-        <TaskEditor
+        <PromptEditor
           className="min-h-80 flex-1"
           value={value}
           savedValue={saved}

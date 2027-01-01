@@ -7,7 +7,7 @@ import type { RunKind } from "./runs";
  */
 
 /** A Task version the save replaced; kept so it can be restored. */
-export type TaskRevision = {
+export type PromptRevision = {
   version: number;
   content: string;
   replaced_at: string;
@@ -18,17 +18,17 @@ export type TaskRevision = {
  * An agent's Task (`task.md`), the operator's part of its system prompt. Without the artifact
  * store it carries only `path` and `content`, and has no versions.
  */
-export type TaskFile = {
+export type PromptFile = {
   path: string;
   content: string;
   display_path?: string;
   version?: number;
   /** Newest first. */
-  revisions?: TaskRevision[];
+  revisions?: PromptRevision[];
 };
 
 /** A Task's new text; with `expected_version`, a save over a version written since is refused. */
-export type TaskInput = { content: string; expected_version?: number };
+export type PromptInput = { content: string; expected_version?: number };
 
 /** A note a Task can embed as `![[display_path]]`. */
 export type EmbeddableNote = {

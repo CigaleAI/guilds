@@ -24,7 +24,7 @@ import {
   ModeTag,
   Row,
   SectionList,
-  TaskEditor,
+  PromptEditor,
   SearchField,
   TextField,
   Banner,
@@ -580,7 +580,7 @@ export function NoteEditor({ item, file, draft, onDraft, onSaved, defaultMode }:
       ) : file.isError ? (
         <Banner tone="error" title="Couldn't read the note" meta={file.error.message} />
       ) : (
-        <TaskEditor
+        <PromptEditor
           className="min-h-0 flex-1"
           label="Note"
           emptyText="This note is empty."

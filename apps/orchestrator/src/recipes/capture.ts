@@ -10,7 +10,7 @@ import {
   type RecipeSecret,
 } from "../db/schema/index.js";
 import { newId } from "../lib/ids.js";
-import { collectTaskEmbeds } from "../artifacts/embeds.js";
+import { collectPromptEmbeds } from "../artifacts/embeds.js";
 import { guildTables } from "../artifacts/guild-tables.js";
 import { notesNamed } from "../artifacts/notes.js";
 import type { ArtifactActor } from "../artifacts/types.js";
@@ -30,7 +30,7 @@ import { recipeNotePath, rewriteGuildTextToRecipeRefs } from "./rewrite.js";
 import { RecipeError } from "./errors.js";
 import { capturedNoteAccess, capturedTableAccess, type CapturedGuild } from "./access.js";
 import { exportManifest } from "../mcp/catalog.js";
-import { getAgentTask, listAgents, type GuildAgentRow } from "../db/agents.js";
+import { getAgentPrompt, listAgents, type GuildAgentRow } from "../db/agents.js";
 import { listSchedules } from "../db/schedules.js";
 import { listSecrets, type SecretRow } from "../db/secrets.js";
 import { listGuildRepositories, type GuildRow } from "../db/guilds.js";
@@ -42,7 +42,7 @@ export function captureDatabase(db: Queryable) {
   return {
     loadAccessView: bindQuery(db, loadAccessView),
     listAgents: bindQuery(db, listAgents),
-    getAgentTask: bindQuery(db, getAgentTask),
+    getAgentPrompt: bindQuery(db, getAgentPrompt),
     listSchedules: bindQuery(db, listSchedules),
     getMcpServerBySlug: bindQuery(db, getMcpServerBySlug),
     listSecrets: bindQuery(db, listSecrets),
@@ -233,7 +233,7 @@ async function captureSchedules(capture: Capture, agentId: string, role: string)
 async function captureRole(capture: Capture, agent: GuildAgentRow, access: AccessView): Promise<RecipeRole> {
   const role = agent.name;
   const { config } = agent;
-  const taskBody = (await capture.deps.db.getAgentTask(capture.orgId, agent.id))?.content_text ?? "";
+  const promptBody = (await capture.deps.db.getAgentPrompt(capture.orgId, agent.id))?.content_text ?? "";
   const scripts = await captureScripts(capture, agent.id);
   const browserRequired = config.browser;
   const portable = portableRoleConfig({ ...config, max_scripts: Math.max(config.max_scripts, scripts.length) });
@@ -245,7 +245,7 @@ async function captureRole(capture: Capture, agent: GuildAgentRow, access: Acces
     avatar_shape: agent.avatar_shape,
     avatar_color: agent.avatar_color,
     config: portable,
-    task: { body: taskBody, embeds: collectTaskEmbeds(taskBody), author: operatorAuthor() },
+    task: { body: promptBody, embeds: collectPromptEmbeds(promptBody), author: operatorAuthor() },
     scripts,
     schedules: await captureSchedules(capture, agent.id, role),
     native_tools: Object.fromEntries(access.tools.map((item) => [item.name, item.enabled])),

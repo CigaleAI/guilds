@@ -8,7 +8,7 @@ import { ArtifactError } from "../artifacts/errors.js";
 import { harnessKeepsOwnPrompt } from "../coding/harnesses.js";
 import { repositoryPromptCaps, runToolNaming } from "../coding/repository-prompt.js";
 import { stateRepositories, type PickedRepository } from "../coding/repositories.js";
-import { modelSourceOf, type AgentConfig, type ResolvedAgentConfig, type RunTaskSource } from "../db/schema/index.js";
+import { modelSourceOf, type AgentConfig, type ResolvedAgentConfig, type RunPromptSource } from "../db/schema/index.js";
 import { ARTIFACT_TOOLS, FILE_TOOLS, NOTE_TOOLS, SCHEDULE_TOOLS } from "../seed/catalog.js";
 import { listAgents, type AgentRow } from "../db/agents.js";
 import { listGroupMessages } from "../db/group-chat.js";
@@ -40,15 +40,15 @@ import { RunRequestError } from "./errors.js";
 import type { AgentMachines } from "./machines.js";
 import { runOffer, type PreparedRun, type RunOffer } from "./snapshot.js";
 import { collectionCatalog, type CatalogCollection } from "../artifacts/collections.js";
-import { agentTask, expandTaskText, taskSnapshot } from "../artifacts/prompt.js";
+import { agentPrompt, expandPromptText, promptSnapshot } from "../artifacts/prompt.js";
 import type { ArtifactStore } from "../artifacts/store.js";
 import { toolArtifacts, type ToolArtifacts } from "../toolbox/artifacts.js";
 
 /** The artifact functions a generation calls: its tools', and the reads of its prompts. */
 export type GenerationArtifacts = ToolArtifacts & {
-  expandTaskText: BoundQuery<typeof expandTaskText>;
-  agentTask: BoundQuery<typeof agentTask>;
-  taskSnapshot: BoundQuery<typeof taskSnapshot>;
+  expandPromptText: BoundQuery<typeof expandPromptText>;
+  agentPrompt: BoundQuery<typeof agentPrompt>;
+  promptSnapshot: BoundQuery<typeof promptSnapshot>;
   collectionCatalog: BoundQuery<typeof collectionCatalog>;
 };
 
@@ -56,9 +56,9 @@ export type GenerationArtifacts = ToolArtifacts & {
 export function generationArtifacts(store: ArtifactStore): GenerationArtifacts {
   return {
     ...toolArtifacts(store),
-    expandTaskText: bindQuery(store, expandTaskText),
-    agentTask: bindQuery(store, agentTask),
-    taskSnapshot: bindQuery(store, taskSnapshot),
+    expandPromptText: bindQuery(store, expandPromptText),
+    agentPrompt: bindQuery(store, agentPrompt),
+    promptSnapshot: bindQuery(store, promptSnapshot),
     collectionCatalog: bindQuery(store, collectionCatalog),
   };
 }
@@ -177,7 +177,7 @@ export class RunPreparation {
   async routineInstruction(agent: AgentRow, text: string): Promise<string> {
     const { artifacts } = this.services;
     if (!artifacts || !agent.org_id) return text;
-    return artifacts.expandTaskText(agent, text);
+    return artifacts.expandPromptText(agent, text);
   }
 
   /**
@@ -232,7 +232,7 @@ export class RunPreparation {
       memory,
       memoryVersion,
       scripts: caps.scripts ? await scripts.snapshot(agent.id) : [],
-      taskSource: await this.taskSource(agent),
+      promptSource: await this.promptSource(agent),
       typesafe: history.source === "limit" ? null : { history: serializeHistoryDecision(history) },
     };
   }
@@ -276,7 +276,7 @@ export class RunPreparation {
     try {
       [system, task] = hydratePrompts(agentDir, {
         systemPath: notes.systemPath(),
-        includeTask: true,
+        includePrompt: true,
         notes,
         orgSlug: agent.org_slug,
         guildName: agent.guild_name,
@@ -312,7 +312,7 @@ export class RunPreparation {
       }
       throw error;
     }
-    const task = await artifacts.agentTask(agent);
+    const task = await artifacts.agentPrompt(agent);
     if (!task.expanded.ok) {
       throw new RunRequestError(422, task.expanded.error);
     }
@@ -370,11 +370,11 @@ export class RunPreparation {
    * Where the run's task came from: its version and hash, its display path, and a snapshot of
    * the notes and collections it embeds as the agent may read them.
    */
-  private async taskSource(agent: AgentRow): Promise<RunTaskSource | null> {
+  private async promptSource(agent: AgentRow): Promise<RunPromptSource | null> {
     const { artifacts } = this.services;
     if (!artifacts || !agent.org_id) {
       return null;
     }
-    return artifacts.taskSnapshot(agent);
+    return artifacts.promptSnapshot(agent);
   }
 }

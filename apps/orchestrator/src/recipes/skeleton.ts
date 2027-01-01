@@ -1,7 +1,7 @@
 import { writeBinding } from "../access/bindings.js";
 import { addAgent } from "../agents/service.js";
 import { addInstance, setInstanceState } from "../db/instances.js";
-import { writeAgentTask } from "../artifacts/prompt.js";
+import { writeAgentPrompt } from "../artifacts/prompt.js";
 import { validateAgentConfig, validateAgentConfigToStore } from "../agents/validation.js";
 import { operatorActor } from "../artifacts/actors.js";
 import { createCollection } from "../artifacts/collections.js";
@@ -36,7 +36,7 @@ import type { ApplyChoices, RecipeApply } from "./apply.js";
 import { checklistFromPlan, grantReusedSecrets, writeOverlays } from "./checklist.js";
 import { ApplyUndoError, RecipeConflictError, RecipeError } from "./errors.js";
 import { plannedAgents, previewApply, roleHarnessMap, roleModelMap } from "./plan.js";
-import { clippedInstruction, prepareRecipeForApply, roleBrowses, roleInstances, roleRunsOnSubscription, rolesInstances, roleTaskText, schedulesForRole, withTrailingNewline } from "./prepare.js";
+import { clippedInstruction, prepareRecipeForApply, roleBrowses, roleInstances, roleRunsOnSubscription, rolesInstances, rolePromptText, schedulesForRole, withTrailingNewline } from "./prepare.js";
 import { recipeNotePath, rewriteRecipePathsToDisplayPaths, rewriteRolesToNames } from "./rewrite.js";
 import { undoApply } from "./undo.js";
 
@@ -208,7 +208,7 @@ async function createAgent(skeleton: Skeleton, role: RecipeRole, recipe: RecipeD
     skeleton.apply,
     {
       agent,
-      task: withTrailingNewline(rewriteRolesToNames(roleTaskText(role, recipe), skeleton.names)),
+      task: withTrailingNewline(rewriteRolesToNames(rolePromptText(role, recipe), skeleton.names)),
       placement: {
         placedBy: skeleton.source.user.id,
         machineId: skeleton.machineId,
@@ -305,7 +305,7 @@ async function createRoutines(skeleton: Skeleton, role: RecipeRole, recipe: Reci
   for (const schedule of schedulesForRole(role, recipe)) {
     const instruction = linkedText(
       skeleton,
-      rewriteRolesToNames(schedule.instruction || roleTaskText(role, recipe), skeleton.names),
+      rewriteRolesToNames(schedule.instruction || rolePromptText(role, recipe), skeleton.names),
       `${role.role} schedule ${schedule.key}`,
     );
     await skeleton.apply.schedules.create(skeleton.actor, agentId, {
@@ -321,10 +321,10 @@ async function createRoutines(skeleton: Skeleton, role: RecipeRole, recipe: Reci
 async function fillAgent(skeleton: Skeleton, role: RecipeRole, recipe: RecipeDocument): Promise<void> {
   const agentId = skeleton.roleToAgent.get(role.role);
   if (!agentId) return;
-  const named = withTrailingNewline(rewriteRolesToNames(roleTaskText(role, recipe), skeleton.names));
+  const named = withTrailingNewline(rewriteRolesToNames(rolePromptText(role, recipe), skeleton.names));
   const task = linkedText(skeleton, named, `${role.role} standing prompt`);
   if (task.trim()) {
-    await writeAgentTask(skeleton.apply.db, agentOperator(skeleton, agentId), agentId, { content: task });
+    await writeAgentPrompt(skeleton.apply.db, agentOperator(skeleton, agentId), agentId, { content: task });
   }
   await createScripts(skeleton, role, agentId);
   await createRoutines(skeleton, role, recipe, agentId);

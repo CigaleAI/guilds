@@ -29,7 +29,7 @@ const OWNER = {
   "X-Guilds-Org": "org_home",
 };
 
-const HASHES = { systemPromptHash: "s", taskPromptHash: "t", memoryPromptHash: "m" };
+const HASHES = { systemPromptHash: "s", agentPromptHash: "t", memoryPromptHash: "m" };
 
 const dbName = uniqueDbName("agent_platform_group_clear");
 
@@ -107,7 +107,7 @@ test(
           instanceId: primaryInstanceId("a_clear"),
           configSnapshot: runSnapshot(),
           systemContent: "sys",
-          taskContent: "task",
+          promptContent: "task",
           userContent: null,
           ...HASHES,
         },
@@ -186,7 +186,7 @@ test(
           instanceId: primaryInstanceId("a_clear"),
           configSnapshot: runSnapshot(),
           systemContent: "sys",
-          taskContent: "task",
+          promptContent: "task",
           userContent: null,
           ...HASHES,
         },

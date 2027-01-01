@@ -24,7 +24,7 @@ message carrying the routine's instruction. The agent never chooses
 when it wakes: a routine, a tag, or an operator wakes it.
 
 <agent_task_intro>
-{{TASK_INTRO}}
+{{PROMPT_INTRO}}
 </agent_task_intro>
 
 <agent_state_intro>

@@ -12,7 +12,7 @@ import { countTerminalFailure, incrementUsage, messageCostUsd } from "./usage.js
 export type RunHeaderFilter = {
   kind?: string | undefined;
   status?: string | undefined;
-  taskPromptHash?: string | undefined;
+  agentPromptHash?: string | undefined;
   scheduleId?: string | undefined;
   errorOnly?: boolean | undefined;
   limit: number;
@@ -78,10 +78,10 @@ export type NewDirectRun = {
   instanceId: InstanceId;
   configSnapshot: Run["config_snapshot"];
   systemContent: string;
-  taskContent: string;
+  promptContent: string;
   userContent: string | null;
   systemPromptHash: string;
-  taskPromptHash: string;
+  agentPromptHash: string;
   memoryPromptHash: string;
   runMetadata?: Run["metadata"] | undefined;
   userMetadata?: MessageMetadata | undefined;
@@ -95,11 +95,11 @@ export type NewGroupRun = {
   instanceId: InstanceId;
   configSnapshot: Run["config_snapshot"];
   systemContent: string;
-  taskContent: string;
+  promptContent: string;
   projected: RunMessage[];
   throughSeq: number;
   systemPromptHash: string;
-  taskPromptHash: string;
+  agentPromptHash: string;
   memoryPromptHash: string;
   runMetadata?: Run["metadata"] | undefined;
   wakeGroupMessageId?: number | null | undefined;
@@ -117,10 +117,10 @@ export type NewScheduleRun = {
   instanceId: InstanceId;
   configSnapshot: Run["config_snapshot"];
   systemContent: string;
-  taskContent: string;
+  promptContent: string;
   projected: RunMessage[];
   systemPromptHash: string;
-  taskPromptHash: string;
+  agentPromptHash: string;
   memoryPromptHash: string;
   scheduleId?: string | null | undefined;
   runMetadata?: Run["metadata"] | undefined;
@@ -143,10 +143,10 @@ export type NewRun = {
   kind: string;
   configSnapshot: Run["config_snapshot"];
   systemContent: string;
-  taskContent: string;
+  promptContent: string;
   opening: RunMessage[];
   systemPromptHash: string;
-  taskPromptHash: string;
+  agentPromptHash: string;
   memoryPromptHash: string;
   groupChatThroughSeq?: number | null | undefined;
   scheduleId?: string | null | undefined;
@@ -178,7 +178,7 @@ const RUN_HEADER_COLUMNS = `id, agent_id, kind, status, errors, created_at, upda
 const RUN_HEADER_EQUALS: Array<[keyof RunHeaderFilter, string]> = [
   ["kind", "kind"],
   ["status", "status"],
-  ["taskPromptHash", "task_prompt_hash"],
+  ["agentPromptHash", "task_prompt_hash"],
   ["scheduleId", "schedule_id"],
 ];
 
@@ -331,7 +331,7 @@ export async function insertRun(pool: Queryable, run: NewRun, now: Date): Promis
         formatJsonb(run.configSnapshot),
         stamp(now),
         run.systemPromptHash,
-        run.taskPromptHash,
+        run.agentPromptHash,
         run.memoryPromptHash,
         run.kind,
         run.groupChatThroughSeq ?? null,
@@ -378,10 +378,10 @@ export async function createRun(pool: Queryable, run: NewDirectRun, now: Date): 
       kind: "direct",
       configSnapshot: run.configSnapshot,
       systemContent: run.systemContent,
-      taskContent: run.taskContent,
+      promptContent: run.promptContent,
       opening,
       systemPromptHash: run.systemPromptHash,
-      taskPromptHash: run.taskPromptHash,
+      agentPromptHash: run.agentPromptHash,
       memoryPromptHash: run.memoryPromptHash,
       startedByUserId: run.startedByUserId ?? null,
       ...(run.runMetadata ? { runMetadata: run.runMetadata } : {}),
@@ -400,10 +400,10 @@ export async function createGroupRun(pool: Queryable, run: NewGroupRun, now: Dat
       kind: "group",
       configSnapshot: run.configSnapshot,
       systemContent: run.systemContent,
-      taskContent: run.taskContent,
+      promptContent: run.promptContent,
       opening: run.projected,
       systemPromptHash: run.systemPromptHash,
-      taskPromptHash: run.taskPromptHash,
+      agentPromptHash: run.agentPromptHash,
       memoryPromptHash: run.memoryPromptHash,
       groupChatThroughSeq: run.throughSeq,
       runMetadata: run.runMetadata,
@@ -450,10 +450,10 @@ async function insertScheduleRun(pool: Queryable, run: NewScheduleRun, now: Date
       kind: "schedule",
       configSnapshot: run.configSnapshot,
       systemContent: run.systemContent,
-      taskContent: run.taskContent,
+      promptContent: run.promptContent,
       opening: run.projected,
       systemPromptHash: run.systemPromptHash,
-      taskPromptHash: run.taskPromptHash,
+      agentPromptHash: run.agentPromptHash,
       memoryPromptHash: run.memoryPromptHash,
       scheduleId: run.scheduleId,
       scheduledFor: run.occurrence?.scheduledFor ?? null,

@@ -22,7 +22,7 @@ import { harnessEffortsFor, isEffort } from "../coding/harness-models.js";
 import { validateTiming } from "../schedules/timing.js";
 import { validateScriptName, validateScriptDescription, validateScriptSource, validateScriptParameters } from "../scripts/validation.js";
 import { NATIVE_TOOLS } from "../seed/catalog.js";
-import { collectTaskEmbeds } from "../artifacts/embeds.js";
+import { collectPromptEmbeds } from "../artifacts/embeds.js";
 import { isDisplayPath } from "../artifacts/paths.js";
 import { operatorAccessCuts } from "./access-edits.js";
 import { collectRecipeNotePaths, recipeNotePath } from "./rewrite.js";
@@ -252,7 +252,7 @@ function browserFlag(role: RecipeRole): RecipeFinding[] {
 }
 
 /** A role with no task: nothing to derive one from, or one apply derives from the focus and objective. */
-function taskFindings(role: RecipeRole, recipe: RecipeDocument): RecipeFinding[] {
+function promptFindings(role: RecipeRole, recipe: RecipeDocument): RecipeFinding[] {
   if (role.task.body.trim()) return [];
   const path = `roles.${role.role}.task`;
   if (!role.focus.trim() && !recipe.guild.objective.trim() && !recipe.guild.about.trim()) {
@@ -338,7 +338,7 @@ const ROLE_RULES: RoleRule[] = [
   readOnlyRepositoryFindings,
   subscriptionFindings,
   browserFlag,
-  taskFindings,
+  promptFindings,
   missingSchedule,
   unknownNativeTools,
   invalidSchedules,
@@ -391,7 +391,7 @@ function knownEmbed(href: string, notes: NoteRefs): boolean {
 
 /** Embeds in a role's task that name no recipe note and no display path. */
 function unknownEmbeds(role: RecipeRole, notes: NoteRefs): RecipeFinding[] {
-  return collectTaskEmbeds(role.task.body)
+  return collectPromptEmbeds(role.task.body)
     .filter((href) => !knownEmbed(href, notes))
     .map((href) =>
       finding(

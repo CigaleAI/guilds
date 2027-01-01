@@ -2600,7 +2600,7 @@ describe("generation", { concurrency: 1 }, () => {
     const { notes, tmp } = await seededLoop();
     const asked: string[] = [];
     const artifacts = {
-      async agentTask(agent: { id: string }) {
+      async agentPrompt(agent: { id: string }) {
         asked.push(agent.id);
         return { expanded: { ok: true, text: "Follow the inlined rules." }, memoryText: "- remembered" };
       },
@@ -2617,7 +2617,7 @@ describe("generation", { concurrency: 1 }, () => {
   test("hydrate_refuses_a_run_whose_task_embeds_the_store_refuses", async () => {
     const { notes, tmp } = await seededLoop();
     const artifacts = {
-      async agentTask() {
+      async agentPrompt() {
         return { expanded: { ok: false, error: "embed budget exceeded" }, memoryText: "" };
       },
     };

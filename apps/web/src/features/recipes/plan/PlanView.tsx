@@ -51,7 +51,7 @@ type PlanViewProps = {
   catalog?: readonly CatalogEntry[] | undefined;
   access?: PlanAccessEditing | undefined;
   /** Saves an agent's Task as the operator wrote it; omit to show Tasks read-only. */
-  onEditTask?: ((role: string, text: string) => Promise<unknown>) | undefined;
+  onEditPrompt?: ((role: string, text: string) => Promise<unknown>) | undefined;
   /** More to show inside an agent's card, such as the name apply gives it. */
   agentExtras?: ((agent: PlanAgent) => ReactNode) | undefined;
   /** More to show inside a connector's card, such as which login apply uses. */
@@ -65,7 +65,7 @@ type PlanViewProps = {
 /** What a plan's cards can do besides showing it. */
 export type PlanHooks = Pick<
   PlanViewProps,
-  "access" | "onEditTask" | "agentExtras" | "connectionExtras"
+  "access" | "onEditPrompt" | "agentExtras" | "connectionExtras"
 >;
 
 const sectionIcon: Record<PlanSectionId, LucideIcon> = {

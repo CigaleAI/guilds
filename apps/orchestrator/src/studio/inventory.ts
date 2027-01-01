@@ -1,6 +1,6 @@
 // The Studio inventory: each agent of the source guild as the roster lists it.
 
-import { collectTaskEmbeds } from "../artifacts/embeds.js";
+import { collectPromptEmbeds } from "../artifacts/embeds.js";
 import type { Queryable } from "../db/pg.js";
 import { studioInventory, type StudioInventoryRow, type StudioSessionRow } from "../db/studio.js";
 import { assertLive } from "./session.js";
@@ -46,7 +46,7 @@ export function inventoryItem(row: StudioInventoryRow): StudioInventoryItem {
     task_hash: row.task_hash,
     task_excerpt: member.task_excerpt,
     task_excerpt_truncated: member.task_excerpt_truncated,
-    has_embeds: collectTaskEmbeds(content).length > 0,
+    has_embeds: collectPromptEmbeds(content).length > 0,
     task_updated_at: row.task_updated_at,
     routine_count: row.routine_count,
     paused_count: row.paused_count,

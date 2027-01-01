@@ -51,11 +51,11 @@ export function schemasOffer(schemas: readonly FunctionTool[], name: string): bo
   return schemas.some((schema) => schema.function.name === name);
 }
 
-export const TASK_INTRO =
+export const PROMPT_INTRO =
   "The operator's standing purpose for you. Follow it. You do not rewrite " +
   "this section; it is not yours to edit with <tool>memory_write</tool>.";
 
-const TASK_INTRO_NO_MEMORY =
+const PROMPT_INTRO_NO_MEMORY =
   "The operator's standing purpose for you. Follow it. You do not rewrite this section.";
 
 export type StandingCaps = {
@@ -104,8 +104,8 @@ function memoryWriteOn(caps?: StandingCaps): boolean {
   return memoryOn(caps) && caps?.memoryWrite !== false;
 }
 
-export function taskIntroForCapabilities(caps?: StandingCaps): string {
-  return memoryWriteOn(caps) ? TASK_INTRO : TASK_INTRO_NO_MEMORY;
+export function promptIntroForCapabilities(caps?: StandingCaps): string {
+  return memoryWriteOn(caps) ? PROMPT_INTRO : PROMPT_INTRO_NO_MEMORY;
 }
 
 /** What precedes the State snapshot's JSON in a prompt. */
@@ -382,7 +382,7 @@ export function composeSystemPrompt(
   ].join("\n\n");
   const parts = [
     xmlSection("guidelines", guidelines),
-    xmlSection("task", `${taskIntroForCapabilities(caps)}\n\n${task.replace(/\s+$/, "")}`),
+    xmlSection("task", `${promptIntroForCapabilities(caps)}\n\n${task.replace(/\s+$/, "")}`),
     xmlSection("state", stateBody),
   ];
   if (memoryOn(caps)) {
@@ -442,7 +442,7 @@ export function hydratePrompts(
   agentDir: string,
   options: {
     systemPath: string;
-    includeTask: boolean;
+    includePrompt: boolean;
     notes?: PromptNotes | null;
     orgSlug?: string;
     guildName?: string;
@@ -456,12 +456,12 @@ export function hydratePrompts(
   }
   let system = readFileSync(options.systemPath, "utf8");
   let task: string | null = null;
-  if (options.includeTask) {
-    const taskPath = path.join(agentDir, "task.md");
-    if (!existsSync(taskPath)) {
+  if (options.includePrompt) {
+    const promptPath = path.join(agentDir, "task.md");
+    if (!existsSync(promptPath)) {
       throw new PromptError("task.md not found");
     }
-    task = readFileSync(taskPath, "utf8");
+    task = readFileSync(promptPath, "utf8");
   }
   const expander = options.notes?.expandWikilinks?.bind(options.notes);
   if (expander) {
@@ -481,7 +481,7 @@ export function hydratePrompts(
     }
   }
   system = attachIdentity(system, options.agentName ?? "", options.agentId ?? "", options.instanceId);
-  if (!options.includeTask) {
+  if (!options.includePrompt) {
     return [system, null];
   }
   return [system, task];

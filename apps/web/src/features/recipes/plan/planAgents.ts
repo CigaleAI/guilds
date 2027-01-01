@@ -45,7 +45,7 @@ export type PlanAgent = {
   repositories: string[];
   browserInstructions: string;
   task: string;
-  taskAuthor: AuthorDraft | null;
+  promptAuthor: AuthorDraft | null;
   browserAuthor: AuthorDraft | null;
   nativeTools: string[];
   scripts: readonly ScriptDraft[];
@@ -61,11 +61,11 @@ export type PlanScript = {
   source: string;
 };
 
-function taskBody(role: RoleDraft): string {
+function promptBody(role: RoleDraft): string {
   return role.task?.body || "";
 }
 
-function taskAuthor(role: RoleDraft): AuthorDraft | null {
+function promptAuthor(role: RoleDraft): AuthorDraft | null {
   return role.task?.author || null;
 }
 
@@ -134,8 +134,8 @@ export function planAgent(
     harness: roleHarness(role),
     repositories: roleRepositories(role),
     browserInstructions: browser.instructions || "",
-    task: taskBody(role),
-    taskAuthor: taskAuthor(role),
+    task: promptBody(role),
+    promptAuthor: promptAuthor(role),
     browserAuthor: browser.author || null,
     nativeTools: enabledKeys(role.native_tools),
     scripts: asArray(role.scripts),
@@ -283,7 +283,7 @@ export function agentCard(
     findings: attached,
     metrics: agentMetrics(agent, connectors, attached.routine),
     capabilities: agentCapabilities(agent, operator),
-    prompt: { text, badge: promptBadge(text), reviewer: reviewLabel(agent.taskAuthor) },
+    prompt: { text, badge: promptBadge(text), reviewer: reviewLabel(agent.promptAuthor) },
     routines: agent.routines.map(routineView),
     operator,
     scripts: agent.scripts.map((script) => ({

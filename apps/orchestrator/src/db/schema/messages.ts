@@ -1,7 +1,7 @@
 /** The message a run or a coach conversation keeps, and the metadata stored beside it. */
 import { Type, type Static } from "typebox";
 import type { JsonObject } from "../../lib/json.js";
-import type { Harness, RunTaskSource } from "./agents.js";
+import type { Harness, RunPromptSource } from "./agents.js";
 
 /** A tool call as the model makes it, in the Chat Completions shape. */
 export type ToolCall = {
@@ -147,7 +147,7 @@ export type RunMessageSource = "system" | "ui" | "schedule" | "group_chat" | "wa
 export type RunInputMetadata = {
   source: RunMessageSource;
   /** The run's task source, copied from the run's metadata. */
-  task_source?: RunTaskSource;
+  task_source?: RunPromptSource;
   attachments?: AttachmentRef[];
   schedule_id?: string;
   instruction_hash?: string;

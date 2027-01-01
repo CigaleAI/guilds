@@ -15,7 +15,7 @@ import { agentSchedules } from "../../src/schedules/service.js";
 import { connect } from "../../src/seed/connect.js";
 import { studioFindArtifacts, studioGetArtifact, studioListFileChanges } from "../../src/studio/file-tools.js";
 import { studioGetAgentContext } from "../../src/studio/prompt-tools.js";
-import { nextRunTaskHash } from "../../src/studio/preview.js";
+import { nextRunPromptHash } from "../../src/studio/preview.js";
 import { resolveStudioFocus } from "../../src/studio/focus.js";
 import { StudioService } from "../../src/studio/index.js";
 import type { GuildReferences } from "../../src/studio/references.js";
@@ -198,7 +198,7 @@ test(
       // The writer's latest run read the Task as the agent reads it; both operators' inspectors call it current.
       const writerRow = await getAgent(db, String(writer.id));
       assert.ok(writerRow);
-      const runTaskHash = await nextRunTaskHash(artifacts, writerRow);
+      const runPromptHash = await nextRunPromptHash(artifacts, writerRow);
       await insertRun(
         db,
         {
@@ -208,10 +208,10 @@ test(
           kind: "direct",
           configSnapshot: runSnapshot(writerRow.config),
           systemContent: "system prompt",
-          taskContent: "task prompt",
+          promptContent: "task prompt",
           opening: [],
           systemPromptHash: "s",
-          taskPromptHash: runTaskHash,
+          agentPromptHash: runPromptHash,
           memoryPromptHash: "m",
         },
         new Date(),
@@ -221,8 +221,8 @@ test(
           task: { effective_hash: string };
           effective_prompt: { sections: { task_hash: string }; latest_run: { id: string; task_match: boolean } | null };
         };
-        assert.equal(inspected.task.effective_hash, runTaskHash, "the effective hash is the agent's, not the masked text's");
-        assert.equal(inspected.effective_prompt.sections.task_hash, runTaskHash);
+        assert.equal(inspected.task.effective_hash, runPromptHash, "the effective hash is the agent's, not the masked text's");
+        assert.equal(inspected.effective_prompt.sections.task_hash, runPromptHash);
         assert.deepEqual(inspected.effective_prompt.latest_run && [inspected.effective_prompt.latest_run.id, inspected.effective_prompt.latest_run.task_match], [
           "r_writer_latest",
           true,

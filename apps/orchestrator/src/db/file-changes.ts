@@ -24,7 +24,7 @@ export type FileChangeOperation = FileChangeRow["operation"];
 export type NewFileChange = {
   orgId: string;
   artifactId?: string;
-  taskAgentId?: string;
+  promptAgentId?: string;
   displayPath: string;
   operation: FileChangeOperation;
   version: number;
@@ -47,7 +47,7 @@ export async function recordFileChange(
       id,
       args.orgId,
       args.artifactId ?? null,
-      args.taskAgentId ?? null,
+      args.promptAgentId ?? null,
       args.displayPath,
       args.operation,
       args.version,
@@ -125,11 +125,11 @@ function mapChange(orgId: string, row: FileChangeRow): FileChangeView {
  * whose Task's changes it holds. A display path names one of these; it never selects changes itself,
  * since a name an item held may be held by another item later.
  */
-export type ChangeTarget = { artifactIds: string[]; taskAgentId: string | null };
+export type ChangeTarget = { artifactIds: string[]; promptAgentId: string | null };
 
 /** The changes of a target, newest first. */
 export async function listFileChanges(db: Queryable, orgId: string, target: ChangeTarget): Promise<FileChangeView[]> {
-  if (!target.artifactIds.length && target.taskAgentId === null) {
+  if (!target.artifactIds.length && target.promptAgentId === null) {
     return [];
   }
   const result = await db.query<FileChangeRow>(
@@ -139,7 +139,7 @@ export async function listFileChanges(db: Queryable, orgId: string, target: Chan
        ${CHANGE_SELECT} WHERE fc.org_id = $1 AND fc.task_agent_id = $3
      ) changes
      ORDER BY created_at DESC, id DESC`,
-    [orgId, target.artifactIds, target.taskAgentId],
+    [orgId, target.artifactIds, target.promptAgentId],
   );
   return result.rows.map((row) => mapChange(orgId, row));
 }
@@ -153,17 +153,17 @@ export async function listLatestFileChanges(
 ): Promise<Record<string, FileChangeView>> {
   const paths: string[] = [];
   const artifactIds: Array<string | null> = [];
-  const taskAgentIds: Array<string | null> = [];
+  const promptAgentIds: Array<string | null> = [];
   for (const [path, target] of targets) {
     for (const id of target.artifactIds) {
       paths.push(path);
       artifactIds.push(id);
-      taskAgentIds.push(null);
+      promptAgentIds.push(null);
     }
-    if (target.taskAgentId !== null) {
+    if (target.promptAgentId !== null) {
       paths.push(path);
       artifactIds.push(null);
-      taskAgentIds.push(target.taskAgentId);
+      promptAgentIds.push(target.promptAgentId);
     }
   }
   if (!paths.length) {
@@ -180,7 +180,7 @@ export async function listLatestFileChanges(
            ORDER BY fc.created_at DESC, fc.id DESC LIMIT 1)
        ) latest
       ORDER BY p.path, latest.created_at DESC, latest.id DESC`,
-    [orgId, paths, artifactIds, taskAgentIds],
+    [orgId, paths, artifactIds, promptAgentIds],
   );
   const latest: Record<string, FileChangeView> = {};
   for (const row of result.rows) {

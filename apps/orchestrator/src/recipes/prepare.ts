@@ -28,7 +28,7 @@ export function withTrailingNewline(text: string): string {
 }
 
 /** The role's task: its own, else its focus with the guild's objective and about. */
-export function roleTaskText(role: RecipeRole, recipe: RecipeDocument): string {
+export function rolePromptText(role: RecipeRole, recipe: RecipeDocument): string {
   const body = role.task.body.trim();
   if (body) return body;
   return [role.focus.trim(), recipe.guild.objective.trim(), recipe.guild.about.trim()].filter(Boolean).join("\n\n");
@@ -52,7 +52,7 @@ export function schedulesForRole(role: RecipeRole, recipe: RecipeDocument): Reci
       key: item.key,
       cron: item.cadence,
       description: item.key,
-      instruction: clippedInstruction(roleTaskText(role, recipe)),
+      instruction: clippedInstruction(rolePromptText(role, recipe)),
       author: builderAuthor(),
     }));
 }
@@ -168,7 +168,7 @@ export function prepareRecipeForApply(document: RecipeDocument, choices: RoleCho
       harness: choices.harnesses?.get(role.role),
     });
     if (!role.task.body.trim()) {
-      role.task.body = roleTaskText(role, recipe);
+      role.task.body = rolePromptText(role, recipe);
     }
     if (!role.schedules.length) {
       role.schedules = schedulesForRole(role, recipe);

@@ -133,7 +133,7 @@ function RecipeDetail({ recipeId, row }: RecipeDetailProps) {
             findings={findings}
             catalog={capabilities.data?.catalog}
             hideName
-            onEditTask={(role, text) =>
+            onEditPrompt={(role, text) =>
               review
                 .mutateAsync({ path: `roles.${role}.task`, action: "edit", value: text })
                 .catch((error: Error) => {

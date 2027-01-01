@@ -1,4 +1,4 @@
-import type { FileContent, TaskInput } from "../../../api/types/notes";
+import type { FileContent, PromptInput } from "../../../api/types/notes";
 import { draftAfterSave } from "../../../app/drafts";
 
 /** The live memory as read from the server: its text and the version that text is. */
@@ -48,7 +48,7 @@ export function editMemoryDraft(draft: MemoryDraft, text: string, live: MemoryFi
 }
 
 /** What saving the draft sends: its text, expecting the version it is based on. */
-export function memoryDraftSaveInput(draft: MemoryDraft, live: MemoryFile): TaskInput {
+export function memoryDraftSaveInput(draft: MemoryDraft, live: MemoryFile): PromptInput {
   const { version } = memoryDraftBase(draft, live);
   return {
     content: memoryDraftText(draft, live),

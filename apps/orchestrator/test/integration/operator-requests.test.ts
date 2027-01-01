@@ -55,7 +55,7 @@ const OWNER: Headers = { "X-Guilds-User": "user_operator", "X-Guilds-Org": "org_
 const TEAMMATE: Headers = { "X-Guilds-User": "user_teammate_req", "X-Guilds-Org": "org_home" };
 const BYSTANDER: Headers = { "X-Guilds-User": "user_bystander_req", "X-Guilds-Org": "org_home" };
 const JSON_BODY = { "content-type": "application/json" };
-const HASHES = { systemPromptHash: "s", taskPromptHash: "t", memoryPromptHash: "m" };
+const HASHES = { systemPromptHash: "s", agentPromptHash: "t", memoryPromptHash: "m" };
 
 const dbName = uniqueDbName("agent_platform_requests");
 let app: FastifyInstance;
@@ -128,7 +128,7 @@ async function room(): Promise<Room> {
       instanceId: primaryInstanceId(agentId),
       configSnapshot: runSnapshot(),
       systemContent: "sys",
-      taskContent: "task",
+      promptContent: "task",
       userContent: null,
       ...HASHES,
     },

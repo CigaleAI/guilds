@@ -46,7 +46,7 @@ const CONFIG = agentConfig({
   browser: false,
 });
 
-const HASHES = { systemPromptHash: "s", taskPromptHash: "t", memoryPromptHash: "m" };
+const HASHES = { systemPromptHash: "s", agentPromptHash: "t", memoryPromptHash: "m" };
 const SNAPSHOT = runSnapshot(CONFIG);
 
 const dbName = uniqueDbName("agent_platform_studio_activity");
@@ -106,7 +106,7 @@ test("studio activity lists each wake with what started it and what it produced"
       instanceId: primaryInstanceId("a_scout"),
       configSnapshot: SNAPSHOT,
       systemContent: "system prompt",
-      taskContent: "task prompt",
+      promptContent: "task prompt",
       projected: [
         [
           { role: "user", content: "Group Chat info: {}" },
@@ -177,7 +177,7 @@ test("studio activity lists each wake with what started it and what it produced"
       instanceId: primaryInstanceId("a_desk"),
       configSnapshot: SNAPSHOT,
       systemContent: "system prompt",
-      taskContent: "task prompt",
+      promptContent: "task prompt",
       projected: [
         [
           { role: "user", content: "Group Chat info: {}" },
@@ -221,7 +221,7 @@ test("studio activity lists each wake with what started it and what it produced"
       instanceId: primaryInstanceId("a_desk"),
       configSnapshot: SNAPSHOT,
       systemContent: "system prompt",
-      taskContent: "task prompt",
+      promptContent: "task prompt",
       projected: [
         [
           { role: "user", content: "Schedule wake-up: {}" },
@@ -242,7 +242,7 @@ test("studio activity lists each wake with what started it and what it produced"
       instanceId: primaryInstanceId("a_scout"),
       configSnapshot: SNAPSHOT,
       systemContent: "system prompt",
-      taskContent: "task prompt",
+      promptContent: "task prompt",
       userContent: "how are the leads?",
       ...HASHES,
       startedByUserId: "user_operator",

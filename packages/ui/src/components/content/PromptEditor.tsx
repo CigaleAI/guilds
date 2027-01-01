@@ -17,12 +17,12 @@ import type { EmbedKind } from "./embeds";
 import { Markdown } from "./Markdown";
 import { Segmented } from "../controls/Segmented";
 
-export type TaskEditorMode = "edit" | "preview";
+export type PromptEditorMode = "edit" | "preview";
 
 /** What the Insert bar offers: a note or a table to link, or a table's column to name. */
 export type InsertKind = Exclude<EmbedKind, "file"> | "column";
 
-export type TaskEditorProps = Omit<ComponentProps<"div">, "onChange"> & {
+export type PromptEditorProps = Omit<ComponentProps<"div">, "onChange"> & {
   value: string;
   onChange: (value: string) => void;
   /** The live Task. The editor is dirty while `value` differs from it. */
@@ -49,7 +49,7 @@ export type TaskEditorProps = Omit<ComponentProps<"div">, "onChange"> & {
   isBrokenEmbed?: (path: string) => boolean;
   placeholder?: string;
   /** The view the editor opens in. Double-clicking the preview switches to Edit. */
-  defaultMode?: TaskEditorMode;
+  defaultMode?: PromptEditorMode;
   /**
    * Identity of the text being shown. When it changes the editor returns to `defaultMode`, so a
    * newly opened note opens in Preview even if the last one was in Edit.
@@ -89,7 +89,7 @@ const insertChoices: { kind: InsertKind; label: string; icon: typeof FileText }[
  * an operator writes, or a note. Notes and tables are embedded with `![[path]]` and expanded when
  * a run reads the text; a note referenced with `[[path]]` is read by the agent when it needs it.
  */
-export function TaskEditor({
+export function PromptEditor({
   value,
   onChange,
   savedValue,
@@ -109,8 +109,8 @@ export function TaskEditor({
   className,
   onKeyDown,
   ...props
-}: TaskEditorProps) {
-  const [mode, setMode] = useState<TaskEditorMode>(defaultMode);
+}: PromptEditorProps) {
+  const [mode, setMode] = useState<PromptEditorMode>(defaultMode);
   const [modeKey, setModeKey] = useState(sourceKey);
   if (sourceKey !== undefined && sourceKey !== modeKey) {
     setModeKey(sourceKey);

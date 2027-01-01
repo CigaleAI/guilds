@@ -402,7 +402,7 @@ test("deleting an agent or a guild removes the rows naming it; a private guild t
     for (const id of removed) {
       assert.equal(await homeOf(id), undefined, "the note's row is gone");
       assert.deepEqual(await subjects(id), [], "no row of its list is left");
-      assert.deepEqual(await listFileChanges(db, "org_home", { artifactIds: [id], taskAgentId: null }), [], "no history is read by the note's id");
+      assert.deepEqual(await listFileChanges(db, "org_home", { artifactIds: [id], promptAgentId: null }), [], "no history is read by the note's id");
       assert.deepEqual(await listConfigChanges(db, "org_home", { kind: "note", id }), [], "no access change is read by the note's id");
     }
     const window = { since: opened, until: new Date() };

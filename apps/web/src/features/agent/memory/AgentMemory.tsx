@@ -7,7 +7,7 @@ import type { MemoryVersion } from "../../../api/types/notes";
 import { relativeTime } from "../../../app/format";
 import {
   Button,
-  TaskEditor,
+  PromptEditor,
   Banner,
   EmptyState,
   SkeletonRows,
@@ -244,7 +244,7 @@ function LiveMemory({ agentId, guildId, displayPath, entry, draft, onDraft }: Li
       ) : file.isError ? (
         <Banner tone="error" title="Couldn't read the memory" meta={file.error.message} />
       ) : (
-        <TaskEditor
+        <PromptEditor
           className="min-h-80 flex-1"
           label="Memory"
           emptyText="The memory is empty."

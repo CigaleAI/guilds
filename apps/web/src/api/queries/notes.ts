@@ -11,9 +11,9 @@ import type {
   FileContent,
   NoteItem,
   FileChange,
-  TaskFile,
+  PromptFile,
   MemoryTimeline,
-  TaskInput,
+  PromptInput,
   NoteInput,
 } from "../types/notes";
 
@@ -24,7 +24,7 @@ import type {
 export const noteKeys = {
   /** Everything read from notes, memory, Tasks and tables; a file change in any guild refreshes it. */
   artifacts: ["artifacts"] as const,
-  agentTask: (agentId: string) => ["artifacts", "task", agentId] as const,
+  agentPrompt: (agentId: string) => ["artifacts", "task", agentId] as const,
   agentMemory: (agentId: string) => ["artifacts", "memory", agentId] as const,
   embeddableNotes: ["artifacts", "embeddable-notes"] as const,
   agentEmbeddableNotes: (agentId: string) =>
@@ -69,42 +69,42 @@ function agentFilePath(agentId: string, name: "task.md" | "memory.md"): string {
   return `/api/agents/${encodeURIComponent(agentId)}/notes/${name}`;
 }
 
-const taskPath = (agentId: string) => agentFilePath(agentId, "task.md");
+const promptPath = (agentId: string) => agentFilePath(agentId, "task.md");
 
-export function useAgentTask(agentId: string) {
+export function useAgentPrompt(agentId: string) {
   return useQuery({
-    queryKey: noteKeys.agentTask(agentId),
-    queryFn: () => api<TaskFile>(taskPath(agentId)),
+    queryKey: noteKeys.agentPrompt(agentId),
+    queryFn: () => api<PromptFile>(promptPath(agentId)),
   });
 }
 
 /** How many agents' Tasks a guild's Prompt tab reads at once. */
-const taskReadsAtOnce = 4;
-let taskReadsRunning = 0;
-const taskReadsWaiting: (() => void)[] = [];
+const promptReadsAtOnce = 4;
+let promptReadsRunning = 0;
+const promptReadsWaiting: (() => void)[] = [];
 
-/** Reads an agent's Task once fewer than `taskReadsAtOnce` such reads run, in call order. */
-async function readTaskInTurn(agentId: string): Promise<TaskFile> {
-  if (taskReadsRunning < taskReadsAtOnce) taskReadsRunning += 1;
-  else await new Promise<void>((start) => taskReadsWaiting.push(start));
+/** Reads an agent's Task once fewer than `promptReadsAtOnce` such reads run, in call order. */
+async function readPromptInTurn(agentId: string): Promise<PromptFile> {
+  if (promptReadsRunning < promptReadsAtOnce) promptReadsRunning += 1;
+  else await new Promise<void>((start) => promptReadsWaiting.push(start));
   try {
-    return await api<TaskFile>(taskPath(agentId));
+    return await api<PromptFile>(promptPath(agentId));
   } finally {
-    const next = taskReadsWaiting.shift();
+    const next = promptReadsWaiting.shift();
     if (next) next();
-    else taskReadsRunning -= 1;
+    else promptReadsRunning -= 1;
   }
 }
 
 /**
  * Several agents' Tasks, in the given order, sharing each agent's Task cache. Every read, first
- * load or refresh, waits its turn so at most `taskReadsAtOnce` run at once.
+ * load or refresh, waits its turn so at most `promptReadsAtOnce` run at once.
  */
-export function useAgentTasks(agentIds: readonly string[]) {
+export function useAgentPrompts(agentIds: readonly string[]) {
   return useQueries({
     queries: agentIds.map((agentId) => ({
-      queryKey: noteKeys.agentTask(agentId),
-      queryFn: () => readTaskInTurn(agentId),
+      queryKey: noteKeys.agentPrompt(agentId),
+      queryFn: () => readPromptInTurn(agentId),
     })),
   });
 }
@@ -113,12 +113,12 @@ export function useAgentTasks(agentIds: readonly string[]) {
  * Saves the Task. With `expected_version`, the server refuses (409) a save over a version someone
  * else wrote since; saving the same text keeps the version.
  */
-export function useSaveTask(agentId: string, guildId: string) {
+export function useSavePrompt(agentId: string, guildId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: TaskInput) => api<TaskFile>(taskPath(agentId), { method: "PUT", body }),
+    mutationFn: (body: PromptInput) => api<PromptFile>(promptPath(agentId), { method: "PUT", body }),
     onSuccess: (task) => {
-      client.setQueryData(noteKeys.agentTask(agentId), task);
+      client.setQueryData(noteKeys.agentPrompt(agentId), task);
       void client.invalidateQueries({ queryKey: noteKeys.embedStatus(guildId) });
       if (task.display_path)
         void client.invalidateQueries({ queryKey: noteKeys.latestChange(task.display_path) });
@@ -150,7 +150,7 @@ export function useLiveMemory(agentId: string) {
 export function useSaveMemory(agentId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: TaskInput) =>
+    mutationFn: (body: PromptInput) =>
       api<FileContent>(agentFilePath(agentId, "memory.md"), { method: "PUT", body }),
     onSuccess: (file) => {
       client.setQueryData(noteKeys.liveMemory(agentId), file);

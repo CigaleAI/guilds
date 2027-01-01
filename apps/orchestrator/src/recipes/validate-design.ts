@@ -1,5 +1,5 @@
 import type { CollectionColumn, RecipeDocument, RecipeFinding } from "../db/schema/index.js";
-import { collectTaskEmbeds } from "../artifacts/embeds.js";
+import { collectPromptEmbeds } from "../artifacts/embeds.js";
 import { collectRecipeNotePaths, recipeNotePath } from "./rewrite.js";
 import { browserRoles, finding, type RecipeRule, type ValidationContext } from "./findings.js";
 
@@ -237,7 +237,7 @@ function noteReaders(recipe: RecipeDocument, note: RecipeNote): string[] {
   const refs = new Set([path, note.id, `recipe:${note.id}`]);
   return recipe.roles
     .filter((role) => {
-      if (collectTaskEmbeds(role.task.body).some((href) => refs.has(href))) return true;
+      if (collectPromptEmbeds(role.task.body).some((href) => refs.has(href))) return true;
       return [role.task.body, ...role.schedules.map((schedule) => schedule.instruction)].some((text) =>
         collectRecipeNotePaths(text).includes(path),
       );

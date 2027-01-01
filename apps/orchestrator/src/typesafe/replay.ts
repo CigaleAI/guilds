@@ -3,7 +3,7 @@ import type { GroupMessageRow } from "../db/group-chat.js";
 import type { RecipientRouting } from "../db/schema/index.js";
 import { addressedAgentIds, leavesRecipientsToRouting, type RecipientMessage } from "../groupchat/recipients.js";
 import { serializeRecipientDecision } from "../groupchat/router.js";
-import { AGENT_TASK_PREVIEW_CHARS, createGroupRouter, type GroupRouterOptions } from "./group.js";
+import { AGENT_PROMPT_PREVIEW_CHARS, createGroupRouter, type GroupRouterOptions } from "./group.js";
 
 export class ReplayMessageNotFoundError extends Error {
   constructor(seq: number) {
@@ -97,7 +97,7 @@ export async function replayRecipients(
     offered: pending.map((member) => ({
       name: member.name,
       focus: member.focus.trim(),
-      task_chars: Math.min(member.task.trim().length, AGENT_TASK_PREVIEW_CHARS),
+      task_chars: Math.min(member.task.trim().length, AGENT_PROMPT_PREVIEW_CHARS),
     })),
     rule_names: [...ruleNames].sort(),
     decision: serializeRecipientDecision(decision),

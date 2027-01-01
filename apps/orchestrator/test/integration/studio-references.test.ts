@@ -194,7 +194,7 @@ test(
       assert.ok(node(leads)?.collection_id);
 
       // What the map calls inlined is what the effective prompt inlines, as each agent reads.
-      const taskContent = async (id: string) => {
+      const promptContent = async (id: string) => {
         const inspector = await call(
           "GET",
           `/api/studio/sessions/${String(session.id)}/agents/${id}`,
@@ -202,14 +202,14 @@ test(
         );
         return String((inspector.effective_prompt as { task_content: string }).task_content);
       };
-      const inlined = await taskContent(writer);
+      const inlined = await promptContent(writer);
       assert.match(inlined, /Rules\./);
       assert.match(inlined, /Style\./);
       assert.ok(inlined.includes(`![[${glossary}]]`));
       assert.doesNotMatch(inlined, /Terms\./);
       assert.ok(inlined.includes(unreachableMarker(vaultPath)));
       assert.doesNotMatch(inlined, /kept in the vault/);
-      const editorInlined = await taskContent(editor);
+      const editorInlined = await promptContent(editor);
       assert.match(editorInlined, /Rules\./);
       assert.ok(editorInlined.includes(unreachableMarker(style)));
       assert.doesNotMatch(editorInlined, /Style\./);

@@ -1,8 +1,8 @@
 import { ArtifactError } from "../artifacts/errors.js";
 import { artifactAt, parseActorPath, type ArtifactView } from "../artifacts/notes.js";
-import { parseDisplayPath, TASK_KEY, type ParsedDisplayPath } from "../artifacts/paths.js";
+import { parseDisplayPath, PROMPT_KEY, type ParsedDisplayPath } from "../artifacts/paths.js";
 import type { EvidenceAttributes } from "../conversation/trust.js";
-import { getAgentTask, type AgentRow } from "../db/agents.js";
+import { getAgentPrompt, type AgentRow } from "../db/agents.js";
 import type { ArtifactRow } from "../db/artifacts.js";
 import { listFileChanges, type FileChangeView } from "../db/file-changes.js";
 import type { StudioFocus } from "../db/schema/index.js";
@@ -70,12 +70,12 @@ async function requireFileAgent(
 }
 
 /** An agent's Task as a file pin quotes it. */
-async function loadTaskFile(
+async function loadPromptFile(
   deps: StudioReachDeps,
   operator: StudioOperator,
   owner: AgentRow,
 ): Promise<FocusFile> {
-  const task = await getAgentTask(deps.db, operator.orgId, owner.id);
+  const task = await getAgentPrompt(deps.db, operator.orgId, owner.id);
   return {
     owner,
     kind: "task",
@@ -111,8 +111,8 @@ async function loadFileForFocus(
       throw new StudioUnprocessableError("focus on a collection is not supported; pick a record");
     }
     const owner = await requireFileAgent(deps, operator, parsed);
-    if (owner && parsed.kind === "artifact" && parsed.path === "" && parsed.key === TASK_KEY) {
-      return await loadTaskFile(deps, operator, owner);
+    if (owner && parsed.kind === "artifact" && parsed.path === "" && parsed.key === PROMPT_KEY) {
+      return await loadPromptFile(deps, operator, owner);
     }
     return focusFileOfView(await artifactAt(deps.artifacts, actor, displayPath), owner);
   } catch (error) {
