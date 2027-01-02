@@ -185,7 +185,11 @@ the run's own visibility check. Messages and requests, which carry
 the objective's id and title, are served by the guild's routes and the
 Inbox under the same check. `guild.objectives.changed` is published on
 the guild's stream alone. Integration tests call every objective route
-as a member who does not see the guild.
+as a member who does not see the guild. The app reads an objective
+from those routes alone: the Objectives panel and tab, the objective's
+page, the request card, and the chips on a message, a request, and a
+run each show what the server served the viewer, and the app keeps no
+copy across guilds.
 
 **Residual risk:** everyone who sees a guild the organisation
 sees reads all of its objectives; there is no narrower list on one
@@ -208,6 +212,9 @@ leads to another.
 other scheme is refused when it is written, by a tool and by the API
 alike. A URL is at most 300 bytes and a label 80, each one line. Adding
 or removing a link appends an activity entry that names who did it.
+The objective's page shows each link's host beside its label, opens it
+in a new tab without an opener or a referrer, and shows the whole URL
+on hover.
 
 **Residual risk:** an `https` URL can still lead to a hostile
 page. The server stores the URL as written and checks no host.
@@ -287,7 +294,11 @@ it last, each as an agent or a user, and the API sends both
 (`created_by`, `updated_by`). Every brief write appends an activity
 entry with the text before and after, the writer, the run, and the
 tool call. An entry may cite the group-chat message it records, and
-the API says whether that message is still in the chat.
+the API says whether that message is still in the chat. The
+objective's page marks every entry **Agent** or **Operator** with its
+writer's name, names who changed it last when it was changed, links
+the cited message only while the chat holds it, and shows a brief
+change's text before and after in the activity.
 
 **Residual risk:** an entry an agent wrote reads like one a person
 wrote to someone who does not look at its writer. Clearing the chat
