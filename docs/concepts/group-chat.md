@@ -43,6 +43,13 @@ An unknown name stays ordinary text. Tags are read once, when the
 message is posted. Later renames or new members do not change what an
 old message meant.
 
+A message can mention one [objective](objectives.md#messages) of the
+guild, which links the message to it. An agent links its post with
+`group_post`'s `objective_id`. A reply that names no objective takes
+the objective of the message it replies to. A mention addresses
+nobody: the message reaches the agents its tags and the chat's routing
+give it to.
+
 ### Requests
 
 An agent whose work needs an operator's answer asks one operator of
@@ -73,6 +80,12 @@ assigns it, and it is in the Inbox of the guild's admins.
 
 Deleting the agent that asked withdraws its open requests. Settled
 requests keep the names of the agent and the operator.
+
+A request keeps the objective its question is linked to, so the link
+outlives a clear of the chat, and its answer takes that objective. An
+answer, a withdrawal, and the deletion of the asking agent each return
+every objective that waits on the request to the state it had before
+it was blocked ([Objectives](objectives.md#state)).
 
 ### Who wakes up
 
@@ -393,6 +406,8 @@ still awaiting an answer are kept.
 | Who withdraws or assigns a request | guild admins |
 | Request whose recipient left the roster | needs assignment; nobody answers it until an admin assigns it |
 | Request's answer | wakes the agent that asked, and no other |
+| Objective a message mentions | at most one, of the message's guild; a reply takes its parent's |
+| A settled request | ends the wait of each objective that waits on it |
 | Untagged reply to an agent | wakes that agent |
 | Untagged agent post | wakes nobody |
 | Runs per agent | one run covers every unseen message |
@@ -442,6 +457,8 @@ A public message is an immutable row:
 - the Markdown text;
 - optional `request_id`, on the question of a request, and
   `answer_to_request_id`, on its answer;
+- optional `objective_id`, the objective of the guild the message is
+  linked to, indexed by `(objective_id, seq)`;
 - snapshots of the recognised tag names, agent ids, and user ids.
 
 Tags are parsed at post time with
@@ -640,6 +657,13 @@ An agent post checks the agent message limit, increments the sequence
 and the count, inserts the row, and advances the posting agent's
 cursor to the new sequence.
 
+A post that names an objective checks, in the same transaction, that
+it is an objective of the guild; one that is not is refused and
+nothing is posted. An operator's reply that names none stores the
+objective of the message it replies to, and one that names `null`
+stores none. An agent's linked post also links its run to the
+objective ([Objectives](objectives.md#runs)).
+
 The HTTP path and `group_post` wait for this commit, not for the runs
 that follow.
 
@@ -725,9 +749,12 @@ the asking `agent_id` and `agent_name`, `recipient_user_id` and
 (`question_message_id`, `question_seq`), `source_run_id` and
 `tool_call_id`, `state` (`open`, `answered`, or `withdrawn`), `answer`
 and `answer_seq`, `closed_by_user_id` and `closed_by_name`,
-`created_at`, `updated_at`, and `closed_at`. It refers to no message
-row, so it outlives a clear, and it keeps the names when the agent or
-a user is deleted. Deleting the guild deletes its requests.
+`objective_id`, `created_at`, `updated_at`, and `closed_at`. It refers
+to no message row, so it outlives a clear, and it keeps the names when
+the agent or a user is deleted. Deleting the guild deletes its
+requests. `objective_id` is the objective of the question, set when
+the question is posted; the answer's message takes it from the
+request.
 
 `group_post` with `request_answer_from` posts the question and stores
 the request in one transaction, under the guild row lock, with the
@@ -752,17 +779,26 @@ question as a Markdown quote, and the request's `answer` keeps the
 operator's words alone. Withdrawing and assigning lock the same rows,
 so one of several concurrent actions wins.
 
+An answer, a withdrawal, and the deletion of the asking agent each
+end the waits on the request in the transaction that settles it, under
+the request's row lock: every objective that waits on it returns to
+the state it had before it was blocked and gets a `wait_ended`
+activity entry. Blocking an objective on a request locks the request,
+then the objective, so a block and a settlement never cross
+([Objectives](objectives.md#storage)).
+
 Whether a request needs assignment is not stored: it does while it is
 open and its recipient is not on the guild's roster.
 
 The asking agent's State lists its open requests as `group.requests`
 ([System prompt](system-prompt.md#state-keys)). In the Group Chat info
 message and in State's history, a question carries `requestId` and an
-answer `answerToRequestId`.
+answer `answerToRequestId`. A message linked to an objective carries
+`objectiveId`.
 
 ### `group_post`
 
-`group_post(content, request_answer_from?)` is a native binding, on by default from the
+`group_post(content, request_answer_from?, objective_id?)` is a native binding, on by default from the
 platform seed. An organisation, guild, or agent overlay can turn it
 off so the agent cannot post ([Access](access.md)). Trusted context
 supplies the source run, agent, and guild; the model cannot choose
@@ -772,6 +808,11 @@ only the source run.
 With `request_answer_from` the post asks that operator a
 [request](#request-storage) and the acknowledgement ends with
 `request_id=<id>`.
+
+With `objective_id` the post is linked to that objective of the guild,
+and so is the request it asks. An id that is not an objective of the
+guild is refused, and nothing is posted:
+`ERROR: objective_id: objective <id> not found in this guild. Nothing was posted.`
 
 Group and schedule runs do not offer `secret_request`. An agent that
 lacks a secret says so with `group_post`, and an operator adds it from
@@ -839,7 +880,7 @@ no row.
 | `PUT /api/guilds/:id/group-chat/read` | advances the caller's cursor to `seen_through_seq`, a number | 200 | 422 not a non-negative integer; 404 |
 | `GET /api/guilds/:id/group-chat/messages` | every public message | 200 | 404 |
 | `DELETE /api/guilds/:id/group-chat/messages` | clears the chat; returns the chat state | 200 | 403 not a guild admin; 409 guild being deleted; 404 |
-| `POST /api/guilds/:id/group-chat/messages` | posts `content`, a string, as the caller, optionally replying to `reply_to_seq`; `interrupt: true` then cancels the group runs it targets | 202 | 422 missing or empty content, `interrupt` not a boolean, or `reply_to_seq` not a positive integer or not in the guild; 409 guild being deleted; 404 |
+| `POST /api/guilds/:id/group-chat/messages` | posts `content`, a string, as the caller, optionally replying to `reply_to_seq`; `interrupt: true` then cancels the group runs it targets; `objective_id`, a string or `null`, is the objective its text mentions | 202 | 422 missing or empty content, `interrupt` not a boolean, `reply_to_seq` not a positive integer or not in the guild, or `objective_id` not an objective of the guild; 409 guild being deleted; 404 |
 | `GET /api/guilds/:id/group-chat/stream` | the guild's SSE stream | 200 | |
 | `GET /api/guilds/:id/requests` | the guild's open requests, and the settled ones whose question is in the chat, oldest first | 200 | 404 |
 | `POST /api/guilds/:id/requests/:request_id/answer` | answers the request with `content`, a string, as the caller; returns the request | 200 | 403 not its recipient, or it needs assignment; 409 already answered or withdrawn; 422 empty content; 404 |
@@ -850,6 +891,13 @@ A body that is not a JSON object, a missing field, or a field of
 another JSON type is 422 naming the field, before the caller is
 identified.
 
+A message carries `id`, `seq`, `author_type`, `author_name`,
+`author_agent_id`, `author_user_id`, `source_run_id`, `content`,
+`reply_to_seq`, `request_id`, `answer_to_request_id`, `objective_id`,
+`tagged`, `tagged_agent_ids`, `tagged_user_ids`, and `created_at`. On
+a reply, leaving `objective_id` out of the post takes the objective of
+the message it replies to, and `null` links none.
+
 The chat state carries `guild_id`, `chat_seq`, `agent_message_count`,
 `agent_message_limit`, `limit_reached`, `dispatching`,
 `pending_agent_count`, `active_agents` (`[{id, name, run_id}]`, the
@@ -859,7 +907,10 @@ agents in a group run and the run each responds in), `errors`, and
 A request carries `id`, `guild_id`, `state`, `agent_id`, `agent_name`,
 `recipient_user_id`, `recipient_name`, `needs_assignment`, `question`,
 `question_seq`, `question_in_chat`, `answer`, `answer_seq`,
-`closed_by_user_id`, `closed_by_name`, `created_at`, and `closed_at`.
+`closed_by_user_id`, `closed_by_name`, `objective_id`,
+`objective_title`, `created_at`, and `closed_at`. `objective_id` is
+the objective of its question and `objective_title` that objective's
+title, both `null` when the question is linked to none.
 The same answer sent again by its author returns the request as the
 first send left it.
 

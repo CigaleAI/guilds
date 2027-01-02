@@ -25,6 +25,17 @@ export class GroupReplyTargetMissing extends Error {
   }
 }
 
+/** A message names an objective its guild does not have. */
+export class GroupObjectiveMissing extends Error {
+  objectiveId: string;
+
+  constructor(objectiveId: string) {
+    super(`objective ${objectiveId} not found in this guild`);
+    this.name = "GroupObjectiveMissing";
+    this.objectiveId = objectiveId;
+  }
+}
+
 export class LastGuildAdmin extends Error {
   constructor(message = "a guild needs at least one admin") {
     super(message);

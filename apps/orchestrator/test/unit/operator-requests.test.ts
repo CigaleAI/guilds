@@ -51,6 +51,8 @@ test("group_post with request_answer_from asks the operator once, under its tool
   assert.deepEqual(asked, [
     { runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "scout", content: "Which region?", recipient: "ada", toolCallId: "call_7" },
   ]);
+  assert.equal(await post({ content: "Which tier?", request_answer_from: "ada", objective_id: "obj_1" }, asked), "posted id=2 seq=2 request_id=req_1");
+  assert.equal(asked.pop()?.objectiveId, "obj_1", "a question keeps the objective it is asked for");
   assert.equal(await post({ content: "status" }, asked), "posted id=1 seq=1", "an ordinary post asks nothing");
   assert.equal(await post({ content: "status", request_answer_from: null }, asked), "posted id=1 seq=1");
   assert.equal(asked.length, 1);

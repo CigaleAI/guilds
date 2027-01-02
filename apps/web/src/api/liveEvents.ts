@@ -105,7 +105,7 @@ export function isGroupMessage(data: unknown): data is GroupMessage {
     hasFields(data, ["author_agent_id", "source_run_id"], isStringOrNull) &&
     isNumberOrNull(data.reply_to_seq) &&
     hasFields(data, ["tagged", "tagged_agent_ids", "tagged_user_ids"], isStringList) &&
-    hasFields(data, ["request_id", "answer_to_request_id"], isStringOrNull)
+    hasFields(data, ["request_id", "answer_to_request_id", "objective_id"], isStringOrNull)
   );
 }
 
@@ -121,6 +121,7 @@ export function isOperatorRequest(data: unknown): data is OperatorRequest {
     hasFields(data, ["created_at"], isString) &&
     hasFields(data, ["agent_id", "recipient_user_id", "answer", "closed_at"], isStringOrNull) &&
     hasFields(data, ["closed_by_user_id", "closed_by_name"], isStringOrNull) &&
+    hasFields(data, ["objective_id", "objective_title"], isStringOrNull) &&
     hasFields(data, ["needs_assignment", "question_in_chat"], isBoolean) &&
     isNumber(data.question_seq) &&
     isNumberOrNull(data.answer_seq)

@@ -416,6 +416,8 @@ export class GenerationLoop implements GroupRunner {
         for (const request of asked) {
           await this.requests.published({ guild_id: agent.guild_id, id: request.id });
         }
+        // The guild's objectives lost the agent, and those that waited on its requests wait no more.
+        await this.groupChat.publish(agent.guild_id, "guild.objectives.changed", {});
       } finally {
         this.generations.releaseAgent(agentId);
       }

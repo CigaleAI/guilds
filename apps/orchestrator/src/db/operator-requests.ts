@@ -2,19 +2,21 @@ import type { InferSelectModel } from "drizzle-orm";
 import { tableColumns } from "./columns.js";
 import { RowMissing } from "./errors.js";
 import { insertUserGroupMessage, type GroupMessageRow } from "./group-chat.js";
+import { endRequestWaits, type ObjectiveKey } from "./objectives.js";
 import { type Queryable, stamp, withTransaction } from "./pg.js";
-import { agents, guilds, operatorRequests } from "./schema/index.js";
+import { agents, guilds, objectives, operatorRequests } from "./schema/index.js";
 
 type Agent = InferSelectModel<typeof agents>;
 
 /**
  * An operator request with what its guild says of it now: whether its recipient has left the
- * roster while it is open, so an admin must assign it, and whether its question's message is
- * still in the chat.
+ * roster while it is open, so an admin must assign it, whether its question's message is still in
+ * the chat, and the title of the objective its question is linked to, null when it is linked to none.
  */
 export type OperatorRequestRow = InferSelectModel<typeof operatorRequests> & {
   needs_assignment: boolean;
   question_in_chat: boolean;
+  objective_title: InferSelectModel<typeof objectives>["title"] | null;
 };
 
 /** A request as an inbox lists it: with its guild's name and its agent's look, null once the agent is gone. */
@@ -39,7 +41,8 @@ const REQUEST_COLUMNS = `
   (q.state = 'open' AND NOT ${ON_ROSTER}) AS needs_assignment,
   EXISTS (
     SELECT 1 FROM group_messages qm WHERE qm.guild_id = q.guild_id AND qm.seq = q.question_seq
-  ) AS question_in_chat`;
+  ) AS question_in_chat,
+  (SELECT qo.title FROM objectives qo WHERE qo.id = q.objective_id) AS objective_title`;
 
 /** A request, by its guild and its id. */
 export type RequestKey = Pick<OperatorRequestRow, "guild_id" | "id">;
@@ -116,12 +119,12 @@ export async function listAgentOpenRequests(pool: Queryable, agentId: string): P
 export type RequestAnswer = RequestKey & { userId: string; userName: string; content: string };
 
 /**
- * What became of an answer: `answered` with the reply it posted; `settled` when the request was
- * already answered or withdrawn; `refused` when the user is not the operator it waits on; `missing`
- * when the guild has no such request.
+ * What became of an answer: `answered` with the reply it posted and the objectives whose wait on
+ * the request it ended; `settled` when the request was already answered or withdrawn; `refused`
+ * when the user is not the operator it waits on; `missing` when the guild has no such request.
  */
 export type AnswerOutcome =
-  | { kind: "answered"; request: OperatorRequestRow; message: GroupMessageRow }
+  | { kind: "answered"; request: OperatorRequestRow; message: GroupMessageRow; resumed: ObjectiveKey[] }
   | { kind: "settled"; request: OperatorRequestRow }
   | { kind: "refused"; request: OperatorRequestRow }
   | { kind: "missing" };
@@ -139,7 +142,9 @@ function answerContent(request: OperatorRequestRow, content: string): string {
  * Answers an open request as the operator it waits on: posts their reply to the guild's chat,
  * addressed to the asking agent by id, and records the answer, in one transaction under the
  * guild's row lock that posts take. The reply links to the question while its message is in the
- * chat, and quotes the saved question once it is not.
+ * chat, and quotes the saved question once it is not. It is linked to the objective of the
+ * question, which the request keeps, and each objective that waits on the request returns to the
+ * state it had before.
  */
 export async function answerOperatorRequest(pool: Queryable, answer: RequestAnswer, now: Date): Promise<AnswerOutcome> {
   return withTransaction(pool, async (client) => {
@@ -170,6 +175,7 @@ export async function answerOperatorRequest(pool: Queryable, answer: RequestAnsw
         authorUserId: answer.userId,
         replyToSeq: request.question_in_chat ? request.question_seq : null,
         answerToRequestId: request.id,
+        objectiveId: request.objective_id,
       },
       now,
     );
@@ -187,28 +193,44 @@ export async function answerOperatorRequest(pool: Queryable, answer: RequestAnsw
     if (answered === null) {
       throw new RowMissing("answered request not found");
     }
-    return { kind: "answered", request: answered, message };
+    const by = { id: answer.userId, name: answer.userName };
+    const resumed = await endRequestWaits(client, answer.id, { outcome: "answered", by }, now);
+    return { kind: "answered", request: answered, message, resumed };
   });
 }
 
 /** A user closing or moving a request: who acts. */
 export type RequestActor = { userId: string; userName: string };
 
-/** Withdraws the request when it is open; false when it is not, or the guild has none such. */
+/**
+ * Withdraws the request when it is open, under its row lock, and returns the objectives whose wait
+ * on it that ended, each back in the state it had before. Null when the request is not open, or
+ * the guild has none such.
+ */
 export async function withdrawOperatorRequest(
   pool: Queryable,
   key: RequestKey,
   actor: RequestActor,
   now: Date,
-): Promise<boolean> {
-  const result = await pool.query<{ id: string }>(
-    `UPDATE operator_requests
-     SET state = 'withdrawn', closed_by_user_id = $3, closed_by_name = $4, closed_at = $5, updated_at = $5
-     WHERE guild_id = $1 AND id = $2 AND state = 'open'
-     RETURNING id`,
-    [key.guild_id, key.id, actor.userId, actor.userName, stamp(now)],
-  );
-  return result.rows.length > 0;
+): Promise<ObjectiveKey[] | null> {
+  return withTransaction(pool, async (client) => {
+    await client.query(`SELECT id FROM operator_requests WHERE guild_id = $1 AND id = $2 FOR UPDATE`, [
+      key.guild_id,
+      key.id,
+    ]);
+    const result = await client.query<{ id: string }>(
+      `UPDATE operator_requests
+       SET state = 'withdrawn', closed_by_user_id = $3, closed_by_name = $4, closed_at = $5, updated_at = $5
+       WHERE guild_id = $1 AND id = $2 AND state = 'open'
+       RETURNING id`,
+      [key.guild_id, key.id, actor.userId, actor.userName, stamp(now)],
+    );
+    if (!result.rows.length) {
+      return null;
+    }
+    const by = { id: actor.userId, name: actor.userName };
+    return endRequestWaits(client, key.id, { outcome: "withdrawn", by }, now);
+  });
 }
 
 /**
@@ -234,14 +256,22 @@ export async function reassignOperatorRequest(
   return result.rows.length > 0;
 }
 
-/** Withdraws the agent's open requests, on behalf of no user, and returns the guild's requests it withdrew. */
-export async function withdrawAgentRequests(pool: Queryable, agentId: string, now: Date): Promise<RequestKey[]> {
-  const result = await pool.query<RequestKey>(
-    `UPDATE operator_requests
-     SET state = 'withdrawn', closed_at = $2, updated_at = $2
-     WHERE agent_id = $1 AND state = 'open'
-     RETURNING guild_id, id`,
-    [agentId, stamp(now)],
+/**
+ * Withdraws the agent's open requests, on behalf of no user, each under its row lock, and returns
+ * the guild's requests it withdrew. Each objective that waits on one returns to the state it had
+ * before. It runs on the transaction of its caller.
+ */
+export async function withdrawAgentRequests(client: Queryable, agentId: string, now: Date): Promise<RequestKey[]> {
+  const open = await client.query<RequestKey>(
+    `SELECT guild_id, id FROM operator_requests WHERE agent_id = $1 AND state = 'open' ORDER BY id FOR UPDATE`,
+    [agentId],
   );
-  return result.rows;
+  for (const request of open.rows) {
+    await client.query(
+      `UPDATE operator_requests SET state = 'withdrawn', closed_at = $2, updated_at = $2 WHERE id = $1`,
+      [request.id, stamp(now)],
+    );
+    await endRequestWaits(client, request.id, { outcome: "withdrawn", by: null }, now);
+  }
+  return open.rows;
 }

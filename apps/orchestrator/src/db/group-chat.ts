@@ -1,6 +1,12 @@
 import type { InferSelectModel } from "drizzle-orm";
 import { withoutOpenBlockingIssue } from "./blocking-issues.js";
-import { AgentMessageLimitReached, GroupChatCleared, GroupReplyTargetMissing, RowMissing } from "./errors.js";
+import {
+  AgentMessageLimitReached,
+  GroupChatCleared,
+  GroupObjectiveMissing,
+  GroupReplyTargetMissing,
+  RowMissing,
+} from "./errors.js";
 import { guildVisibleTo } from "./guilds.js";
 import { tableColumns } from "./columns.js";
 import { formatJsonb } from "./codecs.js";
@@ -68,6 +74,11 @@ export type NewUserGroupMessage = {
   replyToSeq?: number | null | undefined;
   /** The operator request the message answers. */
   answerToRequestId?: string | null | undefined;
+  /**
+   * The objective the message is linked to. Left out, a reply takes the objective of the message
+   * it replies to, and any other message none; null links none.
+   */
+  objectiveId?: string | null | undefined;
 };
 
 export type NewAgentGroupMessage = {
@@ -81,6 +92,8 @@ export type NewAgentGroupMessage = {
   taggedUserIds: string[];
   /** The operator request the message asks; it is stored with the message. */
   request?: AskedRequest | undefined;
+  /** The objective the message is linked to, and the request it asks with it. */
+  objectiveId?: string | null | undefined;
 };
 
 /** The request an agent's message asks: its id, its organisation, the operator asked, and the tool call that asked. */
@@ -339,9 +352,46 @@ export async function appendGroupChatError(
   return result.rows[0]?.group_chat_errors ?? [];
 }
 
+/** Refuses an objective the guild does not have. */
+async function assertGuildObjective(client: Queryable, guildId: string, objectiveId: string | null): Promise<void> {
+  if (objectiveId === null) {
+    return;
+  }
+  const found = await client.query(`SELECT 1 FROM objectives WHERE guild_id = $1 AND id = $2`, [guildId, objectiveId]);
+  if (!found.rows.length) {
+    throw new GroupObjectiveMissing(objectiveId);
+  }
+}
+
+/**
+ * The objective an operator's message is linked to: the one it names, else the one of the message
+ * it replies to. A reply's target must be in the guild, and so must a named objective.
+ */
+async function userMessageObjective(client: Queryable, message: NewUserGroupMessage): Promise<string | null> {
+  const replyToSeq = message.replyToSeq ?? null;
+  let inherited: string | null = null;
+  if (replyToSeq !== null) {
+    const target = await client.query<Pick<GroupMessageRow, "objective_id">>(
+      `SELECT objective_id FROM group_messages WHERE guild_id = $1 AND seq = $2`,
+      [message.guildId, replyToSeq],
+    );
+    const parent = target.rows[0];
+    if (!parent) {
+      throw new GroupReplyTargetMissing(replyToSeq);
+    }
+    inherited = parent.objective_id;
+  }
+  if (message.objectiveId === undefined) {
+    return inherited;
+  }
+  await assertGuildObjective(client, message.guildId, message.objectiveId);
+  return message.objectiveId;
+}
+
 /**
  * Inserts an operator's message at the guild's next sequence and resets the agent message count,
- * on a transaction that holds the guild's row lock. A reply's target must be in the guild.
+ * on a transaction that holds the guild's row lock. A reply's target must be in the guild, and so
+ * must the objective the message names.
  */
 export async function insertUserGroupMessage(
   client: Queryable,
@@ -349,15 +399,7 @@ export async function insertUserGroupMessage(
   now: Date,
 ): Promise<GroupMessageRow | null> {
   const replyToSeq = message.replyToSeq ?? null;
-  if (replyToSeq !== null) {
-    const target = await client.query<{ seq: number }>(
-      `SELECT seq FROM group_messages WHERE guild_id = $1 AND seq = $2`,
-      [message.guildId, replyToSeq],
-    );
-    if (!target.rows[0]) {
-      throw new GroupReplyTargetMissing(replyToSeq);
-    }
-  }
+  const objectiveId = await userMessageObjective(client, message);
   const seqResult = await client.query<{ group_chat_seq: number }>(
     `UPDATE guilds
      SET group_chat_seq = group_chat_seq + 1,
@@ -375,9 +417,9 @@ export async function insertUserGroupMessage(
     `INSERT INTO group_messages (
        guild_id, seq, author_type, author_name,
        author_agent_id, author_user_id, source_run_id, content, tagged_names,
-       tagged_agent_ids, tagged_user_ids, reply_to_seq, answer_to_request_id, created_at
+       tagged_agent_ids, tagged_user_ids, reply_to_seq, answer_to_request_id, objective_id, created_at
      )
-     VALUES ($1, $2, 'user', $7, NULL, $9, NULL, $3, $4::jsonb, $5::jsonb, $8::jsonb, $10, $11, $6)
+     VALUES ($1, $2, 'user', $7, NULL, $9, NULL, $3, $4::jsonb, $5::jsonb, $8::jsonb, $10, $11, $12, $6)
      RETURNING ${GROUP_MESSAGE_COLUMNS}`,
     [
       message.guildId,
@@ -391,6 +433,7 @@ export async function insertUserGroupMessage(
       message.authorUserId ?? null,
       replyToSeq,
       message.answerToRequestId ?? null,
+      objectiveId,
     ],
   );
   return inserted.rows[0] ?? null;
@@ -443,6 +486,8 @@ export async function postAgentGroupMessage(
     if (row.group_agent_message_count >= row.group_agent_message_limit) {
       throw new AgentMessageLimitReached(row.group_agent_message_limit);
     }
+    const objectiveId = message.objectiveId ?? null;
+    await assertGuildObjective(client, message.guildId, objectiveId);
     const seqResult = await client.query<{ group_chat_seq: number }>(
       `UPDATE guilds
        SET group_chat_seq = group_chat_seq + 1,
@@ -460,9 +505,9 @@ export async function postAgentGroupMessage(
       `INSERT INTO group_messages (
          guild_id, seq, author_type, author_name,
          author_agent_id, source_run_id, content, tagged_names,
-         tagged_agent_ids, tagged_user_ids, request_id, created_at
+         tagged_agent_ids, tagged_user_ids, request_id, objective_id, created_at
        )
-       VALUES ($1, $2, 'agent', $3, $4, $5, $6, $7::jsonb, $8::jsonb, $10::jsonb, $11, $9)
+       VALUES ($1, $2, 'agent', $3, $4, $5, $6, $7::jsonb, $8::jsonb, $10::jsonb, $11, $12, $9)
        RETURNING ${GROUP_MESSAGE_COLUMNS}`,
       [
         message.guildId,
@@ -476,10 +521,19 @@ export async function postAgentGroupMessage(
         stamp(now),
         formatJsonb(message.taggedUserIds),
         message.request?.id ?? null,
+        objectiveId,
       ],
     );
     const posted = inserted.rows[0] ?? null;
     await insertAskedRequest(client, { message, posted }, now);
+    if (posted !== null && objectiveId !== null) {
+      // A run that posts a message linked to an objective is linked to it.
+      await client.query(
+        `INSERT INTO objective_runs (objective_id, run_id, linked_at) VALUES ($1, $2, $3)
+         ON CONFLICT (objective_id, run_id) DO NOTHING`,
+        [objectiveId, message.sourceRunId, stamp(now)],
+      );
+    }
     // The post does not move its author's cursor: only the dispatcher does, to the snapshot a
     // delivery was given. Another instance of the author may still owe a reply to what came before.
     return posted;
@@ -500,8 +554,8 @@ async function insertAskedRequest(client: Queryable, post: PostedAgentMessage, n
     `INSERT INTO operator_requests (
        id, org_id, guild_id, agent_id, agent_name, recipient_user_id, recipient_name,
        question, question_message_id, question_seq, source_run_id, tool_call_id,
-       state, created_at, updated_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'open', $13, $13)`,
+       objective_id, state, created_at, updated_at
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $14, 'open', $13, $13)`,
     [
       request.id,
       request.orgId,
@@ -516,6 +570,7 @@ async function insertAskedRequest(client: Queryable, post: PostedAgentMessage, n
       message.sourceRunId,
       request.toolCallId,
       stamp(now),
+      posted.objective_id,
     ],
   );
 }

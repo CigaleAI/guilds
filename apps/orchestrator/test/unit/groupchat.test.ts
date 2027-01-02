@@ -507,7 +507,7 @@ function chatRow(seq: number, content: string, author = "user"): GroupMessageRow
 describe("groupchat", { concurrency: 1 }, () => {
   test("user_post_makes_every_agent_pending", async () => {
     const { chat } = seed();
-    const message = await chat.postUser("guild_1", "Plan the release.", OPERATOR);
+    const message = await chat.postUser("guild_1", { content: "Plan the release." }, OPERATOR);
     assert.equal(message.seq, 1);
     assert.equal(message.author_type, "user");
     assert.equal(message.author_name, "user");
@@ -520,21 +520,15 @@ describe("groupchat", { concurrency: 1 }, () => {
 
   test("user_post_snapshots_author_name", async () => {
     const { chat } = seed();
-    const message = await chat.postUser("guild_1", "From ada.", { id: "user_ada", name: "ada" });
+    const message = await chat.postUser("guild_1", { content: "From ada." }, { id: "user_ada", name: "ada" });
     assert.equal(message.author_type, "user");
     assert.equal(message.author_name, "ada");
   });
 
   test("posting_agent_leaves_own_cursor_to_the_dispatcher", async () => {
     const { db, chat } = seed();
-    await chat.postUser("guild_1", "Plan the release.", OPERATOR);
-    const ack = await chat.postFromRun(
-      "r_1",
-      "a_1",
-      "guild_1",
-      "researcher",
-      "I found the constraints.",
-    );
+    await chat.postUser("guild_1", { content: "Plan the release." }, OPERATOR);
+    const ack = await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "I found the constraints." });
     assert.equal(ack, "posted id=2 seq=2");
     // A post says who wrote it, not that its author read what came before.
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 0);
@@ -553,9 +547,9 @@ describe("groupchat", { concurrency: 1 }, () => {
 
   test("user_post_resets_agent_message_count", async () => {
     const { chat } = seed();
-    await chat.postUser("guild_1", "start", OPERATOR);
-    await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "one");
-    await chat.postUser("guild_1", "continue", OPERATOR);
+    await chat.postUser("guild_1", { content: "start" }, OPERATOR);
+    await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "one" });
+    await chat.postUser("guild_1", { content: "continue" }, OPERATOR);
     const state = await chat.state("guild_1");
     assert.equal(state.agent_message_count, 0);
     assert.equal(state.chat_seq, 3);
@@ -563,10 +557,10 @@ describe("groupchat", { concurrency: 1 }, () => {
 
   test("nth_agent_message_commits_and_next_is_rejected", async () => {
     const { chat } = seed(2);
-    await chat.postUser("guild_1", "start", OPERATOR);
-    await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "one");
-    await chat.postFromRun("r_2", "a_2", "guild_1", "writer", "two");
-    const rejected = await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "three");
+    await chat.postUser("guild_1", { content: "start" }, OPERATOR);
+    await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "one" });
+    await chat.postFromRun({ runId: "r_2", agentId: "a_2", guildId: "guild_1", agentName: "writer", content: "two" });
+    const rejected = await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "three" });
     assert.equal(rejected, limitError(2));
     const listed = await chat.listMessages("guild_1");
     assert.deepEqual(
@@ -581,9 +575,9 @@ describe("groupchat", { concurrency: 1 }, () => {
   test("concurrent_user_posts_get_unique_sequences", async () => {
     const { chat } = seed();
     const results = await Promise.all([
-      chat.postUser("guild_1", "one", OPERATOR),
-      chat.postUser("guild_1", "two", OPERATOR),
-      chat.postUser("guild_1", "three", OPERATOR),
+      chat.postUser("guild_1", { content: "one" }, OPERATOR),
+      chat.postUser("guild_1", { content: "two" }, OPERATOR),
+      chat.postUser("guild_1", { content: "three" }, OPERATOR),
     ]);
     assert.deepEqual(
       results.map((item) => Number(item.seq)).sort((a, b) => a - b),
@@ -597,7 +591,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     db.addGuild("guild_1");
     const chat = chatFor(db);
     const queue = chat.subscribe("guild_1");
-    await chat.postUser("guild_1", "hello", OPERATOR);
+    await chat.postUser("guild_1", { content: "hello" }, OPERATOR);
     const events: Array<[string, Record<string, unknown>]> = [];
     while (!queue.empty()) {
       events.push(await queue.get());
@@ -611,8 +605,8 @@ describe("groupchat", { concurrency: 1 }, () => {
   test("limit_reached_publishes_notice", async () => {
     const { chat } = seed(1);
     const queue = chat.subscribe("guild_1");
-    await chat.postUser("guild_1", "start", OPERATOR);
-    await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "one");
+    await chat.postUser("guild_1", { content: "start" }, OPERATOR);
+    await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "one" });
     const events: Array<[string, Record<string, unknown>]> = [];
     while (!queue.empty()) {
       events.push(await queue.get());
@@ -625,7 +619,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     const { db } = seed();
     const chat = chatFor(db, new Set(["guild_1"]));
     await assert.rejects(
-      () => chat.postUser("guild_1", "nope", OPERATOR),
+      () => chat.postUser("guild_1", { content: "nope" }, OPERATOR),
       (error: unknown) => {
         assert.ok(error instanceof GroupChatError);
         assert.equal(error.status, 409);
@@ -637,7 +631,7 @@ describe("groupchat", { concurrency: 1 }, () => {
   test("blank_content_is_rejected", async () => {
     const { chat } = seed();
     await assert.rejects(
-      () => chat.postUser("guild_1", "   ", OPERATOR),
+      () => chat.postUser("guild_1", { content: "   " }, OPERATOR),
       (error: unknown) => {
         assert.ok(error instanceof GroupChatError);
         assert.equal(error.status, 422);
@@ -662,12 +656,12 @@ describe("groupchat", { concurrency: 1 }, () => {
 
   test("clear_deletes_messages_and_keeps_the_sequence", async () => {
     const { chat } = seed();
-    await chat.postUser("guild_1", "first", OPERATOR);
-    await chat.postUser("guild_1", "second", OPERATOR);
+    await chat.postUser("guild_1", { content: "first" }, OPERATOR);
+    await chat.postUser("guild_1", { content: "second" }, OPERATOR);
     const state = await chat.clear("guild_1");
     assert.equal(state.chat_seq, 2);
     assert.deepEqual(await chat.listMessages("guild_1"), []);
-    const next = await chat.postUser("guild_1", "after the clear", OPERATOR);
+    const next = await chat.postUser("guild_1", { content: "after the clear" }, OPERATOR);
     assert.equal(next.seq, 3);
     assert.deepEqual(
       (await chat.listMessages("guild_1")).map((item) => item.content),
@@ -677,8 +671,8 @@ describe("groupchat", { concurrency: 1 }, () => {
 
   test("clear_catches_up_members_and_resets_the_agent_budget", async () => {
     const { db, chat } = seed(1);
-    await chat.postUser("guild_1", "start", OPERATOR);
-    await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "one");
+    await chat.postUser("guild_1", { content: "start" }, OPERATOR);
+    await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "one" });
     await db.appendGroupChatError("guild_1", { message: "boom" }, new Date());
     const state = await chat.clear("guild_1");
     assert.equal(state.pending_agent_count, 0);
@@ -690,7 +684,7 @@ describe("groupchat", { concurrency: 1 }, () => {
 
   test("clear_publishes_cleared_with_the_state", async () => {
     const { chat } = seed();
-    await chat.postUser("guild_1", "start", OPERATOR);
+    await chat.postUser("guild_1", { content: "start" }, OPERATOR);
     const queue = chat.subscribe("guild_1");
     await chat.clear("guild_1");
     const [name, data] = await queue.get();
@@ -711,9 +705,9 @@ describe("groupchat", { concurrency: 1 }, () => {
 
   test("run_started_before_clear_cannot_post", async () => {
     const { chat } = seed();
-    await chat.postUser("guild_1", "start", OPERATOR);
+    await chat.postUser("guild_1", { content: "start" }, OPERATOR);
     await chat.clear("guild_1");
-    const refused = await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "stale reply");
+    const refused = await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "stale reply" });
     assert.equal(refused, CLEARED_ERROR);
     assert.deepEqual(await chat.listMessages("guild_1"), []);
   });
@@ -722,13 +716,13 @@ describe("groupchat", { concurrency: 1 }, () => {
     const { db, chat } = seed();
     await chat.clear("guild_1");
     db.addRun("r_3", "a_1", new Date(Date.now() + 1000));
-    const ack = await chat.postFromRun("r_3", "a_1", "guild_1", "researcher", "fresh start");
+    const ack = await chat.postFromRun({ runId: "r_3", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "fresh start" });
     assert.equal(ack, "posted id=1 seq=1");
   });
 
   test("new_agent_cursor_starts_at_current_seq", async () => {
     const { db, chat } = seed();
-    await chat.postUser("guild_1", "already happened", OPERATOR);
+    await chat.postUser("guild_1", { content: "already happened" }, OPERATOR);
     db.addAgent("a_3", "guild_1", "latecomer");
     const state = await chat.state("guild_1");
     assert.equal(db.agents.a_3?.group_chat_delivered_through, 1);
@@ -737,7 +731,7 @@ describe("groupchat", { concurrency: 1 }, () => {
 
   test("recognized_tags_survive_membership_changes", async () => {
     const { db, chat } = seed();
-    const message = await chat.postUser("guild_1", "@writer handle this.", OPERATOR);
+    const message = await chat.postUser("guild_1", { content: "@writer handle this." }, OPERATOR);
     assert.deepEqual(message.tagged, ["writer"]);
     assert.deepEqual(message.tagged_agent_ids, ["a_2"]);
     delete db.agents.a_2;
@@ -761,7 +755,7 @@ describe("groupchat", { concurrency: 1 }, () => {
       observed.push([event, data]);
     });
     db.addRun("r_1", "a_1");
-    await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "@ada the digest is ready");
+    await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "@ada the digest is ready" });
     const [stored] = await chat.listMessages("guild_1");
     assert.deepEqual(stored?.tagged, ["ada"]);
     assert.deepEqual(stored?.tagged_agent_ids, []);
@@ -772,7 +766,7 @@ describe("groupchat", { concurrency: 1 }, () => {
 
   test("group_post_tool_writes_public_message", async () => {
     const { chat } = seed();
-    await chat.postUser("guild_1", "start", OPERATOR);
+    await chat.postUser("guild_1", { content: "start" }, OPERATOR);
     const ctx = toolFixture({
       run_id: "r_1",
       agent_id: "a_1",
@@ -798,8 +792,8 @@ describe("groupchat", { concurrency: 1 }, () => {
 
   test("group_post_tool_returns_waiting_error_at_limit", async () => {
     const { db, chat } = seed(1);
-    await chat.postUser("guild_1", "start", OPERATOR);
-    await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "one");
+    await chat.postUser("guild_1", { content: "start" }, OPERATOR);
+    await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "one" });
     const ctx = toolFixture({
       run_id: "r_2",
       agent_id: "a_2",
@@ -1050,7 +1044,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     const { db, chat } = seed();
     const runner = new FakeRunner();
     chat.bind(runner);
-    await chat.postUser("guild_1", "Plan the release.", OPERATOR);
+    await chat.postUser("guild_1", { content: "Plan the release." }, OPERATOR);
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, [
       ["a_1", 1],
@@ -1075,11 +1069,11 @@ describe("groupchat", { concurrency: 1 }, () => {
       return advance(agentId, seq);
     };
     chat.bind(runner);
-    await chat.postUser("guild_1", "@researcher check the release notes", OPERATOR);
+    await chat.postUser("guild_1", { content: "@researcher check the release notes" }, OPERATOR);
     await sleep(50);
     assert.deepEqual(runner.deliveries, []);
     // The routine run posts before the tag was delivered.
-    assert.equal(await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "Nightly digest ready."), "posted id=2 seq=2");
+    assert.equal(await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "Nightly digest ready." }), "posted id=2 seq=2");
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 0);
     runner.busy.clear();
     runner.release();
@@ -1095,7 +1089,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     const runner = new FakeRunner();
     runner.busy.add("a_1");
     chat.bind(runner);
-    await chat.postUser("guild_1", "Plan the release.", OPERATOR);
+    await chat.postUser("guild_1", { content: "Plan the release." }, OPERATOR);
     await sleep(50);
     assert.deepEqual(runner.deliveries, [["a_2", 1]]);
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 0);
@@ -1114,7 +1108,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     // The blocking issue lands after the dispatcher listed the agent as pending.
     runner.disabled.set("a_1", () => db.disabledAgents.add("a_1"));
     chat.bind(runner);
-    await chat.postUser("guild_1", "Plan the release.", OPERATOR);
+    await chat.postUser("guild_1", { content: "Plan the release." }, OPERATOR);
     await waitDispatch(chat);
     assert.equal(chat.isDispatching("guild_1"), false, "no lock release was needed to end the dispatch");
     assert.deepEqual(runner.deliveries, [["a_2", 1]]);
@@ -1136,14 +1130,14 @@ describe("groupchat", { concurrency: 1 }, () => {
     const runner = new FakeRunner();
     runner.gate = new AsyncEvent();
     chat.bind(runner);
-    await chat.postUser("guild_1", "first", OPERATOR);
+    await chat.postUser("guild_1", { content: "first" }, OPERATOR);
     for (let attempt = 0; attempt < 50; attempt += 1) {
       if (chat.isDispatching("guild_1")) {
         break;
       }
       await sleep(10);
     }
-    await chat.postUser("guild_1", "second", OPERATOR);
+    await chat.postUser("guild_1", { content: "second" }, OPERATOR);
     runner.gate.set();
     await waitDispatch(chat);
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 2);
@@ -1157,7 +1151,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     const runner = new FakeRunner();
     runner.fail_agents.add("a_1");
     chat.bind(runner);
-    await chat.postUser("guild_1", "Plan the release.", OPERATOR);
+    await chat.postUser("guild_1", { content: "Plan the release." }, OPERATOR);
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, [["a_2", 1]]);
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 1);
@@ -1171,10 +1165,10 @@ describe("groupchat", { concurrency: 1 }, () => {
     const { db, chat } = seed();
     const runner = new FakeRunner();
     chat.bind(runner);
-    await chat.postUser("guild_1", "Plan the release.", OPERATOR);
+    await chat.postUser("guild_1", { content: "Plan the release." }, OPERATOR);
     await waitDispatch(chat);
     runner.deliveries = [];
-    await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "Status only, no tag.");
+    await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "Status only, no tag." });
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, []);
     assert.equal(db.agents.a_2?.group_chat_delivered_through, 2);
@@ -1182,8 +1176,8 @@ describe("groupchat", { concurrency: 1 }, () => {
 
   test("earlier_user_post_still_wakes_peer_after_untagged_agent_post", async () => {
     const { db, chat } = seed();
-    await chat.postUser("guild_1", "Plan the release.", OPERATOR);
-    await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "Status only, no tag.");
+    await chat.postUser("guild_1", { content: "Plan the release." }, OPERATOR);
+    await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "Status only, no tag." });
     const runner = new FakeRunner();
     chat.bind(runner);
     await chat.wake("guild_1");
@@ -1199,10 +1193,10 @@ describe("groupchat", { concurrency: 1 }, () => {
     const { db, chat } = seed();
     const runner = new FakeRunner();
     chat.bind(runner);
-    await chat.postUser("guild_1", "Plan the release.", OPERATOR);
+    await chat.postUser("guild_1", { content: "Plan the release." }, OPERATOR);
     await waitDispatch(chat);
     runner.deliveries = [];
-    await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "@writer please check this.");
+    await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "@writer please check this." });
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, [["a_2", 2]]);
     assert.equal(db.agents.a_2?.group_chat_delivered_through, 2);
@@ -1212,7 +1206,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     const { db, chat } = seed();
     const runner = new FakeRunner();
     chat.bind(runner);
-    await chat.postUser("guild_1", "@writer handle this.", OPERATOR);
+    await chat.postUser("guild_1", { content: "@writer handle this." }, OPERATOR);
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, [["a_2", 1]]);
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 1);
@@ -1223,10 +1217,10 @@ describe("groupchat", { concurrency: 1 }, () => {
     const { db, chat } = seed();
     const runner = new FakeRunner();
     chat.bind(runner);
-    await chat.postUser("guild_1", "Plan the release.", OPERATOR);
+    await chat.postUser("guild_1", { content: "Plan the release." }, OPERATOR);
     await waitDispatch(chat);
     runner.deliveries = [];
-    await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "Done @user");
+    await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "Done @user" });
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, []);
     assert.equal(db.agents.a_2?.group_chat_delivered_through, 2);
@@ -1236,7 +1230,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     const { db, chat } = seedWithRouter(choiceEvaluate("writer"));
     const runner = new FakeRunner();
     chat.bind(runner);
-    await chat.postUser("guild_1", "Write the release note.", OPERATOR);
+    await chat.postUser("guild_1", { content: "Write the release note." }, OPERATOR);
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, [["a_2", 1]]);
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 1);
@@ -1264,7 +1258,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     const { db, chat } = seedWithRouter(choiceEvaluate("none"));
     const runner = new FakeRunner();
     chat.bind(runner);
-    await chat.postUser("guild_1", "@writer handle this.", OPERATOR);
+    await chat.postUser("guild_1", { content: "@writer handle this." }, OPERATOR);
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, [["a_2", 1]]);
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 1);
@@ -1274,7 +1268,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     const { db, chat } = seedWithRouter(choiceEvaluate("writer", { confidence: 0.3 }));
     const runner = new FakeRunner();
     chat.bind(runner);
-    await chat.postUser("guild_1", "Hmm, what do we do next?", OPERATOR);
+    await chat.postUser("guild_1", { content: "Hmm, what do we do next?" }, OPERATOR);
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, [
       ["a_1", 1],
@@ -1294,11 +1288,11 @@ describe("groupchat", { concurrency: 1 }, () => {
     );
     const runner = new FakeRunner();
     chat.bind(runner);
-    await chat.postUser("guild_1", "Plan the release.", OPERATOR);
+    await chat.postUser("guild_1", { content: "Plan the release." }, OPERATOR);
     await waitDispatch(chat);
     runner.deliveries = [];
     seen.length = 0;
-    await chat.postFromRun("r_1", "a_1", "guild_1", "researcher", "Sources gathered, draft next.");
+    await chat.postFromRun({ runId: "r_1", agentId: "a_1", guildId: "guild_1", agentName: "researcher", content: "Sources gathered, draft next." });
     await waitDispatch(chat);
     assert.deepEqual(seen, []);
     assert.deepEqual(runner.deliveries, []);
@@ -1326,8 +1320,8 @@ describe("groupchat", { concurrency: 1 }, () => {
     const runner = new FakeRunner();
     runner.busy = new Set(["a_1", "a_2"]);
     chat.bind(runner);
-    await chat.postUser("guild_1", "@writer handle this.", OPERATOR);
-    await chat.postUser("guild_1", "What do we do next?", OPERATOR);
+    await chat.postUser("guild_1", { content: "@writer handle this." }, OPERATOR);
+    await chat.postUser("guild_1", { content: "What do we do next?" }, OPERATOR);
     await sleep(50);
     runner.busy.clear();
     runner.release();
@@ -1384,9 +1378,9 @@ describe("groupchat", { concurrency: 1 }, () => {
     const runner = new FakeRunner();
     runner.busy = new Set(["a_1", "a_2"]);
     chat.bind(runner);
-    await chat.postUser("guild_1", "Please research the competitors.", OPERATOR);
-    await chat.postUser("guild_1", "Please draft the announcement.", OPERATOR);
-    await chat.postUser("guild_1", "FYI the launch moved to Friday.", OPERATOR);
+    await chat.postUser("guild_1", { content: "Please research the competitors." }, OPERATOR);
+    await chat.postUser("guild_1", { content: "Please draft the announcement." }, OPERATOR);
+    await chat.postUser("guild_1", { content: "FYI the launch moved to Friday." }, OPERATOR);
     await sleep(80);
     assert.deepEqual(runner.deliveries, []);
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 0, "a selected agent waiting for an instance keeps its cursor");
@@ -1416,7 +1410,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     const { db, chat } = seedWithRouter(router);
     const runner = new FakeRunner();
     chat.bind(runner);
-    await chat.postUser("guild_1", "FYI the launch moved to Friday.", OPERATOR);
+    await chat.postUser("guild_1", { content: "FYI the launch moved to Friday." }, OPERATOR);
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, []);
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 1);
@@ -1434,13 +1428,13 @@ describe("groupchat", { concurrency: 1 }, () => {
     const runner = new FakeRunner();
     runner.busy = new Set(["a_2"]);
     chat.bind(runner);
-    await chat.postUser("guild_1", "Please draft the announcement.", OPERATOR);
+    await chat.postUser("guild_1", { content: "Please draft the announcement." }, OPERATOR);
     await sleep(40);
     assert.equal(stats.calls, 1);
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 1, "the agent the post did not select moves past it");
     // A member that joins later starts at the current sequence and is offered nothing earlier.
     db.addAgent("a_3", "guild_1", "editor");
-    await chat.postUser("guild_1", "FYI the launch moved to Friday.", OPERATOR);
+    await chat.postUser("guild_1", { content: "FYI the launch moved to Friday." }, OPERATOR);
     await sleep(40);
     assert.equal(stats.calls, 2, "the waiting post is not put to the Choice again");
     assert.equal(db.agents.a_2?.group_chat_delivered_through, 0);
@@ -1466,7 +1460,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     };
     const runner = new FakeRunner();
     for (let index = 1; index <= 5; index += 1) {
-      await chat.postUser("guild_1", index === 5 ? "Please draft question 5." : `Note ${index}.`, OPERATOR);
+      await chat.postUser("guild_1", { content: index === 5 ? "Please draft question 5." : `Note ${index}.` }, OPERATOR);
     }
     chat.bind(runner);
     await chat.wake("guild_1");
@@ -1491,7 +1485,7 @@ describe("groupchat", { concurrency: 1 }, () => {
       const runner = new FakeRunner();
       arrange(runner);
       chat.bind(runner);
-      await chat.postUser("guild_1", "Please draft the announcement.", OPERATOR);
+      await chat.postUser("guild_1", { content: "Please draft the announcement." }, OPERATOR);
       await waitDispatch(chat);
       assert.equal(db.agents.a_2?.group_chat_delivered_through, 1, outcome);
       assert.equal(selections(chat), 0, outcome);
@@ -1501,7 +1495,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     const runner = new FakeRunner();
     runner.busy = new Set(["a_2"]);
     chat.bind(runner);
-    await chat.postUser("guild_1", "Please draft the announcement.", OPERATOR);
+    await chat.postUser("guild_1", { content: "Please draft the announcement." }, OPERATOR);
     await sleep(40);
     assert.equal(selections(chat), 1);
     const cleared = await chat.clear("guild_1");
@@ -1518,9 +1512,9 @@ describe("groupchat", { concurrency: 1 }, () => {
     runner.fail_agents.add("a_2");
     runner.busy = new Set(["a_2"]);
     chat.bind(runner);
-    await chat.postUser("guild_1", "@writer first question.", OPERATOR);
-    await chat.postUser("guild_1", "@researcher unrelated.", OPERATOR);
-    await chat.postUser("guild_1", "@writer second question.", OPERATOR);
+    await chat.postUser("guild_1", { content: "@writer first question." }, OPERATOR);
+    await chat.postUser("guild_1", { content: "@researcher unrelated." }, OPERATOR);
+    await chat.postUser("guild_1", { content: "@writer second question." }, OPERATOR);
     await sleep(40);
     runner.busy.clear();
     runner.release();
@@ -1535,9 +1529,9 @@ describe("groupchat", { concurrency: 1 }, () => {
     const runner = new FakeRunner();
     runner.gates.set("a_1", new AsyncEvent());
     chat.bind(runner);
-    await chat.postUser("guild_1", "@researcher dig into this.", OPERATOR);
+    await chat.postUser("guild_1", { content: "@researcher dig into this." }, OPERATOR);
     await waitStarted(runner, 1);
-    await chat.postUser("guild_1", "@writer draft the intro.", OPERATOR);
+    await chat.postUser("guild_1", { content: "@writer draft the intro." }, OPERATOR);
     await waitStarted(runner, 2);
     assert.deepEqual(runner.started, ["a_1", "a_2"]);
     const state = await chat.state("guild_1");
@@ -1555,7 +1549,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     const runner = new FakeRunner();
     runner.gates.set("a_1", new AsyncEvent());
     chat.bind(runner);
-    await chat.postUser("guild_1", "Plan the release.", OPERATOR);
+    await chat.postUser("guild_1", { content: "Plan the release." }, OPERATOR);
     await waitStarted(runner, 1);
     await sleep(30);
     assert.deepEqual(runner.started, ["a_1"]);
@@ -1569,9 +1563,9 @@ describe("groupchat", { concurrency: 1 }, () => {
     const runner = new FakeRunner();
     runner.gates.set("a_1", new AsyncEvent());
     chat.bind(runner);
-    await chat.postUser("guild_1", "@researcher dig into this.", OPERATOR);
+    await chat.postUser("guild_1", { content: "@researcher dig into this." }, OPERATOR);
     await waitStarted(runner, 1);
-    await chat.postUser("guild_1", "Anyone free?", OPERATOR);
+    await chat.postUser("guild_1", { content: "Anyone free?" }, OPERATOR);
     await sleep(30);
     assert.deepEqual(runner.started, ["a_1"]);
     runner.gates.get("a_1")?.set();
@@ -1588,9 +1582,9 @@ describe("groupchat", { concurrency: 1 }, () => {
     const runner = new FakeRunner();
     runner.gates.set("a_1", new AsyncEvent());
     chat.bind(runner);
-    await chat.postUser("guild_1", "@researcher dig into this.", OPERATOR);
+    await chat.postUser("guild_1", { content: "@researcher dig into this." }, OPERATOR);
     await waitStarted(runner, 1);
-    await chat.postUser("guild_1", "@researcher also check the dates.", OPERATOR);
+    await chat.postUser("guild_1", { content: "@researcher also check the dates." }, OPERATOR);
     await sleep(30);
     assert.deepEqual(runner.started, ["a_1"]);
     runner.gates.get("a_1")?.set();
@@ -1607,9 +1601,9 @@ describe("groupchat", { concurrency: 1 }, () => {
     const runner = new FakeRunner();
     runner.gates.set("a_1", new AsyncEvent());
     chat.bind(runner);
-    await chat.postUser("guild_1", "@researcher dig into this.", OPERATOR);
+    await chat.postUser("guild_1", { content: "@researcher dig into this." }, OPERATOR);
     await waitStarted(runner, 1);
-    await chat.postUserInterruption("guild_1", "@researcher stop, use the new brief.", OPERATOR);
+    await chat.postUserInterruption("guild_1", { content: "@researcher stop, use the new brief." }, OPERATOR);
     await waitDispatch(chat);
     assert.deepEqual(runner.cancelled, ["a_1"]);
     assert.deepEqual(runner.deliveries.at(-1), ["a_1", 2]);
@@ -1628,7 +1622,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     runner.gates.set("a_2", new AsyncEvent());
     chat.bind(runner);
     const queue = chat.subscribe("guild_1");
-    await chat.postUser("guild_1", "@researcher @writer dig into this.", OPERATOR);
+    await chat.postUser("guild_1", { content: "@researcher @writer dig into this." }, OPERATOR);
     await waitStarted(runner, 2);
     const started: Record<string, string> = {};
     while (!queue.empty()) {
@@ -1637,7 +1631,7 @@ describe("groupchat", { concurrency: 1 }, () => {
     }
     assert.deepEqual(started, Object.fromEntries(runner.runIds), "each delivery publishes the run id it runs under");
     assert.notEqual(started.a_1, started.a_2);
-    await chat.postUserInterruption("guild_1", "stop, both of you.", OPERATOR);
+    await chat.postUserInterruption("guild_1", { content: "stop, both of you." }, OPERATOR);
     await waitDispatch(chat);
     assert.deepEqual(new Set(cancelledRuns), new Set([started.a_1, started.a_2]));
   });
@@ -1647,9 +1641,9 @@ describe("groupchat", { concurrency: 1 }, () => {
     const runner = new FakeRunner();
     runner.gates.set("a_1", new AsyncEvent());
     chat.bind(runner);
-    await chat.postUser("guild_1", "@researcher dig into this.", OPERATOR);
+    await chat.postUser("guild_1", { content: "@researcher dig into this." }, OPERATOR);
     await waitStarted(runner, 1);
-    await chat.postUser("guild_1", "@researcher one more thing.", OPERATOR);
+    await chat.postUser("guild_1", { content: "@researcher one more thing." }, OPERATOR);
     runner.gates.get("a_1")?.set();
     await waitDispatch(chat);
     assert.deepEqual(runner.cancelled, []);
@@ -1747,19 +1741,19 @@ describe("groupchat", { concurrency: 1 }, () => {
     const { db, chat } = seed();
     db.addRun("r_1", "a_1");
     db.addRun("r_2", "a_2");
-    await chat.postFromRun("r_2", "a_2", "guild_1", "writer", "Draft ready.");
+    await chat.postFromRun({ runId: "r_2", agentId: "a_2", guildId: "guild_1", agentName: "writer", content: "Draft ready." });
     db.agents.a_1!.group_chat_delivered_through = 1;
     db.agents.a_2!.group_chat_delivered_through = 1;
     const runner = new FakeRunner();
     chat.bind(runner);
-    const reply = await chat.postUser("guild_1", "Ship it.", OPERATOR, 1);
+    const reply = await chat.postUser("guild_1", { content: "Ship it.", replyToSeq: 1 }, OPERATOR);
     assert.equal(reply.reply_to_seq, 1);
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, [["a_2", 2]]);
     assert.equal(db.agents.a_1?.group_chat_delivered_through, 2);
 
     runner.deliveries = [];
-    await chat.postUser("guild_1", "@researcher verify the sources.", OPERATOR, 1);
+    await chat.postUser("guild_1", { content: "@researcher verify the sources.", replyToSeq: 1 }, OPERATOR);
     await waitDispatch(chat);
     assert.deepEqual(runner.deliveries, [["a_1", 3]]);
     assert.equal(db.agents.a_2?.group_chat_delivered_through, 3);
@@ -1768,7 +1762,7 @@ describe("groupchat", { concurrency: 1 }, () => {
   test("reply_to_missing_message_refuses_with_422", async () => {
     const { chat } = seed();
     await assert.rejects(
-      () => chat.postUser("guild_1", "Late reply", OPERATOR, 99),
+      () => chat.postUser("guild_1", { content: "Late reply", replyToSeq: 99 }, OPERATOR),
       (error: unknown) =>
         error instanceof GroupChatError &&
         error.status === 422 &&
@@ -1779,16 +1773,16 @@ describe("groupchat", { concurrency: 1 }, () => {
   test("interrupting_untagged_reply_to_agent_post_cancels_only_that_agent", async () => {
     const { db, chat } = seed();
     db.addRun("r_2", "a_2");
-    await chat.postFromRun("r_2", "a_2", "guild_1", "writer", "Working on v1.");
+    await chat.postFromRun({ runId: "r_2", agentId: "a_2", guildId: "guild_1", agentName: "writer", content: "Working on v1." });
     db.agents.a_1!.group_chat_delivered_through = 1;
     db.agents.a_2!.group_chat_delivered_through = 1;
     const runner = new FakeRunner();
     runner.gates.set("a_1", new AsyncEvent());
     runner.gates.set("a_2", new AsyncEvent());
     chat.bind(runner);
-    await chat.postUser("guild_1", "@researcher @writer start", OPERATOR);
+    await chat.postUser("guild_1", { content: "@researcher @writer start" }, OPERATOR);
     await waitStarted(runner, 2);
-    await chat.postUserInterruption("guild_1", "Change direction.", OPERATOR, 1);
+    await chat.postUserInterruption("guild_1", { content: "Change direction.", replyToSeq: 1 }, OPERATOR);
     assert.deepEqual(runner.cancelled, ["a_2"]);
     runner.gates.delete("a_2");
     runner.gates.get("a_1")?.set();

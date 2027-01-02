@@ -9,12 +9,13 @@ export type HistoryMessage = Pick<
   GroupMessageRow,
   "seq" | "author_type" | "author_name" | "content" | "tagged_names"
 > &
-  Partial<Pick<GroupMessageRow, "reply_to_seq" | "request_id" | "answer_to_request_id">>;
+  Partial<Pick<GroupMessageRow, "reply_to_seq" | "request_id" | "answer_to_request_id" | "objective_id">>;
 
 /**
  * A public message in a run's history: its seq, who sent it, its text, its tags, the seq it
- * replies to when it is a reply, the operator request it asks when it asks one, and the request
- * it answers when it is an operator's answer to one.
+ * replies to when it is a reply, the operator request it asks when it asks one, the request it
+ * answers when it is an operator's answer to one, and the objective it is linked to when it is
+ * linked to one.
  */
 export type GroupHistoryItem = {
   seq: number;
@@ -24,6 +25,7 @@ export type GroupHistoryItem = {
   replyToSeq?: number;
   requestId?: string;
   answerToRequestId?: string;
+  objectiveId?: string;
 };
 
 /** A history item with the seq its message sits at. */
@@ -52,6 +54,9 @@ export function historyItem(row: HistoryMessage): GroupHistoryItem {
   }
   if (row.answer_to_request_id) {
     item.answerToRequestId = row.answer_to_request_id;
+  }
+  if (row.objective_id) {
+    item.objectiveId = row.objective_id;
   }
   return item;
 }

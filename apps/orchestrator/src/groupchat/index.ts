@@ -1,4 +1,4 @@
-import { AgentMessageLimitReached, GroupChatCleared, GroupReplyTargetMissing } from "../db/errors.js";
+import { AgentMessageLimitReached, GroupChatCleared, GroupObjectiveMissing, GroupReplyTargetMissing } from "../db/errors.js";
 import { groupMessageItem, type GroupMessageView, type OperatorRequestView } from "../db/views.js";
 import { AsyncEvent, EventQueue, type StreamEvent } from "../lib/event.js";
 import { errorMessage, errorName, writeLog } from "../observability/log.js";
@@ -126,7 +126,16 @@ export type RunPost = {
   agentName: string;
   content: string;
   request?: AskedRequest;
+  /** The objective of the guild the post is linked to. */
+  objectiveId?: string | undefined;
 };
+
+/**
+ * An operator's post: its text, the seq of the message it replies to, and the objective it is
+ * linked to. Without `objectiveId`, a reply takes the objective of the message it replies to;
+ * null links none.
+ */
+export type UserPost = { content: string; replyToSeq?: number; objectiveId?: string | null };
 
 /** What became of a run's post: the message it committed, or the tool error that says why nothing was posted. */
 export type RunPostOutcome = { posted: GroupMessageView } | { refused: string };
@@ -336,17 +345,12 @@ export class GroupChat {
     return (await this.db.listGroupMessages(guildId)).map((row) => groupMessageItem(row));
   }
 
-  /** Posts an operator message as `author`, replying to `replyToSeq` when given. */
-  async postUser(
-    guildId: string,
-    content: string,
-    author: MessageAuthor,
-    replyToSeq?: number,
-  ): Promise<GroupMessageView> {
+  /** Posts an operator message as `author`. An objective the guild does not have is 422, and nothing is posted. */
+  async postUser(guildId: string, post: UserPost, author: MessageAuthor): Promise<GroupMessageView> {
     if (this._is_deleting(guildId)) {
       throw new GroupChatError(409, "guild is being deleted");
     }
-    const text = requireContent(content);
+    const text = requireContent(post.content);
     const tags = await this._tags(guildId, text);
     let row: GroupMessageRow | null;
     try {
@@ -359,12 +363,13 @@ export class GroupChat {
           taggedUserIds: tags.userIds,
           authorName: author.name,
           authorUserId: author.id,
-          replyToSeq,
+          replyToSeq: post.replyToSeq,
+          objectiveId: post.objectiveId,
         },
         new Date(),
       );
     } catch (error) {
-      if (error instanceof GroupReplyTargetMissing) {
+      if (error instanceof GroupReplyTargetMissing || error instanceof GroupObjectiveMissing) {
         throw new GroupChatError(422, error.message);
       }
       throw error;
@@ -381,30 +386,23 @@ export class GroupChat {
    * Posts an operator message as `author`, then stops the group runs the message targets, so
    * they start again with it in view.
    */
-  async postUserInterruption(
-    guildId: string,
-    content: string,
-    author: MessageAuthor,
-    replyToSeq?: number,
-  ): Promise<GroupMessageView> {
-    const message = await this.postUser(guildId, content, author, replyToSeq);
+  async postUserInterruption(guildId: string, post: UserPost, author: MessageAuthor): Promise<GroupMessageView> {
+    const message = await this.postUser(guildId, post, author);
     const targetIds = await this._interrupt_targets(guildId, message);
     await this._interrupt(guildId, targetIds);
     return message;
   }
 
-  async postFromRun(
-    runId: string,
-    agentId: string,
-    guildId: string,
-    agentName: string,
-    content: string,
-  ): Promise<string> {
-    const outcome = await this.postRunMessage({ runId, agentId, guildId, agentName, content });
+  /** Posts an agent's message from its run, and answers with what the tool call's result says. */
+  async postFromRun(post: RunPost): Promise<string> {
+    const outcome = await this.postRunMessage(post);
     return "refused" in outcome ? outcome.refused : `posted id=${outcome.posted.id} seq=${outcome.posted.seq}`;
   }
 
-  /** Commits an agent's post from its run under the chat's posting rules, and wakes delivery. */
+  /**
+   * Commits an agent's post from its run under the chat's posting rules, and wakes delivery. An
+   * objective the guild does not have is refused, and nothing is posted.
+   */
   async postRunMessage(post: RunPost): Promise<RunPostOutcome> {
     const { runId, agentId, guildId, agentName, content } = post;
     if (this._is_deleting(guildId)) {
@@ -436,10 +434,14 @@ export class GroupChat {
           taggedAgentIds: tags.agentIds,
           taggedUserIds: tags.userIds,
           request: post.request,
+          objectiveId: post.objectiveId,
         },
         new Date(),
       );
     } catch (error) {
+      if (error instanceof GroupObjectiveMissing) {
+        return { refused: `ERROR: objective_id: ${error.message}. Nothing was posted.` };
+      }
       if (error instanceof AgentMessageLimitReached) {
         return { refused: limitError(error.limit) };
       }

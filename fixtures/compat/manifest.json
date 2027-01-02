@@ -47,7 +47,7 @@
       "path": "http/routes.json",
       "source": "recorded HTTP request/response pairs",
       "generator_version": "1",
-      "sha256": "4822f7390376eefae70e4e470e682c50ad081ab0f8fc0ae5c15629970f4106dd"
+      "sha256": "cb055a6e4e2aa6ace6276e45d932426a1d7d0a87af6b6e8dd97ca769337addc3"
     },
     {
       "path": "ids/shape.json",
@@ -113,7 +113,7 @@
       "path": "sse/group.txt",
       "source": "GET /api/guilds/{guild_id}/group-chat/stream",
       "generator_version": "1",
-      "sha256": "8dd2334c45778f861d426e254c3fb59e71001d577593c49f76dcd4f6137233c6"
+      "sha256": "4c6c97cc1f178c9359da54ee8a26028c01b0f27e2d48d6c3670c071e6625424e"
     },
     {
       "path": "sse/run-cancel.txt",
@@ -143,7 +143,7 @@
       "path": "views/run-message.json",
       "source": "orchestrator.db:message_item",
       "generator_version": "1",
-      "sha256": "6a79b5d06e77edacef76764d71874f88234fc4f40c3973894c5fbd7171c51500"
+      "sha256": "93ee198c21c921c956f78efe4246d67847866905d15e5f72b6e3a67b710c3f8b"
     },
     {
       "path": "ws/browser.json",

@@ -12,6 +12,7 @@ import {
   type RequestActor,
   type RequestKey,
 } from "../db/operator-requests.js";
+import type { ObjectiveKey } from "../db/objectives.js";
 import { bindQuery, isUniqueViolation, type Queryable } from "../db/pg.js";
 import { groupMessageItem, operatorRequestItem, type OperatorRequestView } from "../db/views.js";
 import type { GroupChat } from "../groupchat/index.js";
@@ -100,7 +101,8 @@ export class OperatorRequests implements RunRequests {
   /**
    * Posts the run's question to the guild's chat as an open request to the operator it names, and
    * answers with the message's id and seq and the request's id. A call that already asked answers
-   * as it did then. A name that is not one operator's is refused before anything is posted.
+   * as it did then. A name that is not one operator's is refused before anything is posted. The
+   * request keeps the objective the question is linked to.
    */
   async askFromRun(question: RunQuestion): Promise<string> {
     const replayed = await this.db.getOperatorRequestByCall(question.runId, question.toolCallId);
@@ -164,6 +166,7 @@ export class OperatorRequests implements RunRequests {
     await this.db.markGroupChatSeen({ guild_id: guild.id, user_id: user.userId, seen_through_seq: message.seq }, new Date());
     const view = operatorRequestItem(outcome.request);
     await this.chat.publish(guild.id, "group.request.changed", view);
+    await this.resumed(outcome.resumed);
     await this.chat.committed(guild.id, message);
     return view;
   }
@@ -171,10 +174,19 @@ export class OperatorRequests implements RunRequests {
   /** Withdraws an open request as `user`, a guild admin; 409 once it is answered or withdrawn. */
   async withdraw(guild: GuildRow, requestId: string, user: RequestActor): Promise<OperatorRequestView> {
     const key = { guild_id: guild.id, id: requestId };
-    if (!(await this.db.withdrawOperatorRequest(key, user, new Date()))) {
+    const resumed = await this.db.withdrawOperatorRequest(key, user, new Date());
+    if (resumed === null) {
       throw await this.notOpen(key);
     }
+    await this.resumed(resumed);
     return operatorRequestItem(await this.published(key));
+  }
+
+  /** Publishes each objective a settled request returned to its earlier state as changed. */
+  private async resumed(objectives: readonly ObjectiveKey[]): Promise<void> {
+    for (const objective of objectives) {
+      await this.chat.publish(objective.guild_id, "guild.objectives.changed", { objective_id: objective.id });
+    }
   }
 
   /** Moves an open request to another operator of its guild; 422 for a user who is not one, 409 once it is settled. */

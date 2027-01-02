@@ -31,6 +31,10 @@ export type OperatorRequest = {
   /** Who answered or withdrew it. */
   closed_by_user_id: string | null;
   closed_by_name: string | null;
+  /** The objective the question is linked to, which the request keeps when the chat is cleared. */
+  objective_id: string | null;
+  /** That objective's title; null when the question is linked to none. */
+  objective_title: string | null;
   created_at: string;
   closed_at: string | null;
 };

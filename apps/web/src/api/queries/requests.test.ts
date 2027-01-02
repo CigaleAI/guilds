@@ -22,6 +22,8 @@ function request(id: string, fields: Partial<OperatorRequest> = {}): OperatorReq
     answer_seq: null,
     closed_by_user_id: null,
     closed_by_name: null,
+    objective_id: null,
+    objective_title: null,
     created_at: "2026-01-01T10:00:00.000Z",
     closed_at: null,
     ...fields,

@@ -2,7 +2,7 @@ import { Type, type Static } from "typebox";
 import { getGroupChatSeenThrough, markGroupChatSeen } from "../db/group-chat.js";
 import type { Queryable } from "../db/pg.js";
 import type { GroupMessageView } from "../db/views.js";
-import { GroupChatError, type GroupChat, type GroupChatView, type MessageAuthor } from "./index.js";
+import { GroupChatError, type GroupChat, type GroupChatView, type MessageAuthor, type UserPost } from "./index.js";
 
 /** What an operator reads and posts a guild's group chat through, built once from the app's services. */
 export type GroupChatOperatorServices = {
@@ -13,11 +13,16 @@ export type GroupChatOperatorServices = {
   inbox: { ping(userIds: string[]): Promise<void> };
 };
 
-/** An operator's message to the group chat, the earlier message it replies to, and whether it interrupts the runs it targets. */
+/**
+ * An operator's message to the group chat, the earlier message it replies to, whether it
+ * interrupts the runs it targets, and the objective its text mentions. Without `objective_id`, a
+ * reply takes the objective of the message it replies to; null links none.
+ */
 export const OperatorMessageSchema = Type.Object({
   content: Type.String(),
   interrupt: Type.Optional(Type.Boolean()),
   reply_to_seq: Type.Optional(Type.Integer({ minimum: 1 })),
+  objective_id: Type.Optional(Type.Union([Type.String({ minLength: 1 }), Type.Null()])),
 });
 
 export type OperatorMessage = Static<typeof OperatorMessageSchema>;
@@ -73,10 +78,15 @@ export async function postOperatorMessage(
   message: OperatorMessage,
 ): Promise<GroupMessageView> {
   const chat = groupChatOf(services);
+  const post: UserPost = {
+    content: message.content,
+    ...(message.reply_to_seq === undefined ? {} : { replyToSeq: message.reply_to_seq }),
+    ...(message.objective_id === undefined ? {} : { objectiveId: message.objective_id }),
+  };
   const posted =
     message.interrupt === true
-      ? await chat.postUserInterruption(guildId, message.content, author, message.reply_to_seq)
-      : await chat.postUser(guildId, message.content, author, message.reply_to_seq);
+      ? await chat.postUserInterruption(guildId, post, author)
+      : await chat.postUser(guildId, post, author);
   await markGroupChatSeen(
     services.db,
     { guild_id: guildId, user_id: author.id, seen_through_seq: posted.seq },

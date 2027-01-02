@@ -52,11 +52,22 @@ export type GroupMessage = {
   request_id: string | null;
   /** The request this post answers, when it is the operator's answer; only the server sets it. */
   answer_to_request_id: string | null;
+  /** The objective of the guild this post is linked to. */
+  objective_id: string | null;
   created_at: string;
 };
 
-/** A group chat post; `reply_to_seq` answers an earlier message, and `interrupt` stops the group runs it targets. */
-export type GroupMessageInput = { content: string; interrupt?: boolean; reply_to_seq?: number };
+/**
+ * A group chat post; `reply_to_seq` answers an earlier message, `interrupt` stops the group runs
+ * it targets, and `objective_id` is the objective its text mentions. Without `objective_id` a reply
+ * takes the objective of the message it answers; null links none.
+ */
+export type GroupMessageInput = {
+  content: string;
+  interrupt?: boolean;
+  reply_to_seq?: number;
+  objective_id?: string | null;
+};
 
 /** Group chat messages past the operator's read cursor in one guild. */
 export type UnreadChat = {

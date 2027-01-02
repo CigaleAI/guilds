@@ -34,6 +34,7 @@ const groupMessage = {
   tagged_user_ids: ["u1"],
   request_id: null,
   answer_to_request_id: null,
+  objective_id: null,
   created_at: "2026-01-01T00:00:00Z",
 };
 
@@ -53,6 +54,8 @@ const operatorRequest = {
   answer_seq: null,
   closed_by_user_id: null,
   closed_by_name: null,
+  objective_id: null,
+  objective_title: null,
   created_at: "2026-01-01T00:00:00Z",
   closed_at: null,
 };

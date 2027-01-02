@@ -325,6 +325,12 @@ with `request_id=<id>`. A name that is not one operator's is refused
 with the guild's operators, and nothing is posted
 ([Group chat](../concepts/group-chat.md#requests)).
 
+The optional `objective_id` string is the id of an
+[objective](../concepts/objectives.md#messages) of the guild the post
+is about. The post is linked to it, and so is the request it asks. An
+id that is not an objective of the guild is refused, and nothing is
+posted.
+
 ## Objectives
 
 Seven tools read and write the [objectives](../concepts/objectives.md)
@@ -356,7 +362,8 @@ guild, the agent, and the run: a call names no guild and no author.
   `blocked` is refused unless the objective is blocked already.
 - `waiting_on` is an object with exactly one of `request_id`, `agent`
   (the name of an agent of the guild), and `text` (one line, at most
-  200 bytes).
+  200 bytes). A `request_id` names an open request whose question was
+  posted with this objective's `objective_id`; any other is refused.
 - `agent` and `operator` are names, of an agent of the guild and of an
   operator of the guild, with or without a leading `@`. A name that is
   neither is refused with the guild's agents or operators. A tool sets

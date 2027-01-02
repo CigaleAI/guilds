@@ -21,6 +21,9 @@ const DESCRIPTION =
   "`group.operators`. The post then becomes an open request to that operator: the message is " +
   "the question, names in its text notify and wake nobody, and it is public to everyone who " +
   "can read the guild chat, whatever kind of run asks. The result gives the request id. " +
+  "objective_id is the id of an objective of this guild the post is about: the post is linked " +
+  "to it, and each agent the post wakes starts with that objective in its prompt. A question " +
+  "asked with it keeps the objective, and so does its answer. " +
   "content must contain non-whitespace text.";
 
 export const groupPost = nativeTool({
@@ -31,28 +34,31 @@ export const groupPost = nativeTool({
     request_answer_from: Type.Optional(
       Type.String({ description: "the name of the one operator whose answer the work needs; omit for an ordinary post" }),
     ),
+    objective_id: Type.Optional(
+      Type.String({ description: "the id of the objective of this guild the post is about; omit when it is about none" }),
+    ),
   }),
   async handler(services, run, _hooks, { id, arguments: args }) {
     const chat = services.group_chat;
     if (chat === null) {
       throw new ToolUnavailableError("group chat is not available");
     }
+    const post = {
+      runId: run.run_id,
+      agentId: run.agent_id,
+      guildId: run.guild_id,
+      agentName: run.agent_name,
+      content: args.content,
+      ...(args.objective_id === undefined ? {} : { objectiveId: args.objective_id }),
+    };
     if (args.request_answer_from !== undefined) {
       if (services.requests === null) {
         throw new ToolUnavailableError("operator requests are not available");
       }
-      return services.requests.askFromRun({
-        runId: run.run_id,
-        agentId: run.agent_id,
-        guildId: run.guild_id,
-        agentName: run.agent_name,
-        content: args.content,
-        recipient: args.request_answer_from,
-        toolCallId: id,
-      });
+      return services.requests.askFromRun({ ...post, recipient: args.request_answer_from, toolCallId: id });
     }
     if (chat.postFromRun) {
-      return chat.postFromRun(run.run_id, run.agent_id, run.guild_id, run.agent_name, args.content);
+      return chat.postFromRun(post);
     }
     throw new ToolUnavailableError("group chat is not available");
   },

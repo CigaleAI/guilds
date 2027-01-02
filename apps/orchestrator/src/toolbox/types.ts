@@ -16,24 +16,25 @@ import { decodeArguments, type FunctionTool } from "../lib/tool-schema.js";
 import { toolFunctionSchema } from "./schema.js";
 import type { ToolServices } from "./services.js";
 
-export type GroupChat = {
-  publish?(guildId: string, event: string, data: JsonObject): Promise<void>;
-  postFromRun?(
-    runId: string,
-    agentId: string,
-    guildId: string,
-    agentName: string,
-    content: string,
-  ): Promise<string>;
-};
-
-/** A question a run asks one operator of its guild through `group_post`. */
-export type RunQuestion = {
+/** A message a run posts to its guild's chat through `group_post`. */
+export type RunChatPost = {
   runId: string;
   agentId: string;
   guildId: string;
   agentName: string;
   content: string;
+  /** The objective of the guild the post is linked to. */
+  objectiveId?: string | undefined;
+};
+
+export type GroupChat = {
+  publish?(guildId: string, event: string, data: JsonObject): Promise<void>;
+  /** Posts the message, and answers with what the call's result says. */
+  postFromRun?(post: RunChatPost): Promise<string>;
+};
+
+/** A question a run asks one operator of its guild through `group_post`. */
+export type RunQuestion = RunChatPost & {
   /** The operator's name as the agent wrote it. */
   recipient: string;
   /** The id of the tool call that asks: the same call asks once. */

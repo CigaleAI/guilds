@@ -102,14 +102,24 @@ rule of its agents' Prompts.
 
 A `blocked` objective names what it waits on, one of:
 
-- a [request](group-chat.md#requests) of the guild;
+- a **request** asked for it: an open
+  [request](group-chat.md#requests) whose question is linked to the
+  objective ([Messages](#messages)). Several requests can be open for
+  one objective; it waits on one of them;
 - an **agent** of the guild;
 - **something else**, in one line.
 
-A wait ends when the state changes. An objective that waits on an
-agent since deleted stays blocked and shows that agent's name as
-deleted. Changing what a blocked objective waits on keeps the state it
-returns to.
+When the request is settled, the platform returns the objective to the
+state it had before it was blocked and records it in the activity.
+
+- An answer wakes the agent that asked, as for any request. The answer
+  is linked to the objective.
+- A withdrawal wakes nobody.
+
+A wait on an agent or on something else ends when an agent changes the
+state. An objective that waits on an agent since deleted stays blocked
+and shows that agent's name as deleted. Changing what a blocked
+objective waits on keeps the state it returns to.
 
 ### An objective is always read whole
 
@@ -144,6 +154,28 @@ An objective holds a list of links, each a label and a URL: a pull
 request, a preview, a ticket in another system. Only `http` and
 `https` URLs are stored.
 
+### Messages
+
+A group-chat message can mention one objective, which links the
+message to it.
+
+- An agent links its post with `group_post`'s `objective_id`.
+- An operator's post names the objective its text mentions.
+- A reply that names no objective takes the objective of the message
+  it replies to. The answer to a request replies to its question, so
+  it takes the question's objective.
+
+A request keeps the objective of its question itself, so the link
+outlives a clear of the chat: the request still names the objective,
+and the answer still takes it.
+
+A mention addresses nobody: the message reaches the agents its tags
+and the chat's routing give it to. An agent given a linked message is
+told its objective: the message carries the objective's id.
+
+Linking a message changes nothing in the objective and writes no
+activity entry.
+
 ### Activity
 
 The platform writes the activity. An agent does not submit it: each
@@ -167,14 +199,19 @@ objective.
 | `brief_changed` | a brief entry is added, changed, or removed; the entry holds which, and the text before and after |
 | `spec_changed` | the spec gets a new version; the entry holds the version |
 | `updated` | the title, the summary, the state, what it waits on, the people, or the links change; the entry holds each changed field with its value before and after |
+| `wait_ended` | the request it waits on is settled; the entry holds whether it was answered or withdrawn |
 | `note` | a line is added with no other change |
 
 No entry is changed or removed.
 
 ### Runs
 
-A run is linked to an objective when it writes to it. Reading an
-objective links nothing.
+A run is linked to an objective when it:
+
+- writes to it; or
+- posts a message linked to it.
+
+Reading an objective links nothing.
 
 ### The objective tools
 
@@ -202,9 +239,12 @@ them are turned off.
 | Reason | Required on every agent write, one line, at most 200 bytes |
 | Who sets a state | From any state to any other; only an `open` or `in_review` objective can be blocked |
 | `blocked` | Requires what it waits on; any other state clears it |
+| Waiting on a request | The request is open and its question is linked to the objective, checked under the request's lock |
 | Waiting on something else | One line, at most 200 bytes |
+| A wait whose request is settled | Ends; the objective returns to its earlier state. An answer wakes the agent that asked; a withdrawal wakes nobody |
 | A wait on an agent that is deleted | Stays, with the agent's name shown as deleted |
 | Agent in charge | Required when the objective is opened; when the agent is deleted the objective keeps its name and has none |
+| Objective a message mentions | At most one, of the message's guild; a reply takes its parent's |
 | Operator | At most one operator of the guild, set by an agent. When they leave the roster the objective keeps their name and shows them as having left |
 | `objective_get` | Returns the whole objective and its 10 newest activity entries |
 | `objective_list` | 30 objectives a page |
@@ -257,9 +297,25 @@ run sets `run_id` null and keeps the entry.
 pair, written the first time the run is linked to the objective.
 Deleting the run deletes the row.
 
+`group_messages.objective_id`: the message's objective, or null, with
+an index on `(objective_id, seq)`.
+
+`operator_requests.objective_id`: the objective of the request's
+question, set when the question is posted. The answer's message takes
+it from the request.
+
 Every write changes the objective and appends its activity entry in
-one transaction, under the objective's row lock. Blocking an objective
-on a request locks the request, then the objective.
+one transaction, under the objective's row lock.
+
+Blocking an objective on a request locks the request, then the
+objective, and is refused when the request is not open. One function
+ends the waits on a request: it restores each objective that waits on
+it and appends its `wait_ended` entry. Each path that settles a
+request (an answer, a withdrawal, the deletion of the asking agent)
+calls it in the transaction that settles the request, which holds the
+request's lock, so a block and a settlement never cross. The entry's
+actor is the user who settled the request, or `platform` when the
+deletion of the asking agent withdrew it.
 
 A note appends its entry and leaves the objective's `updated_at` as it
 is. Every other write that changes something sets it.
@@ -281,6 +337,7 @@ is not stored: it is read when the objective is shown.
 | `objective_spec_write(id, reason, old_text + new_text \| content + expected_version, source?)` | Replaces one passage that occurs exactly once, or the whole spec made from that version |
 | `objective_update(id, reason, source?, title?, summary?, state?, waiting_on?, agent?, operator?, add_links?, remove_links?)` | Changes the title, the summary, the state, the people, or the links |
 | `objective_note(id, reason, source?)` | Adds a `note` entry |
+| `group_post(content, request_answer_from?, objective_id?)` | Posts to the chat, linked to the objective when one is named |
 
 The arguments, the results, and the refusals are in
 [Native tools](../tools-and-connectors/native.md#objectives).
@@ -288,6 +345,10 @@ The arguments, the results, and the refusals are in
 - Trusted context supplies the guild, the agent, and the run. The
   model names no guild and no author, and an objective of another
   guild is `objective not found`.
+- An `objective_id` that is not an objective of the guild is refused,
+  and nothing is posted.
+- `waiting_on` with a `request_id` whose question is not linked to the
+  objective is refused.
 - The tools keep no record of the calls they served: a call sent twice
   is two writes. A write that changes nothing writes nothing, so a
   repeated update or whole-spec write has no effect; a repeated
@@ -304,8 +365,9 @@ The arguments, the results, and the refusals are in
 ### Events
 
 Each change to an objective publishes `guild.objectives.changed` on
-the guild's stream, with `{ objective_id }`
-([Events and streams](../architecture/orchestrator.md)).
+the guild's stream, with `{ objective_id }`. Deleting an agent of the
+guild publishes it with no id: any of the guild's objectives may have
+changed ([Events](../architecture/orchestrator.md#events)).
 
 ### Code
 

@@ -47,6 +47,9 @@ An entry leaves the Inbox for one reason only:
 A tag in a message lists nothing in the Inbox, and reading a chat
 removes nothing from it.
 
+The Inbox holds no [objective](objectives.md). A request whose
+question is linked to one carries that objective.
+
 ### Issues
 
 An agent files an issue with a summary, a detail, a kind, a severity,
@@ -261,7 +264,9 @@ and the call's metadata holds the issue's id as `blocking_issue_id`.
   also in `issues`, past the 200 newest when it is older than those. A
   request is the request as the guild lists it
   ([Group chat](group-chat.md#request-storage)), with `guild_name` and
-  `agent` (id, name, avatar), `null` when the agent was deleted.
+  `agent` (id, name, avatar), `null` when the agent was deleted. Its
+  `objective_id` and `objective_title` name the objective of its
+  question, both `null` when it is linked to none.
   `unread` lists
   `{ guild_id, count }` for every guild the viewer can see that has
   messages past their read cursor. A guild they never opened counts

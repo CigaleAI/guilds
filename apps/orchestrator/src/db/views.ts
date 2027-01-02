@@ -134,6 +134,7 @@ export type GroupMessageView = Pick<
   | "reply_to_seq"
   | "request_id"
   | "answer_to_request_id"
+  | "objective_id"
 > & {
   tagged: string[];
   tagged_agent_ids: string[];
@@ -154,6 +155,7 @@ export function groupMessageItem(row: GroupMessageRow): GroupMessageView {
     reply_to_seq: row.reply_to_seq,
     request_id: row.request_id,
     answer_to_request_id: row.answer_to_request_id,
+    objective_id: row.objective_id,
     tagged: row.tagged_names,
     tagged_agent_ids: row.tagged_agent_ids,
     tagged_user_ids: row.tagged_user_ids,
@@ -179,6 +181,8 @@ export type OperatorRequestView = Pick<
   | "answer_seq"
   | "closed_by_user_id"
   | "closed_by_name"
+  | "objective_id"
+  | "objective_title"
 > & {
   created_at: string;
   closed_at: string | null;
@@ -201,6 +205,8 @@ export function operatorRequestItem(row: OperatorRequestRow): OperatorRequestVie
     answer_seq: row.answer_seq,
     closed_by_user_id: row.closed_by_user_id,
     closed_by_name: row.closed_by_name,
+    objective_id: row.objective_id,
+    objective_title: row.objective_title,
     created_at: iso(row.created_at),
     closed_at: isoOrNull(row.closed_at),
   };
