@@ -997,3 +997,38 @@ test("the request pinned above the chat and its card in the Inbox name the objec
     assert.equal(plain?.querySelector('a[href*="/objectives/"]'), null);
   });
 });
+
+test("a run's transcript names the objectives the run is linked to, and a run linked to none names nothing", async () => {
+  const runs = async (): Promise<TestPage[]> => {
+    const { createElement } = await import("react");
+    const { RunObjectives } = await import("../../agent/chat/RunObjectives");
+    return [
+      {
+        path: "/",
+        component: () =>
+          createElement(
+            "div",
+            null,
+            createElement(RunObjectives, { runId: "run_1" }),
+            createElement(RunObjectives, { runId: "run_2" }),
+          ),
+      },
+      { path: "objectives/$objectiveId" },
+    ];
+  };
+  const answer = (request: SentRequest): TestReply | undefined => {
+    if (request.path === "/api/runs/run_1/objectives") {
+      return [
+        { id: "o1", guild_id: "guild_1", title: "Ship the export", state: "open" },
+        { id: "o2", guild_id: "guild_1", title: "Old work", state: "done" },
+      ];
+    }
+    return request.path === "/api/runs/run_2/objectives" ? [] : undefined;
+  };
+  await withGuildPages("/guilds/guild_1", runs, answer, async (app) => {
+    const groups = [...app.container.querySelectorAll('[aria-label="Objectives of this run"]')];
+    assert.equal(groups.length, 1);
+    assert.deepEqual(hrefs(app.container, "Ship the export"), ["/guilds/guild_1/objectives/o1"]);
+    assert.deepEqual(hrefs(app.container, "Old work"), ["/guilds/guild_1/objectives/o2"]);
+  });
+});

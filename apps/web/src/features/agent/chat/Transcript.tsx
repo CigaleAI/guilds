@@ -39,6 +39,7 @@ import {
 import { FlowView, type RevealStep } from "./FlowView";
 import { Reasoning } from "./Reasoning";
 import { offeredToolGroups, promptSectionsOf } from "./runContext";
+import { RunObjectives } from "./RunObjectives";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { parseVideoNote, videoNoteTitle } from "./videoNote";
 import { firedWakeTitle } from "./wakeUp";
@@ -325,6 +326,7 @@ export function Transcript({
 
   return (
     <Tabs value={view} onValueChange={setView} className="gap-3">
+      <RunObjectives runId={run.id} />
       <TabsList aria-label="Run views" className="w-fit">
         <TabsTrigger value="conversation">Conversation</TabsTrigger>
         {system ? <TabsTrigger value="system">System</TabsTrigger> : null}

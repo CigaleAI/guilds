@@ -26,10 +26,14 @@ The transcript has three tabs:
 
 - **Conversation**, open first: the messages and run flows.
 - **System**: the composed system prompt, one card per section
-  (`<guidelines>`, `<agent_prompt>`, `<state>`, `<memory>`)
-  ([System prompt](system-prompt.md)).
+  (`<guidelines>`, `<agent_prompt>`, `<state>`, `<objectives>`,
+  `<memory>`) ([System prompt](system-prompt.md)).
 - **Tools**: the tools the run was offered, with their count on the
   tab.
+
+Above the tabs, a run linked to [objectives](objectives.md#runs)
+shows one chip per objective, with its title. A chip opens the
+objective.
 
 A run without a system message has no System tab. A run without
 offered tools has no Tools tab. In the System tab, each section shows
@@ -37,7 +41,8 @@ its tagged parts as nested cards: JSON as a folding tree, the rest as
 Markdown. Each section and each part has a copy button. Note embeds
 in the Prompt show as their inlined bodies, the nested hop included.
 A system message that holds its Prompt in a `<task>` element shows it
-as the `<task>` section.
+as the `<task>` section. A run about objectives shows its
+`<objectives>` section, each objective as a nested card.
 
 ### Messages
 

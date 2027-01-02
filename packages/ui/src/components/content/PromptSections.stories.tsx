@@ -45,6 +45,15 @@ Memecoins and NFTs. Hear it in the trenches, size it, fill it.
   },
   "collections": [{ "name": "degen-orders", "access": "write", "scope": "guild" }]
 }`,
+  objectives: `The objectives the messages you were woken for are linked to, as they stood at the start of this run.
+
+<objective id="obj_1">
+title: Rebalance into stablecoins
+summary: Move the fund to 60% stablecoins before the unlock
+state: blocked
+waiting on: wallet credentials
+in charge: managooor
+</objective>`,
   memory: `Fund stays flat until wallet credentials recover.
 2026-09-26 05:00Z no BUY/SELL orders created; valuation unverifiable.
 Re-check treasury after WALLET_KEY is bound.`,

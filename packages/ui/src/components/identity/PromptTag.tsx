@@ -4,9 +4,15 @@ import { Tag } from "../../primitives/Tag";
 
 /**
  * The sections a system prompt is assembled from. The operator's Prompt is `agent_prompt`; a stored
- * system message may hold it as `task`.
+ * system message may hold it as `task`. `objectives` is held by a run about objectives.
  */
-export type PromptSection = "guidelines" | "agent_prompt" | "task" | "state" | "memory";
+export type PromptSection =
+  | "guidelines"
+  | "agent_prompt"
+  | "task"
+  | "state"
+  | "objectives"
+  | "memory";
 
 /** The sections in the order a run's system message composes them; a message holds `agent_prompt` or `task`, never both. */
 export const promptSections: readonly PromptSection[] = [
@@ -14,6 +20,7 @@ export const promptSections: readonly PromptSection[] = [
   "agent_prompt",
   "task",
   "state",
+  "objectives",
   "memory",
 ];
 
@@ -22,6 +29,7 @@ const sectionTone = {
   agent_prompt: "plum",
   task: "plum",
   state: "tide",
+  objectives: "tinted",
   memory: "ochre",
 } as const satisfies Record<PromptSection, string>;
 

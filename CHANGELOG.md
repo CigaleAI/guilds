@@ -285,7 +285,11 @@ guild. A linked message shows a chip that opens its objective, `#` in
 the composer lists the active objectives and links the message to the
 one picked, a reply shows the objective it takes and can drop it, and
 a request names the objective of its question above the chat and in
-the Inbox.
+the Inbox. A run's transcript shows a chip for each objective the run
+is linked to, and its System tab the `<objectives>` section. In
+`@guildsrun/ui`, `PromptSection` gains `objectives`, and `Composer`
+takes `references`, `onReference`, and `referencesLabel` for a `#`
+menu.
 
 **Upgrade.** Migration `0050` adds the tables `objectives`,
 `objective_brief_entries`, `objective_spec_revisions`,

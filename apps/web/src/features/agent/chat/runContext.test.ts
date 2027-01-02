@@ -45,6 +45,29 @@ test("offered tools group under the connected server that serves them, the rest 
   ]);
 });
 
+test("a run about objectives shows its objectives section, between State and Memory", () => {
+  const content = [
+    "<guidelines>\nBe brief.\n</guidelines>",
+    "<agent_prompt>\nFind leads.\n</agent_prompt>",
+    '<state>\n{"objectives":[{"id":"o1"}]}\n</state>',
+    '<objectives>\nA snapshot.\n\n<objective id="o1">\ntitle: Ship the export\n</objective>\n</objectives>',
+    "<memory>\nNotes.\n</memory>",
+  ].join("\n\n");
+  const sections = promptSectionsOf(content);
+  assert.deepEqual(Object.keys(sections), [
+    "guidelines",
+    "agent_prompt",
+    "state",
+    "objectives",
+    "memory",
+  ]);
+  assert.equal(
+    sections.objectives,
+    'A snapshot.\n\n<objective id="o1">\ntitle: Ship the export\n</objective>',
+  );
+  assert.equal(sections.state, '{"objectives":[{"id":"o1"}]}');
+});
+
 test("a system message's Prompt is read from the element it holds, agent_prompt or task", () => {
   const message = (element: string) =>
     `<guidelines>\nBe brief.\n</guidelines>\n\n<${element}>\nFind leads.\n</${element}>\n\n<state>\nNow.\n</state>`;

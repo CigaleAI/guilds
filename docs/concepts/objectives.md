@@ -371,6 +371,10 @@ their size against their limit. A save the server refuses shows the
 server's message, which names the limit and both sizes, and the text
 stays in its field.
 
+**A run's transcript** shows a chip for each objective the run is
+linked to, and its System tab shows the `<objectives>` section the
+run started with ([Run transcript](run-transcript.md#three-tabs)).
+
 Every open page of the guild follows `guild.objectives.changed`: the
 lists, the open objective, its timeline, and its runs are read again.
 

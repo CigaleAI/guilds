@@ -70,7 +70,7 @@ and a copy button.
 | Guild **Usage** tab | `/guilds/<id>/usage` | [Usage](../concepts/usage.md) |
 | Agent inspector header and menu | `/guilds/<id>/agents/<id>` | [Agents](../concepts/agents.md) |
 | **Browser login needed** strip | agent inspector | [Browser](../concepts/browser.md) |
-| Agent **Chat** tab: transcript, run flow, attachments, **Resume**, **Debug in Studio**, the pending wake-up banner with **Cancel** | `/guilds/<id>/agents/<id>` (`?run=…`) | [Run transcript](../concepts/run-transcript.md), [Runs](../concepts/runs.md) |
+| Agent **Chat** tab: transcript with the chips of its run's objectives, run flow, attachments, **Resume**, **Debug in Studio**, the pending wake-up banner with **Cancel** | `/guilds/<id>/agents/<id>` (`?run=…`) | [Run transcript](../concepts/run-transcript.md), [Runs](../concepts/runs.md) |
 | Chat History drawer | `/guilds/<id>/agents/<id>/history` (`?history=true`) | [Run transcript](../concepts/run-transcript.md) |
 | Chat **Changes** panel | agent **Chat** tab | [Reviewing changes](../concepts/coding/reviewing-changes.md) |
 | Chat secret request card | agent **Chat** tab | [Run transcript](../concepts/run-transcript.md), [Secrets](../concepts/secrets.md) |

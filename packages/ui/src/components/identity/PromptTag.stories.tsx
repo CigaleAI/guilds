@@ -27,6 +27,7 @@ export const Sections: Story = {
         <PromptTag section="guidelines" />
         <PromptTag section="agent_prompt" />
         <PromptTag section="state" />
+        <PromptTag section="objectives" />
         <PromptTag section="memory" />
       </div>
       <div className="flex flex-wrap items-center gap-2 rounded-xl bg-paper p-6">
@@ -34,6 +35,7 @@ export const Sections: Story = {
         <PromptTag section="guidelines" />
         <PromptTag section="agent_prompt" />
         <PromptTag section="state" />
+        <PromptTag section="objectives" />
         <PromptTag section="memory" />
       </div>
     </div>
