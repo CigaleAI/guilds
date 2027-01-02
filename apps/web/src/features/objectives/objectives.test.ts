@@ -144,7 +144,7 @@ test("an activity entry reads as one line per change, and a note as none", () =>
         ],
       },
     }),
-    ["State: open → blocked", "Waits on: none → the vendor's reply", "priority: low → none"],
+    ["State: Open → Blocked", "Waits on: none → the vendor's reply", "priority: low → none"],
   );
   assert.deepEqual(
     activityLines({

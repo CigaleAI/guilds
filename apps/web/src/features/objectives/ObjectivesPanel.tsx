@@ -91,7 +91,7 @@ export function ObjectivesPanel({ guild, agents }: ObjectivesPanelProps) {
           onClick={() => setCollapsed(true)}
         />
       </div>
-      <Button variant="secondary" size="sm" onClick={() => setOpening(true)}>
+      <Button variant="outline" size="sm" onClick={() => setOpening(true)}>
         <Icon icon={Plus} size={14} />
         New objective
       </Button>

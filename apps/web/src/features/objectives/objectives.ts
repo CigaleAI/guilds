@@ -3,6 +3,7 @@ import type {
   Objective,
   ObjectiveActivity,
   ObjectiveBriefEntry,
+  ObjectiveFieldChange,
   ObjectiveLimits,
   ObjectiveListFilter,
   ObjectiveState,
@@ -151,6 +152,13 @@ const fieldLabel: ReadonlyMap<string, string> = new Map([
   ["link", "Link"],
 ]);
 
+/** A value an `updated` entry records, as the page shows it: a state by its label, and "none" for no value. */
+function changedValue(change: Pick<ObjectiveFieldChange, "field">, value: string | null): string {
+  if (value === null) return "none";
+  const state = change.field === "state" ? objectiveStates.find((known) => known === value) : undefined;
+  return state ? stateLabel[state] : value;
+}
+
 const briefAction = { add: "Added", edit: "Changed", remove: "Removed" } as const;
 
 /** What an activity entry changed, one line per change; none for a note, whose reason is its line. */
@@ -167,7 +175,7 @@ export function activityLines(activity: Pick<ObjectiveActivity, "values">): stri
   if (values.kind === "updated") {
     return values.changes.map(
       (change) =>
-        `${fieldLabel.get(change.field) ?? change.field}: ${change.before ?? "none"} → ${change.after ?? "none"}`,
+        `${fieldLabel.get(change.field) ?? change.field}: ${changedValue(change, change.before)} → ${changedValue(change, change.after)}`,
     );
   }
   return [];
