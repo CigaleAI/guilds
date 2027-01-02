@@ -168,3 +168,29 @@ export const Mentions: Story = {
     </div>
   ),
 };
+
+/** Type `#` to see the references by label; picking one writes its label and reports it. */
+export const References: Story = {
+  render: function ReferencesStory() {
+    const [picked, setPicked] = useState("none");
+    return (
+      <div className="flex h-80 flex-col justify-end gap-3 rounded-xl bg-paper p-6">
+        <p className="text-sm text-muted">Picked: {picked}</p>
+        <Composer
+          variant="inline"
+          label="Message Degen-capital"
+          placeholder="Message the guild — type # to mention an objective"
+          onSend={deliver}
+          mentions={[{ name: "skyzo", tone: "signal" }]}
+          references={[
+            { id: "o1", label: "Ship the CSV export", hint: "Open" },
+            { id: "o2", label: "Rotate the vendor keys", hint: "Blocked" },
+            { id: "o3", label: "Audit the treasury report", hint: "In review" },
+          ]}
+          referencesLabel="Objective"
+          onReference={(reference) => setPicked(reference.label)}
+        />
+      </div>
+    );
+  },
+};

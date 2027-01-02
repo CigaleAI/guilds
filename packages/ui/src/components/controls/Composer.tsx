@@ -19,6 +19,7 @@ import { Button } from "../actions/Button";
 import { IconButton } from "../actions/IconButton";
 import { Avatar } from "../identity/Avatar";
 import { Tooltip } from "../overlays/Tooltip";
+import { completionQueryAt, matchesReference, type CompletionQuery } from "./composerQueries";
 
 /** Someone the message can tag with `@name`: an agent, a person, or `user` for every operator. */
 export type MentionCandidate = {
@@ -30,18 +31,16 @@ export type MentionCandidate = {
   hint?: string;
 };
 
-type MentionQuery = { start: number; end: number; text: string };
+/** Something the message can refer to with `#label`, such as an objective. */
+export type ReferenceCandidate = {
+  id: string;
+  label: string;
+  /** What stands beside the label, such as the state of an objective. */
+  hint?: string;
+};
 
 /** How a sent message ended: the app took it, or refused it and the operator still has it. */
 export type SendOutcome = "delivered" | "failed";
-
-/** The `@partial` right before the caret, if the caret is completing a tag. */
-function mentionQueryAt(text: string, caret: number): MentionQuery | null {
-  const match = /(?:^|[^A-Za-z0-9-])@([a-z0-9-]{0,62})$/.exec(text.slice(0, caret));
-  if (!match) return null;
-  const typed = match[1] ?? "";
-  return { start: caret - typed.length - 1, end: caret, text: typed };
-}
 
 export type ComposerProps = Omit<ComponentProps<"form">, "onSubmit" | "children"> & {
   /** Accessible name of the message box, such as "Message managooor". */
@@ -69,6 +68,14 @@ export type ComposerProps = Omit<ComponentProps<"form">, "onSubmit" | "children"
   name?: string;
   /** Typing `@` offers these names; arrows move, Enter or Tab picks, Escape dismisses. */
   mentions?: readonly MentionCandidate[];
+  /**
+   * Typing `#` offers these by label, with the same keys; picking one writes `#label` and calls
+   * `onReference` with it.
+   */
+  references?: readonly ReferenceCandidate[];
+  onReference?: (reference: ReferenceCandidate) => void;
+  /** Names the list of references, such as "Objective". */
+  referencesLabel?: string;
   /**
    * Direct chat: a paperclip adds JPEG, PNG, GIF, or WebP files (at most 4, 10 MiB
    * each). Send may be an empty caption with images.
@@ -98,7 +105,8 @@ function isAttachableImage(file: File): boolean {
 
 /**
  * Where an operator writes to an agent, the guild or the coach. Enter sends, Shift+Enter breaks
- * the line, and the box grows with its text.
+ * the line, and the box grows with its text. Typing `@` completes a tag and `#` a reference, when
+ * the composer is given either.
  */
 export function Composer({
   label,
@@ -116,6 +124,9 @@ export function Composer({
   autoFocus,
   name,
   mentions,
+  references,
+  onReference,
+  referencesLabel = "Reference",
   acceptAttachments = false,
   attachmentsUnavailable,
   className,
@@ -140,27 +151,37 @@ export function Composer({
     };
   }, []);
   const listId = useId();
-  const [query, setQuery] = useState<MentionQuery | null>(null);
+  const [query, setQuery] = useState<CompletionQuery | null>(null);
   const [active, setActive] = useState(0);
-  const suggestions =
-    query && mentions
+  const completions = {
+    mentions: Boolean(mentions?.length),
+    references: Boolean(references?.length),
+  };
+  const completes = completions.mentions || completions.references;
+  const mentionHits =
+    query?.kind === "mention" && mentions
       ? mentions.filter((candidate) => candidate.name.startsWith(query.text)).slice(0, 6)
       : [];
-  const suggesting = suggestions.length > 0;
+  const referenceHits =
+    query?.kind === "reference" && references
+      ? references.filter((candidate) => matchesReference(candidate.label, query.text)).slice(0, 6)
+      : [];
+  const hitCount = mentionHits.length + referenceHits.length;
+  const suggesting = hitCount > 0;
 
   function trackCaret() {
     const el = box.current;
-    if (!el || !mentions?.length) return;
-    const next = mentionQueryAt(el.value, el.selectionStart ?? 0);
+    if (!el || !completes) return;
+    const next = completionQueryAt(el.value, el.selectionStart ?? 0, completions);
     setQuery((current) =>
       current?.start === next?.start && current?.text === next?.text ? current : next,
     );
     if (next?.text !== query?.text) setActive(0);
   }
 
-  function pick(candidate: MentionCandidate) {
+  /** Writes `inserted` over what the caret was completing and puts the caret after it. */
+  function complete(inserted: string) {
     if (!query) return;
-    const inserted = `@${candidate.name} `;
     const next = text.slice(0, query.start) + inserted + text.slice(query.end);
     const caret = query.start + inserted.length;
     change(next);
@@ -169,6 +190,24 @@ export function Composer({
       box.current?.focus();
       box.current?.setSelectionRange(caret, caret);
     });
+  }
+
+  function pick(candidate: MentionCandidate) {
+    complete(`@${candidate.name} `);
+  }
+
+  function pickReference(candidate: ReferenceCandidate) {
+    complete(`#${candidate.label} `);
+    onReference?.(candidate);
+  }
+
+  /** Picks the suggestion at `index`; false when there is none. */
+  function pickAt(index: number): boolean {
+    const mention = mentionHits[index];
+    const reference = referenceHits[index];
+    if (mention) pick(mention);
+    else if (reference) pickReference(reference);
+    return Boolean(mention ?? reference);
   }
 
   useLayoutEffect(() => {
@@ -309,14 +348,12 @@ export function Composer({
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         const step = event.key === "ArrowDown" ? 1 : -1;
-        setActive((index) => (index + step + suggestions.length) % suggestions.length);
+        setActive((index) => (index + step + hitCount) % hitCount);
         return;
       }
       if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey) {
-        const candidate = suggestions[active];
-        if (candidate) {
+        if (pickAt(active)) {
           event.preventDefault();
-          pick(candidate);
           return;
         }
       }
@@ -350,7 +387,7 @@ export function Composer({
       onPaste={onPaste}
       onBlur={() => setQuery(null)}
       onKeyDown={onKeyDown}
-      {...(mentions?.length
+      {...(completes
         ? {
             role: "combobox",
             "aria-autocomplete": "list" as const,
@@ -367,14 +404,16 @@ export function Composer({
     />
   );
 
+  const optionClass =
+    "flex cursor-pointer items-center gap-2.5 rounded-sm px-2 py-1.5 selected:bg-well";
   const suggestionList = suggesting ? (
     <ul
       id={listId}
       role="listbox"
-      aria-label="Mention"
+      aria-label={query?.kind === "reference" ? referencesLabel : "Mention"}
       className="absolute bottom-full left-0 z-10 mb-2 flex w-72 max-w-full flex-col gap-0.5 rounded-lg bg-paper p-1.5 text-fg shadow-pop"
     >
-      {suggestions.map((candidate, index) => (
+      {mentionHits.map((candidate, index) => (
         <li
           key={candidate.name}
           id={`${listId}-${index}`}
@@ -385,7 +424,7 @@ export function Composer({
             pick(candidate);
           }}
           onMouseEnter={() => setActive(index)}
-          className="flex cursor-pointer items-center gap-2.5 rounded-sm px-2 py-1.5 selected:bg-well"
+          className={optionClass}
         >
           <Avatar
             name={candidate.name}
@@ -396,6 +435,23 @@ export function Composer({
           />
           <span className="truncate font-mono text-sm font-medium">{candidate.name}</span>
           {candidate.hint ? <span className="ml-auto truncate text-xs text-muted">{candidate.hint}</span> : null}
+        </li>
+      ))}
+      {referenceHits.map((candidate, index) => (
+        <li
+          key={candidate.id}
+          id={`${listId}-${index}`}
+          role="option"
+          aria-selected={index === active}
+          onMouseDown={(event) => {
+            event.preventDefault();
+            pickReference(candidate);
+          }}
+          onMouseEnter={() => setActive(index)}
+          className={optionClass}
+        >
+          <span className="truncate text-sm font-medium">{candidate.label}</span>
+          {candidate.hint ? <span className="ml-auto shrink-0 text-xs text-muted">{candidate.hint}</span> : null}
         </li>
       ))}
     </ul>
