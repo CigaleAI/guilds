@@ -29,7 +29,7 @@ import {
   toast,
 } from "@guildsrun/ui";
 import { AgentPromptEditor } from "../agent/prompt/AgentPrompt";
-import { promptEdit, type PromptDraft } from "../agent/prompt/promptContext";
+import { textEdit, type TextDraft } from "../../app/versionedText";
 import { useTriggerRoutine, type RoutineTrigger } from "../agent/routine/useTriggerRoutine";
 import { instructionMax } from "../agent/routine/RoutineForm";
 
@@ -251,13 +251,13 @@ type AgentPromptDialogProps = { guildId: string; agent: Agent; onClose: () => vo
 /** An agent's Prompt in the editor, with its versions. */
 function AgentPromptDialog({ guildId, agent, onClose }: AgentPromptDialogProps) {
   const prompt = useAgentPrompt(agent.id);
-  const [draft, setDraft] = useState<PromptDraft | null>(null);
+  const [draft, setDraft] = useState<TextDraft | null>(null);
   return (
     <PromptDialog
       folder={agent.name}
       file="Prompt"
       description={`${agent.name}'s Prompt.`}
-      dirty={promptEdit(draft, prompt.data).dirty}
+      dirty={textEdit(draft, prompt.data).dirty}
       onClose={onClose}
     >
       <AgentPromptEditor
