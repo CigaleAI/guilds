@@ -21,6 +21,7 @@ import { chatKeys, showClearedGroupChat } from "./queries/chat";
 import { guildKeys } from "./queries/guildKeys";
 import { issueKeys } from "./queries/issues";
 import { noteKeys } from "./queries/notes";
+import { objectiveKeys, rereadObjectives } from "./queries/objectives";
 import { recipeKeys } from "./queries/recipes";
 import { requestKeys, showRequest } from "./queries/requests";
 import { reconcileRun, restartPendingRead, runKeys } from "./queries/runs";
@@ -88,9 +89,12 @@ export function useEventStream(url: string | null, options: StreamOptions): void
 const guildEvents = Object.keys(guildEventGuards);
 
 /**
- * Keeps a guild's chat, requests, agents, open issues, files and routines current: committed messages are
- * added to the cached history, a changed request replaces the cached one, a cleared chat empties it, chat state changes re-read the state and who is generating, a file
- * change refreshes every file read, and a routine or script change refreshes that agent's.
+ * Keeps a guild's chat, requests, objectives, agents, open issues, files and routines current:
+ * committed messages are added to the cached history, a changed request replaces the cached one, a
+ * cleared chat empties it, chat state changes re-read the state and who is generating, a changed
+ * objective is re-read with the guild's lists of them, a file change refreshes every file read,
+ * and a routine or script change refreshes that agent's. A message linked to an objective joins
+ * that objective's timeline, and a clear takes the linked messages out of every timeline.
  */
 export function useGuildStream(guildId: string): void {
   const client = useQueryClient();
@@ -113,11 +117,16 @@ export function useGuildStream(guildId: string): void {
           : messages,
       );
       void client.invalidateQueries({ queryKey: chatKeys.chatState(guildId) });
+      if (message.objective_id !== null) {
+        const objective = { guild_id: guildId, id: message.objective_id };
+        void client.invalidateQueries({ queryKey: objectiveKeys.timelines(objective) });
+      }
     },
     // A cleared chat no longer holds the questions of its open requests, which stay answerable.
     "group.cleared": (state) => {
       showClearedGroupChat(client, guildId, state);
       void client.invalidateQueries({ queryKey: requestKeys.guildRequests(guildId) });
+      void client.invalidateQueries({ queryKey: objectiveKeys.guildObjectives(guildId) });
     },
     "group.limit_reached": showChatState,
     "group.idle": showChatState,
@@ -129,6 +138,7 @@ export function useGuildStream(guildId: string): void {
       void client.invalidateQueries({ queryKey: issueKeys.issues(guildId) }),
     "guild.artifacts.changed": () =>
       void client.invalidateQueries({ queryKey: noteKeys.artifacts }),
+    "guild.objectives.changed": (change) => rereadObjectives(client, guildId, change),
     "agent.routines.changed": (change) => {
       void client.invalidateQueries({ queryKey: scheduleKeys.agentSchedules(change.agent_id) });
       void client.invalidateQueries({ queryKey: guildKeys.guildSchedules(guildId) });
@@ -142,6 +152,7 @@ export function useGuildStream(guildId: string): void {
       void client.invalidateQueries({ queryKey: chatKeys.chatMessages(guildId) });
       void client.invalidateQueries({ queryKey: chatKeys.chatState(guildId) });
       void client.invalidateQueries({ queryKey: requestKeys.guildRequests(guildId) });
+      void client.invalidateQueries({ queryKey: objectiveKeys.guildObjectives(guildId) });
       void client.invalidateQueries({ queryKey: agentKeys.agents(guildId) });
     },
     onEvent: (name, data) => dispatchLiveEvent(guildEventGuards, handlers, name, data),

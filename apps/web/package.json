@@ -20,6 +20,7 @@
     "./api/types/issues": "./src/api/types/issues.ts",
     "./api/types/models": "./src/api/types/models.ts",
     "./api/types/notes": "./src/api/types/notes.ts",
+    "./api/types/objectives": "./src/api/types/objectives.ts",
     "./api/types/org": "./src/api/types/org.ts",
     "./api/types/recipes": "./src/api/types/recipes.ts",
     "./api/types/requests": "./src/api/types/requests.ts",

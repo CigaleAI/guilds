@@ -9,6 +9,7 @@ import {
   isIssueNotice,
   isLiveDelta,
   isMessageNotice,
+  isObjectivesChanged,
   isOperatorRequest,
   isRunMessage,
   isSessionFailure,
@@ -138,6 +139,13 @@ test("isOperatorRequest refuses another state, a missing question, or a flag tha
   assert.equal(isOperatorRequest({ ...operatorRequest, needs_assignment: "no" }), false);
   assert.equal(isOperatorRequest({ ...operatorRequest, question_seq: "4" }), false);
   assert.equal(isOperatorRequest(null), false);
+});
+
+test("isObjectivesChanged admits a change that names an objective, and one that names none", () => {
+  assert.equal(isObjectivesChanged({ objective_id: "obj_1" }), true);
+  assert.equal(isObjectivesChanged({}), true);
+  assert.equal(isObjectivesChanged({ objective_id: 4 }), false);
+  assert.equal(isObjectivesChanged(null), false);
 });
 
 test("isGroupMessage refuses one with a missing tag list or another author type", () => {

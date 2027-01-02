@@ -6,6 +6,7 @@
 import type { AgentBrief, AgentChange } from "./types/agents";
 import type { DeliveryError, GroupChatState, GroupMessage, MessageNotice } from "./types/chat";
 import { issueSeverities, type IssueNotice, type IssueSeverity } from "./types/issues";
+import type { ObjectivesChanged } from "./types/objectives";
 import type { OperatorRequest } from "./types/requests";
 import type {
   LiveDelta,
@@ -144,6 +145,10 @@ export function isGroupChatState(data: unknown): data is GroupChatState {
   );
 }
 
+export function isObjectivesChanged(data: unknown): data is ObjectivesChanged {
+  return isJsonObject(data) && (data.objective_id === undefined || isString(data.objective_id));
+}
+
 export function isAgentChange(data: unknown): data is AgentChange {
   return isJsonObject(data) && isString(data.agent_id);
 }
@@ -258,6 +263,7 @@ export type GuildEvents = {
   "group.request.changed": OperatorRequest;
   "guild.issues.changed": unknown;
   "guild.artifacts.changed": unknown;
+  "guild.objectives.changed": ObjectivesChanged;
   "agent.routines.changed": AgentChange;
   "agent.scripts.changed": AgentChange;
 };
@@ -273,6 +279,7 @@ export const guildEventGuards: PayloadGuards<GuildEvents> = {
   "group.request.changed": isOperatorRequest,
   "guild.issues.changed": isAnyPayload,
   "guild.artifacts.changed": isAnyPayload,
+  "guild.objectives.changed": isObjectivesChanged,
   "agent.routines.changed": isAgentChange,
   "agent.scripts.changed": isAgentChange,
 };

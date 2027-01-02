@@ -178,5 +178,23 @@ export type ObjectiveChange = {
   reason?: string;
 };
 
+/** An objective, by its guild and its id. */
+export type ObjectiveKey = Pick<Objective, "id" | "guild_id">;
+
+/** The objectives a list keeps: the active ones, the closed ones, all of them, or those of one state. */
+export type ObjectiveListFilter = "active" | "closed" | "all" | ObjectiveState;
+
+/** The whole spec, and the version it was made from. */
+export type ObjectiveSpecInput = { content: string; expected_version: number };
+
+/** A new brief entry, and the chat message it cites when it cites one. */
+export type NewBriefEntry = { text: string; source_guild_seq?: number };
+
+/** A brief entry, by its objective and its id. */
+export type BriefEntryKey = { objective: ObjectiveKey; id: string };
+
+/** The new text of a brief entry. */
+export type BriefEntryText = { entry: BriefEntryKey; text: string };
+
 /** What `guild.objectives.changed` carries: the objective that changed, or none when any of the guild's may have. */
 export type ObjectivesChanged = { objective_id?: string };
