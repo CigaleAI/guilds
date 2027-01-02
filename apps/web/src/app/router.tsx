@@ -241,7 +241,7 @@ const guildObjectivesRoute = createRoute({
   getParentRoute: () => guildRoute,
   path: "objectives",
   component: lazyRouteComponent(
-    () => import("../features/objectives/ObjectivesTab"),
+    () => import("../features/guild/pages/ObjectivesTab"),
     "ObjectivesTab",
   ),
   validateSearch: (search: JsonObject): ObjectivesSearch => {
@@ -254,7 +254,7 @@ const guildObjectiveRoute = createRoute({
   getParentRoute: () => guildRoute,
   path: "objectives/$objectiveId",
   component: lazyRouteComponent(
-    () => import("../features/objectives/ObjectivePage"),
+    () => import("../features/guild/pages/ObjectivePage"),
     "ObjectivePage",
   ),
 });

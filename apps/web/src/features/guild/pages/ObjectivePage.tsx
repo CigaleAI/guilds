@@ -1,19 +1,19 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowLeft, SearchX } from "lucide-react";
 import { useMemo } from "react";
-import { ApiError } from "../../api/client";
-import { useGuildAgents } from "../../api/queries/agents";
-import { useGuild } from "../../api/queries/guilds";
-import { useObjective } from "../../api/queries/objectives";
-import type { Agent } from "../../api/types/agents";
+import { ApiError } from "../../../api/client";
+import { useGuildAgents } from "../../../api/queries/agents";
+import { useGuild } from "../../../api/queries/guilds";
+import { useObjective } from "../../../api/queries/objectives";
+import type { Agent } from "../../../api/types/agents";
 import { EmptyState, Icon, PageError, SkeletonRows } from "@guildsrun/ui";
-import { GuildPage } from "../guild/pages/GuildPage";
-import { ObjectiveActivity } from "./ObjectiveActivity";
-import { ObjectiveBrief } from "./ObjectiveBrief";
-import { ObjectiveHeader } from "./ObjectiveHeader";
-import { ObjectiveRuns } from "./ObjectiveRuns";
-import { ObjectiveSpec } from "./ObjectiveSpec";
-import { useRequestsById } from "./requestsById";
+import { GuildPage } from "./GuildPage";
+import { ObjectiveActivity } from "../../objectives/ObjectiveActivity";
+import { ObjectiveBrief } from "../../objectives/ObjectiveBrief";
+import { ObjectiveHeader } from "../../objectives/ObjectiveHeader";
+import { ObjectiveRuns } from "../../objectives/ObjectiveRuns";
+import { ObjectiveSpec } from "../../objectives/ObjectiveSpec";
+import { useRequestsById } from "../../objectives/requestsById";
 
 const noAgents: readonly Agent[] = [];
 

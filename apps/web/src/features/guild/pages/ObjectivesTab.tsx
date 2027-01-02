@@ -1,18 +1,18 @@
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { Plus, Target } from "lucide-react";
 import { useState } from "react";
-import { useGuildAgents } from "../../api/queries/agents";
-import { useGuild } from "../../api/queries/guilds";
-import { useObjectives } from "../../api/queries/objectives";
-import type { Objective, ObjectiveListFilter } from "../../api/types/objectives";
-import type { OperatorRequest } from "../../api/types/requests";
-import { relativeTime } from "../../app/format";
+import { useGuildAgents } from "../../../api/queries/agents";
+import { useGuild } from "../../../api/queries/guilds";
+import { useObjectives } from "../../../api/queries/objectives";
+import type { Objective, ObjectiveListFilter } from "../../../api/types/objectives";
+import type { OperatorRequest } from "../../../api/types/requests";
+import { relativeTime } from "../../../app/format";
 import { Banner, Button, EmptyState, Icon, Segmented, SkeletonRows } from "@guildsrun/ui";
-import { GuildPage } from "../guild/pages/GuildPage";
-import { NewObjectiveDialog } from "./NewObjectiveDialog";
-import { ObjectiveState } from "./ObjectiveState";
-import { agentInCharge, filterLabel, listFilters, operatorName } from "./objectives";
-import { useRequestsById } from "./requestsById";
+import { GuildPage } from "./GuildPage";
+import { NewObjectiveDialog } from "../../objectives/NewObjectiveDialog";
+import { ObjectiveState } from "../../objectives/ObjectiveState";
+import { agentInCharge, filterLabel, listFilters, operatorName } from "../../objectives/objectives";
+import { useRequestsById } from "../../objectives/requestsById";
 
 type ObjectiveListRowProps = {
   objective: Objective;

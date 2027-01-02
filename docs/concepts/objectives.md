@@ -659,7 +659,9 @@ and writes is in `objectives/operator.ts`, the timeline in
 `apps/web/src/api/types/objectives.ts`.
 
 In the app, `apps/web/src/api/queries/objectives.ts` holds the reads
-and writes, and `apps/web/src/features/objectives/` the Objectives
-tab, **New objective**, and the objective's page; its `objectives.ts`
-holds what those views compute: labels, sizes against limits, and the
-lines of an activity entry.
+and writes. `apps/web/src/features/objectives/` holds **New
+objective** and the parts of an objective's page, and its
+`objectives.ts` what those views compute: labels, sizes against
+limits, and the lines of an activity entry. The Objectives tab and
+the objective's page are pages of the guild, in
+`apps/web/src/features/guild/pages/`.

@@ -4,12 +4,12 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Window } from "happy-dom";
 import type { RouteComponent } from "@tanstack/react-router";
 import type { Root } from "react-dom/client";
-import type { Identity } from "../../api/identity";
-import type { Agent } from "../../api/types/agents";
-import type { Guild } from "../../api/types/guilds";
-import type { JsonObject, JsonValue } from "../../api/wire";
-import { listFilterOf } from "./objectives";
-import { objective } from "./testObjectives";
+import type { Identity } from "../../../api/identity";
+import type { Agent } from "../../../api/types/agents";
+import type { Guild } from "../../../api/types/guilds";
+import type { JsonObject, JsonValue } from "../../../api/wire";
+import { listFilterOf } from "../../objectives/objectives";
+import { objective } from "../../objectives/testObjectives";
 
 /** Operator Ada (`u1`) of organisation `o1`. */
 const identity: Identity = {
@@ -191,7 +191,7 @@ async function withGuildPages(
     const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
     const { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } =
       await import("@tanstack/react-router");
-    const { IdentityContext } = await import("../../app/identity");
+    const { IdentityContext } = await import("../../../app/identity");
     const { Toaster, TooltipProvider } = await import("@guildsrun/ui");
     const pages = await loadPages();
 
