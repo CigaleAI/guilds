@@ -55,6 +55,8 @@
   --dusk: var(--brand-dusk);
   --plum: var(--brand-plum);
   --ochre: #b7864f;
+  --positive: #54c58a;
+  --warning: #ffa146;
   --alert: #b8322a;
 
   /* Text on fills */
@@ -62,6 +64,8 @@
   --on-plum: var(--brand-cream);
   --on-plum-muted: #e6dce0;
   --on-ochre: var(--brand-ink);
+  --on-positive: var(--brand-ink);
+  --on-warning: var(--brand-ink);
   --on-alert: var(--brand-paper);
 
   /* Accent text */

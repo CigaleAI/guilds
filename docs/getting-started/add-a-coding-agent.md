@@ -30,7 +30,7 @@ You should see the **Code** tag on the machine's card.
 
 ## 2. Create the agent
 
-In the sidebar, click **Add agent** under the guild. The dialog
+In the sidebar, open the guild's agent group and click **Add agent**. The dialog
 **Create an agent** walks you through four steps.
 
 1. **Identity**: type `coder` as the **Name**, and

@@ -24,7 +24,9 @@ export const Tones: Story = {
     <>
       <CountBadge>26</CountBadge>
       <CountBadge tone="accent">3</CountBadge>
+      <CountBadge tone="positive">5</CountBadge>
       <CountBadge tone="alert">2</CountBadge>
+      <CountBadge tone="warning">1</CountBadge>
       <CountBadge tone="sand">4</CountBadge>
       <CountBadge tone="ink">112</CountBadge>
     </>

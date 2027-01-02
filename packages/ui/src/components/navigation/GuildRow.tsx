@@ -28,7 +28,7 @@ export type GuildRowProps = {
   onOpenChange?: (open: boolean) => void;
   /** Shows the "Add agent" row; it is disabled once the guild is full. */
   onAddAgent?: () => void;
-  /** The guild's agents, as AgentRows. */
+  /** Navigation within the guild. */
   children?: ReactNode;
   className?: string;
 };
@@ -50,7 +50,6 @@ export function GuildRow({
   children,
   className,
 }: GuildRowProps) {
-  const full = agentCount >= maxAgents;
   return (
     <Collapsible.Root
       {...(open !== undefined ? { open } : { defaultOpen })}
@@ -65,7 +64,7 @@ export function GuildRow({
         )}
       >
         <Collapsible.Trigger
-          aria-label={`Show ${name} agents`}
+          aria-label={`Toggle ${name} navigation`}
           className={cn(
             "group/chevron flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors",
             selected ? "hover:bg-on-plum-hover" : "hover:bg-well",
@@ -112,25 +111,43 @@ export function GuildRow({
         <TreeRail className="ml-4 flex flex-col gap-0.5 pt-1 pb-2 pl-2.5">
           {children}
           {onAddAgent ? (
-            <button
-              type="button"
-              onClick={onAddAgent}
-              disabled={full}
-              title={
-                full
-                  ? `${name} is limited to ${maxAgents} agents. Raise the limit in its settings.`
-                  : undefined
-              }
-              className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted transition-colors enabled:hover:bg-paper enabled:hover:text-fg disabled:cursor-not-allowed disabled:text-faint"
-            >
-              <span className="flex w-6 shrink-0 justify-center">
-                <Icon icon={Plus} size={16} />
-              </span>
-              Add agent
-            </button>
+            <AddAgentRow
+              name={name}
+              agentCount={agentCount}
+              maxAgents={maxAgents}
+              onAddAgent={onAddAgent}
+            />
           ) : null}
         </TreeRail>
       </Collapsible.Content>
     </Collapsible.Root>
+  );
+}
+
+/** The guild's invitation to add an agent, with its capacity limit. */
+export function AddAgentRow({
+  name,
+  agentCount,
+  maxAgents,
+  onAddAgent,
+}: Required<Pick<GuildRowProps, "name" | "agentCount" | "maxAgents" | "onAddAgent">>) {
+  const full = agentCount >= maxAgents;
+  return (
+    <button
+      type="button"
+      onClick={onAddAgent}
+      disabled={full}
+      title={
+        full
+          ? `${name} is limited to ${maxAgents} agents. Raise the limit in its settings.`
+          : undefined
+      }
+      className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted transition-colors enabled:hover:bg-paper enabled:hover:text-fg disabled:cursor-not-allowed disabled:text-faint"
+    >
+      <span className="flex w-6 shrink-0 justify-center">
+        <Icon icon={Plus} size={16} />
+      </span>
+      Add agent
+    </button>
   );
 }

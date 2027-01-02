@@ -4,18 +4,12 @@ import { useState } from "react";
 import { useAgentsByGuild } from "../../api/queries/agents";
 import { useBrokenEmbeds } from "../../api/queries/notes";
 import { useGuilds } from "../../api/queries/guilds";
-import { agentLook, agentStateOf } from "../../app/agents";
 import { readStored, writeStored } from "../../app/storage";
-import {
-  SkeletonRows,
-  AgentRow,
-  GuildRow,
-  Sidebar,
-  SidebarSection,
-  UtilityLink,
-} from "@guildsrun/ui";
+import { SkeletonRows, GuildRow, Sidebar, SidebarSection, UtilityLink } from "@guildsrun/ui";
 import { CreateAgentDialog } from "../agent/CreateAgentDialog";
 import { CreateGuildDialog } from "../guild/CreateGuildDialog";
+import { SidebarAgents } from "./SidebarAgents";
+import { SidebarObjectives } from "./SidebarObjectives";
 import { AccountMenu } from "./AccountMenu";
 import { parseFoldedGuilds, type FoldedGuilds } from "./foldedGuilds";
 import { useDisablingIssueByAgent, useInboxCount, useInboxCountsByGuild } from "./inbox";
@@ -113,33 +107,16 @@ export function GuildSidebar({ onRetract }: GuildSidebarProps) {
                 }
                 open={!collapsed[guild.id]}
                 onOpenChange={(open) => setOpen(guild.id, open)}
-                onAddAgent={() => setAddingTo({ id: guild.id, name: guild.name })}
               >
-                {agents.map((agent) => {
-                  const look = agentLook(agent);
-                  return (
-                    <AgentRow
-                      key={agent.id}
-                      asChild
-                      name={agent.name}
-                      tone={look.tone}
-                      {...(look.src ? { src: look.src } : {})}
-                      state={agentStateOf(agent, disablingIssues.get(agent.id))}
-                      browser={agent.browser}
-                      subscription={agent.model_source === "subscription"}
-                      {...(brokenEmbeds.has(agent.id)
-                        ? { brokenLinks: brokenEmbeds.get(agent.id) ?? [] }
-                        : {})}
-                      selected={agent.id === agentId}
-                    >
-                      <Link
-                        to="/guilds/$guildId/agents/$agentId"
-                        params={{ guildId: guild.id, agentId: agent.id }}
-                        search={{}}
-                      />
-                    </AgentRow>
-                  );
-                })}
+                <SidebarAgents
+                  guild={guild}
+                  agents={agents}
+                  agentId={agentId}
+                  disablingIssues={disablingIssues}
+                  brokenEmbeds={brokenEmbeds}
+                  onAddAgent={() => setAddingTo({ id: guild.id, name: guild.name })}
+                />
+                {guild.id === guildId ? <SidebarObjectives guildId={guild.id} /> : null}
               </GuildRow>
             );
           })

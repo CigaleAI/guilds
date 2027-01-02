@@ -231,8 +231,11 @@ until it is removed or the orchestrator next starts.
 
 ### Sidebar
 
-Each guild folds open to its agents and an **Add agent** row. The row
-is disabled once the guild is full. Each agent row shows:
+Expand a guild to see its agent count and how many are running.
+Hover over the group to see the list, or click or tap to keep it open.
+Choose an agent to open its inspector. **Add agent** appears below the
+list, or directly under the guild when it has no agents. It is disabled
+once the guild is full. Each agent row shows:
 
 - its avatar;
 - a live state dot: signal green while it runs, a quiet dot when

@@ -191,7 +191,8 @@ sessions ([Machines](../machines.md#trust-between-agents)).
 
 ### Create one
 
-In the sidebar, **Add agent** under a guild opens **Create an agent**:
+In the sidebar, choose **Add agent** in the [agent list](../agents.md#sidebar)
+to open **Create an agent**. The dialog has
 four steps, **Identity**, **Model**, **Machine**, and **Repositories**
 ([Agents](../agents.md)). On **Model**, **Model source** set to
 **Subscription** reads "The harness runs every turn on your own

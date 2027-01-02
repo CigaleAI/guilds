@@ -1058,3 +1058,110 @@ test("the guild picker filters by access and inserts multiple shared files witho
     assert.ok(!app.sent.some((request) => request.path === "/api/org/files"));
   });
 });
+
+/** Sidebar navigation, mounted with the same guild queries and destination routes as the workspace. */
+async function sidebarPages(): Promise<TestPage[]> {
+  const { createElement, Fragment } = await import("react");
+  const { SidebarObjectives } = await import("../../shell/SidebarObjectives");
+  const { SidebarAgents } = await import("../../shell/SidebarAgents");
+  return [
+    {
+      path: "/",
+      component: () =>
+        createElement(
+          Fragment,
+          null,
+          createElement(SidebarAgents, {
+            guild,
+            agents,
+            agentId: undefined,
+            disablingIssues: new Map(),
+            brokenEmbeds: new Map(),
+            onAddAgent: () => {},
+          }),
+          createElement(SidebarObjectives, { guildId: guild.id }),
+        ),
+    },
+    { path: "objectives" },
+    { path: "objectives/$objectiveId" },
+    { path: "agents/$agentId" },
+  ];
+}
+
+test("sidebar counts active objectives once per indicator and links the work behind them", async () => {
+  const answer = (request: SentRequest) => {
+    if (request.path.endsWith("/objectives?state=active")) {
+      return {
+        objectives: [
+          objective("o1", {
+            state: "blocked",
+            waiting_on: { kind: "request", request_id: awaited.id },
+          }),
+          objective("o2", { state: "in_review" }),
+          objective("o3", { state: "blocked", waiting_on: { kind: "other", text: "Delivery" } }),
+          objective("o4"),
+          objective("o5"),
+        ],
+        next_before: null,
+        active_count: 5,
+      };
+    }
+    if (request.path.endsWith("/requests")) {
+      return [
+        awaited,
+        inboxRequest("r2", { objective_id: "o1" }),
+        inboxRequest("r3", { objective_id: "o4" }),
+        inboxRequest("r4", { objective_id: "o5", state: "answered" }),
+      ];
+    }
+    return guildReads(request);
+  };
+  await withGuildPages("/guilds/guild_1", sidebarPages, answer, async (app) => {
+    assert.equal(app.document.querySelector("a"), null);
+    const trigger = app.button("Objectives · 5 active, 2 blocked, 3 waiting for input");
+    assert.ok(trigger);
+    for (const [label, tone, count] of [
+      ["active", "positive", "5"],
+      ["blocked", "alert", "2"],
+      ["waiting for input", "warning", "3"],
+    ]) {
+      const chip: Element | null = trigger.querySelector(`[title="${label}"]`);
+      assert.equal(text(chip), count);
+      assert.ok(chip?.classList.contains("rounded-full"));
+      assert.ok(chip?.classList.contains(`bg-${tone}`));
+    }
+    await app.click(trigger);
+    const panel = app.document.querySelector('[role="dialog"]');
+    assert.equal(panel?.querySelectorAll('[aria-label="Waiting for input"]').length, 3);
+    const link = panel?.querySelector('a[href="/guilds/guild_1/objectives/o1"]');
+    assert.match(text(link), /Waiting on Ada's answer to scout/);
+    await app.click(link);
+    assert.equal(app.address(), "/guilds/guild_1/objectives/o1");
+  });
+});
+
+test("sidebar keeps the full active count and marks partial breakdowns", async () => {
+  const answer = (request: SentRequest) =>
+    request.path.endsWith("/objectives?state=active")
+      ? {
+          objectives: [objective("o1", { state: "in_review" })],
+          next_before: "more",
+          active_count: 10,
+        }
+      : guildReads(request);
+  await withGuildPages("/guilds/guild_1", sidebarPages, answer, async (app) => {
+    await app.click(app.button("Objectives · 10 active, 0+ blocked, 1+ waiting for input"));
+    await app.click(app.button("All objectives"));
+    assert.equal(app.address(), "/guilds/guild_1/objectives");
+  });
+});
+
+test("sidebar opens an agent from the grouped roster", async () => {
+  await withGuildPages("/guilds/guild_1", sidebarPages, chatServer([]), async (app) => {
+    assert.equal(app.document.querySelector("a"), null);
+    await app.click(app.button("research · 2 agents, 0 running"));
+    assert.ok(app.button("Add agent"));
+    await app.click(app.document.querySelector('a[href="/guilds/guild_1/agents/agent_2"]'));
+    assert.equal(app.address(), "/guilds/guild_1/agents/agent_2");
+  });
+});

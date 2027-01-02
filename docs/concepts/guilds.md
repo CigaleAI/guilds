@@ -143,12 +143,19 @@ do the machines
 
 The sidebar lists the current organisation's guilds.
 
-- A guild row shows its name, a lock when private, its agent count
-  against the agent limit, and its Inbox counts: a blue count of
+- A guild row shows its name, a lock when private, a blue count of
   requests awaiting an answer and a red count of open issues
   ([Inbox and issues](inbox.md#guild-counts)).
-- It folds open to its agents and an **Add agent** row
+- Expand a guild to see its agents as a group
   ([Agents](agents.md#sidebar)).
+- The selected guild also shows **Objectives** below the agents.
+  Green counts all active objectives, red counts blocked objectives,
+  and orange counts objectives waiting for input. These are objectives
+  in review or with an unanswered request. A blocked objective can also
+  be waiting for input.
+  A **+** after a count means more may qualify. Click **Objectives**
+  to see the agent in charge and what each blocked objective waits on.
+  Choose a title to open the [objective](objectives.md).
 - **+** on the **Guilds** header opens the create-guild dialog.
 
 The footer links to **Inbox**, with its count

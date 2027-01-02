@@ -10,6 +10,8 @@ export const countBadge = cva(
       tone: {
         plum: "bg-plum text-on-plum",
         accent: "bg-signal text-on-signal",
+        positive: "bg-positive text-on-positive",
+        warning: "bg-warning text-on-warning",
         alert: "bg-alert text-on-alert",
         sand: "bg-well text-fg",
         ink: "bg-ink-fill text-on-ink",

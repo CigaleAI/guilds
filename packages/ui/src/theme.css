@@ -104,12 +104,16 @@
   --color-dusk: var(--dusk);
   --color-plum: var(--plum);
   --color-ochre: var(--ochre);
+  --color-positive: var(--positive);
+  --color-warning: var(--warning);
   --color-alert: var(--alert);
 
   --color-on-signal: var(--on-signal);
   --color-on-plum: var(--on-plum);
   --color-on-plum-muted: var(--on-plum-muted);
   --color-on-ochre: var(--on-ochre);
+  --color-on-positive: var(--on-positive);
+  --color-on-warning: var(--on-warning);
   --color-on-alert: var(--on-alert);
 
   --color-signal-t: var(--signal-t);
