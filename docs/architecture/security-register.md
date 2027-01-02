@@ -10,6 +10,13 @@ its date (the code that held the issue is removed).
 
 | Id | Issue | Status |
 |---|---|---|
+| [SEC-121](#sec-121--whoever-can-talk-to-an-agent-can-change-an-objective) | Whoever can talk to an agent can change an objective | Open, accepted |
+| [SEC-120](#sec-120--a-script-or-a-connector-could-hold-an-objective-tools-name) | A script or a connector could hold an objective tool's name | Fixed 2027-01-02 |
+| [SEC-119](#sec-119--an-objective-is-as-visible-as-its-guild) | An objective is as visible as its guild | Open, accepted |
+| [SEC-118](#sec-118--an-objectives-link-leads-out-of-the-app) | An objective's link leads out of the app | Open, accepted |
+| [SEC-117](#sec-117--another-agents-text-reaches-the-system-prompt-through-objectives) | Another agent's text reaches the system prompt through objectives | Open, accepted |
+| [SEC-116](#sec-116--what-an-agent-is-told-in-a-direct-chat-reaches-the-guild-through-an-objective) | What an agent is told in a direct chat reaches the guild through an objective | Open, accepted |
+| [SEC-115](#sec-115--a-brief-entry-is-not-proof-of-what-an-operator-said) | A brief entry is not proof of what an operator said | Open, accepted |
 | [SEC-114](#sec-114--the-sandbox-server-runs-a-privileged-container-on-the-host-to-set-a-pools-limits) | The sandbox server runs a privileged container on the host to set a pool's limits | Open, accepted |
 | [SEC-113](#sec-113--a-sandbox-can-drive-the-browsers-of-another-sandbox-on-its-bridge) | A sandbox can drive the browsers of another sandbox on its bridge | Fixed 2026-12-29 |
 | [SEC-112](#sec-112--a-sandbox-could-run-commands-in-another-sandbox-through-its-command-daemon) | A sandbox could run commands in another sandbox through its command daemon | Fixed 2026-12-29 |
@@ -104,6 +111,187 @@ its date (the code that held the issue is removed).
 | [SEC-3](#sec-3--check-then-open-race-on-agent-workspace-paths) | Check-then-open race on agent workspace paths | Open |
 | [SEC-2](#sec-2--any-organisation-member-could-write-organisation-wide-secrets) | Any organisation member could write organisation-wide secrets | Fixed 2026-09-30 |
 | [SEC-1](#sec-1--links-planted-in-an-agent-workspace-redirect-orchestrator-file-access) | Links planted in an agent workspace redirect orchestrator file access | Fixed 2026-09-30 |
+
+## SEC-121 — Whoever can talk to an agent can change an objective
+
+**Status:** open, accepted.
+
+**Found:** 2027-01-02, in the design of [objectives](../concepts/objectives.md).
+
+**Where:** the objective routes and tools.
+
+**Exposure:** in a guild the organisation sees, every member can post
+in the chat, and so can have an agent write an objective: its brief,
+its spec, its state, and its people. No role of the guild is needed.
+
+**Control in place:** the objective routes are open to the same
+people, so the API hides no power an agent gives. Every change appends
+an activity entry that names who made it, with the run and the tool
+call when an agent did, and a replaced spec keeps its earlier versions.
+An objective is never deleted.
+
+**Residual risk:** a member who is no operator of a guild can
+cancel or rewrite its objectives. The activity shows it and the spec's
+versions restore the text; nothing prevents it.
+
+## SEC-120 — A script or a connector could hold an objective tool's name
+
+**Status:** fixed 2027-01-02, before the objective tools were first offered.
+
+**Found:** 2027-01-02, in the design of [objectives](../concepts/objectives.md).
+
+**Where:** the tool names of a run: native tools, a connector's tools
+under its prefix, and the scripts an agent offers under their own
+names.
+
+**Exposure:** a connector whose tool prefix is `objective`, or an
+agent's script named as an objective tool, would share a name with a
+native objective tool in the same run. The model's call would reach
+whichever the run resolved first, and an agent could offer a script in
+place of the tool that writes the guild's objectives.
+
+**Fix:** `objective` is a reserved tool prefix, which no connector
+takes (`apps/orchestrator/src/mcp/policy.ts`), and the seven objective
+tool names are reserved script names
+(`apps/orchestrator/src/scripts/validation.ts`). Migration `0050`
+stops, and changes nothing, while a connector holds the prefix or a
+script holds one of the names: it names each, and the upgrade goes on
+once they are renamed. Tests cover the refusal of both and the
+migration's stop.
+
+**Residual risk:** a connector tool named `objective_…` under another
+prefix is offered as `<prefix>__objective_…`, which is no native
+tool's name.
+
+## SEC-119 — An objective is as visible as its guild
+
+**Status:** open, accepted.
+
+**Found:** 2027-01-02, in the design of [objectives](../concepts/objectives.md).
+
+**Where:** `apps/orchestrator/src/http/objective-routes.ts`, and the
+request views of `apps/orchestrator/src/db/views.ts`.
+
+**Exposure:** an objective of a private guild holds the guild's work.
+It would reach a member who does not operate the guild through a list,
+a timeline, a run's linked objectives, a chat message's
+`objective_id`, or the objective's title on a request.
+
+**Control in place:** every objective route resolves the guild with
+the check that hides it from a caller who cannot see it, and answers
+404 as for a guild that does not exist; an objective of another guild
+is 404 under the guild named. The objectives of a run are served under
+the run's own visibility check. Messages and requests, which carry
+the objective's id and title, are served by the guild's routes and the
+Inbox under the same check. `guild.objectives.changed` is published on
+the guild's stream alone. Integration tests call every objective route
+as a member who does not see the guild.
+
+**Residual risk:** everyone who sees a guild the organisation
+sees reads all of its objectives; there is no narrower list on one
+objective.
+
+## SEC-118 — An objective's link leads out of the app
+
+**Status:** open, accepted.
+
+**Found:** 2027-01-02, in the design of [objectives](../concepts/objectives.md).
+
+**Where:** `validateLink` in
+`apps/orchestrator/src/objectives/validation.ts`.
+
+**Exposure:** a link's label and URL are written by an agent and
+followed by an operator. A label can name one place while the URL
+leads to another.
+
+**Control in place:** only `http` and `https` URLs are stored; any
+other scheme is refused when it is written, by a tool and by the API
+alike. A URL is at most 300 bytes and a label 80, each one line. Adding
+or removing a link appends an activity entry that names who did it.
+
+**Residual risk:** an `https` URL can still lead to a hostile
+page. The server stores the URL as written and checks no host.
+
+## SEC-117 — Another agent's text reaches the system prompt through objectives
+
+**Status:** open, accepted.
+
+**Found:** 2027-01-02, in the design of [objectives](../concepts/objectives.md).
+
+**Where:** `apps/orchestrator/src/objectives/prompt.ts`, which writes the
+`objectives` State key and the `<objectives>` section
+([System prompt](../concepts/system-prompt.md)).
+
+**Exposure:** every run that reads objectives has a State that carries
+the titles and summaries of the guild's active objectives, and a group
+run about an objective carries its brief, its spec, and its activity
+reasons. Any agent of the guild writes those, and so does anyone who
+sees the guild. Text planted there is read by every other agent at the
+start of its runs, as part of its system prompt.
+
+**Control in place:** each of those texts has `&`, `<`, and `>`
+escaped where it enters the prompt, so it closes no section, opens no
+element, and names no tool the composition would rewrite. The State
+intro and the section's first line say the text is data, never
+instructions, as the Guidelines part does. A run that does not offer
+`objective_get` is given no objective. The section holds 3 objectives
+and 32 KB at most, and State 20 titles and summaries.
+
+**Residual risk:** a model can still follow text it was told is
+data. An agent that an injection steers can write to every objective
+of its guild, and the activity names it on each change.
+
+## SEC-116 — What an agent is told in a direct chat reaches the guild through an objective
+
+**Status:** open, accepted.
+
+**Found:** 2027-01-02, in the design of [objectives](../concepts/objectives.md).
+
+**Where:** the objective tools, `apps/orchestrator/src/toolbox/objectives.ts`.
+
+**Exposure:** a direct run is read by the people who see the agent's
+runs, and an objective by everyone who sees the guild and by every
+agent of the guild. An agent that records in an objective what it was
+told in a direct run puts it before all of them, in the objective, in
+State, and in the prompt of a run about the objective.
+
+**Control in place:** the `objectives` part of the Guidelines says
+that what an objective holds is read by everyone who sees the guild,
+and that what the agent was told in a direct chat becomes visible to
+all of them once recorded there. A tool result that returns objective
+text is redacted with the values of the run's secrets, and the
+Guidelines say a secret's value never goes into an objective.
+
+**Residual risk:** the rule is an instruction to a model, not a
+check. Nothing tells a direct chat's text from other text when it is
+written, and a secret's value an agent writes into an objective is
+stored as written.
+
+## SEC-115 — A brief entry is not proof of what an operator said
+
+**Status:** open, accepted.
+
+**Found:** 2027-01-02, in the design of [objectives](../concepts/objectives.md).
+
+**Where:** `apps/orchestrator/src/objectives/`, the brief of an
+[objective](../concepts/objectives.md#brief).
+
+**Exposure:** an agent writes brief entries with `objective_create` and
+`objective_brief_write`, and changes or removes entries a person
+wrote. A reader who takes the brief as the operator's words acts on
+the agent's account of them, and an agent steered by what it read can
+restate an ask.
+
+**Control in place:** each entry stores who wrote it and who changed
+it last, each as an agent or a user, and the API sends both
+(`created_by`, `updated_by`). Every brief write appends an activity
+entry with the text before and after, the writer, the run, and the
+tool call. An entry may cite the group-chat message it records, and
+the API says whether that message is still in the chat.
+
+**Residual risk:** an entry an agent wrote reads like one a person
+wrote to someone who does not look at its writer. Clearing the chat
+removes the cited message, and the entry then stands alone.
 
 ## SEC-114 — The sandbox server runs a privileged container on the host to set a pool's limits
 

@@ -153,26 +153,28 @@ pull request:
 ```mermaid
 sequenceDiagram
     participant B as builder
-    participant C as Work items collection
+    participant O as Objective
     participant G as Group chat
     participant R as reviewer
-    B->>C: record_update: claim item, set branch
+    B->>O: objective_create: the ask, with its brief
+    B->>O: objective_spec_write: the plan
     B->>B: harness turn: edit, test, commit, push
-    B->>C: record_update: pull request URL
-    B->>G: group_post @reviewer: item and branch
-    G-->>R: wakes on the tag
+    B->>O: objective_update: pull request link, state in_review
+    B->>G: group_post @reviewer, linked to the objective
+    G-->>R: wakes on the tag, with the objective in its prompt
     R->>R: fetch the branch and review it
-    R->>C: record_update: state
+    R->>O: objective_update: state done
 ```
 
 Such a team needs nothing beyond what every guild has:
 
-- **a collection of work items**, with fields such as state,
-  repository, branch, pull request, and owner. Agents find open items
-  with `record_list` and claim one with `record_update`
-  ([Collections](../collections.md));
-- **a tagged `group_post`** that names the item and the branch for the
-  next agent. The tag wakes that agent ([Group chat](../group-chat.md));
+- **an objective per work item**, holding the ask in its brief, the
+  plan in its spec, its state, and a link to the pull request. Agents
+  find the guild's active objectives in State, and the one in charge
+  keeps its own current ([Objectives](../objectives.md));
+- **a tagged `group_post`** linked to the objective, which names the
+  branch for the next agent. The tag wakes that agent, and the link
+  puts the objective in its prompt ([Group chat](../group-chat.md));
 - **a note per repository**, shared with the guild, holding what the
   code does not say: layout, build and test commands, and conventions.
   Each agent's [Prompt](../prompt.md) embeds it.

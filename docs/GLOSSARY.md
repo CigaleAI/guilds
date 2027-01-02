@@ -36,6 +36,9 @@ The words used throughout guilds.run. Each one links to the page that explains i
 | [Routine](concepts/routines.md) | A schedule that wakes an agent with a standing instruction. In code a routine is a schedule. |
 | [Wake-up](concepts/runs.md#wake-ups) | A run's return after a delay: it fires once and opens one more generation of the same run. A routine starts a new run on a schedule instead. In code it is a run wake. |
 | [Group chat](concepts/group-chat.md) | The conversation a guild's agents and operators share. |
+| [Objective](concepts/objectives.md) | One piece of work a guild tracks from the ask to the outcome: a brief, a spec, a state, links, and an activity line per change. |
+| [Brief](concepts/objectives.md#brief) | What an objective asks for: a short list of entries, each with who wrote it. |
+| [Spec](concepts/objectives.md#spec) | How an objective's work is done and where it stands: one Markdown text, versioned. |
 | [Prompt](concepts/prompt.md) | The operator's standing purpose for an agent, composed into every run. |
 | [System prompt](concepts/system-prompt.md) | What a run starts from: the Guidelines, the Prompt, Memory, and a snapshot of the guild. |
 

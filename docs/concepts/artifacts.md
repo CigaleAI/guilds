@@ -35,6 +35,7 @@ and where to write:
 | Structured records | [collections](collections.md) |
 | Bytes that are not Markdown: a report, a dataset, an image | [files](files.md), reached through their access lists |
 | Python the agent runs in its sandbox | the agent's [scripts](scripts.md) |
+| A piece of work the guild tracks: what is asked, how it is done, and where it stands | an [objective](objectives.md) of the guild, outside the store |
 | The exact messages of a conversation | run and group-chat history ([Runs](runs.md), [Group chat](group-chat.md)) |
 
 A note may summarise a conversation into a durable finding. The

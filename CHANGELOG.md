@@ -232,6 +232,66 @@ membership, the patch, and the actor. The organisation policy's limits
 gain `maxToolResultBytes`, the highest limit an organisation sets: 256 KB
 when a policy leaves it out, and never above it.
 
+**Breaking.** A guild tracks a piece of work as an
+[objective](docs/concepts/objectives.md): a title and a summary, a
+brief that says what is asked for, a versioned spec, a state and what
+it waits on, the agent in charge and the operator, links, and an
+activity entry for every change. Agents read and write objectives with
+seven native tools, on from the platform seed: `objective_create`,
+`objective_list`, `objective_get`, `objective_brief_write`,
+`objective_spec_write`, `objective_update`, and `objective_note`.
+Whoever sees the guild reads and writes them over the routes under
+`/api/guilds/:id/objectives`; opening one there posts its brief to the
+chat, tagged to the agent in charge. A chat message mentions one
+objective: `group_post` and `POST /api/guilds/:id/group-chat/messages`
+take `objective_id`, a reply takes its parent's, and a request keeps
+the objective of its question. An objective blocked on a request
+returns to its earlier state when the request is answered or
+withdrawn. A run that offers `objective_get` reads the guild's active
+objectives in State (`objectives`) and a part on them in its
+Guidelines, and a group run whose messages are linked to objectives
+starts with them in an `<objectives>` section of its system prompt. An
+objective tool's result is cut at 256 KB whatever the
+[tool result limit](docs/tools-and-connectors/tools-in-a-run.md#the-tool-result-limit),
+and takes no limit of its own: `GET /api/orgs/:org_id/tool-result-limits`
+lists those tools under `fixed`. Each change publishes
+`guild.objectives.changed` on the guild's stream. What is new in the
+API:
+
+| Where | New |
+| --- | --- |
+| A group message | `objective_id` |
+| A request, in a guild's list and in the Inbox | `objective_id`, `objective_title` |
+| A run's metadata | `objective_context` |
+| Routes | those under `/api/guilds/:id/objectives`, and `GET /api/runs/:id/objectives` |
+
+`objective` is a reserved connector tool prefix, the seven tool names
+are reserved script names, and `objectives` and `objective` are names
+an embedded note's element does not take. `objectives` is a State key
+core fills, so a connector's State hook cannot use it.
+
+**Upgrade.** Migration `0050` adds the tables `objectives`,
+`objective_brief_entries`, `objective_spec_revisions`,
+`objective_activity`, and `objective_runs`,
+and the columns `group_messages.objective_id` and
+`operator_requests.objective_id`. It stops, and changes nothing, while
+a connector's tool prefix is `objective` or a script is named as one
+of the seven tools, and names each holder: start the version before,
+rename them, then upgrade. At its start the orchestrator seeds the
+seven tools' platform bindings, on. Every agent then offers the
+objective tools from its next run, unless a binding of its
+organisation, its guild, or its own turns one off
+([Access](docs/concepts/access.md#bindings-for-tools)); a recipe turns
+one on or off for a role in `native_tools`.
+
+**Breaking for extensions.** `composeSystemPrompt` takes the
+connectors' guidance as `{ guidance }`, with the `<objectives>`
+section beside it. `GroupChat.postUser`, `postUserInterruption`, and
+`postFromRun` take the post as one value. `GenerationLoop` holds
+`objectives`, and a `ToolRun`'s services `objectives`. An extension's
+SQL that inserts into `group_messages` or `operator_requests` may
+leave `objective_id` out.
+
 **Added.** An agent asks one operator for an answer its work needs:
 `group_post` takes `request_answer_from`, the operator's name, and the
 post becomes a [request](docs/concepts/group-chat.md#requests) that

@@ -86,6 +86,7 @@ Each kind of knowledge has one home:
 | Files: reports, datasets, images | Files, one set per organisation | Agents and operators, through each file's access list |
 | Structured records | Collections at guild or organisation level | Agents and operators, through each collection's access list |
 | Reusable code | The agent's scripts | The agent |
+| A piece of work the guild tracks: what is asked, how it is done, and where it stands | An [objective](objectives.md) of the guild | The guild's agents and the people who see the guild |
 | What was said in a run | Run history, kept exactly and never rewritten | The box |
 | What was said in the guild | Group-chat history, until a guild admin clears it | The box |
 | Credentials | Model keys, secrets, and connector logins | The organisation |
