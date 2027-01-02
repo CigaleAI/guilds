@@ -14,6 +14,7 @@ import { GroupChatError } from "../groupchat/index.js";
 import { GuildAgentLimitError, GuildError } from "../guilds/errors.js";
 import { GuildValidationError } from "../guilds/validation.js";
 import { IssueError } from "../issues/index.js";
+import { ObjectiveError } from "../objectives/errors.js";
 import { ModelNotConnectedError } from "../llm/credentials.js";
 import { ModelsError } from "../llm/models.js";
 import { InstanceKeyError } from "../instance/keys.js";
@@ -161,6 +162,7 @@ const REFUSALS = [
   ScheduleError,
   ScriptError,
   IssueError,
+  ObjectiveError,
   AttachmentError,
   SecretError,
   BindingError,

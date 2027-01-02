@@ -170,6 +170,15 @@ export async function listObjectives(db: Queryable, guildId: string, filter: Obj
   return result.rows;
 }
 
+/** How many of the guild's objectives are active: open, blocked, or in review. */
+export async function countActiveObjectives(db: Queryable, guildId: string): Promise<number> {
+  const result = await db.query<{ count: number }>(
+    `SELECT COUNT(*)::int AS count FROM objectives WHERE guild_id = $1 AND state IN ('open', 'blocked', 'in_review')`,
+    [guildId],
+  );
+  return result.rows[0]?.count ?? 0;
+}
+
 /** The objectives among `ids` that are the guild's, in no set order. */
 export async function listObjectivesByIds(db: Queryable, guildId: string, ids: readonly string[]): Promise<ObjectiveRow[]> {
   if (!ids.length) {

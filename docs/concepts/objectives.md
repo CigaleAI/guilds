@@ -52,6 +52,21 @@ at most one **operator**, the operator of the guild the work is for.
 Either can change. An agent that opens an objective with
 `objective_create` is in charge of it.
 
+Whoever can post in the guild's chat reads and writes its objectives:
+the people who see the guild. A person's write carries their name as
+an agent's carries the agent's.
+
+A person opens an objective with its title, its summary, its brief,
+and the agent in charge. Opening it does three things at once:
+
+1. creates the objective;
+2. posts the brief to the guild's chat as that person's message,
+   tagged to the agent in charge and linked to the objective;
+3. stores the brief as the first brief entry, citing that message.
+
+The message wakes the agent in charge as any message tagged to it
+does. None of the three happens without the others.
+
 ### Brief
 
 The brief says what is asked for. It is a list of entries, each a
@@ -245,7 +260,12 @@ them are turned off.
 | A wait on an agent that is deleted | Stays, with the agent's name shown as deleted |
 | Agent in charge | Required when the objective is opened; when the agent is deleted the objective keeps its name and has none |
 | Objective a message mentions | At most one, of the message's guild; a reply takes its parent's |
-| Operator | At most one operator of the guild, set by an agent. When they leave the roster the objective keeps their name and shows them as having left |
+| Operator | At most one operator of the guild. A person sets or clears them; an agent sets them. When they leave the roster the objective keeps their name and shows them as having left |
+| Who reads and writes over HTTP | Whoever sees the guild, as for posting in its chat; a guild the caller cannot see is 404 |
+| Reason on a person's write | Optional, one line, at most 200 bytes; required on a note |
+| A person's new objective | Title, summary, brief, and agent in charge are required; the brief is one entry, at most 2 KB |
+| Timeline page | 50 rows, newest first |
+| List page over HTTP | 200 objectives |
 | `objective_get` | Returns the whole objective and its 10 newest activity entries |
 | `objective_list` | 30 objectives a page |
 | Cap on an objective tool's result | 256 KB, fixed; an objective tool takes no [tool result limit](../tools-and-connectors/tools-in-a-run.md#the-tool-result-limit) |
@@ -362,6 +382,99 @@ The arguments, the results, and the refusals are in
   script holds one of the names, and runs once the operator has
   renamed them.
 
+### HTTP
+
+A guild the caller cannot see is 404, and so is an objective of
+another guild. A write needs what posting in the guild's chat needs.
+
+| Route | Does | Success |
+|---|---|---|
+| `GET /api/guilds/:id/objectives?state=…&before=…` | A page of the guild's objectives, the most recently changed first | 200 |
+| `POST /api/guilds/:id/objectives` | Opens an objective from `{ title, summary, brief, agent_id, operator_user_id? }` and posts its brief | 201 |
+| `GET /api/guilds/:id/objectives/:objective_id` | The objective whole | 200 |
+| `PATCH /api/guilds/:id/objectives/:objective_id` | Changes `{ title?, summary?, state?, waiting_on?, agent_id?, operator_user_id?, add_links?, remove_links?, reason? }` | 200 |
+| `PUT /api/guilds/:id/objectives/:objective_id/spec` | Replaces the spec with `{ content, expected_version }` | 200 |
+| `POST /api/guilds/:id/objectives/:objective_id/brief` | Adds the entry `{ text, source_guild_seq? }` | 201 |
+| `PATCH /api/guilds/:id/objectives/:objective_id/brief/:entry` | Replaces the entry's text with `{ text }` | 200 |
+| `DELETE /api/guilds/:id/objectives/:objective_id/brief/:entry` | Removes the entry | 200 |
+| `POST /api/guilds/:id/objectives/:objective_id/notes` | Adds the note `{ reason }` | 201 |
+| `GET /api/guilds/:id/objectives/:objective_id/timeline?before=…&show=…` | A page of the timeline | 200 |
+| `GET /api/guilds/:id/objectives/:objective_id/runs` | The runs linked to the objective, the most recently linked first | 200 |
+| `GET /api/runs/:run_id/objectives` | The objectives the run is linked to, each `{ id, guild_id, title, state }`; 404 for a run the caller cannot see | 200 |
+
+- `state` is `active`, `closed`, `all`, or one state; left out, it is
+  `all`. Another value is 422. The list answers
+  `{ objectives, next_before, active_count }`: `next_before` is the
+  `before` of the next page, `null` on the last, and `active_count`
+  counts the guild's active objectives whatever the filter.
+- Every write to one objective answers with the objective whole.
+  Opening one answers `{ objective, message }`, the objective whole
+  and the message that posted its brief.
+- `waiting_on` is an object with exactly one of `request_id`,
+  `agent_id`, and `text`. `operator_user_id: null` clears the
+  operator. `remove_links` lists URLs.
+- A spec `PUT` whose `expected_version` is not the live version is 409
+  `version conflict`; without one it is 422.
+- A write past a limit is 422 with the limit, the current size, and
+  the size the write would make. A value of another JSON type, an
+  agent or an operator that is not the guild's, a state that is not
+  one, and a `source_guild_seq` that is no message of the guild's chat
+  are 422. A brief entry that does not exist is 404.
+- `show` is `all`, `changes` (the activity alone), or `messages` (the
+  linked messages alone). The timeline answers
+  `{ rows, next_before }`, newest first. It is paged by a cursor of
+  `created_at`, the row's kind (activity or message), and its id, so
+  rows of one instant keep one order. A `before` this box did not
+  return is 422.
+- Opening an objective is 409 while the guild is being deleted.
+- A box without a generation loop answers 503.
+
+An objective carries:
+
+| Field | Holds |
+|---|---|
+| `id`, `guild_id`, `title`, `summary` | |
+| `state`, `state_before_blocked` | The state, and the state a blocked objective returns to |
+| `waiting_on` | `null`, `{ kind: "request", request_id }`, `{ kind: "agent", agent_id, agent_name }`, or `{ kind: "other", text }`; an id is `null` once its request or agent is deleted |
+| `agent` | `{ id, name }`; `id` is `null` once the agent is deleted |
+| `operator` | `null` or `{ user_id, name, on_roster }` |
+| `links` | `[{ label, url }]` |
+| `spec_version`, `spec_bytes` | The live version of the spec and its size |
+| `created_by` | `{ type, id, name }`, `type` being `agent` or `user` |
+| `created_at`, `updated_at`, `closed_at` | ISO-8601 in UTC |
+
+The objective whole adds:
+
+| Field | Holds |
+|---|---|
+| `spec` | The Markdown text |
+| `brief` | The entries in order: `id`, `position`, `text`, `source_guild_seq`, `source_in_chat`, `created_by`, `updated_by`, `created_at`, `updated_at` |
+| `revisions` | The replaced versions, newest first: `version`, `content`, `replaced_at`, `replaced_by` |
+| `limits` | Each limit of [Rules and limits](#rules-and-limits), in bytes and counts |
+
+A timeline row is `{ kind: "activity", created_at, activity }` or
+`{ kind: "message", created_at, message }`, the message as the
+[group chat](group-chat.md#http) sends it. An activity entry carries
+`id`, `kind`, `values`, `reason`, `actor` (`{ type, id, name }`, `type`
+being `agent`, `user`, or `platform`), `run_id`, `tool_call_id`,
+`source_guild_seq`, `source_in_chat`, and `created_at`. `values` holds
+what changed, by kind:
+
+| Kind | `values` |
+|---|---|
+| `created` | `title`, `summary` |
+| `brief_changed` | `action` (`add`, `edit`, `remove`), `entry_id`, `before`, `after` |
+| `spec_changed` | `version`, `bytes` |
+| `updated` | `changes`: `[{ field, before, after }]` |
+| `wait_ended` | `request_id`, `outcome` (`answered`, `withdrawn`), `state` |
+| `note` | |
+
+`source_in_chat` is false once the message an entry cites is no longer
+in the chat.
+
+A linked run carries `run_id`, `agent_id`, `agent_name`, `kind`,
+`status`, `cost_usd`, `created_at`, and `linked_at`.
+
 ### Events
 
 Each change to an objective publishes `guild.objectives.changed` on
@@ -373,5 +486,9 @@ changed ([Events](../architecture/orchestrator.md#events)).
 
 `apps/orchestrator/src/objectives/` holds the domain,
 `db/schema/objectives.ts` the tables, `db/objectives.ts` and
-`db/objective-activity.ts` the queries, and `toolbox/objectives.ts`
-the tools.
+`db/objective-activity.ts` the queries, `toolbox/objectives.ts` the
+tools, and `http/objective-routes.ts` the routes. What a person reads
+and writes is in `objectives/operator.ts`, the timeline in
+`objectives/timeline.ts`, and the shapes the API sends in
+`objectives/views.ts`; the app's copy of those shapes is
+`apps/web/src/api/types/objectives.ts`.

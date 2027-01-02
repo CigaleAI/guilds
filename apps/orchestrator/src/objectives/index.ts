@@ -9,6 +9,7 @@ import {
   type ObjectiveActivityRow,
 } from "../db/objective-activity.js";
 import {
+  countActiveObjectives,
   deleteBriefEntry,
   getObjective,
   groupMessageExists,
@@ -29,7 +30,9 @@ import {
   type ObjectiveWriter,
   type WaitedRequestRow,
 } from "../db/objectives.js";
+import { insertUserGroupMessage, lockGuildChat, type GroupMessageRow, type NewUserGroupMessage } from "../db/group-chat.js";
 import { bindQuery, bindTransaction, type Queryable, type Transaction } from "../db/pg.js";
+import type { ObjectivesChanged } from "../groupchat/index.js";
 import type { ObjectiveActivityValues } from "../db/schema/index.js";
 import { newId } from "../lib/ids.js";
 import {
@@ -52,6 +55,9 @@ import { decodeTimeCursor, encodeCursor, validateLine, validateLink, validateTex
 function objectivesDatabase(db: Queryable) {
   return {
     insertObjective: bindQuery(db, insertObjective),
+    countActiveObjectives: bindQuery(db, countActiveObjectives),
+    lockGuildChat: bindQuery(db, lockGuildChat),
+    insertUserGroupMessage: bindQuery(db, insertUserGroupMessage),
     getObjective: bindQuery(db, getObjective),
     lockObjective: bindQuery(db, lockObjective),
     listObjectives: bindQuery(db, listObjectives),
@@ -76,9 +82,6 @@ function objectivesDatabase(db: Queryable) {
 }
 
 export type ObjectivesDatabase = ReturnType<typeof objectivesDatabase>;
-
-/** An objective that was opened or changed; without an id, any of the guild's may have changed. */
-export type ObjectivesChanged = { objective_id?: string };
 
 /** The guilds' streams, where each change to an objective is published once it is committed. */
 export type ObjectiveEvents = {
@@ -119,6 +122,15 @@ export type ObjectiveWriteOutcome = {
   entry: NewObjectiveActivity | null;
   sizes: string[];
 };
+
+/** When an objective is opened, and the message its entries cite when opening it posts one. */
+type Opening = { now: Date; cite?: (key: ObjectiveKey) => Promise<number> };
+
+/** The message that posts a new objective's brief: who writes it, and who it is tagged to. */
+export type BriefMessage = Omit<NewUserGroupMessage, "guildId" | "objectiveId" | "replyToSeq" | "answerToRequestId">;
+
+/** An objective opened with the message that posted its brief. */
+export type OpenedWithMessage = { objective: ObjectiveRow; message: GroupMessageRow };
 
 /** A page of an objective's activity, and the cursor of the page after it. */
 export type ActivityPage = { entries: ObjectiveActivityRow[]; next: string | null };
@@ -213,21 +225,58 @@ export class Objectives {
 
   /** Opens an objective from `draft`, with its `created` entry, and returns it. */
   async open(draft: ObjectiveDraft, origin: ObjectiveOrigin): Promise<ObjectiveRow> {
-    const key = await this.transaction((tx) => this.openIn(tx, draft, origin, new Date()));
+    const key = await this.transaction(async (tx) => {
+      await this.assertSource(tx, draft.guildId, origin.source);
+      return this.openIn(tx, draft, origin, { now: new Date() });
+    });
     return this.published(key);
   }
 
   /**
-   * Opens an objective from `draft` on a transaction the caller holds: the objective, its first
-   * brief entry when the draft has one, and its `created` entry. A part past its limit, or a
-   * source that is no message of the guild's chat, is refused.
+   * Opens an objective from `draft` and posts its brief to the guild's chat as `message`, linked to
+   * the objective, in one transaction under the guild's row lock. The brief entry and the `created`
+   * entry cite the message. Returns the objective and the message, both committed; the caller
+   * announces the message to the chat.
    */
-  async openIn(tx: ObjectivesDatabase, draft: ObjectiveDraft, origin: ObjectiveOrigin, now: Date): Promise<ObjectiveKey> {
+  async openWithMessage(draft: ObjectiveDraft, origin: ObjectiveOrigin, message: BriefMessage): Promise<OpenedWithMessage> {
+    const now = new Date();
+    const opened = await this.transaction(async (tx) => {
+      if (!(await tx.lockGuildChat(draft.guildId))) {
+        throw new ObjectiveError(404, "guild not found");
+      }
+      const posted: GroupMessageRow[] = [];
+      const key = await this.openIn(tx, draft, origin, {
+        now,
+        cite: async (opening) => {
+          const row = await tx.insertUserGroupMessage({ ...message, guildId: opening.guild_id, objectiveId: opening.id }, now);
+          if (row === null) {
+            throw new ObjectiveError(404, "guild not found");
+          }
+          posted.push(row);
+          return row.seq;
+        },
+      });
+      return { key, posted };
+    });
+    const [row] = opened.posted;
+    if (row === undefined) {
+      throw new ObjectiveError(503, "the objective's message was not posted");
+    }
+    return { objective: await this.published(opened.key), message: row };
+  }
+
+  /**
+   * Opens an objective from `draft` on a transaction the caller holds: the objective, its first
+   * brief entry when the draft has one, and its `created` entry. A part past its limit is refused.
+   * With `opening.cite`, the entries cite the message it posts once the objective exists; without
+   * it, the source of `given`, which the caller has checked.
+   */
+  async openIn(tx: ObjectivesDatabase, draft: ObjectiveDraft, given: ObjectiveOrigin, opening: Opening): Promise<ObjectiveKey> {
+    const { now, cite } = opening;
     const title = validateLine("title", OBJECTIVE_LIMITS.titleBytes, draft.title);
     const summary = validateLine("summary", OBJECTIVE_LIMITS.summaryBytes, draft.summary);
     const spec = validateSpec(draft.spec, "");
     const brief = draft.brief === null ? null : planBrief([], { action: "add", text: draft.brief });
-    await this.assertSource(tx, draft.guildId, origin.source);
     const key = { guild_id: draft.guildId, id: newId("obj") };
     await tx.insertObjective(
       {
@@ -241,10 +290,11 @@ export class Objectives {
         operator_name: draft.operator?.name ?? null,
         spec_text: spec,
         spec_hash: specHash(spec),
-        created_by: origin.writer,
+        created_by: given.writer,
       },
       now,
     );
+    const origin = cite ? { ...given, source: await cite(key) } : given;
     if (brief !== null) {
       await tx.insertBriefEntry(
         { id: newId("obrf"), objective_id: key.id, position: 1, text: draft.brief ?? "", source_guild_seq: origin.source, created_by: origin.writer },
@@ -298,7 +348,7 @@ export class Objectives {
         throw new ObjectiveError(
           409,
           `the spec is at version ${objective.spec_version}, not ${expectedVersion}. Read the objective again and write from version ${objective.spec_version}.`,
-          { message: "version conflict", spec_version: objective.spec_version },
+          "version conflict",
         );
       }
       return this.saveSpec(tx, objective, content, { writer: origin.writer, now });

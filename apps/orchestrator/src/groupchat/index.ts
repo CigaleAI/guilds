@@ -38,7 +38,6 @@ import { bindQuery, type Queryable } from "../db/pg.js";
 import { newId } from "../lib/ids.js";
 import { positiveIntegerUpTo } from "../lib/numbers.js";
 import { SETTING_LIMITS } from "../lib/setting-limits.js";
-import type { ObjectivesChanged } from "../objectives/index.js";
 
 const EVENT_QUEUE_LIMIT = 4096;
 
@@ -104,6 +103,9 @@ export type DeliveryFinished = { agent_id: string; through_seq: number; run_id: 
 
 /** An agent's routine that was created, edited, paused, resumed or deleted. */
 export type RoutinesChanged = { agent_id: string; action: string; schedule_id: string };
+
+/** An objective that was opened or changed; without an id, any of the guild's may have changed. */
+export type ObjectivesChanged = { objective_id?: string };
 
 /** An agent's script that was written or deleted, by its name when the change names one. */
 export type ScriptsChanged = { agent_id: string; action: string; name?: string };

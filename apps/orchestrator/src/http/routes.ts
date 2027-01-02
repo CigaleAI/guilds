@@ -25,6 +25,7 @@ import { registerNoteRoutes } from "./note-routes.js";
 import { registerNotificationRoutes } from "./notification-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { registerOrgConnectorRoutes } from "./org-connector-routes.js";
+import { registerObjectiveRoutes } from "./objective-routes.js";
 import { registerOrgRoutes } from "./org-routes.js";
 import { registerToolResultLimitRoutes } from "./tool-result-limit-routes.js";
 import { registerRecipeRoutes } from "./recipe-routes.js";
@@ -66,6 +67,7 @@ export async function registerDomainRoutes(app: RouteApp, deps: RouteDeps): Prom
   await registerGuildRoutes(app, deps, notifications);
   await registerGroupChatRoutes(app, deps, notifications);
   await registerRequestRoutes(app, deps);
+  await registerObjectiveRoutes(app, deps, notifications);
   await registerNotificationRoutes(app, deps, notifications);
   await registerScheduleRoutes(app, deps);
   await registerScriptRoutes(app, deps);

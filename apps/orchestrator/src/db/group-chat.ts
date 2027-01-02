@@ -352,6 +352,12 @@ export async function appendGroupChatError(
   return result.rows[0]?.group_chat_errors ?? [];
 }
 
+/** Locks the guild's row, as every post to its chat does; false when the guild is gone. */
+export async function lockGuildChat(client: Queryable, guildId: string): Promise<boolean> {
+  const guild = await client.query(`SELECT id FROM guilds WHERE id = $1 FOR UPDATE`, [guildId]);
+  return guild.rows.length > 0;
+}
+
 /** Refuses an objective the guild does not have. */
 async function assertGuildObjective(client: Queryable, guildId: string, objectiveId: string | null): Promise<void> {
   if (objectiveId === null) {
