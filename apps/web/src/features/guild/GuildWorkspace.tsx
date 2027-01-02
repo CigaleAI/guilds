@@ -42,6 +42,7 @@ import {
 import { CreateAgentDialog } from "../agent/CreateAgentDialog";
 import { OpenApplyStrip } from "../recipes/OpenApplyStrip";
 import { ClearGroupChatDialog } from "./ClearGroupChatDialog";
+import { ObjectivesPanel } from "../objectives/ObjectivesPanel";
 import { GroupChat } from "./GroupChat";
 import { useSendQueuedMessages } from "./GroupQueue";
 import { MessageBudget } from "./MessageBudget";
@@ -311,18 +312,24 @@ function GuildTabs({ guildId, inspecting }: GuildTabsProps) {
 /** The guild's index page: its group chat. */
 export function GuildChatPage() {
   const { guildId } = useParams({ from: "/guilds/$guildId" });
-  const { seq, request } = useSearch({ from: "/guilds/$guildId/" });
+  const { seq, request, objective } = useSearch({ from: "/guilds/$guildId/" });
   const guild = useGuild(guildId);
   const agents = useGuildAgents(guildId);
   const state = useGroupChatState(guildId);
   return guild.data ? (
-    <GroupChat
-      key={request ?? seq ?? "end"}
-      guild={guild.data}
-      agents={agents.data ?? []}
-      state={state.data}
-      {...(seq !== undefined ? { focusSeq: seq } : {})}
-      {...(request !== undefined ? { focusRequestId: request } : {})}
-    />
+    <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <GroupChat
+          key={request ?? seq ?? "end"}
+          guild={guild.data}
+          agents={agents.data ?? []}
+          state={state.data}
+          {...(seq !== undefined ? { focusSeq: seq } : {})}
+          {...(request !== undefined ? { focusRequestId: request } : {})}
+          {...(objective !== undefined ? { mentionObjectiveId: objective } : {})}
+        />
+      </div>
+      <ObjectivesPanel key={guildId} guild={guild.data} agents={agents.data ?? []} />
+    </div>
   ) : null;
 }

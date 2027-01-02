@@ -7,6 +7,7 @@ import { Button, Icon, IconButton, Tooltip, toast } from "@guildsrun/ui";
 import {
   blockingAgents,
   dropQueuedMessage,
+  queuedPost,
   sendableHead,
   sendQueuedMessage,
   useQueuedMessages,
@@ -57,10 +58,7 @@ export function useSendQueuedMessages(
     const next = sendableHead(queue, (item) => waitsFor(item.content, item.replyToAgentName))[0];
     if (next) {
       sendQueued(guildId, next, (item) =>
-        mutateAsync({
-          content: item.content,
-          ...(item.replyToSeq !== undefined ? { reply_to_seq: item.replyToSeq } : {}),
-        }),
+        mutateAsync(queuedPost(item)),
       );
     }
   }, [guildId, queue, state, waitsFor, mutateAsync]);
@@ -108,11 +106,7 @@ export function GroupQueue({ guildId, agents, state }: GroupQueueProps) {
                 disabled={sending}
                 onClick={() =>
                   sendQueued(guildId, message, (item) =>
-                    mutateAsync({
-                      content: item.content,
-                      interrupt: true,
-                      ...(item.replyToSeq !== undefined ? { reply_to_seq: item.replyToSeq } : {}),
-                    }),
+                    mutateAsync({ ...queuedPost(item), interrupt: true }),
                   )
                 }
               >

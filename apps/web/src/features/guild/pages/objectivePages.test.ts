@@ -8,6 +8,7 @@ import type { Identity } from "../../../api/identity";
 import type { Agent } from "../../../api/types/agents";
 import type { Guild } from "../../../api/types/guilds";
 import type { JsonObject, JsonValue } from "../../../api/wire";
+import { inboxRequest } from "../../requests/testRequests";
 import { listFilterOf } from "../../objectives/objectives";
 import { objective } from "../../objectives/testObjectives";
 
@@ -102,6 +103,10 @@ type TestApp = {
   choose: (select: Element | null | undefined, value: string) => Promise<void>;
   /** Opens a picker and takes the option whose label is `label`, or matches it. */
   pick: (picker: Element | null | undefined, label: string | RegExp) => Promise<void>;
+  /** Presses the mouse button on an element, as picking a suggestion does. */
+  press: (element: Element | null | undefined) => Promise<void>;
+  /** Submits the form a field belongs to. */
+  submit: (field: Element | null | undefined) => Promise<void>;
   /** The first button whose text or accessible name is `name`. */
   button: (name: string) => Element | undefined;
 };
@@ -146,6 +151,7 @@ async function withGuildPages(
     self: window,
     document: window.document,
     navigator: window.navigator,
+    localStorage: window.localStorage,
     scrollTo: window.scrollTo.bind(window),
     getComputedStyle: window.getComputedStyle.bind(window),
     MutationObserver: window.MutationObserver,
@@ -292,6 +298,25 @@ async function withGuildPages(
         });
         if (!option) throw new Error(`no option ${label}`);
         await act(async () => (option as unknown as HTMLElement).click());
+        await settle();
+      },
+      press: async (element) => {
+        if (!element) throw new Error("nothing to press");
+        await act(async () => {
+          element.dispatchEvent(
+            new window.MouseEvent("mousedown", { bubbles: true, cancelable: true }) as unknown as Event,
+          );
+        });
+        await settle();
+      },
+      submit: async (field) => {
+        const form = field?.closest("form");
+        if (!form) throw new Error("no form to submit");
+        await act(async () => {
+          form.dispatchEvent(
+            new window.Event("submit", { bubbles: true, cancelable: true }) as unknown as Event,
+          );
+        });
         await settle();
       },
       button: (name) =>
@@ -775,5 +800,200 @@ test("an earlier version of the spec is read, compared with the live one, and re
     await app.click(app.button("Restore"));
     assert.deepEqual(writes.at(-1)?.body, { content: "Use a buffer.", expected_version: 2 });
     assert.match(text(app.document.body), /Restored as v3/);
+  });
+});
+
+/** A chat message of `guild_1` by scout, and the fields a test changes. */
+function chatMessage(seq: number, fields: JsonObject = {}): JsonObject {
+  return {
+    id: seq,
+    seq,
+    author_type: "agent",
+    author_name: "scout",
+    author_agent_id: "agent_1",
+    source_run_id: null,
+    reply_to_seq: null,
+    content: `message ${seq}`,
+    tagged: [],
+    tagged_agent_ids: [],
+    tagged_user_ids: [],
+    request_id: null,
+    answer_to_request_id: null,
+    objective_id: null,
+    created_at: "2026-01-02T10:00:00.000Z",
+    ...fields,
+  };
+}
+
+const chatState = {
+  guild_id: "guild_1",
+  chat_seq: 2,
+  agent_message_count: 0,
+  agent_message_limit: 20,
+  dispatching: false,
+  pending_agent_count: 0,
+  active_agents: [],
+  limit_reached: false,
+  errors: [],
+  seen_through_seq: 2,
+};
+
+const closed = objective("o2", { title: "Old work", state: "done" });
+const active = objective("o1", {
+  state: "blocked",
+  state_before_blocked: "open",
+  waiting_on: { kind: "other", text: "the vendor's reply" },
+});
+
+/** A request that waits for Ada's answer, its question linked to `o1`. */
+const awaited = inboxRequest("r1", {
+  guild_name: "research",
+  objective_id: "o1",
+  objective_title: "Ship the export",
+});
+
+/** The group chat of `guild_1` beside its Objectives panel, as the app's router mounts them. */
+async function chatPages(): Promise<TestPage[]> {
+  const { GuildChatPage } = await import("../GuildWorkspace");
+  return [
+    { path: "/", component: GuildChatPage, validateSearch: (search) => search },
+    { path: "objectives" },
+    { path: "objectives/$objectiveId" },
+    { path: "agents/$agentId" },
+  ];
+}
+
+/** The server of the chat: two messages, the first linked to `o1`; `posts` collects what is posted. */
+function chatServer(posts: JsonValue[]) {
+  return (request: SentRequest): TestReply | undefined => {
+    if (request.method === "POST" && request.path.endsWith("/group-chat/messages")) {
+      posts.push(request.body ?? null);
+      return chatMessage(3, { author_type: "user", author_name: "Ada", author_agent_id: null });
+    }
+    if (request.method === "POST" && request.path.endsWith("/group-chat/read")) {
+      return { seen_through_seq: 2 };
+    }
+    if (request.path === "/api/guilds/guild_1/group-chat") return chatState;
+    if (request.path === "/api/guilds/guild_1/group-chat/messages") {
+      return [chatMessage(1, { objective_id: "o1" }), chatMessage(2)];
+    }
+    if (request.path === "/api/orgs/o1/members") return [];
+    if (request.path === "/api/notifications") {
+      return { issues: [], disabling: [], requests: [awaited], unread: [] };
+    }
+    if (request.path === "/api/guilds/guild_1/objectives?state=active") {
+      return { objectives: [active], next_before: null, active_count: 1 };
+    }
+    if (request.path === "/api/guilds/guild_1/objectives?state=all") {
+      return { objectives: [active, closed], next_before: null, active_count: 1 };
+    }
+    return guildReads(request);
+  };
+}
+
+test("the panel beside the chat lists the active objectives, and collapses for its guild alone", async () => {
+  await withGuildPages("/guilds/guild_1", chatPages, chatServer([]), async (app) => {
+    const panel = () => app.container.querySelector('aside[aria-label="Objectives"]');
+    const row = panel()?.querySelector('a[href="/guilds/guild_1/objectives/o1"]');
+    assert.match(text(row), /Ship the export/);
+    assert.match(text(row), /Blocked/);
+    assert.match(text(row), /waits on the vendor's reply/);
+    assert.match(text(row), /scout/);
+    assert.doesNotMatch(text(panel()), /Old work/, "a closed objective is not in the panel");
+    assert.ok(app.button("New objective"));
+
+    await app.click(app.button("Hide the objectives"));
+    assert.equal(panel()?.querySelector("a"), null);
+    assert.equal(
+      localStorage.getItem("guilds-objectives-panel-collapsed:guild_1"),
+      "true",
+    );
+    await app.click(app.button("Show the objectives"));
+    assert.match(text(panel()), /Ship the export/);
+  });
+});
+
+test("a linked message carries a chip that opens its objective", async () => {
+  await withGuildPages("/guilds/guild_1", chatPages, chatServer([]), async (app) => {
+    const first = app.container.querySelector('[data-seq="1"]');
+    const chip = first?.querySelector('a[href="/guilds/guild_1/objectives/o1"]');
+    assert.equal(text(chip), "Ship the export");
+    assert.equal(app.container.querySelector('[data-seq="2"] a[href*="/objectives/"]'), null);
+  });
+});
+
+test("# in the composer lists the active objectives, and the message posts linked to the one picked", async () => {
+  const posts: JsonValue[] = [];
+  await withGuildPages("/guilds/guild_1", chatPages, chatServer(posts), async (app) => {
+    const box = app.container.querySelector('textarea[aria-label="Message research"]');
+    await app.type(box, "About #Ship");
+    const options = [...app.document.querySelectorAll('[role="listbox"][aria-label="Objective"] [role="option"]')];
+    assert.deepEqual(options.map((option) => text(option)), ["Ship the exportBlocked"]);
+    await app.press(options[0]);
+    assert.equal(Reflect.get(Object(box), "value"), "About #Ship the export ");
+    assert.match(text(app.container), /About the objective/);
+    await app.submit(box);
+    assert.deepEqual(posts, [{ content: "About #Ship the export", objective_id: "o1" }]);
+  });
+});
+
+test("a reply shows the objective it takes, and posts with none once the operator removes it", async () => {
+  const posts: JsonValue[] = [];
+  await withGuildPages("/guilds/guild_1", chatPages, chatServer(posts), async (app) => {
+    const box = app.container.querySelector('textarea[aria-label="Message research"]');
+    await app.click(app.container.querySelector('[data-seq="1"] button[title="Reply to this message"]'));
+    assert.match(text(app.container), /This reply takes the objective of the message it answers/);
+    await app.type(box, "Agreed");
+    await app.submit(box);
+    assert.deepEqual(posts.at(-1), { content: "Agreed", reply_to_seq: 1 });
+
+    await app.click(app.container.querySelector('[data-seq="1"] button[title="Reply to this message"]'));
+    await app.click(app.button("Remove the objective"));
+    assert.doesNotMatch(text(app.container), /takes the objective/);
+    await app.type(box, "Unrelated");
+    await app.submit(box);
+    assert.deepEqual(posts.at(-1), { content: "Unrelated", reply_to_seq: 1, objective_id: null });
+  });
+});
+
+test("the chat opened from an objective mentions it in the composer and posts linked to it", async () => {
+  const posts: JsonValue[] = [];
+  await withGuildPages("/guilds/guild_1?objective=o2", chatPages, chatServer(posts), async (app) => {
+    const box = () => app.container.querySelector('textarea[aria-label="Message research"]');
+    assert.equal(Reflect.get(Object(box()), "value"), "#Old work ");
+    assert.match(text(app.container), /About the objective/);
+    await app.type(box(), "#Old work is it live?");
+    await app.submit(box());
+    assert.deepEqual(posts, [{ content: "#Old work is it live?", objective_id: "o2" }]);
+    assert.equal(app.address(), "/guilds/guild_1");
+  });
+});
+
+test("the request pinned above the chat and its card in the Inbox name the objective of the question", async () => {
+  await withGuildPages("/guilds/guild_1", chatPages, chatServer([]), async (app) => {
+    const pin = app.container.querySelector('[aria-label="Requests awaiting your answer"]');
+    assert.equal(text(pin?.querySelector('a[href="/guilds/guild_1/objectives/o1"]')), "Ship the export");
+  });
+  const cards = async (): Promise<TestPage[]> => {
+    const { createElement } = await import("react");
+    const { RequestCard } = await import("../../requests/RequestCard");
+    return [
+      {
+        path: "/",
+        component: () =>
+          createElement(
+            "div",
+            null,
+            createElement(RequestCard, { request: awaited, operators: [] }),
+            createElement(RequestCard, { request: inboxRequest("r2"), operators: [] }),
+          ),
+      },
+      { path: "objectives/$objectiveId" },
+    ];
+  };
+  await withGuildPages("/guilds/guild_1", cards, guildReads, async (app) => {
+    const [linked, plain] = [...app.container.querySelectorAll("article")];
+    assert.equal(text(linked?.querySelector('a[href="/guilds/guild_1/objectives/o1"]')), "Ship the export");
+    assert.equal(plain?.querySelector('a[href*="/objectives/"]'), null);
   });
 });

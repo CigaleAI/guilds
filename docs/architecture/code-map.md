@@ -117,7 +117,7 @@ A repository that extends core holds this one as a submodule
 | --- | --- |
 | `src/main.tsx`, `index.html` | Entry: mounts the app with no slot filled |
 | `src/mount.tsx` | `mount(slots)` ([Boot](web-app.md#boot)) |
-| `src/app/` | The app frame: providers (`App.tsx`), identity, routes (`router.tsx`), slots, theme, browser storage, formatting (`format.ts`), the rules a guild, agent, or repository name follows (`names.ts`), the list beside its selected item (`MasterDetail.tsx`), a versioned text's draft, version picker, and conflict banner (`versionedText.ts`, `TextVersions.tsx`), and the back button (`returnTrail.ts`, `ReturnButton.tsx`) |
+| `src/app/` | The app frame: providers (`App.tsx`), identity, routes (`router.tsx`), slots, theme, browser storage, formatting (`format.ts`), the rules a guild, agent, or repository name follows (`names.ts`), the list beside its selected item (`MasterDetail.tsx`), a versioned text's draft, version picker, and conflict banner (`versionedText.ts`, `TextVersions.tsx`), the chip that names an objective (`ObjectiveChip.tsx`), and the back button (`returnTrail.ts`, `ReturnButton.tsx`) |
 | `src/api/` | The typed API client, identity and session, the JSON value type and the guards that narrow a server's reply (`wire.ts`), the API types and the queries (`types/` and `queries/`, one module per domain, [Code paths](web-app.md#code-paths)), streams, and the client error log ([State and events](web-app.md#state-and-events)) |
 | `public/` | Files served as-is |
 | `vite.app.ts` | `appConfig()`: build and dev-server configuration, shared with an extension |
@@ -135,7 +135,7 @@ One directory per area. The screens are in the
 | --- | --- |
 | `shell/` | Sidebar and rail, guild tag and issue counts, the band over disabled agents, account menu, and the chime and desktop notifications for new messages and reported issues |
 | `home/` | `/`, the empty state, and the not-found page |
-| `guild/` | Guild workspace and its menu, group chat with its message queue and budget, the State tab, and the guild pages (`pages/`) |
+| `guild/` | Guild workspace and its menu, group chat with its message queue and budget and the objective of the message being written (`chatObjective.ts`), the State tab, and the guild pages (`pages/`), the Objectives tab and an objective's page among them |
 | `agent/` | The create-agent dialog, the agent inspector with a folder for most of its tabs (`chat/`, `prompt/`, `memory/`, `routine/`, `scripts/`, `browser/`, `cli/`, `history/`, `settings/`), the instance list, pickers and their helpers (`instances/`), and the repositories a guild's agents clone, each writable or read-only (`GuildRepositories.tsx`, `CodingRepositories.tsx`) |
 | `agent/runs/` | How a run's rows read: grouped into generations, steps, and tool calls (`runFlowModel.ts`), each call's kind (`toolKinds.ts`), and its arguments and result as text (`toolFormat.ts`) |
 | `notes/` | The notes browser, the provenance strip (`LatestChange.tsx`, `changeActor.ts`), and the notes and tables a Prompt or a note embeds (`embeds.ts`, `InsertPicker.tsx`, `EmbedPreview.tsx`) |
@@ -152,6 +152,7 @@ One directory per area. The screens are in the
 | `models/` | Model setup, the model pickers, and the link to Settings, Model keys (`ModelKeysLink.tsx`) |
 | `instance/` | What a missing platform key means for a screen |
 | `inbox/` | The Inbox |
+| `objectives/` | A guild's objectives: the panel beside the group chat, **New objective**, the parts of an objective's page (header, brief, spec, activity, runs), the strip above the chat's composer, and what those views compute (`objectives.ts`) |
 
 ## `packages/ui/`
 

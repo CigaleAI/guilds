@@ -50,6 +50,7 @@ and a copy button.
 | Guild message-budget button | `/guilds/<id>` | [Group chat](../concepts/group-chat.md) |
 | Open recipe apply strip | `/guilds/<id>` | [Applying recipes](../concepts/applying-recipes.md) |
 | Guild **Group chat** tab, with the queue of messages waiting for busy agents | `/guilds/<id>` | [Group chat](../concepts/group-chat.md) |
+| **Objectives** panel beside the group chat, objective chips on messages, the composer's `#` menu | `/guilds/<id>` (`?objective=…`) | [Objectives](../concepts/objectives.md#in-the-app), [Group chat](../concepts/group-chat.md#the-chat) |
 | Guild **Objectives** tab, **New objective** | `/guilds/<id>/objectives` (`?show=…`) | [Objectives](../concepts/objectives.md#in-the-app) |
 | An objective: header, **Brief**, **Spec**, **Activity**, **Runs** | `/guilds/<id>/objectives/<objective id>` | [Objectives](../concepts/objectives.md#in-the-app) |
 | Guild **Settings** tab | `/guilds/<id>/settings` | [Guilds](../concepts/guilds.md) |

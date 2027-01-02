@@ -299,6 +299,9 @@ The **Group chat** tab is the guild's home, at `/guilds/<id>`.
   message.
 - Tagged handles show as mention chips. Messages that tag the viewer
   are tinted.
+- A message linked to an [objective](objectives.md#in-the-app) shows
+  a chip with the objective's title above its text. The chip opens
+  the objective.
 - A question that asks a request shows its state under the text:
   **Awaiting your answer** with **Answer**, **Awaiting** the operator
   it waits on, **Needs assignment**, **Answered by** the operator with
@@ -314,7 +317,8 @@ The **Group chat** tab is the guild's home, at `/guilds/<id>`.
   viewer: **Awaiting your answer**, the agent, and the start of the
   question, with a position such as `1/3` and **Next request** when
   there are several. Clicking it goes to the question. Requests go
-  oldest first.
+  oldest first. A request whose question is linked to an objective
+  shows that objective's chip in the band.
 - Replying to an open request's question shows: "A reply leaves the
   request open. Only an answer settles it."
 - A guild admin has **Manage request** on an open request: **Assign
@@ -324,6 +328,20 @@ The **Group chat** tab is the guild's home, at `/guilds/<id>`.
   the same actions.
 - The composer's `@` menu offers member agents, other operators, and
   `@user`.
+- Typing `#` in the composer lists the guild's active objectives,
+  matched anywhere in their title. Picking one writes `#` and its
+  title into the text and links the message to it. A strip above the
+  composer then names the objective, and its cross links the message
+  to none.
+- A reply to a message linked to an objective shows, in the same
+  strip, the objective it takes. The cross posts the reply linked to
+  none.
+- The **Objectives** panel sits beside the chat on a wide window: the
+  guild's active objectives, the most recently changed first, each
+  with its title, its state, what a blocked one waits on, and the
+  agent in charge. A row opens the objective, and **New objective**
+  is at the top. The panel collapses to a rail with the count of
+  active objectives, and the browser remembers that per guild.
 - A **New** divider sits before the first message past the viewer's
   read cursor. It is placed when the chat opens and stays there while
   the view is open. A first visit shows no divider.
@@ -333,7 +351,9 @@ The **Group chat** tab is the guild's home, at `/guilds/<id>`.
 - `?seq=<n>` opens the chat at that message, lights it, and marks the
   chat read up to it. `?request=<request id>` opens it at that
   request's question, or at its card when the question was cleared.
-  The Inbox uses this for a request.
+  The Inbox uses this for a request. `?objective=<objective id>`
+  opens it with that objective mentioned in the composer and the
+  message linked to it; sending drops it from the address.
 - The sidebar shows, on each guild, how many of its messages the
   operator has not read; the retracted rail shows it on the guild's
   tile. A guild never opened counts every message. The count clears
@@ -363,6 +383,7 @@ The **Group chat** tab is the guild's home, at `/guilds/<id>`.
   agent while any agent is in a group run. A message that tags only
   free agents is posted at once, and they start beside the running
   ones.
+- A queued message keeps the objective chosen for it.
 - Queued messages stack in the order they were written. The app posts
   them oldest first, each once nothing it waits for is still running.
   Each one says which agents it waits for.

@@ -5,6 +5,7 @@ import type { GuildOperator } from "../../api/types/guilds";
 import type { InboxRequest } from "../../api/types/requests";
 import { agentLook } from "../../app/agents";
 import { relativeTime } from "../../app/format";
+import { ObjectiveChip } from "../../app/ObjectiveChip";
 import { Avatar, Button, Markdown, Select, Tag, cn, toast } from "@guildsrun/ui";
 import { AnswerField } from "./AnswerField";
 
@@ -46,7 +47,8 @@ function AssignRequest({ request, operators }: AssignRequestProps) {
 }
 
 /**
- * An open request in the Inbox: its guild, the agent that asked, its age and the whole question.
+ * An open request in the Inbox: its guild, the objective its question is linked to, the agent that
+ * asked, its age and the whole question.
  * The operator asked answers it on the card. A request whose recipient left the roster is shown to
  * the guild's admins, who assign it before anyone answers.
  */
@@ -67,7 +69,15 @@ export function RequestCard({ request, operators, className }: RequestCardProps)
               ? `${agentName} asked ${request.recipient_name}`
               : `${agentName} asks you`}
           </span>
-          <span className="text-xs text-muted">{request.guild_name}</span>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+            {request.guild_name}
+            {request.objective_id ? (
+              <ObjectiveChip
+                objective={{ guild_id: request.guild_id, id: request.objective_id }}
+                title={request.objective_title}
+              />
+            ) : null}
+          </span>
         </div>
         {request.needs_assignment ? (
           <Tag tone="ochre" font="sans">

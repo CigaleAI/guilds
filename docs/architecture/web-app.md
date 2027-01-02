@@ -255,6 +255,7 @@ at 10 a minute.
 | `guilds-desktop-notifications` | Whether desktop notifications are wanted |
 | `guilds-last-guild` | The last guild visited, which `/` opens |
 | `guilds-guilds-collapsed` | The guilds the sidebar folds |
+| `guilds-objectives-panel-collapsed:<guild id>` | Whether the [Objectives](../concepts/objectives.md#in-the-app) panel beside that guild's chat is collapsed |
 | `guilds-rail-retracted` | Whether the sidebar is retracted to the rail |
 | `guilds-agent-view-mode` | Whether the agent inspector opens full or as a modal |
 | `guilds-setup-dismissed:<agent id>:browser-login` | A browser login marked done |

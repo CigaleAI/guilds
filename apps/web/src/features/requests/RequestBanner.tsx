@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import type { InboxRequest } from "../../api/types/requests";
+import { ObjectiveChip } from "../../app/ObjectiveChip";
 import { IconButton } from "@guildsrun/ui";
 import {
   bannerLead,
@@ -19,7 +20,7 @@ type RequestBannerProps = {
 
 /**
  * One row pinned above the group chat's log while requests wait for the viewer's answer. It shows
- * one request at a time, the oldest first, keeps the one chosen as others arrive, and moves to the
+ * one request at a time, with the objective its question is linked to, the oldest first, keeps the one chosen as others arrive, and moves to the
  * next when the chosen one closes. With none it shows nothing.
  */
 export function RequestBanner({ requests, onOpen }: RequestBannerProps) {
@@ -61,6 +62,13 @@ export function RequestBanner({ requests, onOpen }: RequestBannerProps) {
           {questionPreview(selected.question)}
         </span>
       </button>
+      {selected.objective_id ? (
+        <ObjectiveChip
+          objective={{ guild_id: selected.guild_id, id: selected.objective_id }}
+          title={selected.objective_title}
+          className="max-w-48 shrink-0 self-center"
+        />
+      ) : null}
       {requests.length > 1 ? (
         <>
           <span className="shrink-0 font-mono text-xs text-muted">

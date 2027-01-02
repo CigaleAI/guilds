@@ -132,7 +132,9 @@ address holds it: `/inbox?severity=blocking`.
 
 A request card sits on a light blue ground, an issue card on a light
 red one, in both themes. A request card names the agent that asks,
-the guild, and how long ago, and shows the whole question. **Answer**
+the guild, and how long ago, and shows the whole question. A request
+whose question is linked to an [objective](objectives.md) shows a
+chip with the objective's title, which opens the objective. **Answer**
 opens that guild's group chat at the question with the answer field
 open; **Open in chat** opens it at the question.
 

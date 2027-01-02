@@ -5,6 +5,7 @@ import {
   dropQueuedMessage,
   markQueuedMessage,
   queueGroupMessage,
+  queuedPost,
   queuedMessages,
   sendableHead,
   sendQueuedMessage,
@@ -70,9 +71,9 @@ test("sendable_head_holds_behind_a_message_being_sent_or_failed", () => {
 });
 
 test("queue_keeps_order_per_guild_and_preserves_reply_target", () => {
-  const first = queueGroupMessage("g_queue", "one", { seq: 4, agentName: "writer" });
-  const second = queueGroupMessage("g_queue", "two");
-  queueGroupMessage("g_other", "elsewhere");
+  const first = queueGroupMessage("g_queue", { content: "one" }, { seq: 4, agentName: "writer" });
+  const second = queueGroupMessage("g_queue", { content: "two" });
+  queueGroupMessage("g_other", { content: "elsewhere" });
   assert.deepEqual(
     queuedMessages("g_queue").map((message) => [
       message.content,
@@ -93,7 +94,7 @@ test("queue_keeps_order_per_guild_and_preserves_reply_target", () => {
 });
 
 test("sent_queued_message_leaves_the_queue_with_its_reply_target", async () => {
-  const message = queueGroupMessage("g_send", "hello", { seq: 7 });
+  const message = queueGroupMessage("g_send", { content: "hello" }, { seq: 7 });
   const posted: Array<[string, number | undefined]> = [];
   const error = await sendQueuedMessage("g_send", message, async (item) => {
     posted.push([item.content, item.replyToSeq]);
@@ -104,10 +105,20 @@ test("sent_queued_message_leaves_the_queue_with_its_reply_target", async () => {
 });
 
 test("queued_message_that_fails_to_post_stays_failed_with_its_error", async () => {
-  const message = queueGroupMessage("g_fail", "hello");
+  const message = queueGroupMessage("g_fail", { content: "hello" });
   const error = await sendQueuedMessage("g_fail", message, () =>
     Promise.reject(new Error("offline")),
   );
   assert.equal(error?.message, "offline");
   assert.equal(queuedMessages("g_fail")[0]?.status, "failed");
+});
+
+test("a queued message posts with the reply it makes and the objective chosen for it", () => {
+  const plain = queueGroupMessage("g_post", { content: "plain" });
+  assert.deepEqual(queuedPost(plain), { content: "plain" });
+  const linked = queueGroupMessage("g_post", { content: "linked", objective_id: "o1" }, { seq: 3 });
+  assert.deepEqual(queuedPost(linked), { content: "linked", reply_to_seq: 3, objective_id: "o1" });
+  const unlinked = queueGroupMessage("g_post", { content: "none", objective_id: null }, { seq: 3 });
+  assert.deepEqual(queuedPost(unlinked), { content: "none", reply_to_seq: 3, objective_id: null });
+  for (const message of [plain, linked, unlinked]) dropQueuedMessage("g_post", message.id);
 });

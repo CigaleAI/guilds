@@ -279,7 +279,13 @@ and **New objective**. An objective opens at
 who wrote each entry, its spec in the Prompt editor with its versions
 and a banner when it was written during an edit, one timeline of its
 activity and its linked messages, and its linked runs. Every part
-shows its size against its limit.
+shows its size against its limit. Beside the group chat, an
+**Objectives** panel lists the active objectives and collapses per
+guild. A linked message shows a chip that opens its objective, `#` in
+the composer lists the active objectives and links the message to the
+one picked, a reply shows the objective it takes and can drop it, and
+a request names the objective of its question above the chat and in
+the Inbox.
 
 **Upgrade.** Migration `0050` adds the tables `objectives`,
 `objective_brief_entries`, `objective_spec_revisions`,

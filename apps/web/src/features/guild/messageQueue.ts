@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
+import type { GroupMessageInput } from "../../api/types/chat";
 import { MENTION_PATTERN } from "@guildsrun/ui";
 
 /** The message a reply answers: its sequence number and, when a member agent wrote it, that agent's handle. */
@@ -13,6 +14,8 @@ export type QueuedMessage = {
   content: string;
   replyToSeq?: number;
   replyToAgentName?: string;
+  /** The objective the operator linked it to, or null for none; absent, the server's rule decides. */
+  objectiveId?: string | null;
   /** `sending` while a post is under way; `failed` waits for the operator to send or delete it. */
   status?: "sending" | "failed";
 };
@@ -33,21 +36,34 @@ export function queuedMessages(guildId: string): readonly QueuedMessage[] {
   return queues.get(guildId) ?? EMPTY;
 }
 
-/** Adds a message to the end of the guild's queue. */
+/**
+ * Adds a message to the end of the guild's queue, with the reply it makes and the objective the
+ * operator chose for it, both as its post carries them.
+ */
 export function queueGroupMessage(
   guildId: string,
-  content: string,
+  post: Pick<GroupMessageInput, "content" | "objective_id">,
   reply?: ReplyTarget,
 ): QueuedMessage {
   nextId += 1;
   const message: QueuedMessage = {
     id: `q_${nextId}`,
-    content,
+    content: post.content,
     ...(reply ? { replyToSeq: reply.seq } : {}),
     ...(reply?.agentName ? { replyToAgentName: reply.agentName } : {}),
+    ...(post.objective_id !== undefined ? { objectiveId: post.objective_id } : {}),
   };
   setQueue(guildId, [...queuedMessages(guildId), message]);
   return message;
+}
+
+/** A queued message as the post that sends it. */
+export function queuedPost(message: QueuedMessage): GroupMessageInput {
+  return {
+    content: message.content,
+    ...(message.replyToSeq !== undefined ? { reply_to_seq: message.replyToSeq } : {}),
+    ...(message.objectiveId !== undefined ? { objective_id: message.objectiveId } : {}),
+  };
 }
 
 /** Removes a queued message: it was sent or deleted. */

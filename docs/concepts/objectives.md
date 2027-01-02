@@ -301,6 +301,25 @@ each linked message carries its objective's id.
 Whoever sees the guild reads and writes its objectives on the guild's
 pages. A guild the caller does not see has no such pages.
 
+**In the group chat**, at `/guilds/<id>`:
+
+- The **Objectives** panel sits beside the chat on a wide window. It
+  lists the guild's active objectives, the most recently changed
+  first, each with its title, its state, what a blocked one waits on,
+  and the agent in charge. A row opens the objective. **New
+  objective** is at its top; an objective opened there leaves the
+  operator in the chat, where its brief is posted. The panel collapses
+  to a rail, and the browser remembers that per guild.
+- A message linked to an objective shows a chip with the objective's
+  title, which opens the objective.
+- Typing `#` in the composer lists the active objectives. Picking one
+  writes its title and links the message to it.
+- A reply shows the objective it takes from the message it answers,
+  and the operator can remove it: the reply is then linked to none.
+- The request pinned above the chat names the objective its question
+  is linked to, and so does its card in the
+  [Inbox](inbox.md#in-the-app).
+
 **The Objectives tab**, at `/guilds/<id>/objectives`, shows the count
 of active objectives on its label. It lists the guild's objectives,
 the most recently changed first, each with its title, state, what a
@@ -664,4 +683,6 @@ objective** and the parts of an objective's page, and its
 `objectives.ts` what those views compute: labels, sizes against
 limits, and the lines of an activity entry. The Objectives tab and
 the objective's page are pages of the guild, in
-`apps/web/src/features/guild/pages/`.
+`apps/web/src/features/guild/pages/`. The chip that names an
+objective on a message, a request, or a run is
+`apps/web/src/app/ObjectiveChip.tsx`.

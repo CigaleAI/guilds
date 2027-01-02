@@ -22,8 +22,12 @@ import type { GroupChatState, GroupMessage } from "../../api/types/chat";
 import type { OperatorRequest } from "../../api/types/requests";
 import { agentLook } from "../../app/agents";
 import { isoTime, messageTime } from "../../app/format";
+import { ObjectiveChip } from "../../app/ObjectiveChip";
 import { useIdentity } from "../../app/identity";
 import { downloadLinkedFile } from "../files/download";
+import { ComposerObjectiveStrip } from "../objectives/ComposerObjectiveStrip";
+import { useObjectiveReferences } from "../objectives/objectiveReferences";
+import { useObjectiveTitles } from "../objectives/objectiveTitles";
 import { ClearedQuestion } from "../requests/ClearedQuestion";
 import { useOpenAnswer } from "../requests/openAnswer";
 import { RequestBanner } from "../requests/RequestBanner";
@@ -50,6 +54,12 @@ import {
   type SendOutcome,
 } from "@guildsrun/ui";
 import type { MentionCandidate } from "@guildsrun/ui";
+import {
+  linkedObjective,
+  mentionText,
+  objectiveOfPost,
+  useComposerObjective,
+} from "./chatObjective";
 import { useChatRequests } from "./chatRequests";
 import { GroupQueue, useWaitsFor } from "./GroupQueue";
 import { queueGroupMessage } from "./messageQueue";
@@ -62,6 +72,8 @@ type GroupChatProps = {
   focusSeq?: number;
   /** A request to open the chat at: its question lit, and its answer field ready for the operator asked. */
   focusRequestId?: string;
+  /** An objective to open the chat with, mentioned in the composer. */
+  mentionObjectiveId?: string;
 };
 
 /**
@@ -314,6 +326,8 @@ type MessageBubbleProps = {
   onJumpToSeq: (seq: number) => void;
   /** The request this post asks, under the question: where it stands, and its answer field. */
   requestStatus?: ReactNode;
+  /** The chip of the objective this post is linked to. */
+  objective?: ReactNode;
 };
 
 function MessageBubble({
@@ -326,6 +340,7 @@ function MessageBubble({
   onStartReply,
   onJumpToSeq,
   requestStatus,
+  objective,
 }: MessageBubbleProps) {
   const time = messageTime(message.created_at);
   const dateTime = isoTime(message.created_at);
@@ -339,9 +354,12 @@ function MessageBubble({
       />
     ) : undefined;
   const body = (
-    <Markdown density="compact" mentions={message.tagged} cached onOpenFile={downloadLinkedFile}>
-      {message.content}
-    </Markdown>
+    <>
+      <div className="mb-1 flex empty:hidden">{objective}</div>
+      <Markdown density="compact" mentions={message.tagged} cached onOpenFile={downloadLinkedFile}>
+        {message.content}
+      </Markdown>
+    </>
   );
   if (message.author_type === "user") {
     const mine = message.author_name === viewer.name;
@@ -406,7 +424,14 @@ function useOpenAtRequest(
 }
 
 /** The guild's public conversation: agents post on paper, people in their own colour. */
-export function GroupChat({ guild, agents, state, focusSeq, focusRequestId }: GroupChatProps) {
+export function GroupChat({
+  guild,
+  agents,
+  state,
+  focusSeq,
+  focusRequestId,
+  mentionObjectiveId,
+}: GroupChatProps) {
   const { user, org } = useIdentity();
   const members = useOrgMembers(org.id);
   const messages = useGroupMessages(guild.id);
@@ -419,6 +444,9 @@ export function GroupChat({ guild, agents, state, focusSeq, focusRequestId }: Gr
   const [away, setAway] = useState(false);
   const [replyState, setReplyState] = useState<{ guildId: string; seq: number } | null>(null);
   const [jumped, setJumped] = useState<Lit | null>(null);
+  const composerObjective = useComposerObjective(guild.id, mentionObjectiveId);
+  const objectiveTitles = useObjectiveTitles(guild.id);
+  const objectiveReferences = useObjectiveReferences(guild.id);
   const { markIfRead, markReadThrough, unread } = useGroupChatRead(
     guild.id,
     messages.data,
@@ -441,6 +469,8 @@ export function GroupChat({ guild, agents, state, focusSeq, focusRequestId }: Gr
       ? (messageBySeq.get(replyState.seq) ?? null)
       : null;
   const replyRequest = requestOf(requests.byId, replyTarget?.request_id);
+  const linked = linkedObjective(composerObjective.choice, replyTarget);
+  const opensWith = mentionText(objectiveTitles, mentionObjectiveId);
   const focusRequest = requestOf(requests.byId, focusRequestId);
   const { answering, startAnswer, closeAnswer } = useOpenAnswer(focusRequest, user.id);
   const lit = litPlace(jumped, focusRequest, focusSeq);
@@ -515,11 +545,20 @@ export function GroupChat({ guild, agents, state, focusSeq, focusRequestId }: Gr
       search: run ? { run } : {},
     });
 
+  /** Drops the objective the chat was opened with from the address, once its message is sent. */
+  const forgetMention = () => {
+    if (mentionObjectiveId === undefined) return;
+    void navigate({ to: "/guilds/$guildId", params: { guildId: guild.id }, replace: true });
+  };
+
   const waitsFor = useWaitsFor(agents, state);
   /** Holds the message back while an agent it targets is in a group run; sends it otherwise. */
   const send = (content: string): Promise<SendOutcome> => {
     const target = replyTarget;
+    const objective = objectiveOfPost(composerObjective.choice);
     setReplyState(null);
+    composerObjective.reset();
+    forgetMention();
     const replyAgent =
       target?.author_type === "agent" && target.author_agent_id && agentById.has(target.author_agent_id)
         ? target.author_name
@@ -527,13 +566,14 @@ export function GroupChat({ guild, agents, state, focusSeq, focusRequestId }: Gr
     if (waitsFor(content, replyAgent).length) {
       queueGroupMessage(
         guild.id,
-        content,
+        { content, ...objective },
         target ? { seq: target.seq, ...(replyAgent ? { agentName: replyAgent } : {}) } : undefined,
       );
       return Promise.resolve("delivered");
     }
     atBottom.current = true;
-    return post.mutateAsync({ content, ...(target ? { reply_to_seq: target.seq } : {}) }).then(
+    const reply = target ? { reply_to_seq: target.seq } : {};
+    return post.mutateAsync({ content, ...reply, ...objective }).then(
       (): SendOutcome => "delivered",
       (error: Error): SendOutcome => {
         toast({ kind: "error", title: "Couldn't post to the guild", description: error.message });
@@ -580,6 +620,16 @@ export function GroupChat({ guild, agents, state, focusSeq, focusRequestId }: Gr
           onStartReply={startReply}
           onJumpToSeq={jumpToSeq}
           {...(request ? { requestStatus: renderRequest(request) } : {})}
+          {...(message.objective_id
+            ? {
+                objective: (
+                  <ObjectiveChip
+                    objective={{ guild_id: guild.id, id: message.objective_id }}
+                    title={objectiveTitles.get(message.objective_id)}
+                  />
+                ),
+              }
+            : {})}
         />
       </div>
     );
@@ -692,8 +742,16 @@ export function GroupChat({ guild, agents, state, focusSeq, focusRequestId }: Gr
               onCancel={() => setReplyState(null)}
             />
           ) : null}
+          <ComposerObjectiveStrip
+            guildId={guild.id}
+            linked={linked}
+            titles={objectiveTitles}
+            onRemove={composerObjective.remove}
+          />
         </div>
         <Composer
+          // The objective the chat was opened with is written once its title is known.
+          key={opensWith}
           className="mx-auto max-w-240"
           variant="inline"
           tone="surface"
@@ -701,10 +759,15 @@ export function GroupChat({ guild, agents, state, focusSeq, focusRequestId }: Gr
           placeholder={
             replyTarget
               ? `Reply to ${messageAuthorLabel(replyTarget, user.name)} — type @ to mention an agent`
-              : "Message the guild — type @ to mention an agent"
+              : "Message the guild — @ mentions an agent, # an objective"
           }
+          defaultValue={opensWith}
+          autoFocus={mentionObjectiveId !== undefined}
           onSend={send}
           mentions={mentions}
+          references={objectiveReferences}
+          referencesLabel="Objective"
+          onReference={(reference) => composerObjective.choose(reference.id)}
         />
       </div>
     </div>
