@@ -50,6 +50,8 @@ and a copy button.
 | Guild message-budget button | `/guilds/<id>` | [Group chat](../concepts/group-chat.md) |
 | Open recipe apply strip | `/guilds/<id>` | [Applying recipes](../concepts/applying-recipes.md) |
 | Guild **Group chat** tab, with the queue of messages waiting for busy agents | `/guilds/<id>` | [Group chat](../concepts/group-chat.md) |
+| Guild **Objectives** tab, **New objective** | `/guilds/<id>/objectives` (`?show=…`) | [Objectives](../concepts/objectives.md#in-the-app) |
+| An objective: header, **Brief**, **Spec**, **Activity**, **Runs** | `/guilds/<id>/objectives/<objective id>` | [Objectives](../concepts/objectives.md#in-the-app) |
 | Guild **Settings** tab | `/guilds/<id>/settings` | [Guilds](../concepts/guilds.md) |
 | Guild Settings: **Operators** | `/guilds/<id>/settings` | [Operators](../concepts/operators.md) |
 | Guild Settings: **Commit author email**, **Repositories** | `/guilds/<id>/settings` | [Repositories](../concepts/coding/repositories.md) |

@@ -16,6 +16,42 @@ function agentSearch(search: JsonObject) {
   return validate(search);
 }
 
+function chatSearch(search: JsonObject) {
+  const validate = router.routesById["/guilds/$guildId/"].options.validateSearch;
+  if (typeof validate !== "function") throw new TypeError("the chat route validates its search");
+  return validate(search);
+}
+
+function objectivesSearch(search: JsonObject) {
+  const validate = router.routesById["/guilds/$guildId/objectives"].options.validateSearch;
+  if (typeof validate !== "function") {
+    throw new TypeError("the objectives route validates its search");
+  }
+  return validate(search);
+}
+
+test("the group chat opens at a message, at a request, or with an objective in the composer", () => {
+  assert.deepEqual(chatSearch({ seq: "4" }), { seq: 4 });
+  assert.deepEqual(chatSearch({ request: "r1" }), { request: "r1" });
+  assert.deepEqual(chatSearch({ objective: "o1" }), { objective: "o1" });
+  assert.deepEqual(chatSearch({ objective: "", seq: "x" }), {});
+});
+
+test("the Objectives tab lists what its search names, the active objectives without it", () => {
+  assert.deepEqual(objectivesSearch({ show: "closed" }), { show: "closed" });
+  assert.deepEqual(objectivesSearch({ show: "in_review" }), { show: "in_review" });
+  assert.deepEqual(objectivesSearch({ show: "active" }), {});
+  assert.deepEqual(objectivesSearch({ show: "everything" }), {});
+  assert.deepEqual(objectivesSearch({}), {});
+});
+
+test("an objective has a page of its own under the guild", () => {
+  assert.equal(
+    router.matchRoutes("/guilds/g1/objectives/o1").at(-1)?.routeId,
+    "/guilds/$guildId/objectives/$objectiveId",
+  );
+});
+
 test("a table opens on a tab its search names, the records tab left out", () => {
   assert.deepEqual(tableSearch({ tab: "columns" }), { tab: "columns" });
   assert.deepEqual(tableSearch({ tab: "access" }), { tab: "access" });

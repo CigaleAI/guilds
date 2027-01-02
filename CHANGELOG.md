@@ -270,6 +270,17 @@ are reserved script names, and `objectives` and `objective` are names
 an embedded note's element does not take. `objectives` is a State key
 core fills, so a connector's State hook cannot use it.
 
+**New.** A guild's objectives are read and written in the app
+([In the app](docs/concepts/objectives.md#in-the-app)). The guild has
+an **Objectives** tab at `/guilds/<id>/objectives`, with the count of
+active objectives on its label, filters by state held in the address,
+and **New objective**. An objective opens at
+`/guilds/<id>/objectives/<objective id>`: its header, its brief with
+who wrote each entry, its spec in the Prompt editor with its versions
+and a banner when it was written during an edit, one timeline of its
+activity and its linked messages, and its linked runs. Every part
+shows its size against its limit.
+
 **Upgrade.** Migration `0050` adds the tables `objectives`,
 `objective_brief_entries`, `objective_spec_revisions`,
 `objective_activity`, and `objective_runs`,

@@ -296,6 +296,65 @@ records which objectives it held, each with its spec version and
 whether it was given whole. In the message that delivers the chat,
 each linked message carries its objective's id.
 
+### In the app
+
+Whoever sees the guild reads and writes its objectives on the guild's
+pages. A guild the caller does not see has no such pages.
+
+**The Objectives tab**, at `/guilds/<id>/objectives`, shows the count
+of active objectives on its label. It lists the guild's objectives,
+the most recently changed first, each with its title, state, what a
+blocked one waits on, summary, agent in charge, operator, and when it
+last changed. The filters are **Active**, **Closed**, **All**, and
+one per state; the address holds the chosen one as `?show=`, and the
+active objectives are listed without it. A row opens the objective.
+
+**New objective** asks for a title, a summary, the brief, the agent
+in charge, and the operator. The operator is the creator when they
+are an operator of the guild, and otherwise nobody, unless changed.
+Opened from the tab, the new objective's page follows.
+
+**An objective** opens at `/guilds/<id>/objectives/<objective id>`.
+Its page holds, top to bottom:
+
+- **The header**: the title and summary, the state, what a blocked
+  objective waits on, the agent in charge, the operator, and the
+  links. Each is changed there. Choosing **Blocked** asks what the
+  objective waits on before anything is saved: a request asked for
+  it, an agent of the guild, or one line. A link shows its host
+  beside its label. **Message about this** opens the group chat with
+  the objective mentioned in the composer.
+- **Brief**: the entries in order. Each shows whether an agent or an
+  operator wrote it, who changed it last, and a link to its source
+  message while the chat holds that message. Entries are added,
+  edited, and removed there.
+- **Spec**: the text in the [Prompt](prompt.md) editor, with its
+  **Edit** and **Preview** modes and its **Version** picker. A save
+  carries the version the edit started from. When the spec was
+  written meanwhile, the operator's text is kept and a banner offers
+  **Compare**, **Keep mine**, and **Use theirs**. An earlier version
+  is read, compared with the live one, and restored as a new version.
+  Leaving with an unsaved edit asks first.
+- **Activity**: one timeline, newest first, of the activity entries
+  and the chat messages linked to the objective, with the filters
+  **All**, **Changes**, and **Messages**. An entry names who made the
+  change, an agent, an operator, or the platform, and opens the run
+  that made it at the tool call, and its source message while the
+  chat holds it. A change to a brief entry shows its text before and
+  after on demand. A message opens in the chat. **Add a note** adds
+  one line.
+- **Runs**: the linked runs, each with its agent, its kind, whether
+  it is open, and its cost. A row opens the run.
+
+The title, the summary, a brief entry, the brief, the spec, the
+links, a note, and the line a blocked objective waits on each show
+their size against their limit. A save the server refuses shows the
+server's message, which names the limit and both sizes, and the text
+stays in its field.
+
+Every open page of the guild follows `guild.objectives.changed`: the
+lists, the open objective, its timeline, and its runs are read again.
+
 ## Rules and limits
 
 | Rule | Value or behaviour |
@@ -598,3 +657,9 @@ and writes is in `objectives/operator.ts`, the timeline in
 `objectives/views.ts`, and what a run's prompt holds in
 `objectives/prompt.ts`; the app's copy of those shapes is
 `apps/web/src/api/types/objectives.ts`.
+
+In the app, `apps/web/src/api/queries/objectives.ts` holds the reads
+and writes, and `apps/web/src/features/objectives/` the Objectives
+tab, **New objective**, and the objective's page; its `objectives.ts`
+holds what those views compute: labels, sizes against limits, and the
+lines of an activity entry.

@@ -124,7 +124,9 @@ not-found page (`features/home/NotFound.tsx`).
 | `/studio` | Studio landing | `guild` |
 | `/studio/$sessionId` | Studio workspace | `section`, `agent`, `tab`, `kind`, `item`, `call`, `seq`: the section (`guild`, `agents`, `state`, `tools`), the inspected or filtered agent, its tab or view, the kind of item listed, the item selected, and the run step to reveal. Without a known `section` it opens the guild |
 | `/tables`, `/tables/$collectionId` | Tables | `tab`: `columns` or `access` (records without it) |
-| `/guilds/$guildId` | Guild group chat | `seq`: open at that message |
+| `/guilds/$guildId` | Guild group chat | `seq`: open at that message; `request`: open at that request's question; `objective`: open with that objective mentioned in the composer |
+| `/guilds/$guildId/objectives` | Guild [Objectives](../concepts/objectives.md#in-the-app) tab | `show`: `closed`, `all`, or one state (the active objectives without it) |
+| `/guilds/$guildId/objectives/$objectiveId` | One objective | |
 | `/guilds/$guildId/settings` | Guild settings | |
 | `/guilds/$guildId/state` | Opens Guild State › Notes | |
 | `/guilds/$guildId/state/notes` | Guild State › Notes | `path`: open that note |

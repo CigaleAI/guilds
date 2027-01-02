@@ -14,6 +14,7 @@ import { useGroupChatState } from "../../api/queries/chat";
 import { useGuild } from "../../api/queries/guilds";
 import { useGuildAgents } from "../../api/queries/agents";
 import { useOpenIssues } from "../../api/queries/issues";
+import { useObjectives } from "../../api/queries/objectives";
 import { useStudioSessions } from "../../api/queries/studio";
 import { useGuildStream } from "../../api/streams";
 import type { Agent } from "../../api/types/agents";
@@ -51,6 +52,7 @@ export const lastGuildKey = "guilds-last-guild";
 
 /** The guild's pages after its group chat, by route. */
 const otherTabs = [
+  { route: "/guilds/$guildId/objectives", label: "Objectives" },
   { route: "/guilds/$guildId/settings", label: "Settings" },
   { route: "/guilds/$guildId/state", label: "State" },
   { route: "/guilds/$guildId/prompts", label: "Prompt map" },
@@ -277,10 +279,14 @@ type GuildTabsProps = {
   inspecting: boolean;
 };
 
-/** The guild's pages, the issues tab counting the open issues. */
+/** The guild's pages, the objectives tab counting the active objectives and the issues tab the open issues. */
 function GuildTabs({ guildId, inspecting }: GuildTabsProps) {
   const openIssues = useOpenIssues(guildId);
-  const issueCount = openIssues.data?.length ?? 0;
+  const activeObjectives = useObjectives(guildId, "active");
+  const counts = new Map<string, number>([
+    ["/guilds/$guildId/issues", openIssues.data?.length ?? 0],
+    ["/guilds/$guildId/objectives", activeObjectives.data?.active_count ?? 0],
+  ]);
   return (
     <TabsNav aria-label="Guild pages">
       <Link
@@ -295,9 +301,7 @@ function GuildTabs({ guildId, inspecting }: GuildTabsProps) {
       {otherTabs.map(({ route, label }) => (
         <Link key={route} to={route} params={{ guildId }} className={tabsTrigger({ look: "bar" })}>
           {label}
-          {route === "/guilds/$guildId/issues" && issueCount > 0 ? (
-            <PillCount>{issueCount}</PillCount>
-          ) : null}
+          {(counts.get(route) ?? 0) > 0 ? <PillCount>{counts.get(route)}</PillCount> : null}
         </Link>
       ))}
     </TabsNav>

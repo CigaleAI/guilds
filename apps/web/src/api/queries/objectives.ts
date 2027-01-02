@@ -185,6 +185,9 @@ export function useSaveObjectiveSpec(objective: ObjectiveKey) {
     mutationFn: (spec: ObjectiveSpecInput) =>
       api<ObjectiveDetail>(`${objectivePath(objective)}/spec`, { method: "PUT", body: spec }),
     onSuccess: (changed) => showObjective(client, changed),
+    // A refusal may mean the spec was written since it was shown: the objective is read again.
+    onError: () =>
+      void client.invalidateQueries({ queryKey: objectiveKeys.objectiveDetail(objective) }),
   });
 }
 

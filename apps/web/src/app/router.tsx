@@ -7,11 +7,13 @@ import {
   type SearchSchemaInput,
 } from "@tanstack/react-router";
 import { issueSeverities, type IssueSeverity } from "../api/types/issues";
+import type { ObjectiveListFilter } from "../api/types/objectives";
 import { isString, type JsonObject, type JsonValue } from "../api/wire";
 import type { RevealStep } from "../features/agent/chat/FlowView";
 import type { ChatSearch } from "../features/agent/chat/SessionChrome";
 import { GuildChatPage, GuildWorkspace } from "../features/guild/GuildWorkspace";
 import { Home } from "../features/home/Home";
+import { listFilters } from "../features/objectives/objectives";
 import type { TableTab } from "../features/tables/TablesPage";
 import {
   parseStudioLandingSearch,
@@ -184,18 +186,26 @@ const guildRoute = createRoute({
   component: GuildWorkspace,
 });
 
-/** Where the group chat opens: at a message, or at a request's question. */
-type GuildChatSearch = { seq?: number; request?: string };
+/** Where the group chat opens: at a message, at a request's question, or with an objective mentioned in the composer. */
+type GuildChatSearch = { seq?: number; request?: string; objective?: string };
 
 const guildChatRoute = createRoute({
   getParentRoute: () => guildRoute,
   path: "/",
   component: GuildChatPage,
-  /** `seq` opens the chat at that message; `request` at that request's question, as the Inbox does. */
+  /**
+   * `seq` opens the chat at that message; `request` at that request's question, as the Inbox does;
+   * `objective` with that objective mentioned in the composer, as an objective's page does.
+   */
   validateSearch: (search: JsonObject): GuildChatSearch => {
     const seq = searchIndex(search.seq);
     const request = searchText(search.request);
-    return { ...(seq === undefined ? {} : { seq }), ...(request === undefined ? {} : { request }) };
+    const objective = searchText(search.objective);
+    return {
+      ...(seq === undefined ? {} : { seq }),
+      ...(request === undefined ? {} : { request }),
+      ...(objective === undefined ? {} : { objective }),
+    };
   },
 });
 
@@ -222,6 +232,31 @@ const guildIssuesRoute = createRoute({
   path: "issues",
   component: lazyRouteComponent(() => import("../features/guild/pages/GuildIssues"), "GuildIssues"),
   validateSearch: issueListSearch,
+});
+
+/** The objectives the Objectives tab lists: those `show` keeps, the active ones without it. */
+type ObjectivesSearch = { show?: ObjectiveListFilter };
+
+const guildObjectivesRoute = createRoute({
+  getParentRoute: () => guildRoute,
+  path: "objectives",
+  component: lazyRouteComponent(
+    () => import("../features/objectives/ObjectivesTab"),
+    "ObjectivesTab",
+  ),
+  validateSearch: (search: JsonObject): ObjectivesSearch => {
+    const show = listFilters.find((filter) => filter === search.show);
+    return show && show !== "active" ? { show } : {};
+  },
+});
+
+const guildObjectiveRoute = createRoute({
+  getParentRoute: () => guildRoute,
+  path: "objectives/$objectiveId",
+  component: lazyRouteComponent(
+    () => import("../features/objectives/ObjectivePage"),
+    "ObjectivePage",
+  ),
 });
 
 const guildUsageRoute = createRoute({
@@ -519,6 +554,8 @@ export const router = createRouter({
         guildStatePromptsRoute,
       ]),
       guildPromptsRoute,
+      guildObjectivesRoute,
+      guildObjectiveRoute,
       guildRoutinesRoute,
       guildIssuesRoute,
       guildUsageRoute,
