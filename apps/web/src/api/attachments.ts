@@ -9,7 +9,8 @@ export async function uploadAttachment(file: File): Promise<ChatAttachment> {
   const headers = {
     Accept: "application/json",
     "Content-Type": "application/octet-stream",
-    "X-Filename": file.name,
+    "X-Filename": file.name.replace(/[^\x20-\x7e]/g, "_"),
+    "X-Filename-Encoded": encodeURIComponent(file.name),
     "X-Request-Id": requestId(),
     ...identityHeaders(),
   } satisfies Record<string, string>;

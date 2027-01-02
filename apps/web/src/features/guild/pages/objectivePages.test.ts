@@ -1032,3 +1032,29 @@ test("a run's transcript names the objectives the run is linked to, and a run li
     assert.deepEqual(hrefs(app.container, "Old work"), ["/guilds/guild_1/objectives/o2"]);
   });
 });
+
+test("the guild picker filters by access and inserts multiple shared files without uploading them", async () => {
+  const posts: JsonValue[] = [];
+  const chat = chatServer(posts);
+  const item = (name: string, mode: string) => ({
+    name, id: name, description: "Working copy", mime: "application/pdf", updated_at: "2026-03-01",
+    display_path: "org/o1/files/" + name, viewer_mode: mode,
+  });
+  const server = (request: SentRequest) => request.path === "/api/guilds/guild_1/files"
+    ? { own: [item("draft.pdf", "all_read"), item("hidden.pdf", "none")], shared: [item("final copy.pdf", "all_write")] }
+    : chat(request);
+  await withGuildPages("/guilds/guild_1", chatPages, server, async (app) => {
+    const box = app.container.querySelector('textarea[aria-label="Message research"]');
+    const options = () => [...app.document.querySelectorAll('[aria-label="Files"] [role="option"]')];
+    await app.type(box, "Read +");
+    assert.equal(options().length, 2);
+    await app.type(box, "Read +drft");
+    await app.click(options()[0]);
+    assert.equal(Reflect.get(Object(box), "value"), "Read [[draft.pdf]] ");
+    await app.type(box, "Read [[draft.pdf]] and +fnl");
+    await app.click(options()[0]);
+    await app.submit(box);
+    assert.deepEqual(posts, [{ content: "Read [[org/o1/files/draft.pdf]] and [[org/o1/files/final copy.pdf]]" }]);
+    assert.ok(!app.sent.some((request) => request.path === "/api/org/files"));
+  });
+});

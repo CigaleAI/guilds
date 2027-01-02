@@ -1,3 +1,7 @@
+import { resolveSharedImages, withSharedImages } from "../../src/generation/shared-images.js";
+import { hydrateMessages } from "../../src/attachments/hydrate.js";
+import { harnessTurnPrompt, runAttachments } from "../../src/generation/harness-prompt.js";
+import type { MessageRow } from "../../src/db/runs.js";
 import type pg from "pg";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -423,4 +427,32 @@ describe("shared files", { concurrency: 1 }, () => {
     assert.equal((await files.findFiles(alpha, { query: "batch", limit: -5 })).length, 1);
     assert.equal((await files.findFiles(alpha, { query: "batch", limit: FIND_MAX * 10 })).length, FIND_MAX);
   });
+});
+
+test("file references deliver image bytes only to agents with access, once per generation", async () => {
+  const bytes = Buffer.from("GIF89a");
+  const file = await files.putFile(alpha, { name: "shared image.gif", description: "Reference", mime: "image/gif", bytes });
+  const display = files.view(file).display_path;
+  const row: MessageRow = {
+    id: 1, run_id: "r_1", seq: 1, created_at: new Date().toISOString(), cost_usd: null,
+    payload: { role: "user", content: "Use [[" + display + "]] twice [[" + display + "]]" },
+    metadata: { source: "ui" },
+  };
+  const images = await resolveSharedImages(files, alpha, [row]);
+  assert.equal(images.size, 1);
+  assert.equal((await resolveSharedImages(files, beta, [row])).size, 0);
+  const projected = withSharedImages([row], images);
+  assert.equal(row.metadata.attachments, undefined);
+  assert.equal(runAttachments(projected)[0]?.filename, file.key);
+  assert.ok(harnessTurnPrompt(projected, "/home/a").prompt.endsWith("/" + file.id + "/" + file.key));
+  const parts = (await hydrateMessages(projected, blobs, alpha.orgId, images))[0]?.content;
+  assert.ok(Array.isArray(parts));
+  assert.deepEqual(parts[1], { type: "image_url", image_url: { url: "data:image/gif;base64," + bytes.toString("base64") } });
+  const linked: MessageRow = { ...row, payload: { role: "user", content: "[File](" + encodeURI(display) + ")" } };
+  assert.equal((await resolveSharedImages(files, alpha, [linked])).size, 1);
+  const group: MessageRow = { ...row, metadata: { source: "group_chat", file_references: [display] } };
+  assert.equal((await resolveSharedImages(files, alpha, [group])).size, 1);
+  assert.equal((await resolveSharedImages(files, beta, [group])).size, 0);
+  await files.putFile(alpha, { name: file.key, description: "Replaced", mime: "image/gif", bytes: Buffer.from("invalid") });
+  assert.equal((await resolveSharedImages(files, alpha, [row])).size, 0);
 });

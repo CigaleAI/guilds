@@ -24,6 +24,7 @@ import { agentLook } from "../../app/agents";
 import { isoTime, messageTime } from "../../app/format";
 import { ObjectiveChip } from "../../app/ObjectiveChip";
 import { useIdentity } from "../../app/identity";
+import { useFilePicker, useGuildImages } from "../files/fileMentions";
 import { downloadLinkedFile } from "../files/download";
 import { ComposerObjectiveStrip } from "../objectives/ComposerObjectiveStrip";
 import { useObjectiveReferences } from "../objectives/objectiveReferences";
@@ -437,6 +438,8 @@ export function GroupChat({
   const messages = useGroupMessages(guild.id);
   const requests = useChatRequests(guild, user.id);
   const post = usePostGroupMessage(guild.id);
+  const picker = useFilePicker({ type: "guild", id: guild.id });
+  const images = useGuildImages(guild.id);
   const log = useRef<HTMLDivElement>(null);
   const composerArea = useRef<HTMLDivElement>(null);
   const atBottom = useRef(focusSeq === undefined && focusRequestId === undefined);
@@ -553,7 +556,9 @@ export function GroupChat({
 
   const waitsFor = useWaitsFor(agents, state);
   /** Holds the message back while an agent it targets is in a group run; sends it otherwise. */
-  const send = (content: string): Promise<SendOutcome> => {
+  const send = async (text: string, files?: File[]): Promise<SendOutcome> => {
+    const content = files?.length ? await images.withImages(text, files) : text;
+    if (content === null) return "failed";
     const target = replyTarget;
     const objective = objectiveOfPost(composerObjective.choice);
     setReplyState(null);
@@ -759,11 +764,15 @@ export function GroupChat({
           placeholder={
             replyTarget
               ? `Reply to ${messageAuthorLabel(replyTarget, user.name)} — type @ to mention an agent`
-              : "Message the guild — @ mentions an agent, # an objective"
+              : "Message the guild — @ agent, # objective, + file"
           }
           defaultValue={opensWith}
           autoFocus={mentionObjectiveId !== undefined}
           onSend={send}
+          filePicker={picker}
+          acceptAttachments
+          attachmentHint="Images will be saved in Files and shared with the guild."
+          generating={images.uploading}
           mentions={mentions}
           references={objectiveReferences}
           referencesLabel="Objective"

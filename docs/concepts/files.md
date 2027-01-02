@@ -95,6 +95,21 @@ or with its harness when it is a subscription agent.
 
 ### A file in a message
 
+In direct chat, group chat and objective briefs, type `+` at the start
+of a word to pick a file. The list starts with recent picks on this
+device, then recently updated files. Type letters from the name or
+description in order to narrow the results. Use the arrow keys and
+Enter or Tab to pick one, or Escape to close the list. Each pick
+inserts a reference to the current file by name.
+
+Direct chat and assigned briefs list files the agent can read. Group
+chat and unassigned briefs list files available to the guild, marking
+those shared with only some agents. A reference leaves permissions
+unchanged. An image pasted, dropped or attached in group chat or a
+brief is saved in Files with guild read access when sent or saved.
+A name collision creates a separate file. Direct chat keeps uploaded
+images with the [session](runs.md#attachments).
+
 An agent gives a reader a file by sharing it with `file_put` and
 writing the display path the tool returns in its message, as
 `[[org/<org_id>/files/<name>]]` or as the destination of a Markdown

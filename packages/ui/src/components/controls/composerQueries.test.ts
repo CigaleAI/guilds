@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   completionQueryAt,
   matchesReference,
+  matchingFiles,
   mentionQueryAt,
   referenceQueryAt,
 } from "./composerQueries";
@@ -50,4 +51,30 @@ test("a composer completes only what it is given", () => {
   assert.equal(completionQueryAt("#Sh", 3, both)?.kind, "reference");
   assert.equal(completionQueryAt("#Sh", 3, { mentions: true, references: false }), null);
   assert.equal(completionQueryAt("@sc", 3, { mentions: false, references: true }), null);
+});
+
+test("file completion respects the caret, other triggers, and literal plus signs", () => {
+  const options = { mentions: true, references: true, files: true };
+  const at = (text: string) => completionQueryAt(text, text.length, options);
+  assert.deepEqual(at("+"), { kind: "file", start: 0, end: 1, text: "" });
+  assert.equal(at("#Objective +my file")?.text, "my file");
+  assert.equal(at("+my file #work")?.kind, "reference");
+  assert.equal(at("+file @agent")?.kind, "mention");
+  assert.equal(at("C++"), null);
+  assert.equal(at("1 + 2"), null);
+  assert.equal(at("a+b"), null);
+  assert.equal(at("+a\nb"), null);
+});
+
+test("file suggestions keep recency, rank names and descriptions and match nonconsecutive letters", () => {
+  const files = [
+    { name: "one.pdf", description: "The design guidelines" },
+    { name: "Product design.png", description: "" },
+    { name: "Design.png", description: "" },
+  ];
+  assert.deepEqual(matchingFiles(files, ""), files);
+  assert.deepEqual(matchingFiles(files, "DESIGN"), [...files].reverse());
+  assert.deepEqual(matchingFiles(files, "pdsg"), [files[1]]);
+  assert.deepEqual(matchingFiles(files, "gdln"), [files[0]]);
+  assert.deepEqual(matchingFiles(files, "missing"), []);
 });

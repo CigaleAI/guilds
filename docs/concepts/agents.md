@@ -520,8 +520,8 @@ the organisation no longer offers still shows as the current value.
   the catalog says it takes image parts. The Chat composer always
   shows a paperclip. It is disabled with a tooltip when the flag is
   false, and when the agent's model is not among the organisation's
-  chosen models ([Runs](runs.md#attachments)). Group chat does not
-  take attachments.
+  chosen models ([Runs](runs.md#attachments)). Group chat shares images as
+  [files](files.md#a-file-in-a-message).
 
 Studio and Builder stay on marketplace models. Each run freezes the
 chosen model string.

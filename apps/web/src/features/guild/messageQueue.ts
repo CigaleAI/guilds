@@ -121,7 +121,7 @@ export function useQueuedMessages(guildId: string): readonly QueuedMessage[] {
 /** The member agents a message tags, as the orchestrator reads them. */
 export function taggedAgentNames(content: string, agentNames: ReadonlySet<string>): string[] {
   const tagged = new Set<string>();
-  for (const match of content.matchAll(MENTION_PATTERN)) {
+  for (const match of content.replace(/\[\[org\/[^/\]\n]+\/files\/[^/\]\n]+\]\]|\]\(org\/[^/)\s]+\/files\/[^/)\s]+\)/g, " ").matchAll(MENTION_PATTERN)) {
     const name = match[1] ?? "";
     if (agentNames.has(name)) tagged.add(name);
   }

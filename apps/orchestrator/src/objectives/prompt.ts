@@ -1,5 +1,6 @@
 // The objectives a run's system prompt holds: the guild's active ones in State, and the ones a
 // group run's messages are linked to in the `<objectives>` section.
+import { fileReferences } from "../artifacts/references.js";
 import { iso } from "../db/views.js";
 import type { ObjectiveRow } from "../db/objectives.js";
 import type { RunObjectiveContext } from "../db/schema/index.js";
@@ -102,7 +103,7 @@ function brief(objective: ObjectiveRow): string {
 }
 
 /** The `<objectives>` section of a run's system prompt, and what the run records of the objectives it holds. */
-export type ObjectivesSection = { text: string; context: RunObjectiveContext[] };
+export type ObjectivesSection = { text: string; context: RunObjectiveContext[]; briefFiles?: string[] };
 
 /**
  * The section for `readings`, in their order. Each objective is given whole while the ones given
@@ -126,5 +127,6 @@ export function objectivesSection(readings: readonly ObjectiveReading[]): Object
     context.push({ id: objective.id, spec_version: objective.spec_version, whole });
     return whole ? written : brief(objective);
   });
-  return { text: `<objectives>\n${SECTION_INTRO}\n\n${elements.join("\n\n")}\n</objectives>`, context };
+  const briefFiles = readings.flatMap((reading) => reading.brief.flatMap((entry) => fileReferences(entry.text)));
+  return { ...(briefFiles.length ? { briefFiles } : {}), text: `<objectives>\n${SECTION_INTRO}\n\n${elements.join("\n\n")}\n</objectives>`, context };
 }

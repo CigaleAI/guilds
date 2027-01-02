@@ -23,8 +23,9 @@ function fileListPath(page: ReachSubject): string {
 }
 
 /** A guild's or an agent's files: those homed in its guild, and those shared with it. */
-export function useFileSections(page: ReachSubject) {
+export function useFileSections(page: ReachSubject, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: fileKeys.fileList(page),
     queryFn: () => api<ItemSections<FileItem>>(fileListPath(page)),
   });

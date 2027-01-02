@@ -1,3 +1,4 @@
+import { fileReferences } from "../artifacts/references.js";
 import type { GroupMessageRow } from "../db/group-chat.js";
 import type { RunMessage } from "../db/runs.js";
 import type { RunInputMetadata, UserMessage } from "../db/schema/index.js";
@@ -36,6 +37,7 @@ export function groupChatUserMessage(args: {
   addressedSeqs?: readonly number[];
   wakeSeq?: number | null;
   recipients?: string[];
+  briefFiles?: readonly string[] | undefined;
 }): RunMessage {
   const { addressed, parents } = requiredInput(args.rows, args.addressedSeqs ?? []);
   const supplied = new Set([...addressed, ...parents].map((row) => Number(row.seq)));
@@ -56,7 +58,12 @@ export function groupChatUserMessage(args: {
   if (woke === undefined) {
     return [payload, { source: "group_chat" }];
   }
+  const paths = new Set([
+    ...[...addressed, ...parents].flatMap((row) => fileReferences(row.content)),
+    ...(args.briefFiles ?? []),
+  ]);
   const metadata: RunInputMetadata = {
+    ...(paths.size ? { file_references: [...paths] } : {}),
     source: "group_chat",
     group_message_id: woke.id,
     group_seq: woke.seq,

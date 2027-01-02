@@ -303,6 +303,15 @@ messages append operator text, or a fired wake-up's message
 
 ### Attachments
 
+An agent with `file_fetch` and image support also receives images
+referenced in direct messages, addressed group messages, their reply
+parents and linked objective briefs the agent can read. Each
+generation checks the agent's current file access and reads the
+latest version. It includes up to four distinct shared images,
+starting with the newest messages, with direct uploads counting
+toward each message's four-image limit. JPEG, PNG, GIF and WebP
+images up to 10 MiB qualify. Other files stay as text references.
+
 A user row may carry `metadata.attachments`: `{ id, filename, mime,
 kind }` refs uploaded through `POST /api/attachments`. The stored
 payload stays `{ role, content }`. An empty caption is allowed when
@@ -345,7 +354,7 @@ Token counting adds 1600 tokens per image. It does not encode those
 URLs.
 
 `POST /api/attachments` takes the file bytes as the body, with the
-name in `X-Filename`. It returns 201 with `id`, `filename`, `mime`,
+name in `X-Filename` or URL-encoded in `X-Filename-Encoded`. It returns 201 with `id`, `filename`, `mime`,
 `bytes`, `kind`, `url`, and `created_at`. It refuses an empty file or
 one over 10 MiB (422). Sending refs refuses a model on a key that does not take
 attachments, more than four refs, or a repeated ref (422), and an

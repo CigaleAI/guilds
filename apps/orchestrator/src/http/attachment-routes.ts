@@ -1,4 +1,4 @@
-import { Type } from "typebox";
+import { Type, type Static } from "typebox";
 import {
   AttachmentError,
   MAX_ATTACHMENT_BYTES,
@@ -12,7 +12,20 @@ import { HttpError } from "./errors.js";
 import { currentOrg, currentUser } from "./identity.js";
 
 /** An upload's headers: the file's name, empty when left out. */
-const UploadHeaders = Type.Object({ "x-filename": Type.Optional(Type.String()) });
+const UploadHeaders = Type.Object({
+  "x-filename": Type.Optional(Type.String()),
+  "x-filename-encoded": Type.Optional(Type.String()),
+});
+
+function uploadName(headers: Static<typeof UploadHeaders>): string {
+  const name = headers["x-filename-encoded"];
+  if (!name) return headers["x-filename"] ?? "";
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    throw new HttpError(422, "invalid encoded filename");
+  }
+}
 
 /** The path of one attachment. */
 const AttachmentParams = Type.Object({ attachment_id: Type.String() });
@@ -39,7 +52,7 @@ export async function registerAttachmentRoutes(app: RouteApp, deps: AppDeps): Pr
       const row = await attachments().upload({
         orgId: String(org.id),
         userId: user.id,
-        filename: request.headers["x-filename"] ?? "",
+        filename: uploadName(request.headers),
         bytes: request.body,
       });
       return reply.code(201).send(attachmentPayload(row));

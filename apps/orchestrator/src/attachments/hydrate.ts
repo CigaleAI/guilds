@@ -45,10 +45,13 @@ function dataUrl(mime: string, bytes: Buffer): string {
   return `data:${mime};base64,${bytes.toString("base64")}`;
 }
 
+export type ImageSources = ReadonlyMap<string, { bytes: Buffer }>;
+
 export async function hydrateMessages(
   rows: AttachedMessage[],
   store: BlobStore,
   orgId: string,
+  images?: ImageSources,
 ): Promise<ModelMessage[]> {
   const messages: ModelMessage[] = [];
   for (const row of rows) {
@@ -64,6 +67,11 @@ export async function hydrateMessages(
       parts.push({ type: "text", text });
     }
     for (const ref of refs) {
+      const image = images?.get(ref.id);
+      if (image) {
+        parts.push({ type: "image_url", image_url: { url: dataUrl(ref.mime, image.bytes) } });
+        continue;
+      }
       const key = objectKey(orgId, ref.id);
       const url = await store.signedReadUrl(key, SIGNED_URL_TTL_MS);
       const imageUrl = url ?? dataUrl(ref.mime, await store.get(key));

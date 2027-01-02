@@ -255,6 +255,7 @@ export class Runs {
         groupChatUserMessage({
           rows: prepared.historyRows,
           viewerId: agentId,
+          briefFiles: prepared.briefFiles,
           addressedSeqs,
           wakeSeq: wokeSeq,
           recipients: recipients?.decisions.find((decision) => decision.seq === wokeSeq)?.names ?? [],

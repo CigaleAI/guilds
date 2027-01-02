@@ -73,6 +73,7 @@ import {
   type HarnessTurnEnding,
 } from "./harness-ending.js";
 import { harnessNeverConnected, type HarnessGrant, type HarnessMcpServer } from "./harness-mcp.js";
+import { withSharedImages } from "./shared-images.js";
 import { harnessTurnPrompt, placeAttachments, runAttachments } from "./harness-prompt.js";
 import { memoryKillCause, type MemoryKill, type MemoryPressure } from "./memory-pressure.js";
 import { pendingToolCalls, toolCallsOf, type GenerationTools } from "./tool-calls.js";
@@ -419,12 +420,12 @@ export class HarnessLoop {
    * the run says why.
    */
   private async startTurn(gen: SubscriptionGeneration, turn: HarnessRunTurn, mcp: HarnessMcpAccess): Promise<boolean> {
-    const rows = await this.services.db.listMessages(gen.runId);
+    const rows = withSharedImages(await this.services.db.listMessages(gen.runId), gen.sharedImages);
     const { system, prompt } = harnessTurnPrompt(rows, turn.ops.agent_home);
     try {
       await placeAttachments(
         this.services.attachments,
-        { orgId: gen.agent.org_id, runId: gen.runId, workspaceDir: turn.ops.workspace_dir },
+        { orgId: gen.agent.org_id, runId: gen.runId, workspaceDir: turn.ops.workspace_dir, images: gen.sharedImages },
         runAttachments(rows),
       );
       await this.launchTurn(gen, turn, {

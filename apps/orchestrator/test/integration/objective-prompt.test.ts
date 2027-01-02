@@ -1,3 +1,4 @@
+import { groupChatUserMessage } from "../../src/groupchat/wake.js";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { insertUserGroupMessage } from "../../src/db/group-chat.js";
@@ -237,4 +238,15 @@ test("objectives that do not fit in 32 KB whole are given as their title, summar
   );
   assert.ok(Buffer.byteLength(written, "utf8") < 32 * 1024 + 2048);
   assert.ok(written.includes("short"));
+});
+
+test("a delivery includes files from the addressed message and its objective brief, excluding unrelated chat", async () => {
+  const place = await room();
+  const id = await open(place, { brief: "Use [[org/org_home/files/first.png]]" });
+  const seq = await post(place, "Compare [[org/org_home/files/second.png]]", id);
+  const throughSeq = await post(place, "See [[org/org_home/files/unrelated.png]]");
+  const addressedSeqs = [seq];
+  const prepared = await world.generation.preparation.prepare(place.agentId, { throughSeq, addressedSeqs });
+  const [, metadata] = groupChatUserMessage({ rows: prepared.historyRows, addressedSeqs, briefFiles: prepared.briefFiles });
+  assert.deepEqual(metadata.file_references, ["org/org_home/files/second.png", "org/org_home/files/first.png"]);
 });

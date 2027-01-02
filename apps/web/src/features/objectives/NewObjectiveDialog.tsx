@@ -14,9 +14,10 @@ import {
   DialogFooter,
   DialogHeader,
   Select,
-  TextAreaField,
   TextField,
 } from "@guildsrun/ui";
+import { useGuildImages } from "../files/fileMentions";
+import { BriefEditor } from "./BriefEditor";
 import { defaultOperatorId } from "./objectives";
 
 /** The operator choice that leaves an objective with nobody; no user id is spelled so. */
@@ -47,31 +48,42 @@ export function NewObjectiveDialog({
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [brief, setBrief] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const images = useGuildImages(guild.id);
   const [agentId, setAgentId] = useState("");
   // Undefined until the operator chooses: the choice then shown is the one the guild gives them.
   const [chosenOperator, setChosenOperator] = useState<string | null | undefined>(undefined);
   const operatorId =
     chosenOperator === undefined ? defaultOperatorId(guild, user.id) : chosenOperator;
-  const ready = Boolean(title.trim() && summary.trim() && brief.trim() && agentId);
+  const ready = Boolean(
+    title.trim() &&
+    summary.trim() &&
+    (brief.trim() || files.length) &&
+    agentId &&
+    !images.uploading,
+  );
 
   const close = () => {
     setTitle("");
     setSummary("");
     setBrief("");
+    setFiles([]);
     setAgentId("");
     setChosenOperator(undefined);
     openObjective.reset();
     onOpenChange(false);
   };
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!ready) return;
+    if (!ready || openObjective.isPending) return;
+    const content = files.length ? await images.withImages(brief, files) : brief.trim();
+    if (content === null) return;
     openObjective.mutate(
       {
         title: title.trim(),
         summary: summary.trim(),
-        brief: brief.trim(),
+        brief: content,
         agent_id: agentId,
         operator_user_id: operatorId,
       },
@@ -86,7 +98,17 @@ export function NewObjectiveDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-      <DialogContent size="md">
+      <DialogContent
+        size="md"
+        onEscapeKeyDown={(event) => {
+          if (
+            event.target instanceof HTMLTextAreaElement &&
+            event.target.getAttribute("aria-expanded") === "true"
+          ) {
+            event.preventDefault();
+          }
+        }}
+      >
         <form onSubmit={submit} className="flex min-h-0 flex-col">
           <DialogHeader
             title="New objective"
@@ -111,17 +133,6 @@ export function NewObjectiveDialog({
               value={summary}
               onChange={(event) => setSummary(event.currentTarget.value)}
             />
-            <TextAreaField
-              tone="surface"
-              label="Brief"
-              aside="markdown"
-              font="sans"
-              required
-              rows={5}
-              hint="What is asked for. It becomes the first brief entry."
-              value={brief}
-              onChange={(event) => setBrief(event.currentTarget.value)}
-            />
             <Select
               tone="surface"
               label="Agent in charge"
@@ -131,6 +142,15 @@ export function NewObjectiveDialog({
               onValueChange={setAgentId}
               options={agents.map((agent) => ({ value: agent.id, label: agent.name }))}
               {...(agents.length ? {} : { hint: "The guild has no agent yet." })}
+            />
+            <BriefEditor
+              guildId={guild.id}
+              agentId={agentId}
+              disabled={images.uploading || openObjective.isPending}
+              value={brief}
+              onChange={setBrief}
+              onFilesChange={setFiles}
+              hint="What is asked for. It becomes the first brief entry."
             />
             <Select
               tone="surface"

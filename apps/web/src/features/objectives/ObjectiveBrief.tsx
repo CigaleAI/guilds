@@ -8,16 +8,10 @@ import {
 } from "../../api/queries/objectives";
 import type { ObjectiveBriefEntry, ObjectiveDetail } from "../../api/types/objectives";
 import { relativeTime } from "../../app/format";
-import {
-  Button,
-  ConfirmDialog,
-  Icon,
-  IconButton,
-  Markdown,
-  Tag,
-  TextAreaField,
-  toast,
-} from "@guildsrun/ui";
+import { Button, ConfirmDialog, Icon, IconButton, Markdown, Tag, toast } from "@guildsrun/ui";
+import { downloadLinkedFile } from "../files/download";
+import { useGuildImages } from "../files/fileMentions";
+import { BriefEditor } from "./BriefEditor";
 import { ObjectiveSection } from "./ObjectiveSection";
 import { briefSize, byteLength, sizeAgainstLimit, wasChanged, writerKind } from "./objectives";
 
@@ -27,6 +21,7 @@ function reportBriefFailure(error: Error): void {
 }
 
 type EntryFieldProps = {
+  objective: ObjectiveDetail;
   /** The text the field opens with: the entry's, or none for a new one. */
   text: string;
   limit: number;
@@ -37,25 +32,43 @@ type EntryFieldProps = {
 };
 
 /** The text of one brief entry being written, with its size against the entry limit. */
-function EntryField({ text, limit, saving, saveLabel, onSave, onCancel }: EntryFieldProps) {
+function EntryField({
+  objective,
+  text,
+  limit,
+  saving,
+  saveLabel,
+  onSave,
+  onCancel,
+}: EntryFieldProps) {
   const [value, setValue] = useState(text);
+  const [files, setFiles] = useState<File[]>([]);
+  const images = useGuildImages(objective.guild_id);
+  async function save() {
+    const content = files.length ? await images.withImages(value, files) : value;
+    if (content !== null) onSave(content);
+  }
   return (
     <div className="flex flex-col gap-2">
-      <TextAreaField
-        aria-label="Brief entry"
-        font="sans"
-        autoFocus
-        grow
-        rows={3}
-        hint={`${sizeAgainstLimit(byteLength(value), limit)} · markdown`}
+      <BriefEditor
+        entry
+        guildId={objective.guild_id}
+        agentId={objective.agent.id}
+        hint={sizeAgainstLimit(byteLength(value), limit)}
+        disabled={saving || images.uploading}
         value={value}
-        onChange={(event) => setValue(event.currentTarget.value)}
+        onChange={setValue}
+        onFilesChange={setFiles}
       />
       <div className="flex justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={onCancel}>
           Cancel
         </Button>
-        <Button size="sm" disabled={saving || !value.trim()} onClick={() => onSave(value)}>
+        <Button
+          size="sm"
+          disabled={saving || images.uploading || (!value.trim() && !files.length)}
+          onClick={save}
+        >
           {saveLabel}
         </Button>
       </div>
@@ -131,12 +144,15 @@ export function ObjectiveBrief({ objective }: ObjectiveBriefProps) {
       }
     >
       {brief.length === 0 && !adding ? (
-        <p className="text-sm text-muted">The brief has no entry: nothing says what is asked for.</p>
+        <p className="text-sm text-muted">
+          The brief has no entry: nothing says what is asked for.
+        </p>
       ) : null}
       {brief.map((entry) => (
         <article key={entry.id} className="flex flex-col gap-2 rounded-xl bg-surface px-4 py-3">
           {editing === entry.id ? (
             <EntryField
+              objective={objective}
               text={entry.text}
               limit={limits.brief_entry_bytes}
               saving={write.isPending}
@@ -152,7 +168,9 @@ export function ObjectiveBrief({ objective }: ObjectiveBriefProps) {
           ) : (
             <div className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
-                <Markdown density="compact">{entry.text}</Markdown>
+                <Markdown density="compact" onOpenFile={downloadLinkedFile}>
+                  {entry.text}
+                </Markdown>
               </div>
               <IconButton
                 icon={Pencil}
@@ -175,6 +193,7 @@ export function ObjectiveBrief({ objective }: ObjectiveBriefProps) {
       ))}
       {adding ? (
         <EntryField
+          objective={objective}
           text=""
           limit={limits.brief_entry_bytes}
           saving={add.isPending}

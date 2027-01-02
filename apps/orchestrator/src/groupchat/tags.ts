@@ -1,3 +1,4 @@
+import { withoutFileReferences } from "../artifacts/references.js";
 import type { GuildAgentRow } from "../db/agents.js";
 import type { GuildOperatorRow } from "../db/guilds.js";
 
@@ -7,7 +8,7 @@ export const TAG_RE = /(?<![A-Za-z0-9-])@([a-z][a-z0-9-]{0,62})\b/g;
 export function parseTags(content: string, names: Set<string>): string[] {
   const tagged: string[] = [];
   const seen = new Set<string>();
-  const matches = (content || "").matchAll(TAG_RE);
+  const matches = withoutFileReferences(content || "").matchAll(TAG_RE);
   for (const match of matches) {
     const token = match[1];
     if (token && names.has(token) && !seen.has(token)) {

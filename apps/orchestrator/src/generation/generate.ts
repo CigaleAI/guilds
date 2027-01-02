@@ -1,4 +1,7 @@
 import { isOptimizedBrowserOn } from "../agents/config.js";
+import { resolveSharedImages } from "./shared-images.js";
+import type { ArtifactFiles } from "../artifacts/files.js";
+import { modelAcceptsAttachments } from "../llm/catalog.js";
 import { agentActor } from "../artifacts/actors.js";
 import { getAgent, type AgentRow } from "../db/agents.js";
 import { listBindingsCovering } from "../db/bindings.js";
@@ -162,6 +165,7 @@ export type RunGeneratorServices = {
   machines: AgentMachines;
   memory: Pick<MemoryPressure, "followTurn" | "check">;
   completion: ModelCompletion;
+  files: ArtifactFiles | null;
   harness: HarnessLoop;
   coding: CodingRuns;
   workspace: WorkspaceLimits;
@@ -331,6 +335,12 @@ export class RunGenerator {
       return;
     }
     try {
+      const { files, db } = this.services;
+      const { artifact_actor: actor, offered_tools: offered } = ready.tools.run;
+      if (files && actor && offered?.has("file_fetch") &&
+          (gen.source === "subscription" || modelAcceptsAttachments(gen.snapshot.model))) {
+        gen.sharedImages = await resolveSharedImages(files, actor, await db.listMessages(gen.runId));
+      }
       if (gen.source === "key") {
         logOperationFailure(
           await this.services.completion.placeRunAttachments(gen, gen.agent, ready.tools.run.workspace_dir),

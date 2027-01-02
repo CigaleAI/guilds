@@ -31,6 +31,7 @@ import {
   Row,
   type SendOutcome,
 } from "@guildsrun/ui";
+import { useFilePicker } from "../../files/fileMentions";
 import { ChangesPanel } from "./ChangesPanel";
 import type { RevealStep } from "./FlowView";
 import { HistoryDrawer } from "./HistoryDrawer";
@@ -210,6 +211,7 @@ type SessionComposerProps = {
 function SessionComposer({ agent, run, wide, sending, onSend, onCancel }: SessionComposerProps) {
   const { org } = useIdentity();
   const models = useOrgModels(org.id);
+  const picker = useFilePicker({ type: "agent", id: agent.id });
   const attachmentsUnavailable = attachmentsNote(models.data, agent.config.model);
   const disabling = useDisablingIssue(agent.guild_id, agent.id);
   const invitation = run
@@ -224,6 +226,7 @@ function SessionComposer({ agent, run, wide, sending, onSend, onCancel }: Sessio
         disabling ? `${agent.name} is disabled until its blocking issue is resolved` : invitation
       }
       onSend={onSend}
+      filePicker={picker}
       acceptAttachments={!attachmentsUnavailable}
       {...(attachmentsUnavailable ? { attachmentsUnavailable } : {})}
       generating={Boolean(run?.generating) || sending}

@@ -27,6 +27,7 @@ import { PolicyError, type OrgPolicy } from "../policy/index.js";
 import type { CancelEvent } from "../toolbox/index.js";
 import { agentHome, type WorkspaceDir } from "../lib/agent-file.js";
 import type { ActiveGenerations } from "./active-generations.js";
+import { withSharedImages } from "./shared-images.js";
 import { messageText, placeAttachments, removeAttachments, runAttachments } from "./harness-prompt.js";
 import { agentSeat } from "./machines.js";
 import { GenerationCancelled, RunLimitError, type OperationFailure } from "./errors.js";
@@ -186,7 +187,7 @@ export class ModelCompletion {
     snapshot: KeyRunConfigSnapshot,
     schemas: FunctionTool[],
   ): Promise<ModelHistory> {
-    const listed = await this.services.db.listMessages(turn.runId);
+    const listed = withSharedImages(await this.services.db.listMessages(turn.runId), turn.sharedImages);
     const cancelEvent = this.services.generations.cancelEvent(turn.runId);
     const projectedPayloads = await projectToolResults({
       history: listed,
@@ -223,7 +224,7 @@ export class ModelCompletion {
     });
     return {
       rows,
-      payloads: await attachments.projectMessages(agent?.org_id ?? "", rows),
+      payloads: await attachments.projectMessages(agent?.org_id ?? "", rows, turn.sharedImages),
     };
   }
 
@@ -242,8 +243,8 @@ export class ModelCompletion {
       return null;
     }
     try {
-      const refs = runAttachments(await db.listMessages(turn.runId));
-      await placeAttachments(attachments, { orgId: agent.org_id ?? "", runId: turn.runId, workspaceDir }, refs);
+      const refs = runAttachments(withSharedImages(await db.listMessages(turn.runId), turn.sharedImages));
+      await placeAttachments(attachments, { orgId: agent.org_id ?? "", runId: turn.runId, workspaceDir, images: turn.sharedImages }, refs);
       return null;
     } catch (error) {
       return {
@@ -265,7 +266,7 @@ export class ModelCompletion {
     workspaceDir: WorkspaceDir | null,
   ): Promise<OperationFailure | null> {
     try {
-      const refs = runAttachments(await this.services.db.listMessages(turn.runId));
+      const refs = runAttachments(withSharedImages(await this.services.db.listMessages(turn.runId), turn.sharedImages));
       await removeAttachments({ orgId: agent.org_id ?? "", runId: turn.runId, workspaceDir }, refs);
       return null;
     } catch (error) {

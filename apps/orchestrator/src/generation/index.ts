@@ -271,6 +271,7 @@ export class GenerationLoop implements GroupRunner {
       machines: this.machines,
       memory: this.memory,
       completion: this.completion,
+      files: this.files,
       harness: this.harness,
       coding: this.coding,
       workspace: this.workspace,

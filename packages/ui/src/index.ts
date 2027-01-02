@@ -28,6 +28,7 @@ export * from "./components/actions/IconButton";
 
 export * from "./components/controls/Checkbox";
 export * from "./components/controls/Composer";
+export type { FilePicker, ComposerFile } from "./components/controls/ComposerFiles";
 export * from "./components/controls/FilterBar";
 export * from "./components/controls/FormField";
 export * from "./components/controls/OnOffSwitch";

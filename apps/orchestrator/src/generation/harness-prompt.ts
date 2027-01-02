@@ -1,3 +1,4 @@
+import type { SharedImages } from "./shared-images.js";
 import type { AttachmentService } from "../attachments/store.js";
 import { AttachmentError, MAX_ATTACHMENT_BYTES } from "../attachments/types.js";
 import type { MessageRow } from "../db/runs.js";
@@ -33,7 +34,7 @@ export function runAttachments(rows: MessageRow[]): AttachmentRef[] {
 }
 
 /** Whose images are written into a home, and where: the organisation that holds them, the run they were sent to, and the home's host directory. */
-export type AttachmentPlacement = { orgId: string; runId: string; workspaceDir: WorkspaceDir | null };
+export type AttachmentPlacement = { orgId: string; runId: string; workspaceDir: WorkspaceDir | null; images?: SharedImages | undefined };
 
 /**
  * Writes each image in `refs` into the agent's home, through its host directory, at the path its
@@ -51,7 +52,7 @@ export async function placeAttachments(
     throw new AttachmentError(503, "attachments are not configured");
   }
   for (const ref of refs) {
-    const { bytes } = await attachments.getForOrg(place.orgId, ref.id);
+    const { bytes } = place.images?.get(ref.id) ?? await attachments.getForOrg(place.orgId, ref.id);
     await writeAgentFile(place.workspaceDir, attachmentHomePath(place.runId, ref), bytes);
   }
 }

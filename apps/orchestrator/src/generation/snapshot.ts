@@ -102,6 +102,7 @@ export type PreparedRun = {
   typesafe: RunTypesafe | null;
   /** The objectives in the run's `<objectives>` section; none for a run that is about no objective. */
   objectiveContext?: RunObjectiveContext[];
+  briefFiles?: string[];
 };
 
 /** The hashes of the prompts a prepared run starts from, as the run row keeps them. */

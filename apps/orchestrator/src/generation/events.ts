@@ -1,3 +1,4 @@
+import type { SharedImages } from "./shared-images.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import { appendRunError, insertMessage, nextSeq, type MessageRow } from "../db/runs.js";
 import type { MessageMetadata, MessagePayload, RunError } from "../db/schema/index.js";
@@ -55,6 +56,7 @@ export function runEventsDatabase(db: Queryable): RunEventsDatabase {
 
 /** One generation of a run, and the fields each log line about it carries. */
 export type RunGeneration = {
+  sharedImages?: SharedImages;
   runId: string;
   generation: number;
   /** `run_id`, and once the agent is known `agent_id`, `guild_id`, and `host_id`. */

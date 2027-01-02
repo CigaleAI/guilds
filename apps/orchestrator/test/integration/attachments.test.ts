@@ -83,6 +83,15 @@ test("operators upload images, attach them to a run, and cannot read another org
     });
     assert.equal(rejected.statusCode, 422);
 
+    const unicode = await app.inject({
+      method: "POST",
+      url: "/api/attachments",
+      headers: { ...OWNER, "content-type": "application/octet-stream", "x-filename-encoded": encodeURIComponent("Écran 1.png") },
+      payload: PNG,
+    });
+    assert.equal(unicode.statusCode, 201);
+    assert.equal(unicode.json().filename, "Écran 1.png");
+
     const uploaded = await app.inject({
       method: "POST",
       url: "/api/attachments",

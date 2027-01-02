@@ -20,6 +20,7 @@ test("tagged_agent_names_reads_member_tags_once", () => {
     "writer",
   ]);
   assert.deepEqual(taggedAgentNames("mail me at a@writer.com", agents), []);
+  assert.deepEqual(taggedAgentNames("[[org/o/files/@writer.pdf]] @researcher", agents), ["researcher"]);
 });
 
 test("untagged_message_waits_for_every_agent_in_a_run", () => {

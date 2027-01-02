@@ -190,7 +190,7 @@ function isDir(value: string): boolean {
 }
 
 /** The objectives a run that reads them is given: the active ones State lists, and the section of those it is about. */
-type RunObjectivesGiven = { active: ObjectiveRow[] | null; section: string | null; context: RunObjectiveContext[] };
+type RunObjectivesGiven = { active: ObjectiveRow[] | null; section: string | null; context: RunObjectiveContext[]; briefFiles?: string[] };
 
 /** The run objectives are gathered for: whether it reads them, the chat it sees, and the messages it is delivered. */
 type ObjectivesAsked = { reads: boolean; rows: readonly GroupMessageRow[]; group: GroupRunInput | null };
@@ -267,6 +267,7 @@ export class RunPreparation {
       standing,
       system: composeSystemPrompt(standing, prompt, state, memory, caps, additions),
       objectiveContext: objectives.context,
+      ...(objectives.briefFiles ? { briefFiles: objectives.briefFiles } : {}),
       prompt,
       memory,
       memoryVersion,
@@ -397,6 +398,7 @@ export class RunPreparation {
       active: await this.services.db.listActiveObjectivesFor(viewer, STATE_OBJECTIVES_MAX + 1),
       section: about?.text ?? null,
       context: about?.context ?? [],
+      ...(about?.briefFiles ? { briefFiles: about.briefFiles } : {}),
     };
   }
 

@@ -151,6 +151,8 @@ export type RunInputMetadata = {
   /** The run's Prompt source, copied from the run's metadata. */
   prompt_source?: RunPromptSource;
   attachments?: AttachmentRef[];
+  /** Files named by the addressed group messages, their parents and linked briefs. */
+  file_references?: string[];
   schedule_id?: string;
   instruction_hash?: string;
   /** The wake-up a `wake` message fires. */

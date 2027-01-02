@@ -9,6 +9,7 @@ import {
   type ClipboardEvent,
   type ComponentProps,
   type KeyboardEvent,
+  type DragEvent,
   type ReactNode,
 } from "react";
 import { cn } from "../../cn";
@@ -19,7 +20,20 @@ import { Button } from "../actions/Button";
 import { IconButton } from "../actions/IconButton";
 import { Avatar } from "../identity/Avatar";
 import { Tooltip } from "../overlays/Tooltip";
-import { completionQueryAt, matchesReference, type CompletionQuery } from "./composerQueries";
+import {
+  FileChips,
+  FileOptions,
+  expandFiles,
+  fileDraft,
+  type ComposerFile,
+  type FilePicker,
+} from "./ComposerFiles";
+import {
+  completionQueryAt,
+  matchingFiles,
+  matchesReference,
+  type CompletionQuery,
+} from "./composerQueries";
 
 /** Someone the message can tag with `@name`: an agent, a person, or `user` for every operator. */
 export type MentionCandidate = {
@@ -51,7 +65,7 @@ export type ComposerProps = Omit<ComponentProps<"form">, "onSubmit" | "children"
    * empties at once; a `failed` outcome puts the message and its files back if the operator has
    * not typed in the box since, so they can send it again.
    */
-  onSend: (message: string, files?: File[]) => Promise<SendOutcome>;
+  onSend?: (message: string, files?: File[]) => Promise<SendOutcome>;
   value?: string;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
@@ -60,7 +74,13 @@ export type ComposerProps = Omit<ComponentProps<"form">, "onSubmit" | "children"
   onCancel?: () => void;
   disabled?: boolean;
   /** `card`: message box over a hint row with Cancel and Send. `inline`: one row with a round send. */
-  variant?: "card" | "inline";
+  variant?: "card" | "inline" | "field";
+  /** A field inside a larger form leaves submitting the draft and its images to that form. */
+  onFilesChange?: (files: File[]) => void;
+  filePicker?: FilePicker;
+  /** Where uploaded images will be shared. */
+  attachmentHint?: string;
+  inputId?: string;
   tone?: "paper" | "surface";
   /** Replaces the keyboard hint in a card, such as a note on where the message is sent. */
   footnote?: ReactNode;
@@ -77,7 +97,7 @@ export type ComposerProps = Omit<ComponentProps<"form">, "onSubmit" | "children"
   /** Names the list of references, such as "Objective". */
   referencesLabel?: string;
   /**
-   * Direct chat: a paperclip adds JPEG, PNG, GIF, or WebP files (at most 4, 10 MiB
+   * Drop, paste or pick JPEG, PNG, GIF, or WebP files (at most 4, 10 MiB
    * each). Send may be an empty caption with images.
    */
   acceptAttachments?: boolean;
@@ -95,11 +115,12 @@ const ATTACHMENT_KINDS = new Set(["image/jpeg", "image/png", "image/gif", "image
 const MAX_COMPOSER_ATTACHMENTS = 4;
 const MAX_COMPOSER_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
-type PendingFile = { key: string; file: File; url: string };
+type PendingFile = { key: string; file: File };
 
 function isAttachableImage(file: File): boolean {
   if (file.size <= 0 || file.size > MAX_COMPOSER_ATTACHMENT_BYTES) return false;
-  if (!file.type || file.type === "application/octet-stream") return true;
+  if (!file.type || file.type === "application/octet-stream")
+    return /\.(jpe?g|gif|webp|png)$/i.test(file.name);
   return ATTACHMENT_KINDS.has(file.type);
 }
 
@@ -112,6 +133,10 @@ export function Composer({
   label,
   placeholder,
   onSend,
+  filePicker,
+  attachmentHint,
+  onFilesChange,
+  inputId,
   value,
   defaultValue = "",
   onValueChange,
@@ -133,7 +158,13 @@ export function Composer({
   ...props
 }: ComposerProps) {
   const [inner, setInner] = useState(defaultValue);
-  const text = value ?? inner;
+  const message = value ?? inner;
+  const { draft: text, paths } = filePicker
+    ? fileDraft(message)
+    : { draft: message, paths: new Map<string, string>() };
+  const [scroll, setScroll] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [fileError, setFileError] = useState("");
   // What the box holds after the last edit, read once a send's outcome arrives.
   const held = useRef(text);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -144,10 +175,11 @@ export function Composer({
 
   useEffect(() => {
     pendingRef.current = pending;
-  }, [pending]);
+    onFilesChange?.(pending.map((item) => item.file));
+  }, [pending, onFilesChange]);
   useEffect(() => {
     return () => {
-      for (const item of pendingRef.current) URL.revokeObjectURL(item.url);
+      for (const item of pendingRef.current) URL.revokeObjectURL(item.key);
     };
   }, []);
   const listId = useId();
@@ -156,8 +188,11 @@ export function Composer({
   const completions = {
     mentions: Boolean(mentions?.length),
     references: Boolean(references?.length),
+    files: Boolean(filePicker),
   };
-  const completes = completions.mentions || completions.references;
+  const completes = completions.mentions || completions.references || completions.files;
+  const searching = query?.kind === "file" && filePicker;
+  const fileHits = searching && query ? matchingFiles(searching.items, query.text) : [];
   const mentionHits =
     query?.kind === "mention" && mentions
       ? mentions.filter((candidate) => candidate.name.startsWith(query.text)).slice(0, 6)
@@ -166,17 +201,20 @@ export function Composer({
     query?.kind === "reference" && references
       ? references.filter((candidate) => matchesReference(candidate.label, query.text)).slice(0, 6)
       : [];
-  const hitCount = mentionHits.length + referenceHits.length;
+  const hitCount = mentionHits.length + referenceHits.length + fileHits.length;
   const suggesting = hitCount > 0;
 
   function trackCaret() {
     const el = box.current;
     if (!el || !completes) return;
     const next = completionQueryAt(el.value, el.selectionStart ?? 0, completions);
+    if (next?.kind === "file") filePicker?.onSearch();
     setQuery((current) =>
-      current?.start === next?.start && current?.text === next?.text ? current : next,
+      current?.kind === next?.kind && current?.start === next?.start && current?.text === next?.text
+        ? current
+        : next,
     );
-    if (next?.text !== query?.text) setActive(0);
+    if (next?.kind !== query?.kind || next?.text !== query?.text) setActive(0);
   }
 
   /** Writes `inserted` over what the caret was completing and puts the caret after it. */
@@ -201,67 +239,99 @@ export function Composer({
     onReference?.(candidate);
   }
 
+  function pickFile(file: ComposerFile) {
+    // A closing bracket ends a reference. Use the other shared-file syntax for those names.
+    if (file.name.includes("]")) {
+      const prefix = file.path.slice(0, -file.name.length);
+      const encoded = encodeURIComponent(file.name).replaceAll("(", "%28").replaceAll(")", "%29");
+      complete("[File](" + prefix + encoded + ") ");
+      filePicker?.onPick(file);
+      return;
+    }
+    const token = "[[" + file.name + "]]";
+    paths.set(token, file.path);
+    complete(token + " ");
+    filePicker?.onPick(file);
+  }
+
   /** Picks the suggestion at `index`; false when there is none. */
   function pickAt(index: number): boolean {
     const mention = mentionHits[index];
     const reference = referenceHits[index];
+    const file = fileHits[index];
     if (mention) pick(mention);
     else if (reference) pickReference(reference);
-    return Boolean(mention ?? reference);
+    else if (file) pickFile(file);
+    return Boolean(mention ?? reference ?? file);
   }
 
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
+    const fit = () => {
+      el.style.height = "auto";
+      el.style.height = el.scrollHeight + "px";
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (width === el.clientWidth) return;
+      width = el.clientWidth;
+      fit();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [text]);
 
   function change(next: string) {
     held.current = next;
-    if (value === undefined) setInner(next);
-    onValueChange?.(next);
+    const expanded = paths.size ? expandFiles(next, paths) : next;
+    if (value === undefined) setInner(expanded);
+    onValueChange?.(expanded);
   }
 
   function addFiles(files: File[]) {
     if (!acceptAttachments || disabled || generating) return;
+    const room = MAX_COMPOSER_ATTACHMENTS - pending.length;
+    if (files.some((file) => !isAttachableImage(file))) {
+      setFileError("Choose JPEG, PNG, GIF or WebP images up to 10 MiB each.");
+    } else {
+      setFileError(files.length > room ? "You can attach up to four images." : "");
+    }
     const extras: PendingFile[] = [];
     for (const file of files) {
-      if (!isAttachableImage(file)) continue;
-      extras.push({ key: `${file.name}:${file.size}:${file.lastModified}:${extras.length}`, file, url: URL.createObjectURL(file) });
+      if (!isAttachableImage(file) || extras.length >= room) continue;
+      extras.push({ key: URL.createObjectURL(file), file });
     }
-    if (!extras.length) return;
-    setPending((current) => {
-      const room = Math.max(0, MAX_COMPOSER_ATTACHMENTS - current.length);
-      const kept = extras.slice(0, room);
-      for (const item of extras.slice(room)) URL.revokeObjectURL(item.url);
-      return room ? [...current, ...kept] : current;
-    });
+    if (extras.length) setPending((current) => [...current, ...extras]);
   }
 
   function removeFile(key: string) {
+    setFileError("");
     setPending((current) => {
       const next = current.filter((item) => item.key !== key);
       for (const item of current) {
-        if (item.key === key) URL.revokeObjectURL(item.url);
+        if (item.key === key) URL.revokeObjectURL(item.key);
       }
       return next;
     });
   }
 
   async function send() {
-    if (!canSend) return;
-    const message = text.trim();
+    if (!canSend || !onSend) return;
+    setQuery(null);
+    setFileError("");
     const files = pending.map((item) => item.file);
     change("");
     setPending((current) => {
-      for (const item of current) URL.revokeObjectURL(item.url);
+      for (const item of current) URL.revokeObjectURL(item.key);
       return [];
     });
-    const outcome = await onSend(message, files.length ? files : undefined);
+    const outcome = await onSend(message.trim(), files.length ? files : undefined);
     if (outcome === "delivered" || held.current !== "") return;
     change(message);
-    addFiles(files);
+    if (files.length) addFiles(files);
   }
 
   function onPick(event: ChangeEvent<HTMLInputElement>) {
@@ -271,11 +341,33 @@ export function Composer({
 
   function onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
     if (!acceptAttachments) return;
-    const images = Array.from(event.clipboardData.files).filter(isAttachableImage);
+    const images = Array.from(event.clipboardData.files);
     if (!images.length) return;
     event.preventDefault();
     addFiles(images);
   }
+
+  const drop = {
+    onDragOver(event: DragEvent) {
+      if (!showAttach || !event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect =
+        acceptAttachments && !disabled && !generating ? "copy" : "none";
+      setDragging(event.dataTransfer.dropEffect === "copy");
+    },
+    onDragLeave(event: DragEvent) {
+      if (!(
+        event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)
+      ))
+        setDragging(false);
+    },
+    onDrop(event: DragEvent) {
+      setDragging(false);
+      if (!showAttach || !event.dataTransfer.files.length) return;
+      event.preventDefault();
+      addFiles(Array.from(event.dataTransfer.files));
+    },
+  };
 
   const showAttach = acceptAttachments || Boolean(attachmentsUnavailable);
   const attachHint = !acceptAttachments
@@ -297,28 +389,41 @@ export function Composer({
     />
   ) : null;
 
-  const previews = pending.length ? (
-    <ul className="flex flex-wrap gap-2">
-      {pending.map((item) => (
-        <li key={item.key} className="relative">
-          <img
-            src={item.url}
-            alt={item.file.name}
-            className="size-14 rounded-md object-cover"
-          />
-          <IconButton
-            type="button"
-            icon={X}
-            label={`Remove ${item.file.name}`}
-            variant="ink"
-            size={24}
-            className="absolute -top-1.5 -right-1.5"
-            onClick={() => removeFile(item.key)}
-          />
-        </li>
-      ))}
-    </ul>
-  ) : null;
+  const previews =
+    fileError || pending.length ? (
+      <>
+        {fileError ? (
+          <span role="alert" className="text-xs text-plum-t">
+            {fileError}
+          </span>
+        ) : null}
+        {pending.length && attachmentHint ? (
+          <span className="text-xs text-muted">{attachmentHint}</span>
+        ) : null}
+        {pending.length ? (
+          <ul className="flex flex-wrap gap-2">
+            {pending.map((item) => (
+              <li key={item.key} className="relative">
+                <img
+                  src={item.key}
+                  alt={item.file.name}
+                  className="size-14 rounded-md object-cover"
+                />
+                <IconButton
+                  type="button"
+                  icon={X}
+                  label={`Remove ${item.file.name}`}
+                  variant="ink"
+                  size={24}
+                  className="absolute -top-1.5 -right-1.5"
+                  onClick={() => removeFile(item.key)}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </>
+    ) : null;
 
   const attachControl = (
     <IconButton
@@ -344,6 +449,13 @@ export function Composer({
   ) : null;
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing) return;
+    if ((suggesting || searching) && event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setQuery(null);
+      return;
+    }
     if (suggesting) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
@@ -357,56 +469,73 @@ export function Composer({
           return;
         }
       }
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setQuery(null);
-        return;
-      }
     }
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (searching && !suggesting && searching.status && event.key === "Enter") {
+      event.preventDefault();
+      return;
+    }
+    if (variant !== "field" && event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       void send();
     }
   }
 
   const textarea = (
-    <textarea
-      ref={box}
-      rows={1}
-      name={name}
-      aria-label={label}
-      placeholder={placeholder}
-      value={text}
-      disabled={disabled}
-      autoFocus={autoFocus}
-      onChange={(event) => {
-        change(event.currentTarget.value);
-        trackCaret();
-      }}
-      onSelect={trackCaret}
-      onPaste={onPaste}
-      onBlur={() => setQuery(null)}
-      onKeyDown={onKeyDown}
-      {...(completes
-        ? {
-            role: "combobox",
-            "aria-autocomplete": "list" as const,
-            "aria-expanded": suggesting,
-            "aria-controls": listId,
-            ...(suggesting ? { "aria-activedescendant": `${listId}-${active}` } : {}),
-          }
-        : {})}
-      className={cn(
-        "max-h-60 w-full min-w-0 resize-none overflow-y-auto bg-transparent text-md text-fg outline-none",
-        "placeholder:text-muted focus-visible:outline-none disabled:cursor-not-allowed",
-        variant === "card" ? "min-h-10" : "py-2.5",
-      )}
-    />
+    <div className={cn("relative flex min-w-0 flex-col", variant === "inline" && "my-2.5")}>
+      <textarea
+        id={inputId}
+        onScroll={(event) => setScroll(event.currentTarget.scrollTop)}
+        ref={box}
+        rows={variant === "field" ? 3 : 1}
+        name={name}
+        aria-label={label}
+        placeholder={placeholder}
+        value={text}
+        disabled={disabled}
+        autoFocus={autoFocus}
+        onChange={(event) => {
+          change(event.currentTarget.value);
+          trackCaret();
+        }}
+        onSelect={trackCaret}
+        onPaste={onPaste}
+        onBlur={() => setQuery(null)}
+        onKeyDown={onKeyDown}
+        {...(completes
+          ? {
+              role: "combobox",
+              "aria-autocomplete": "list" as const,
+              "aria-expanded": suggesting || Boolean(searching),
+              "aria-controls": listId,
+              ...(suggesting ? { "aria-activedescendant": `${listId}-${active}` } : {}),
+            }
+          : {})}
+        className={cn(
+          "max-h-60 w-full min-w-0 resize-none overflow-y-auto bg-transparent text-md text-fg outline-none",
+          "placeholder:text-muted focus-visible:outline-none disabled:cursor-not-allowed",
+          variant === "card" && "min-h-10",
+          variant === "field" && "min-h-18",
+        )}
+      />
+      {filePicker && paths.size ? (
+        <FileChips draft={text} paths={paths} scroll={scroll} onOpen={filePicker.onOpen} />
+      ) : null}
+    </div>
   );
 
   const optionClass =
     "flex cursor-pointer items-center gap-2.5 rounded-sm px-2 py-1.5 selected:bg-well";
-  const suggestionList = suggesting ? (
+  const suggestionList = searching ? (
+    <FileOptions
+      field={variant === "field"}
+      picker={searching}
+      hits={fileHits}
+      listId={listId}
+      active={active}
+      onActive={setActive}
+      onPick={pickFile}
+    />
+  ) : suggesting ? (
     <ul
       id={listId}
       role="listbox"
@@ -434,7 +563,9 @@ export function Composer({
             round={!candidate.tone}
           />
           <span className="truncate font-mono text-sm font-medium">{candidate.name}</span>
-          {candidate.hint ? <span className="ml-auto truncate text-xs text-muted">{candidate.hint}</span> : null}
+          {candidate.hint ? (
+            <span className="ml-auto truncate text-xs text-muted">{candidate.hint}</span>
+          ) : null}
         </li>
       ))}
       {referenceHits.map((candidate, index) => (
@@ -451,7 +582,9 @@ export function Composer({
           className={optionClass}
         >
           <span className="truncate text-sm font-medium">{candidate.label}</span>
-          {candidate.hint ? <span className="ml-auto shrink-0 text-xs text-muted">{candidate.hint}</span> : null}
+          {candidate.hint ? (
+            <span className="ml-auto shrink-0 text-xs text-muted">{candidate.hint}</span>
+          ) : null}
         </li>
       ))}
     </ul>
@@ -460,12 +593,36 @@ export function Composer({
   const frame = cn(
     "text-fg transition-shadow focus-within:ring-2 focus-within:ring-focus",
     tones[tone],
+    dragging && "ring-2 ring-focus",
   );
+
+  if (variant === "field") {
+    return (
+      <div
+        {...drop}
+        className={cn(frame, "relative flex flex-col gap-2 rounded-xl px-3.5 py-3", className)}
+      >
+        {fileField}
+        {previews}
+        {textarea}
+        {suggestionList}
+        <div className="flex items-center justify-between gap-2 text-xs text-muted">
+          <span>Type + for files or drop an image to share with the guild</span>
+          {attachButton}
+        </div>
+      </div>
+    );
+  }
 
   if (variant === "inline") {
     return (
       <form
-        className={cn(frame, "relative flex items-end gap-2.5 rounded-xl py-2 pr-2 pl-5", className)}
+        {...drop}
+        className={cn(
+          frame,
+          "relative flex items-end gap-2.5 rounded-xl py-2 pr-2 pl-5",
+          className,
+        )}
         onSubmit={(event) => {
           event.preventDefault();
           void send();
@@ -493,6 +650,7 @@ export function Composer({
 
   return (
     <form
+      {...drop}
       className={cn(
         frame,
         "@container relative flex flex-col gap-3 rounded-xl pt-3.5 pr-3.5 pb-2.5 pl-5",
@@ -515,7 +673,11 @@ export function Composer({
           <span className="flex items-center gap-2 text-xs whitespace-nowrap text-muted">
             <Kbd className={cn(tone === "paper" && "bg-surface")}>↵ Enter</Kbd>
             <span>
-              to send<span className="hidden @md:inline"> · Shift+Enter for newline</span>
+              to send
+              <span className="hidden @md:inline">
+                {" "}
+                · Shift+Enter for newline{filePicker ? " · + for files" : null}
+              </span>
             </span>
           </span>
         )}

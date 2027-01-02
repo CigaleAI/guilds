@@ -3,7 +3,7 @@ import { modelAcceptsAttachments } from "../llm/catalog.js";
 import { newId } from "../lib/ids.js";
 import { iso } from "../db/views.js";
 import { sanitizeFilename, sniffImage } from "./sniff.js";
-import { hydrateMessages, type AttachedMessage } from "./hydrate.js";
+import { hydrateMessages, type AttachedMessage, type ImageSources } from "./hydrate.js";
 import type { ModelMessage } from "../llm/completion.js";
 import {
   AttachmentError,
@@ -49,8 +49,8 @@ export class AttachmentService {
     readonly blobs: BlobStore,
   ) {}
 
-  async projectMessages(orgId: string, rows: AttachedMessage[]): Promise<ModelMessage[]> {
-    return hydrateMessages(rows, this.blobs, orgId);
+  async projectMessages(orgId: string, rows: AttachedMessage[], images?: ImageSources): Promise<ModelMessage[]> {
+    return hydrateMessages(rows, this.blobs, orgId, images);
   }
 
   async upload(args: {
