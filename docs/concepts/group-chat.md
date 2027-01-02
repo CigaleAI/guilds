@@ -48,7 +48,8 @@ guild, which links the message to it. An agent links its post with
 `group_post`'s `objective_id`. A reply that names no objective takes
 the objective of the message it replies to. A mention addresses
 nobody: the message reaches the agents its tags and the chat's routing
-give it to.
+give it to. Each of them starts its run with the objective in its
+prompt ([Objectives](objectives.md#a-run-about-an-objective)).
 
 ### Requests
 

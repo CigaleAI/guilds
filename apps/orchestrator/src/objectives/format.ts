@@ -26,7 +26,7 @@ function change(item: ObjectiveFieldChange, show: (value: string | null) => stri
 }
 
 /** The agent in charge, or the name of the one that was deleted. */
-function inCharge(objective: Pick<ObjectiveRow, "agent_id" | "agent_name">): string {
+export function inChargeLine(objective: Pick<ObjectiveRow, "agent_id" | "agent_name">): string {
   return objective.agent_id === null ? `${objective.agent_name} (deleted)` : objective.agent_name;
 }
 
@@ -65,7 +65,7 @@ export function listedObjective(objective: ObjectiveRow): ListedObjective {
     summary: objective.summary,
     state: objective.state,
     waiting_on: waitingLine(objective),
-    in_charge: inCharge(objective),
+    in_charge: inChargeLine(objective),
     operator: operator(objective),
     updated_at: iso(objective.updated_at),
   };
@@ -144,7 +144,7 @@ function header(objective: ObjectiveRow): string[] {
     `summary: ${objective.summary}`,
     `state: ${objective.state}${returnsTo}`,
     `waiting on: ${shown(waitingLine(objective))}`,
-    `in charge: ${inCharge(objective)}`,
+    `in charge: ${inChargeLine(objective)}`,
     `operator: ${shown(operator(objective))}`,
     `opened: ${iso(objective.created_at)} by ${writer(objective.created_by_type, objective.created_by_name)}`,
     `updated: ${iso(objective.updated_at)}`,

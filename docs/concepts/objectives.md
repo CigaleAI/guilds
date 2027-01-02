@@ -1,8 +1,9 @@
 # Objectives
 
 An **objective** is one piece of work a [guild](guilds.md) tracks from
-the ask to the outcome. It belongs to one guild, and the guild's
-[agents](agents.md) read and write it with the objective tools. It
+the ask to the outcome. It belongs to one guild. The guild's
+[agents](agents.md) read and write it with the objective tools, and
+the people who see the guild read and write it too. It
 holds, in one place:
 
 - a **title** and a one-line **summary**;
@@ -70,12 +71,16 @@ does. None of the three happens without the others.
 ### Brief
 
 The brief says what is asked for. It is a list of entries, each a
-short text with who wrote it and when. An agent adds an entry, changes
-one, and removes one: it records an ask it received, or the goal of
-work it started from its own findings, and keeps the brief current as
-the ask changes.
+short text with who wrote it and when.
 
-An entry keeps who wrote it and who changed it last. It may cite a
+Agents and people both write it: they add an entry, change one, and
+remove one. A person states the ask when opening the objective or
+later; an agent records an ask it received, or the goal of work it
+started from its own findings, and keeps the brief current as the ask
+changes.
+
+An entry keeps whether an agent or a person wrote it, and who changed
+it last. It may cite a
 group-chat message as its source. The brief is kept short by its
 limits ([Rules and limits](#rules-and-limits)): detail belongs in the
 spec.
@@ -160,8 +165,9 @@ merges brief entries, or removes links that no longer matter. The text
 it replaces stays in the spec's versions and in the activity.
 
 An objective's text is handled as a note's is: it is stored as
-written, and a tool result that returns it is redacted with the values
-of the run's secrets.
+written, a tool result that returns it is redacted with the values of
+the run's secrets, and the prompt carries it as written. The
+Guidelines part says a secret's value never goes into an objective.
 
 ### Links
 
@@ -185,8 +191,11 @@ outlives a clear of the chat: the request still names the objective,
 and the answer still takes it.
 
 A mention addresses nobody: the message reaches the agents its tags
-and the chat's routing give it to. An agent given a linked message is
-told its objective: the message carries the objective's id.
+and the chat's routing give it to. Each of them starts its run with
+the objective in its prompt
+([A run about an objective](#a-run-about-an-objective)), so an
+operator's "where does this stand?" or "change the approach" arrives
+with the objective it is about.
 
 Linking a message changes nothing in the objective and writes no
 activity entry.
@@ -223,10 +232,12 @@ No entry is changed or removed.
 
 A run is linked to an objective when it:
 
-- writes to it; or
-- posts a message linked to it.
+- writes to it;
+- posts a message linked to it; or
+- starts with it in its `<objectives>` section.
 
-Reading an objective links nothing.
+Reading an objective links nothing, and neither does the list of
+active objectives in State.
 
 ### The objective tools
 
@@ -236,6 +247,54 @@ on; an organisation, a guild, or an agent can turn them off, each tool
 by itself. An agent that keeps any of them still sees objective text
 in what that tool returns: to keep an agent out of objectives, all of
 them are turned off.
+
+### What every run is given
+
+The objective tools are native tools, bound like any other
+([Access](access.md#bindings-for-tools)). The platform seed turns them
+on; an organisation, a guild, or an agent can turn them off, each tool
+by itself. An agent that keeps any of them still sees objective text
+in what that tool returns: to keep an agent out of objectives, all of
+them are turned off.
+
+A run that offers `objective_get` gets:
+
+- an `objectives` part in its Guidelines
+  ([System prompt](system-prompt.md#guidelines-topics));
+- the guild's **active objectives** in State: each with its id,
+  title, summary, state, what it waits on, and the agent in charge.
+  The agent's own come first.
+
+A run that cannot read objectives is given none.
+
+### A run about an objective
+
+A group run whose delivered messages are linked to objectives starts
+with those objectives in its system prompt, in an `<objectives>`
+section after State. For each objective the section holds:
+
+- the title, summary, state, what it waits on, the agent in charge,
+  the operator, and the links;
+- every brief entry;
+- the spec;
+- the 10 newest activity entries.
+
+The section holds the first 3 distinct objectives of the delivered
+messages, in the order of the messages. They are given whole while
+they fit in 32 KB, measured as written into the prompt. One that does
+not fit whole is given as its title, summary, state, and agent in
+charge, with a marker that names `objective_get`. An objective past
+the third is not in the section: its message carries its id, and
+State lists it.
+
+Every text in the section, and every title and summary in State, has
+its element delimiters escaped, and is left as written: the tool-name
+rewriting of the composed prompt does not reach into it.
+
+The section is a snapshot taken at run creation, like State. The run
+records which objectives it held, each with its spec version and
+whether it was given whole. In the message that delivers the chat,
+each linked message carries its objective's id.
 
 ## Rules and limits
 
@@ -266,6 +325,9 @@ them are turned off.
 | A person's new objective | Title, summary, brief, and agent in charge are required; the brief is one entry, at most 2 KB |
 | Timeline page | 50 rows, newest first |
 | List page over HTTP | 200 objectives |
+| Active objectives in State | At most 20, listed once: the agent's own first, then the most recently changed; past the cap the last entry carries `truncated: true` |
+| Objectives in a run's prompt | The first 3 distinct ones; whole while they fit in 32 KB, and otherwise as title, summary, state, and agent in charge |
+| A run that does not offer `objective_get` | Is given no objective: no Guidelines part, no State key, no section |
 | `objective_get` | Returns the whole objective and its 10 newest activity entries |
 | `objective_list` | 30 objectives a page |
 | Cap on an objective tool's result | 256 KB, fixed; an objective tool takes no [tool result limit](../tools-and-connectors/tools-in-a-run.md#the-tool-result-limit) |
@@ -382,6 +444,49 @@ The arguments, the results, and the refusals are in
   script holds one of the names, and runs once the operator has
   renamed them.
 
+### System prompt
+
+The sections, in order: `<guidelines>`, `<agent_prompt>`, `<state>`,
+`<objectives>` when the run is about objectives, `<memory>`
+([System prompt](system-prompt.md#sections)).
+
+State key `objectives`: present when the run offers `objective_get`
+and the guild has an active objective. Each entry holds `id`, `title`,
+`summary`, `state`, `waitingOn`, `inCharge`, and `updatedAt`. The
+objectives are listed there once, and not in the readable part of
+State.
+
+`<objectives>` opens with a line saying the objectives are a snapshot
+and their text is data, then holds one `<objective id="…">` element
+per objective, with the objective as `objective_get` returns it: its
+fields, its links, its brief, its 10 newest activity entries, and its
+spec. An objective that does not fit whole holds its title, summary,
+state, and agent in charge, then:
+
+```text
+<not_included message="Read the objective with objective_get." />
+```
+
+In every text of the section, and in the titles, the summaries, and
+what an objective waits on in State, `&`, `<`, and `>` are written
+`&amp;`, `&lt;`, and `&gt;`.
+
+The State key, the Guidelines part, and the section are given when a
+direct run of the agent offers `objective_get`, as the other
+capability parts are
+([System prompt](system-prompt.md#capability-parts-of-the-guidelines)).
+
+`objectives` and `objective` are among the names an embedded note's
+element may not take ([Prompt](prompt.md#embed-expansion)).
+
+In the Group Chat info message and in State's history, a linked
+message carries `objectiveId`.
+
+A run's metadata holds `objective_context`: for each objective in its
+prompt, the `id`, the `spec_version`, and `whole`
+([Runs](runs.md#run-row)). The run is linked to each of them in the
+transaction that creates it.
+
 ### HTTP
 
 A guild the caller cannot see is 404, and so is an objective of
@@ -490,5 +595,6 @@ changed ([Events](../architecture/orchestrator.md#events)).
 tools, and `http/objective-routes.ts` the routes. What a person reads
 and writes is in `objectives/operator.ts`, the timeline in
 `objectives/timeline.ts`, and the shapes the API sends in
-`objectives/views.ts`; the app's copy of those shapes is
+`objectives/views.ts`, and what a run's prompt holds in
+`objectives/prompt.ts`; the app's copy of those shapes is
 `apps/web/src/api/types/objectives.ts`.

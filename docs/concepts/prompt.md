@@ -257,8 +257,9 @@ creation:
   ```
 
 - A name that would clash with a prompt section (`guidelines`,
-  `agent_prompt`, `state`, `memory`) or with the marker (`unreachable`), or
-  cannot open an element, is prefixed `note-`. An empty name becomes
+  `agent_prompt`, `state`, `objectives`, `memory`), with the element
+  of one objective (`objective`), or with the marker (`unreachable`),
+  or cannot open an element, is prefixed `note-`. An empty name becomes
   `note`.
 - A collection path the agent can read becomes the collection name.
 - A path already inlined becomes the note's title (or its key

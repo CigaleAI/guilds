@@ -21,7 +21,7 @@ const UNREACHABLE_TAG = "unreachable";
 // Element names an inlined note must not take: the prompt sections it sits
 // inside and the marker for an unreachable embed, where a same-named element
 // would be ambiguous.
-const RESERVED_TAGS = new Set(["guidelines", "agent_prompt", "state", "memory", UNREACHABLE_TAG]);
+const RESERVED_TAGS = new Set(["guidelines", "agent_prompt", "state", "objectives", "objective", "memory", UNREACHABLE_TAG]);
 
 // The XML element name for an inlined note: its file name without `.md`,
 // reduced to the characters an element name allows.

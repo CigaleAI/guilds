@@ -622,6 +622,15 @@ export class FakeDB extends FakeRuntimeRows {
     return [];
   }
 
+  /** The guild's active objectives; these fakes keep none. */
+  async listActiveObjectivesFor(_agent: { id: string; guild_id: string }, _limit: number) {
+    return [];
+  }
+
+  async listObjectivesByIds(_guildId: string, _ids: readonly string[]) {
+    return [];
+  }
+
   async listDueSchedules(_now: Date) {
     return [...this.due_schedules];
   }
@@ -781,6 +790,15 @@ export class RecordingDB extends FakeRuntimeRows {
   }
 
   async listAgentOpenRequests(_agentId: string) {
+    return [];
+  }
+
+  /** The guild's active objectives; these fakes keep none. */
+  async listActiveObjectivesFor(_agent: { id: string; guild_id: string }, _limit: number) {
+    return [];
+  }
+
+  async listObjectivesByIds(_guildId: string, _ids: readonly string[]) {
     return [];
   }
 

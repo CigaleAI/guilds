@@ -358,7 +358,22 @@ export async function insertRun(pool: Queryable, run: NewRun, now: Date): Promis
         ],
       );
     }
+    await linkPromptObjectives(client, run, now);
   });
+}
+
+/** Links a run that starts with objectives in its prompt to each of them. */
+async function linkPromptObjectives(client: Queryable, run: Pick<NewRun, "runId" | "runMetadata">, now: Date): Promise<void> {
+  const objectiveIds = (run.runMetadata?.objective_context ?? []).map((objective) => objective.id);
+  if (objectiveIds.length === 0) {
+    return;
+  }
+  await client.query(
+    `INSERT INTO objective_runs (objective_id, run_id, linked_at)
+     SELECT o.id, $1, $3 FROM objectives o WHERE o.id = ANY($2::text[])
+     ON CONFLICT (objective_id, run_id) DO NOTHING`,
+    [run.runId, objectiveIds, stamp(now)],
+  );
 }
 
 export async function createRun(pool: Queryable, run: NewDirectRun, now: Date): Promise<void> {

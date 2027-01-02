@@ -793,7 +793,7 @@ test("compose_system_prompt has four parts", () => {
 test("a key run's prompt names each tool by its own name, and a subscription run's as its harness calls it", () => {
   const standing = "Call `<tool>report_issue</tool>` when a tool fails.\n";
   const caps = { scripts: false, notes: false, browser: false, memory: true };
-  const own = composeSystemPrompt(standing, "Assist.\n", emptyRunState(), EMPTY_MEMORY, caps, ["Use `<tool>tavily_search</tool>`."]);
+  const own = composeSystemPrompt(standing, "Assist.\n", emptyRunState(), EMPTY_MEMORY, caps, { guidance: ["Use `<tool>tavily_search</tool>`."] });
   assert.ok(own.includes("Call `report_issue` when"));
   assert.ok(own.includes("Use `tavily_search`."));
   assert.ok(own.includes("edit with memory_write."), "the Prompt's intro");
@@ -802,7 +802,7 @@ test("a key run's prompt names each tool by its own name, and a subscription run
   const harness = composeSystemPrompt(standing, "Assist.\n", emptyRunState(), EMPTY_MEMORY, {
     ...caps,
     toolNaming: { prefix: "mcp__guilds__" },
-  }, ["Use `<tool>tavily_search</tool>`."]);
+  }, { guidance: ["Use `<tool>tavily_search</tool>`."] });
   assert.ok(harness.includes("Call `mcp__guilds__report_issue` when"));
   assert.ok(harness.includes("Use `mcp__guilds__tavily_search`."));
   assert.ok(harness.includes("edit with mcp__guilds__memory_write."));

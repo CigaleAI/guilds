@@ -8,6 +8,7 @@ import {
   type ResolvedAgentConfig,
   type RunConfigSnapshot,
   type RunMetadata,
+  type RunObjectiveContext,
   type RunScriptSnapshot,
   type RunPromptSource,
   type RunTypesafe,
@@ -99,6 +100,8 @@ export type PreparedRun = {
   scripts: RunScriptSnapshot[];
   promptSource: RunPromptSource | null;
   typesafe: RunTypesafe | null;
+  /** The objectives in the run's `<objectives>` section; none for a run that is about no objective. */
+  objectiveContext?: RunObjectiveContext[];
 };
 
 /** The hashes of the prompts a prepared run starts from, as the run row keeps them. */
@@ -125,6 +128,9 @@ export function preparedRunMetadata(prepared: PreparedRun, extra?: RunTypesafe |
   }
   if (prepared.typesafe || extra) {
     metadata.typesafe = { ...prepared.typesafe, ...extra };
+  }
+  if (prepared.objectiveContext?.length) {
+    metadata.objective_context = prepared.objectiveContext;
   }
   if (prepared.memoryVersion !== undefined && prepared.memoryVersion !== null) {
     metadata.memory = { tracked: true, seen_version: prepared.memoryVersion };

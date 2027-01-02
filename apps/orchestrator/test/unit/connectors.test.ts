@@ -516,7 +516,7 @@ test("a connector's prompt guidance renders only when its tools are offered", ()
   try {
     assert.deepEqual(connectorGuidance(["guided"]), ["Cite the page you read."]);
     assert.deepEqual(connectorGuidance(["notion"]), []);
-    const prompt = composeSystemPrompt("Be brief.", "Work.", emptyRunState(), "", undefined, connectorGuidance(["guided"]));
+    const prompt = composeSystemPrompt("Be brief.", "Work.", emptyRunState(), "", undefined, { guidance: connectorGuidance(["guided"]) });
     assert.match(prompt, /<guidelines>\nBe brief\.\n\nCite the page you read\.\n<\/guidelines>/);
   } finally {
     installConnectors([]);

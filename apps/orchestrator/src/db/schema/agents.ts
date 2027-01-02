@@ -275,8 +275,13 @@ export type RunTypesafe = { history?: HistoryRouting; recipients?: RunRecipientR
  * `runs.metadata`: what the run's writers record about it. Each key is set by the part of the
  * run that knows it, so every key is optional.
  */
+/** An objective a run's system prompt held: its id, the version of its spec, and whether it was given whole. */
+export type RunObjectiveContext = { id: string; spec_version: number; whole: boolean };
+
 export type RunMetadata = {
   prompt_source?: RunPromptSource;
+  /** The objectives in the run's `<objectives>` section, in its order. */
+  objective_context?: RunObjectiveContext[];
   typesafe?: RunTypesafe;
   instruction_hash?: string;
   /** What each turn of a subscription agent's run changed, in order; a turn that changed nothing has no entry. */

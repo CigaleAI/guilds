@@ -170,6 +170,25 @@ export async function listObjectives(db: Queryable, guildId: string, filter: Obj
   return result.rows;
 }
 
+/**
+ * The guild's active objectives as a run of the agent lists them: the ones the agent is in charge
+ * of first, then the most recently changed, at most `limit`.
+ */
+export async function listActiveObjectivesFor(db: Queryable, agent: ObjectiveViewer, limit: number): Promise<ObjectiveRow[]> {
+  const result = await db.query<ObjectiveRow>(
+    `SELECT ${OBJECTIVE_COLUMNS}
+     FROM objectives o
+     WHERE o.guild_id = $1 AND o.state IN ('open', 'blocked', 'in_review')
+     ORDER BY (o.agent_id IS NOT DISTINCT FROM $2) DESC, o.updated_at DESC, o.id DESC
+     LIMIT $3`,
+    [agent.guild_id, agent.id, limit],
+  );
+  return result.rows;
+}
+
+/** The agent whose run lists its guild's objectives. */
+export type ObjectiveViewer = { id: string; guild_id: string };
+
 /** How many of the guild's objectives are active: open, blocked, or in review. */
 export async function countActiveObjectives(db: Queryable, guildId: string): Promise<number> {
   const result = await db.query<{ count: number }>(

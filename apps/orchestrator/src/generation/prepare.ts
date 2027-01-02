@@ -8,10 +8,18 @@ import { ArtifactError } from "../artifacts/errors.js";
 import { harnessKeepsOwnPrompt } from "../coding/harnesses.js";
 import { repositoryPromptCaps, runToolNaming } from "../coding/repository-prompt.js";
 import { stateRepositories, type PickedRepository } from "../coding/repositories.js";
-import { modelSourceOf, type AgentConfig, type ResolvedAgentConfig, type RunPromptSource } from "../db/schema/index.js";
+import {
+  modelSourceOf,
+  type AgentConfig,
+  type ResolvedAgentConfig,
+  type RunObjectiveContext,
+  type RunPromptSource,
+} from "../db/schema/index.js";
 import { ARTIFACT_TOOLS, FILE_TOOLS, NOTE_TOOLS, SCHEDULE_TOOLS } from "../seed/catalog.js";
 import { listAgents, type AgentRow } from "../db/agents.js";
-import { listGroupMessages } from "../db/group-chat.js";
+import { listGroupMessages, type GroupMessageRow } from "../db/group-chat.js";
+import { listObjectiveActivity } from "../db/objective-activity.js";
+import { listActiveObjectivesFor, listBriefEntries, listObjectivesByIds, type ObjectiveRow } from "../db/objectives.js";
 import { listAgentOpenRequests } from "../db/operator-requests.js";
 import { bindQuery, type BoundQuery, type Queryable } from "../db/pg.js";
 import type { GroupRouter } from "../groupchat/router.js";
@@ -30,6 +38,14 @@ import {
   standingForCapabilities,
   type ToolNaming,
 } from "../prompts/index.js";
+import type { ObjectiveReading } from "../objectives/format.js";
+import {
+  linkedObjectiveIds,
+  objectivesSection,
+  PROMPT_ACTIVITY_ENTRIES,
+  STATE_OBJECTIVES_MAX,
+  type ObjectivesSection,
+} from "../objectives/prompt.js";
 import type { Scripts } from "../scripts/catalog.js";
 import { collectRunState, type RunState, type RunStateInputs } from "../state/index.js";
 import { SCRIPT_TOOLS } from "../toolbox/script.js";
@@ -70,6 +86,10 @@ export type RunPreparationDatabase = CodingRepositoriesDatabase & {
   listAgents: BoundQuery<typeof listAgents>;
   listGroupMessages: BoundQuery<typeof listGroupMessages>;
   listAgentOpenRequests: BoundQuery<typeof listAgentOpenRequests>;
+  listActiveObjectivesFor: BoundQuery<typeof listActiveObjectivesFor>;
+  listObjectivesByIds: BoundQuery<typeof listObjectivesByIds>;
+  listBriefEntries: BoundQuery<typeof listBriefEntries>;
+  listObjectiveActivity: BoundQuery<typeof listObjectiveActivity>;
 };
 
 /** The db/ functions a run is prepared through, on `db`. */
@@ -81,6 +101,10 @@ export function runPreparationDatabase(db: Queryable): RunPreparationDatabase {
     listAgents: bindQuery(db, listAgents),
     listGroupMessages: bindQuery(db, listGroupMessages),
     listAgentOpenRequests: bindQuery(db, listAgentOpenRequests),
+    listActiveObjectivesFor: bindQuery(db, listActiveObjectivesFor),
+    listObjectivesByIds: bindQuery(db, listObjectivesByIds),
+    listBriefEntries: bindQuery(db, listBriefEntries),
+    listObjectiveActivity: bindQuery(db, listObjectiveActivity),
   };
 }
 
@@ -117,6 +141,7 @@ export type PromptCapabilities = {
   groupPost: boolean;
   schedules: boolean;
   issues: boolean;
+  objectives: boolean;
   harness: boolean;
   harnessRules: boolean;
   repositories: boolean;
@@ -154,6 +179,7 @@ function promptCapabilities(config: AgentConfig, offer: RunOffer, repositories: 
     groupPost: tools.includes("group_post"),
     schedules: offers(SCHEDULE_TOOLS),
     issues: tools.includes("report_issue"),
+    objectives: tools.includes("objective_get"),
     harnessRules: harness && config.harness !== null && harnessKeepsOwnPrompt(config.harness),
     toolNaming: runToolNaming(config),
   };
@@ -162,6 +188,12 @@ function promptCapabilities(config: AgentConfig, offer: RunOffer, repositories: 
 function isDir(value: string): boolean {
   return Boolean(value) && existsSync(value) && statSync(value).isDirectory();
 }
+
+/** The objectives a run that reads them is given: the active ones State lists, and the section of those it is about. */
+type RunObjectivesGiven = { active: ObjectiveRow[] | null; section: string | null; context: RunObjectiveContext[] };
+
+/** The run objectives are gathered for: whether it reads them, the chat it sees, and the messages it is delivered. */
+type ObjectivesAsked = { reads: boolean; rows: readonly GroupMessageRow[]; group: GroupRunInput | null };
 
 /** What a group run is prepared from: the snapshot it sees, and the seqs of the messages it must consider. */
 export type GroupRunInput = { throughSeq: number; addressedSeqs: number[] };
@@ -206,6 +238,7 @@ export class RunPreparation {
       ...addressed,
     });
     await this.prepareHome(agent);
+    const objectives = await this.objectives(agent, { reads: caps.objectives, rows: historyRows, group });
     const state = this.runState(agent, {
       members,
       operators: agent.guild_operators,
@@ -219,7 +252,12 @@ export class RunPreparation {
       maxToolCalls: config.max_tool_calls,
       connectors: await this.connectorState(agent),
       repositories: caps.repositories ? stateRepositories(repositories, agent.instance_id) : null,
+      objectives: objectives.active,
     });
+    const additions = {
+      guidance: connectorGuidance(offer.mcp.map((group) => String(group.slug))),
+      objectives: objectives.section,
+    };
     return {
       agent,
       config,
@@ -227,7 +265,8 @@ export class RunPreparation {
       members,
       historyRows,
       standing,
-      system: composeSystemPrompt(standing, prompt, state, memory, caps, connectorGuidance(offer.mcp.map((group) => String(group.slug)))),
+      system: composeSystemPrompt(standing, prompt, state, memory, caps, additions),
+      objectiveContext: objectives.context,
       prompt,
       memory,
       memoryVersion,
@@ -341,6 +380,55 @@ export class RunPreparation {
       }
       throw error;
     }
+  }
+
+  /**
+   * What the run is given of the guild's objectives. A run that reads objectives gets the active
+   * ones for State, one past State's cap when the guild has more, and a group run the section of
+   * those its messages are linked to. A run that reads none is given none.
+   */
+  private async objectives(agent: AgentRow, run: ObjectivesAsked): Promise<RunObjectivesGiven> {
+    if (!run.reads) {
+      return { active: null, section: null, context: [] };
+    }
+    const viewer = { id: agent.id, guild_id: agent.guild_id };
+    const about = run.group ? await this.objectivesAbout(agent, run.rows, run.group.addressedSeqs) : null;
+    return {
+      active: await this.services.db.listActiveObjectivesFor(viewer, STATE_OBJECTIVES_MAX + 1),
+      section: about?.text ?? null,
+      context: about?.context ?? [],
+    };
+  }
+
+  /**
+   * The `<objectives>` section of a group run: the first objectives the messages it is delivered
+   * are linked to, in the order of the messages, each with its brief and its newest activity.
+   * Null when none of the messages is linked to an objective.
+   */
+  private async objectivesAbout(
+    agent: AgentRow,
+    rows: readonly GroupMessageRow[],
+    addressedSeqs: readonly number[],
+  ): Promise<ObjectivesSection | null> {
+    const { db } = this.services;
+    const addressed = new Set(addressedSeqs);
+    const ids = linkedObjectiveIds(rows.filter((row) => addressed.has(Number(row.seq))));
+    if (ids.length === 0) {
+      return null;
+    }
+    const objectives = await db.listObjectivesByIds(agent.guild_id, ids);
+    const readings: ObjectiveReading[] = [];
+    for (const id of ids) {
+      const objective = objectives.find((row) => row.id === id);
+      if (objective) {
+        const [brief, activity] = await Promise.all([
+          db.listBriefEntries(id),
+          db.listObjectiveActivity(id, { before: null, limit: PROMPT_ACTIVITY_ENTRIES }),
+        ]);
+        readings.push({ objective, brief, activity, activityBefore: null });
+      }
+    }
+    return objectivesSection(readings);
   }
 
   private async connectorState(agent: AgentRow): Promise<JsonObject> {

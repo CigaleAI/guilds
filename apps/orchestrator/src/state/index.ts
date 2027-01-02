@@ -3,6 +3,7 @@ import type { CatalogCollection } from "../artifacts/collections.js";
 import type { StateRepository } from "../coding/repositories.js";
 import type { GuildAgentRow } from "../db/agents.js";
 import type { GuildOperatorRow } from "../db/guilds.js";
+import type { ObjectiveRow } from "../db/objectives.js";
 import type { AgentOpenRequestRow } from "../db/operator-requests.js";
 import { iso } from "../db/views.js";
 import type { SecretRef } from "../db/schema/index.js";
@@ -11,6 +12,7 @@ import { CONTEXT_HISTORY_LIMIT, defaultHistoryRows, groupChatHistory } from "../
 import type { RoutedMessage } from "../groupchat/router.js";
 import { utcClock, type UtcClock } from "../lib/clock.js";
 import type { JsonObject, JsonValue } from "../lib/json.js";
+import { stateObjectives, type StateObjective } from "../objectives/prompt.js";
 import type { ScriptCatalogItem } from "../scripts/catalog.js";
 import { environmentCatalog } from "../scripts/validation.js";
 
@@ -39,7 +41,11 @@ export type StateGroup = {
 /** A collection as State lists it: the catalog's entry, without a display path when it has none. */
 export type StateCollection = Omit<CatalogCollection, "display_path"> & Partial<Pick<CatalogCollection, "display_path">>;
 
-/** What core fills in a run's State, under the `CORE_STATE_KEYS`. A subscription agent's State alone has `repositories`. */
+/**
+ * What core fills in a run's State, under the `CORE_STATE_KEYS`. A subscription agent's State alone
+ * has `repositories`; `objectives` is there when the run reads objectives and the guild has an
+ * active one.
+ */
 export type CoreState = UtcClock & {
   max_tool_calls: number;
   group: StateGroup;
@@ -47,6 +53,7 @@ export type CoreState = UtcClock & {
   scripts: ScriptCatalogItem[];
   environment: ReturnType<typeof environmentCatalog>;
   repositories?: StateRepository[];
+  objectives?: StateObjective[];
 };
 
 /**
@@ -65,6 +72,7 @@ export const CORE_STATE_KEYS: ReadonlySet<string> = new Set([
   "scripts",
   "environment",
   "repositories",
+  "objectives",
 ]);
 
 /** What a run's State is built from, besides the agent's notes. */
@@ -85,6 +93,11 @@ export type RunStateInputs = {
   connectors?: JsonObject;
   /** The repositories a subscription agent picks; other agents' State has no `repositories`. */
   repositories?: StateRepository[] | null;
+  /**
+   * The guild's active objectives in the order State lists them, one past its cap when the guild
+   * has more; null for a run that reads no objective.
+   */
+  objectives?: readonly ObjectiveRow[] | null | undefined;
   now?: Date;
 };
 
@@ -161,6 +174,9 @@ export function collectRunState(
   };
   if (options.repositories) {
     core.repositories = options.repositories;
+  }
+  if (options.objectives?.length) {
+    core.objectives = stateObjectives(options.objectives);
   }
   const hooked: JsonObject = {};
   for (const [key, value] of Object.entries(options.connectors ?? {})) {

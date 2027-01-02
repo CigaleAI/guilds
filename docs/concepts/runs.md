@@ -278,6 +278,13 @@ person who opened it), the system, Prompt, and memory hashes,
 user clears the matching link. Deleting the agent deletes its runs. The app labels `group` **Group
 chat** and `schedule` **Routine**.
 
+A run is linked to each [objective](objectives.md#runs) it writes to,
+posts about, or starts with in its prompt. `metadata.objective_context`
+records the objectives of its `<objectives>` section, in the section's
+order: for each, the `id`, the `spec_version` it held, and `whole`,
+false for one given as its title, summary, state, and agent in charge.
+A run about no objective has no such key.
+
 A direct run, or any run the operator has resumed, stays `active`
 after its generation. A group or schedule run becomes `completed`. Any
 run becomes `completed` when it ends on a limit or a model it cannot
@@ -958,6 +965,7 @@ results.
 | `POST /api/runs/:id/cancel` | cancels the current generation | 202, or 204 with nothing to cancel | 404; 409 `run is not active` |
 | `DELETE /api/runs/:id/wake` | cancels the run's pending wake-up as the operator | 204 | 404 `run not found`, or `no pending wake-up` |
 | `GET /api/runs/:id/stream` | the run's SSE stream | 200 | |
+| `GET /api/runs/:id/objectives` | the objectives the run is linked to, in the order it was linked to them, each `{ id, guild_id, title, state }` | 200 | 404 |
 
 `GET /api/agents/:id/runs` answers with every run of the agent. Without
 `view`, each run carries its `config_snapshot` less the `scripts`, as

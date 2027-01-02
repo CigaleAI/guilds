@@ -48,6 +48,8 @@ export type ObjectiveWorld = {
   app: FastifyInstance;
   db: Awaited<ReturnType<typeof connect>>["pool"];
   generation: GenerationLoop;
+  /** The notes folders of the agents; an agent has none until a test gives it one. */
+  notes: NotesStore;
   /** Opens a guild the owner administers and the teammate operates, with two agents. */
   room(visibility?: "org" | "private"): Promise<Room>;
   /** Adds a run of the agent, and returns its id. */
@@ -112,6 +114,7 @@ export async function objectiveWorld(label: string): Promise<ObjectiveWorld> {
     app,
     db,
     generation,
+    notes,
     run,
     async room(visibility = "org") {
       guilds += 1;
